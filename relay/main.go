@@ -35,10 +35,12 @@ type record struct {
 	Until  int64
 }
 type slot struct {
-	Reader, Writer, Owner string // token hashes only
+	Pair                  *pairInfo `json:",omitempty"`
+	Reader, Writer, Owner string    // token hashes only
 	Messages              []record
 }
 type spool struct {
+	invites     bool
 	mu          sync.Mutex
 	slots       map[string]*slot
 	file, admin string
@@ -77,14 +79,19 @@ func openSpool(dir, admin string) (*spool, error) {
 // Atomic full snapshots bound the complexity of this tiny development store.
 // Stage mutations in a copy so a failed write cannot expose uncommitted changes.
 func (s *spool) commit(id string, change *slot) error {
+	return s.commitMany(map[string]*slot{id: change})
+}
+func (s *spool) commitMany(changes map[string]*slot) error {
 	next := make(map[string]*slot, len(s.slots)+1)
 	for key, value := range s.slots {
 		next[key] = value
 	}
-	if change == nil {
-		delete(next, id)
-	} else {
-		next[id] = change
+	for id, change := range changes {
+		if change == nil {
+			delete(next, id)
+		} else {
+			next[id] = change
+		}
 	}
 	f, err := os.CreateTemp(filepath.Dir(s.file), ".pending-*")
 	if err != nil {
@@ -109,6 +116,15 @@ func (s *spool) commit(id string, change *slot) error {
 func (s *spool) purgeLocked() error {
 	now := s.now().Unix()
 	for key, v := range s.slots {
+		if s.slots[key] == nil { // An expired pair may have removed this slot already.
+			continue
+		}
+		if v.Pair != nil && v.Pair.Claim == "" && v.Pair.Expiry <= now {
+			if err := s.commitMany(map[string]*slot{key: nil, v.Pair.Other: nil}); err != nil {
+				return err
+			}
+			continue
+		}
 		live := make([]record, 0, len(v.Messages))
 		for _, e := range v.Messages {
 			if e.Until > now {
@@ -142,12 +158,16 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	fail := func() { http.Error(w, "storage unavailable", 503) }
+	if s.invites && r.Method == "POST" && (r.URL.Path == "/v2/invite" || r.URL.Path == "/v2/join" || r.URL.Path == "/v2/cancel") {
+		s.pair(w, r, raw, digest)
+		return
+	}
 	if r.Method == "POST" && r.URL.Path == "/v1/slots" {
 		if !matches(s.admin) {
 			w.WriteHeader(403)
 			return
 		}
-		if len(s.slots) >= 32 {
+		if len(s.slots) >= s.capacity() {
 			w.WriteHeader(429)
 			return
 		}
@@ -213,6 +233,10 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail()
 		return
 	}
+	if s.slots[slotID] == nil {
+		w.WriteHeader(410)
+		return
+	}
 	clone := *s.slots[slotID]
 	messages := clone.Messages
 	switch {
@@ -234,7 +258,17 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if len(messages) >= 32 {
+		// Retain the newest retry markers separately from the live queue.
+		if s.invites && len(messages) >= 256 {
+			kept := make([]record, 0, len(messages))
+			for i, e := range messages {
+				if len(e.Bytes) > 0 || i >= len(messages)-128 {
+					kept = append(kept, e)
+				}
+			}
+			messages = kept
+		}
+		if (!s.invites && len(messages) >= 32) || len(messages) >= 256 {
 			w.WriteHeader(429)
 			return
 		}
@@ -277,11 +311,16 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func main() {
 	addr := flag.String("listen", "127.0.0.1:8787", "HTTP address, local development only")
 	dir := flag.String("data", "data", "exclusive spool directory")
+	invites := flag.Bool("invites", false, "enable local mobile invitation service")
 	flag.Parse()
+	if *invites && !strings.HasPrefix(*addr, "127.0.0.1:") {
+		log.Fatal("mobile invitations require loopback")
+	}
 	s, err := openSpool(*dir, os.Getenv("RELAY_ADMIN"))
 	if err != nil {
 		log.Fatal(err)
 	}
+	s.invites = *invites
 	go func() {
 		for range time.Tick(time.Minute) {
 			s.mu.Lock()

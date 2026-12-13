@@ -1,0 +1,301 @@
+package messaging.android
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import messaging.client.*
+
+@Composable
+internal fun Details(vm: ClientModel, state: InboxView) {
+    val c = vm.current
+    val t = vm.currentTopic
+    Header(vm, stringResource(R.string.details))
+    if (c == null || t == null) return
+    ScrollForm {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Avatar(c.name, 56)
+            Title(c.name)
+        }
+        Option(R.string.search_text) {
+            vm.page(Page.CHAT)
+            vm.searching = true
+        }
+        HorizontalDivider()
+        Text(t.label(), fontWeight = FontWeight.Bold)
+        Option(if (t.muted) R.string.unmute else R.string.mute) { vm.perform { mute(c.id, t.id) } }
+        if (!c.hidden && t.id != MAIN) {
+            Option(if (vm.hidden) R.string.unhide_topic else R.string.hide_topic) { vm.hide(true) }
+        }
+        if (!vm.hidden || c.hidden)
+            Option(if (vm.hidden) R.string.unhide_chat else R.string.hide_chat) { vm.hide(false) }
+        if (c.group) {
+            Section(R.string.members)
+            if (c.owner) {
+                Text(state.name + " · " + stringResource(R.string.owner))
+                if (!vm.hidden) Option(R.string.invite_member) { vm.page(Page.MEMBER) }
+            }
+            for (member in c.members) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Avatar(member.name, 36)
+                    Text(member.name, Modifier.weight(1f))
+                    if (!member.active) Small(stringResource(R.string.invited))
+                    if (c.owner)
+                        TextButton({
+                            vm.target = member.id
+                            vm.popup = Popup.EXPEL
+                        }) {
+                            Text(stringResource(R.string.remove_member))
+                        }
+                    else if (member.id == "owner") Small(stringResource(R.string.owner))
+                }
+            }
+            Small(stringResource(R.string.group_info))
+            Option(if (c.owner) R.string.end_group else R.string.leave, true) {
+                vm.popup = Popup.LEAVE
+            }
+        } else {
+            if (c.safety.isNotEmpty()) {
+                Section(R.string.safety_code)
+                SafetyCode(c.safety)
+            }
+            if (!vm.hidden) {
+                Option(R.string.block, true) { vm.popup = Popup.BLOCK }
+                Option(R.string.remove, true) { vm.popup = Popup.REMOVE }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GroupEditor(vm: ClientModel, state: InboxView) {
+    val group = if (vm.page == Page.MEMBER) vm.current else null
+    val candidates =
+        state.chats.filter {
+            !it.group && !it.closed && group?.members?.none { m -> m.id == it.id } != false
+        }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var name by remember { mutableStateOf("") }
+    Header(vm, stringResource(if (group == null) R.string.new_group else R.string.invite_member))
+    ScrollForm {
+        if (group == null) {
+            OutlinedTextField(
+                name,
+                { name = it.take(48) },
+                Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = shape,
+                label = { Text(stringResource(R.string.group_name)) },
+            )
+            Small(stringResource(R.string.group_info))
+        }
+        Section(R.string.choose_people)
+        if (candidates.isEmpty()) Small(stringResource(R.string.no_candidates))
+        for (person in candidates) {
+            val checked = person.id in selected
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable {
+                        if (group == null)
+                            selected = if (checked) selected - person.id else selected + person.id
+                        else
+                            vm.runAction({ inviteMember(group.id, person.id) }) {
+                                vm.page(Page.DETAILS)
+                            }
+                    }
+                    .heightIn(min = 52.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(person.name)
+                Text(person.name, Modifier.weight(1f))
+                if (group == null) Checkbox(checked, null)
+            }
+        }
+        if (group == null)
+            Primary(R.string.create_group, !vm.busy && selected.isNotEmpty() && name.isNotBlank()) {
+                var id = ""
+                val title = name
+                val people = selected
+                vm.runAction({ id = createGroup(title, people) }) {
+                    vm.state?.chats?.find { it.id == id }?.let { vm.open(it) }
+                }
+            }
+    }
+}
+
+@Composable
+internal fun PopupScreen(vm: ClientModel, state: InboxView) {
+    val ctx = LocalContext.current
+    val c = vm.current ?: return
+    val t = vm.currentTopic ?: return
+    val message = t.posts.find { it.id == vm.post }
+    fun close() {
+        vm.popup = null
+        vm.error = 0
+    }
+    val popup = vm.popup ?: return
+    val label =
+        when (popup) {
+            Popup.TOPICS -> R.string.topics
+            Popup.NEW_TOPIC -> R.string.new_topic
+            Popup.ACTION -> R.string.actions
+            Popup.MOVE -> R.string.move
+            Popup.REMOVE -> R.string.remove
+            Popup.BLOCK -> R.string.block
+            Popup.EXPEL -> R.string.remove_member
+            Popup.LEAVE -> if (c.owner) R.string.end_group else R.string.leave
+        }
+    Dialog(onDismissRequest = ::close) {
+        Surface(
+            shape = shape,
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 8.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .45f)),
+        ) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    stringResource(label),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                when (popup) {
+                    Popup.TOPICS,
+                    Popup.MOVE ->
+                        for (topic in c.topics) {
+                            if (popup == Popup.MOVE && topic.id == t.id) continue
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable {
+                                        if (popup == Popup.MOVE && message != null) {
+                                            vm.runAction({
+                                                manage(c.id, t.id, message.id, "move", topic.id)
+                                            }) {
+                                                close()
+                                            }
+                                        } else vm.open(c, topic)
+                                    }
+                                    .heightIn(min = 46.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    topic.label(),
+                                    Modifier.weight(1f),
+                                    color =
+                                        if (topic.id == t.id) MaterialTheme.colorScheme.primary
+                                        else LocalContentColor.current,
+                                )
+                                if (topic.draft.isNotBlank()) Small(stringResource(R.string.draft))
+                                if (topic.unread > 0) Text("  " + topic.unread)
+                            }
+                        }
+                    Popup.NEW_TOPIC -> {
+                        var title by remember { mutableStateOf("") }
+                        var messageText by remember { mutableStateOf("") }
+                        Small(
+                            c.name +
+                                " · " +
+                                stringResource(
+                                    if (c.group) R.string.group_audience else R.string.topic_info
+                                )
+                        )
+                        OutlinedTextField(
+                            title,
+                            { title = it.take(64) },
+                            Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.topic_title)) },
+                            shape = shape,
+                        )
+                        OutlinedTextField(
+                            messageText,
+                            { messageText = it.take(12000) },
+                            Modifier.fillMaxWidth(),
+                            maxLines = 5,
+                            label = { Text(stringResource(R.string.first_message)) },
+                            shape = shape,
+                        )
+                        Primary(
+                            R.string.send,
+                            !vm.busy && title.isNotBlank() && messageText.isNotBlank(),
+                        ) {
+                            vm.sendNow(messageText, title)
+                        }
+                    }
+                    Popup.ACTION ->
+                        if (message != null) {
+                            if (!message.recalled && !c.closed)
+                                Option(R.string.reply) {
+                                    vm.runAction({ reply(c.id, t.id, message.id) }) { close() }
+                                }
+                            if (!message.recalled && state.access == Access.NORMAL)
+                                Option(R.string.copy) {
+                                    ctx.copyLabel(message.text)
+                                    close()
+                                }
+                            if (!message.recalled && message.mine && !c.closed) {
+                                if (c.topics.size > 1)
+                                    Option(R.string.move) { vm.popup = Popup.MOVE }
+                                Option(R.string.recall, true) {
+                                    vm.runAction({ manage(c.id, t.id, message.id, "recall") }) {
+                                        close()
+                                    }
+                                }
+                            }
+                            Option(R.string.delete, true) {
+                                vm.runAction({ manage(c.id, t.id, message.id, "delete") }) {
+                                    close()
+                                }
+                            }
+                        }
+                    else -> {
+                        Small(
+                            when (popup) {
+                                Popup.EXPEL ->
+                                    c.members.firstOrNull { it.id == vm.target }?.name.orEmpty()
+                                Popup.LEAVE ->
+                                    stringResource(
+                                        if (c.owner) R.string.end_info else R.string.leave_info
+                                    )
+                                Popup.BLOCK -> stringResource(R.string.block_info)
+                                else -> stringResource(R.string.remove_info)
+                            }
+                        )
+                        Primary(label, !vm.busy) {
+                            val person = vm.target
+                            vm.runAction({
+                                when (popup) {
+                                    Popup.EXPEL -> expel(c.id, person)
+                                    Popup.LEAVE -> leave(c.id)
+                                    else -> remove(c.id, popup == Popup.BLOCK)
+                                }
+                            }) {
+                                if (popup == Popup.EXPEL) close() else vm.home()
+                            }
+                        }
+                    }
+                }
+                ErrorLine(vm)
+                TextButton(onClick = ::close, modifier = Modifier.align(Alignment.End)) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        }
+    }
+}

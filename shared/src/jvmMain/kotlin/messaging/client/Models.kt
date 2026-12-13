@@ -1,0 +1,282 @@
+package messaging.client
+
+import com.google.gson.Gson
+import java.net.HttpURLConnection
+import java.net.Proxy
+import java.net.URL
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+import java.util.UUID
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+import messaging.relay.Checkpoint
+
+internal val json = Gson()
+
+internal fun id() = UUID.randomUUID().toString()
+
+private val rng = SecureRandom()
+
+private fun random(n: Int) = ByteArray(n).also { rng.nextBytes(it) }
+
+private fun encode(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+
+private const val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+internal fun inviteCode() = (1..12).map { alphabet[rng.nextInt(alphabet.length)] }.joinToString("")
+
+fun cleanCode(input: String) =
+    input.trim().substringAfterLast('/').filterNot { it.isWhitespace() || it == '-' }.uppercase()
+
+fun validCode(code: String) = code.length == 12 && code.all { it in alphabet }
+
+fun prettyCode(code: String) = code.chunked(4).joinToString(" ")
+
+fun link(code: String) = "sprigs://connect/$code"
+
+interface Vault {
+    fun load(): ByteArray?
+
+    fun save(bytes: ByteArray)
+}
+
+class VaultFailure(cause: Throwable) : Exception("Device storage unavailable", cause)
+
+class InvalidInvitation : Exception()
+
+internal fun provision(port: Int, code: String, claimant: String, action: String): String {
+    if (!validCode(code)) throw InvalidInvitation()
+    require(action in setOf("invite", "join", "cancel"))
+    val conn =
+        URL("http://127.0.0.1:$port/v2/$action").openConnection(Proxy.NO_PROXY) as HttpURLConnection
+    try {
+        conn.instanceFollowRedirects = false
+        conn.useCaches = false
+        conn.readTimeout = 5000
+        conn.connectTimeout = 3500
+        conn.requestMethod = "POST"
+        conn.setRequestProperty("Authorization", "Bearer $claimant")
+        conn.setRequestProperty("X-Invitation", code)
+        val status = conn.responseCode
+        if (action == "cancel")
+            return when (status) {
+                204,
+                404 -> "cancelled"
+                409 -> "claimed"
+                else -> throw java.io.IOException("Cancellation unavailable")
+            }
+        when (status) {
+            200 ->
+                return conn.inputStream.bufferedReader().use {
+                    it.readLine().also { line -> require(line.length < 200) }
+                }
+            400,
+            404,
+            409 -> throw InvalidInvitation()
+            else -> throw java.io.IOException("Invitation unavailable")
+        }
+    } finally {
+        conn.disconnect()
+    }
+}
+
+internal class Pins {
+    val salt = random(16)
+    var primary = ""
+    val alternatives = mutableListOf<String>()
+    var attempts = 0
+    var nextTry = 0L
+
+    fun digest(pin: String): String {
+        require(pin.matches(Regex("[0-9]{6,12}")))
+        val spec = PBEKeySpec(pin.toCharArray(), salt, 120000, 256)
+        return try {
+            encode(
+                SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            )
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    fun match(a: String, b: String) = MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
+}
+
+enum class Access {
+    NORMAL,
+    HIDDEN,
+    EMPTY,
+}
+
+enum class Phase {
+    INVITED,
+    VERIFY,
+    WAITING,
+    CONNECTED,
+    CLOSED,
+    BLOCKED,
+}
+
+const val MAIN = "main"
+internal const val OWNER = "owner"
+
+class Post(
+    val id: String = "",
+    val author: String = "",
+    val writer: String = "",
+    var text: String = "",
+    val time: Long = 0,
+    var unread: Boolean = false,
+    var recalled: Boolean = false,
+    var pending: Boolean = false,
+    val mine: Boolean = false,
+    val replyTo: String = "",
+)
+
+class Topic(val id: String = MAIN, var title: String = "") {
+    var draft = ""
+    var replying = ""
+
+    fun quoted(id: String) = if (id.isEmpty()) null else posts.find { it.id == id && !it.recalled }
+
+    var edited = 0L
+    var muted = false
+    var hidden = false
+    val posts = mutableListOf<Post>()
+    val unread
+        get() = posts.count { it.unread }
+
+    val recent
+        get() = maxOf(edited, posts.lastOrNull()?.time ?: 0L)
+}
+
+class Member(val id: String = "", val name: String = "", var active: Boolean = false)
+
+class Chat(val id: String = "", var name: String = "", val group: Boolean = false) {
+    var hidden = false
+    @Transient var safety = ""
+    var joined = true
+    var closed = false
+    var host = ""
+    var me = OWNER
+    val members = mutableListOf<Member>()
+    val topics = mutableListOf(Topic())
+    val owner
+        get() = group && host.isEmpty()
+
+    val unread
+        get() = topics.sumOf { it.unread }
+
+    val newest
+        get() = topics.maxOfOrNull { it.recent } ?: 0L
+
+    fun topic(id: String) = topics.first { it.id == id }
+
+    fun preferred(unreadOnly: Boolean = false): Topic {
+        if (!unreadOnly)
+            topics
+                .filter { it.draft.isNotBlank() }
+                .maxByOrNull { it.edited }
+                ?.let {
+                    return it
+                }
+        return topics.filter { it.unread > 0 }.maxByOrNull { t -> t.posts.last { it.unread }.time }
+            ?: topics.first()
+    }
+}
+
+class Request(
+    val id: String,
+    val name: String,
+    val phase: Phase,
+    val fingerprint: String?,
+    val invite: String?,
+    val expires: Long,
+)
+
+class InboxView(
+    val name: String,
+    val chats: List<Chat>,
+    val requests: List<Request>,
+    val hasPin: Boolean,
+    val deviceLock: Boolean,
+    val access: Access,
+    val offline: Boolean,
+    val revision: Long,
+)
+
+/** Resolve an in-app alert using only public projections. Never signal a hidden or muted topic. */
+fun InboxView.newAlertSince(before: InboxView, chat: String, topic: String): Pair<String, String>? {
+    if (access != Access.NORMAL || before.access != Access.NORMAL) return null
+    return chats
+        .asSequence()
+        .flatMap { c ->
+            c.topics
+                .asSequence()
+                .filter { t ->
+                    !t.muted &&
+                        t.unread > 0 &&
+                        (c.id != chat || t.id != topic) &&
+                        t.unread >
+                            (before.chats
+                                .find { it.id == c.id }
+                                ?.topics
+                                ?.find { it.id == t.id }
+                                ?.unread ?: 0)
+                }
+                .map { t -> Triple(c.id, t.id, t.posts.last { it.unread }.time) }
+        }
+        .maxByOrNull { it.third }
+        ?.let { it.first to it.second }
+}
+
+internal class Event(
+    val type: String = "",
+    val group: String = "",
+    val id: String = "",
+    val topic: String = "",
+    val title: String = "",
+    val body: String = "",
+    val author: String = "",
+    val writer: String = "",
+    val members: List<Member> = emptyList(),
+    val replyTo: String = "",
+)
+
+internal class Contact {
+    val id = id()
+    var setup = ""
+    var state: Checkpoint? = null
+    var invite = ""
+    var expires = 0L
+    var person = ""
+    var name = ""
+    var approving = false
+    var closing = false
+    var blocked = false
+    var removed = false
+    val queue = mutableListOf<Event>()
+    val phase
+        get() =
+            when {
+                blocked -> Phase.BLOCKED
+                state?.ended == true || closing || removed -> Phase.CLOSED
+                state?.approved == true && state?.confirmed == true && person.isNotEmpty() ->
+                    Phase.CONNECTED
+                approving || state?.approved == true -> Phase.WAITING
+                person.isNotEmpty() -> Phase.VERIFY
+                else -> Phase.INVITED
+            }
+}
+
+internal class Account {
+    val version = 1
+    val uid = id()
+    val claimant = encode(random(32))
+    var name = ""
+    var deviceLock = false
+    val pins = Pins()
+    val contacts = mutableListOf<Contact>()
+    val chats = mutableListOf<Chat>()
+}

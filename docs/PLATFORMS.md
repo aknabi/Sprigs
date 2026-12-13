@@ -6,7 +6,7 @@ Keep the six clients in one repository. Share messaging rules in Kotlin Multipla
 
 | Platform | Presentation | Current state | Next gate |
 | --- | --- | --- | --- |
-| Android | Jetpack Compose and Material 3 Adaptive | Installable debug APK with sample inbox and separate encrypted relay test | Verify on a phone and a physical foldable |
+| Android | Jetpack Compose and Material 3 Adaptive | Connected Android alpha with persistent profile, local Go relay, private requests, topics and groups | Verify on a phone and a physical foldable |
 | iOS | SwiftUI and NavigationSplitView | SwiftUI source, framework targets and Swift relay client tested on Linux | Build on macOS and test an iPhone |
 | macOS | The Apple SwiftUI sources with Mac-specific layout and commands | Separate Xcode target, Kotlin targets for Apple silicon and Intel | Verify a Mac build, keyboard navigation, lock and device revocation |
 | Web | HTML, CSS and JavaScript calling the Kotlin/JS core | Tested local simulation | Review origin security, client updates and browser device keys |

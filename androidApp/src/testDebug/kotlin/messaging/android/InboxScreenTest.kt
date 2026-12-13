@@ -16,7 +16,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "en-w390dp-h844dp-port")
 class InboxScreenTest {
-    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+    @get:Rule val ui = createAndroidComposeRule<SampleActivity>()
 
     private fun capture(file: String) {
         val image = ui.runOnIdle { ui.activity.window.decorView.drawToBitmap() }

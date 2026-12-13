@@ -1,0 +1,278 @@
+package messaging.android
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.text.DateFormat
+import java.util.Date
+import messaging.client.*
+
+@Composable
+internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
+    val chat = vm.current
+    val topic = vm.currentTopic
+    if (chat == null || topic == null) {
+        Header(vm, stringResource(R.string.closed))
+        return
+    }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BackButton(vm)
+        Row(
+            Modifier.weight(1f).clickable { vm.page(Page.DETAILS) },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Avatar(chat.name, 38)
+            Text(
+                chat.name,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val details = stringResource(R.string.details)
+        IconButton(
+            { vm.page(Page.DETAILS) },
+            modifier = Modifier.semantics { contentDescription = details },
+        ) {
+            Text("•••", letterSpacing = 2.sp)
+        }
+    }
+    if (!chat.joined && !chat.closed) {
+        ScrollForm {
+            Section(R.string.group_invite)
+            Small(
+                chat.members.firstOrNull()?.name.orEmpty() + " · " + stringResource(R.string.owner)
+            )
+            Small(stringResource(R.string.group_info))
+            Primary(R.string.join, !vm.busy) { vm.runAction({ join(chat.id) }) }
+            Secondary(R.string.decline, !vm.busy) { vm.runAction({ leave(chat.id) }) { vm.home() } }
+        }
+        return
+    }
+    HorizontalDivider()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(
+            { vm.popup = Popup.TOPICS },
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 4.dp),
+        ) {
+            Text(
+                topic.label(),
+                Modifier.weight(1f),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(
+                painterResource(R.drawable.expand),
+                stringResource(R.string.topics),
+                Modifier.size(18.dp),
+            )
+        }
+        if (!chat.closed && (!vm.hidden || chat.hidden))
+            TextButton({ vm.popup = Popup.NEW_TOPIC }) {
+                Text("+ " + stringResource(R.string.new_topic))
+            }
+    }
+    if (state.offline) Small(stringResource(R.string.offline))
+    vm.notice?.let { key ->
+        val sender = state.chats.firstOrNull { it.id == key.first }
+        val destination =
+            sender?.topics?.firstOrNull { it.id == key.second && it.unread > 0 && !it.muted }
+        if (sender != null && destination != null && state.access == Access.NORMAL) {
+            LaunchedEffect(key) {
+                kotlinx.coroutines.delay(4200)
+                if (vm.notice == key) vm.notice = null
+            }
+            Surface(
+                Modifier.fillMaxWidth().clickable { vm.open(sender, destination, true) },
+                shape = shape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Text(
+                    stringResource(R.string.new_message, sender.name, destination.label()),
+                    Modifier.padding(12.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+    val entries = topic.posts.filter { vm.query.isBlank() || it.text.contains(vm.query, true) }
+    val scroll = key(chat.id, topic.id) { rememberLazyListState() }
+    LaunchedEffect(chat.id, topic.id, entries.size, vm.reveal, vm.query) {
+        if (entries.isNotEmpty()) {
+            val index = entries.indexOfFirst { it.id == vm.reveal }
+            scroll.scrollToItem(if (index < 0) entries.lastIndex else index)
+        }
+    }
+    if (vm.searching)
+        OutlinedTextField(
+            vm.query,
+            { vm.query = it },
+            Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text(stringResource(R.string.search_text)) },
+            shape = shape,
+            trailingIcon = {
+                IconButton({
+                    vm.searching = false
+                    vm.query = ""
+                }) {
+                    Text("×")
+                }
+            },
+        )
+    if (entries.isEmpty()) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Small(
+                stringResource(
+                    if (vm.query.isEmpty()) R.string.start_chat else R.string.empty_search
+                )
+            )
+        }
+    } else
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            state = scroll,
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+            contentPadding = PaddingValues(vertical = 10.dp),
+        ) {
+            items(entries, key = { it.id }) { message ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start,
+                ) {
+                    val mine = message.mine
+                    Surface(
+                        Modifier.widthIn(max = 300.dp).clickable {
+                            vm.post = message.id
+                            vm.popup = Popup.ACTION
+                        },
+                        color =
+                            if (mine) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                        shape =
+                            RoundedCornerShape(
+                                16.dp,
+                                16.dp,
+                                if (mine) 4.dp else 16.dp,
+                                if (mine) 16.dp else 4.dp,
+                            ),
+                        border = if (vm.reveal == message.id) BorderStroke(1.dp, citrus) else null,
+                    ) {
+                        Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                            if (chat.group && !mine)
+                                Text(
+                                    message.writer,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            if (!message.recalled)
+                                topic.quoted(message.replyTo)?.let { original ->
+                                    Text(
+                                        original.writer + " · " + original.text,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = LocalContentColor.current.copy(alpha = .78f),
+                                    )
+                                    HorizontalDivider(
+                                        Modifier.padding(vertical = 5.dp),
+                                        color = LocalContentColor.current.copy(alpha = .22f),
+                                    )
+                                }
+                            Text(
+                                if (message.recalled) stringResource(R.string.recalled)
+                                else message.text,
+                                fontSize = 16.sp,
+                                lineHeight = 22.sp,
+                            )
+                            Text(
+                                DateFormat.getTimeInstance(DateFormat.SHORT)
+                                    .format(Date(message.time)) +
+                                    (if (message.pending)
+                                        " · " + stringResource(R.string.pending_send)
+                                    else ""),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LocalContentColor.current.copy(alpha = .78f),
+                                modifier = Modifier.align(Alignment.End),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    if (!chat.closed)
+        topic.quoted(topic.replying)?.let { original ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        original.writer,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        original.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                TextButton({ vm.perform { reply(chat.id, topic.id, "") } }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        }
+    if (chat.closed) Small(stringResource(R.string.closed), Modifier.padding(12.dp))
+    else
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                vm.draft,
+                { if (it.length <= 12000) vm.edit(it) },
+                Modifier.weight(1f),
+                shape = shape,
+                maxLines = 4,
+                placeholder = { Text(stringResource(R.string.send_hint)) },
+            )
+            FilledIconButton(
+                { vm.sendNow(vm.draft) },
+                enabled = vm.draft.isNotBlank() && !vm.busy,
+                modifier = Modifier.size(48.dp),
+                colors =
+                    IconButtonDefaults.filledIconButtonColors(
+                        containerColor = citrus,
+                        contentColor = ink,
+                    ),
+            ) {
+                Icon(
+                    painterResource(R.drawable.send_arrow),
+                    stringResource(R.string.send),
+                    Modifier.size(25.dp),
+                )
+            }
+        }
+}

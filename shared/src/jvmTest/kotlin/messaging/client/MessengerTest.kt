@@ -1,0 +1,232 @@
+package messaging.client
+
+import java.net.ServerSocket
+import java.net.Socket
+import java.nio.file.Files
+import java.util.UUID
+import kotlin.test.*
+
+class MessengerTest {
+    private class Memory : Vault {
+        var data: ByteArray? = null
+        var fail = false
+
+        override fun load() = data
+
+        override fun save(bytes: ByteArray) {
+            check(!fail)
+            data = bytes
+        }
+    }
+
+    @Test
+    fun profilePinsAndReopen() {
+        val store = Memory()
+        val account = Messenger(store)
+        assertTrue(account.view().chats.isEmpty())
+        assertFails { account.profile("   ") }
+        account.profile("Alex")
+        account.setPin("123456")
+        assertFalse(account.unlock("123457"))
+        assertTrue(account.unlock("123456"))
+        account.addAlternate("345678")
+        account.addAlternate("345678")
+        account.addAlternate("654321")
+        val next = Messenger(store)
+        assertEquals("Alex", next.view().name)
+        assertEquals(Access.NORMAL, next.view().access)
+        assertTrue(next.unlock("654321"))
+        assertEquals(Access.EMPTY, next.view().access)
+        assertTrue(next.view().chats.isEmpty())
+        next.addAlternate("123453")
+        next.lock()
+        assertTrue(next.unlock("123453"))
+        assertEquals(Access.EMPTY, next.view().access)
+        next.lock()
+        assertTrue(next.unlock("345678"))
+    }
+
+    @Test
+    fun threeInstallations() {
+        val executable = System.getenv("SPRIGS_GO_TEST_RELAY") ?: error("Set SPRIGS_GO_TEST_RELAY")
+        val directory = Files.createTempDirectory("sprigs-native").toFile()
+        val port = ServerSocket(0).use { it.localPort }
+        val server =
+            ProcessBuilder(
+                    executable,
+                    "-invites",
+                    "-listen",
+                    "127.0.0.1:$port",
+                    "-data",
+                    directory.path,
+                )
+                .apply { environment()["RELAY_ADMIN"] = UUID.randomUUID().toString() }
+                .start()
+        try {
+            for (i in 0..50) {
+                try {
+                    Socket("127.0.0.1", port).close()
+                    break
+                } catch (_: Exception) {
+                    Thread.sleep(50)
+                }
+            }
+            val asave = Memory()
+            val bsave = Memory()
+            var a = Messenger(asave, port)
+            var b = Messenger(bsave, port)
+            val c = Messenger(Memory(), port)
+            a.profile("Alex")
+            b.profile("Hans")
+            c.profile("Mina")
+            val cancelled = a.invite()
+            val oldCode = a.view().requests.single().invite!!
+            a.remove(cancelled)
+            a.sync()
+            assertFailsWith<InvalidInvitation> { b.connect(oldCode) }
+            fun pair(other: Messenger): Pair<String, String> {
+                val x = a.invite()
+                val code = a.view().requests.first { it.id == x }.invite!!
+                assertFails { a.connect(code) }
+                val y = other.connect(link(code))
+                assertFails { other.connect(code) }
+                assertFails { a.approve(x) }
+                repeat(3) {
+                    a.sync()
+                    other.sync()
+                }
+                val aReq = a.view().requests.first { it.id == x }
+                val bReq = other.view().requests.first { it.id == y }
+                assertNotNull(aReq.fingerprint)
+                assertEquals(aReq.fingerprint, bReq.fingerprint)
+                a.approve(x)
+                a.sync()
+                other.sync()
+                assertFalse(other.view().chats.any { it.id == y })
+                assertFails { other.send(y, MAIN, "Unauthorized") }
+                other.approve(y)
+                other.sync()
+                a.sync()
+                assertTrue(a.view().chats.any { it.id == x })
+                return x to y
+            }
+            val (hans, alex) = pair(b)
+            a.draft(hans, MAIN, "An unfinished reply")
+            val t = a.send(hans, MAIN, "Meet by the canal?", "Next week")
+            a = Messenger(asave, port)
+            assertEquals("An unfinished reply", a.view().chats.single().preferred().draft)
+            a.sync()
+            bsave.fail = true
+            assertFailsWith<VaultFailure> { b.sync() }
+            bsave.fail = false
+            b = Messenger(bsave, port)
+            b.sync()
+            b.sync()
+            assertEquals(1, b.view().chats.single().unread)
+            assertEquals(
+                "Meet by the canal?",
+                b.view().chats.single().preferred().posts.single().text,
+            )
+            b.read(alex, t)
+            val original = b.view().chats.single().topic(t).posts.single().id
+            b.reply(alex, t, original)
+            b.send(alex, t, "Thursday 🥤")
+            val before = a.view()
+            b.sync()
+            a.sync()
+            assertEquals(hans to t, a.view().newAlertSince(before, hans, MAIN))
+            a.mute(hans, t)
+            assertNull(a.view().newAlertSince(before, hans, MAIN))
+            a.mute(hans, t)
+            val discussion = a.view().chats.single().topic(t)
+            assertEquals(original, discussion.quoted(discussion.posts.last().replyTo)?.id)
+            val post = discussion.posts.first()
+            a.manage(hans, t, post.id, "move", MAIN)
+            a.sync()
+            b.sync()
+            assertNull(b.view().chats.single().topic(t).quoted(original))
+            assertEquals(post.id, b.view().chats.single().topic(MAIN).posts.single().id)
+            a.manage(hans, MAIN, post.id, "recall")
+            a.sync()
+            b.sync()
+            assertTrue(b.view().chats.single().topic(MAIN).posts.single().recalled)
+            a.setPin("123456")
+            a.hide(hans, t)
+            val visible = a.view()
+            b.send(alex, t, "Invisible")
+            b.sync()
+            a.sync()
+            assertNull(a.view().newAlertSince(visible, hans, MAIN))
+            assertEquals(0, a.view().chats.single().unread)
+            assertFalse(a.view().chats.single().topics.any { it.id == t })
+            assertTrue(a.unlock("123456"))
+            assertEquals("Invisible", a.view().chats.single().topic(t).posts.last().text)
+            a.addAlternate("459612")
+            a = Messenger(asave, port)
+            assertTrue(a.unlock("459612"))
+            assertTrue(a.view().chats.isEmpty())
+            a.lock()
+            assertTrue(a.unlock("123456"))
+            assertEquals("Invisible", a.view().chats.single().topic(t).posts.last().text)
+            a.hide(hans, t)
+            a.lock()
+            val (mina, _) = pair(c)
+            val group = a.createGroup("Friends", setOf(hans, mina))
+            a.sync()
+            b.sync()
+            c.sync()
+            assertFails { b.send(group, MAIN, "Too soon") }
+            b.join(group)
+            c.join(group)
+            repeat(3) {
+                b.sync()
+                c.sync()
+                a.sync()
+            }
+            assertEquals(1, b.view().chats.count { !it.group })
+            assertFails { b.inviteMember(group, alex) }
+            b.send(group, MAIN, "A group message")
+            b.sync()
+            a.sync()
+            c.sync()
+            assertEquals(
+                "Hans",
+                c.view().chats.single { it.group }.topic(MAIN).posts.single().writer,
+            )
+            assertEquals(1, c.view().chats.count { !it.group })
+            a.expel(group, mina)
+            a.sync()
+            c.sync()
+            assertFails { c.send(group, MAIN, "No longer a member") }
+            a.remove(hans, true)
+            a.sync()
+            b.sync()
+            assertTrue(b.view().chats.first { it.id == alex }.closed)
+            assertFails { b.send(alex, MAIN, "Blocked") }
+            assertEquals(Phase.BLOCKED, a.view().requests.single { it.id == hans }.phase)
+            val repeatInvite = b.invite()
+            val repeatCode = b.view().requests.single { it.id == repeatInvite }.invite!!
+            val rejected = a.connect(repeatCode)
+            repeat(4) {
+                a.sync()
+                b.sync()
+            }
+            assertTrue(a.view().chats.none { it.id == rejected })
+            assertTrue(a.view().requests.none { it.id == rejected })
+            assertFails { a.approve(rejected) }
+            a.unblock(hans)
+            assertTrue(a.view().requests.none { it.id == hans })
+            val spool = directory.resolve("spool.json").readText()
+            for (text in listOf("Hans", "Invisible", "A group message", "Next week")) assertFalse(
+                spool.contains(text)
+            )
+            println(
+                "PASS three installations, consent, restart, failed commit, topics, groups, hidden messages and block"
+            )
+        } finally {
+            server.destroy()
+            server.waitFor()
+            directory.deleteRecursively()
+        }
+    }
+}

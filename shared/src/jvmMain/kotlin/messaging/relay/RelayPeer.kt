@@ -6,6 +6,7 @@ import java.net.HttpURLConnection
 import java.net.Proxy
 import java.net.URL
 import java.security.KeyFactory
+import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -13,37 +14,58 @@ import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import java.security.spec.ECPoint
 import java.security.spec.ECPublicKeySpec
+import java.security.spec.PKCS8EncodedKeySpec
+import java.security.spec.X509EncodedKeySpec
 import javax.crypto.Cipher
 import javax.crypto.KeyAgreement
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-// See protocol/PAIR.md. One process-local test session. No private-key serialization.
+// See protocol/PAIR.md for the disposable peer and protocol/MOBILE.md for the durable mode.
 data class PeerText(val outgoing: Boolean, val topic: String, val body: String)
+
 data class PeerView(
-    val fingerprint: String?, val approved: Boolean, val confirmed: Boolean,
-    val pending: Boolean, val messages: List<PeerText>
+    val fingerprint: String?,
+    val approved: Boolean,
+    val confirmed: Boolean,
+    val pending: Boolean,
+    val messages: List<PeerText>,
 ) {
-    val ready get() = approved && confirmed
+    val ready
+        get() = approved && confirmed
 }
 
 private val identifier = Regex("[0-9a-f]{32}")
 private val bearer = Regex("[A-Za-z0-9_-]{43}")
 private val random = SecureRandom()
+
 private fun randomBytes(n: Int) = ByteArray(n).also { random.nextBytes(it) }
-private fun ByteArray.hex() = joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
+
+private fun ByteArray.hex() =
+    joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
+
 private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
+
 private fun BigInteger.coordinate() = (ByteArray(32) + toByteArray()).takeLast(32).toByteArray()
-private fun hmac(key: ByteArray, data: ByteArray) = Mac.getInstance("HmacSHA256").run {
-    init(SecretKeySpec(key, "HmacSHA256"))
-    doFinal(data)
-}
 
-private class Packet(val id: String, val bytes: ByteArray)
-private class Upload(val packet: Packet, val text: PeerText? = null, val approval: Boolean = false)
+private fun hmac(key: ByteArray, data: ByteArray) =
+    Mac.getInstance("HmacSHA256").run {
+        init(SecretKeySpec(key, "HmacSHA256"))
+        doFinal(data)
+    }
 
-// The only destination is a loopback port. A setup code cannot supply a URL or redirect credentials.
+class Packet(val id: String, val bytes: ByteArray)
+
+class Upload(
+    val packet: Packet,
+    val text: PeerText? = null,
+    val approval: Boolean = false,
+    val introduction: String? = null,
+)
+
+// The only destination is a loopback port. A setup code cannot supply a URL or redirect
+// credentials.
 private class Mailboxes(code: String, port: Int) {
     val mine: String
     val theirs: String
@@ -74,7 +96,8 @@ private class Mailboxes(code: String, port: Int) {
             connection.setRequestProperty("Accept-Encoding", "identity")
             connection.setRequestProperty("Authorization", "Bearer " + if (put) writer else reader)
             connection.setRequestProperty("X-Slot", if (put) theirs else mine)
-            if (method == "POST") connection.setRequestProperty("X-Envelope-ID", checkNotNull(packet).id)
+            if (method == "POST")
+                connection.setRequestProperty("X-Envelope-ID", checkNotNull(packet).id)
             if (put) {
                 val data = checkNotNull(packet).bytes
                 connection.doOutput = true
@@ -84,62 +107,144 @@ private class Mailboxes(code: String, port: Int) {
             }
             val status = connection.responseCode
             if (status == 204 || (put && status == 201)) return null
-            if (method != "GET" || status != 200) throw IOException("Mailbox request failed ($status)")
-            val id = connection.getHeaderField("X-Envelope-ID") ?: throw IOException("Missing envelope ID")
+            if (method != "GET" || status != 200)
+                throw IOException("Mailbox request failed ($status)")
+            val id =
+                connection.getHeaderField("X-Envelope-ID")
+                    ?: throw IOException("Missing envelope ID")
             require(identifier.matches(id))
-            val data = connection.inputStream.use { stream ->
-                val buf = ByteArray(65537)
-                var n = 0
-                while (n < buf.size) {
-                    val count = stream.read(buf, n, buf.size - n)
-                    if (count < 0) break
-                    n += count
+            val data =
+                connection.inputStream.use { stream ->
+                    val buf = ByteArray(65537)
+                    var n = 0
+                    while (n < buf.size) {
+                        val count = stream.read(buf, n, buf.size - n)
+                        if (count < 0) break
+                        n += count
+                    }
+                    require(n in 1..65536)
+                    buf.copyOf(n)
                 }
-                require(n in 1..65536)
-                buf.copyOf(n)
-            }
             return Packet(id, data)
         } finally {
             connection.disconnect()
         }
     }
 
-    fun upload(packet: Packet) { request("PUT", "envelopes/" + packet.id, packet) }
+    fun upload(packet: Packet) {
+        request("PUT", "envelopes/" + packet.id, packet)
+    }
+
     fun next() = request("GET", "envelopes")
-    fun acknowledge(packet: Packet) { request("POST", "ack", packet) }
+
+    fun acknowledge(packet: Packet) {
+        request("POST", "ack", packet)
+    }
 }
 
-class RelayPeer(setupCode: String, port: Int = 8787) {
-    private val boxes = Mailboxes(setupCode, port)
-    private val keys = KeyPairGenerator.getInstance("EC").run {
-        initialize(ECGenParameterSpec("secp256r1"))
-        generateKeyPair()
-    }
-    private val publicKey = keys.public as ECPublicKey
-    private val hello = publicKey.w.let { byteArrayOf(4) + it.affineX.coordinate() + it.affineY.coordinate() }
-    private var pending: Upload? = Upload(Packet(randomBytes(16).hex(), byteArrayOf(1) + hello))
-    private var fingerprint: String? = null
-    private var secret: ByteArray? = null
-    private val messages = mutableListOf<PeerText>()
-    private val accepted = mutableMapOf<String, ByteArray>()
-    private var approved = false
-    private var confirmed = false
+// Serialized only inside the protected device vault. Never log or send a checkpoint.
+class Checkpoint(
+    val privateKey: ByteArray,
+    val publicKey: ByteArray,
+    val pending: Upload?,
+    val fingerprint: String?,
+    val secret: ByteArray?,
+    val approved: Boolean,
+    val confirmed: Boolean,
+    val accepted: Map<String, ByteArray>,
+    val theirName: String?,
+    val sentName: String?,
+    val ended: Boolean,
+)
 
-    @Synchronized fun view() = PeerView(fingerprint, approved, confirmed, pending != null, messages.toList())
+class RelayPeer(
+    setupCode: String,
+    port: Int = 8787,
+    saved: Checkpoint? = null,
+    private val checkpoint: ((Checkpoint) -> Unit)? = null,
+    private val receiveText: ((PeerText) -> Unit)? = null,
+    private val sentText: ((PeerText) -> Unit)? = null,
+) {
+    private val boxes = Mailboxes(setupCode, port)
+    private val keys =
+        if (saved != null)
+            KeyFactory.getInstance("EC").run {
+                KeyPair(
+                    generatePublic(X509EncodedKeySpec(saved.publicKey)),
+                    generatePrivate(PKCS8EncodedKeySpec(saved.privateKey)),
+                )
+            }
+        else
+            KeyPairGenerator.getInstance("EC").run {
+                initialize(ECGenParameterSpec("secp256r1"))
+                generateKeyPair()
+            }
+    private val publicKey = keys.public as ECPublicKey
+    private val hello =
+        publicKey.w.let { byteArrayOf(4) + it.affineX.coordinate() + it.affineY.coordinate() }
+    private var pending: Upload? =
+        if (saved != null) saved.pending
+        else Upload(Packet(randomBytes(16).hex(), byteArrayOf(1) + hello))
+    private var fingerprint: String? = saved?.fingerprint
+    private var secret: ByteArray? = saved?.secret
+    private val messages = mutableListOf<PeerText>()
+    private val accepted = saved?.accepted?.toMutableMap() ?: mutableMapOf<String, ByteArray>()
+    private var approved = saved?.approved ?: false
+    private var confirmed = saved?.confirmed ?: false
+    private var theirName = saved?.theirName
+    private var sentName = saved?.sentName
+    private var ended = saved?.ended ?: false
+
+    fun snapshot() =
+        Checkpoint(
+            keys.private.encoded,
+            keys.public.encoded,
+            pending,
+            fingerprint,
+            secret,
+            approved,
+            confirmed,
+            accepted.toMap(),
+            theirName,
+            sentName,
+            ended,
+        )
+
+    private fun commit() {
+        checkpoint?.invoke(snapshot())
+    }
+
+    private fun enqueue(item: Upload) {
+        check(pending == null && !ended)
+        pending = item
+        commit()
+        flush()
+    }
+
+    @Synchronized
+    fun view() = PeerView(fingerprint, approved, confirmed, pending != null, messages.toList())
 
     private fun establish(peer: ByteArray) {
-        require(secret == null && peer.size == 65 && peer[0] == 4.toByte() && !peer.contentEquals(hello))
-        val point = ECPoint(BigInteger(1, peer.copyOfRange(1, 33)), BigInteger(1, peer.copyOfRange(33, 65)))
+        require(
+            secret == null && peer.size == 65 && peer[0] == 4.toByte() && !peer.contentEquals(hello)
+        )
+        val point =
+            ECPoint(BigInteger(1, peer.copyOfRange(1, 33)), BigInteger(1, peer.copyOfRange(33, 65)))
         val spec = ECPublicKeySpec(point, publicKey.params)
         val other = KeyFactory.getInstance("EC").generatePublic(spec)
-        val shared = KeyAgreement.getInstance("ECDH").run {
-            init(keys.private)
-            doPhase(other, true)
-            generateSecret()
-        }
+        val shared =
+            KeyAgreement.getInstance("ECDH").run {
+                init(keys.private)
+                doPhase(other, true)
+                generateSecret()
+            }
         val a = boxes.mine.encodeToByteArray() + hello
         val b = boxes.theirs.encodeToByteArray() + peer
-        val salt = sha256("Sprigs/pair/v1".encodeToByteArray() + if (boxes.mine < boxes.theirs) a + b else b + a)
+        val salt =
+            sha256(
+                "Sprigs/pair/v1".encodeToByteArray() +
+                    if (boxes.mine < boxes.theirs) a + b else b + a
+            )
         try {
             require(shared.size == 32)
             secret = hmac(salt, shared) // HKDF-Extract
@@ -150,13 +255,17 @@ class RelayPeer(setupCode: String, port: Int = 8787) {
     }
 
     private fun crypt(id: String, nonce: ByteArray, data: ByteArray, sending: Boolean): ByteArray {
-        val route = if (sending) "${boxes.mine}/${boxes.theirs}" else "${boxes.theirs}/${boxes.mine}"
+        val route =
+            if (sending) "${boxes.mine}/${boxes.theirs}" else "${boxes.theirs}/${boxes.mine}"
         val aad = "Sprigs/envelope/v1/$route/$id".encodeToByteArray()
         val key = hmac(checkNotNull(secret), aad + byteArrayOf(1)) // HKDF-Expand, one SHA-256 block
         try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(if (sending) Cipher.ENCRYPT_MODE else Cipher.DECRYPT_MODE,
-                SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+            cipher.init(
+                if (sending) Cipher.ENCRYPT_MODE else Cipher.DECRYPT_MODE,
+                SecretKeySpec(key, "AES"),
+                GCMParameterSpec(128, nonce),
+            )
             cipher.updateAAD(aad)
             return cipher.doFinal(data)
         } finally {
@@ -175,24 +284,26 @@ class RelayPeer(setupCode: String, port: Int = 8787) {
         val item = pending ?: return
         boxes.upload(item.packet)
         if (item.approval) approved = true
-        item.text?.let { messages.add(it) }
+        item.introduction?.let { sentName = it }
+        item.text?.let { if (sentText == null) messages.add(it) else sentText.invoke(it) }
         pending = null
+        commit()
     }
 
-    @Synchronized fun approve() {
+    @Synchronized
+    fun approve() {
         check(!approved && pending == null && fingerprint != null)
-        pending = Upload(seal(byteArrayOf(1)), approval = true)
-        flush()
+        enqueue(Upload(seal(byteArrayOf(1)), approval = true))
     }
 
-    @Synchronized fun send(topic: String, body: String) {
+    @Synchronized
+    fun send(topic: String, body: String) {
         check(approved && confirmed && pending == null)
         val name = topic.encodeToByteArray(throwOnInvalidSequence = true)
         val text = body.encodeToByteArray(throwOnInvalidSequence = true)
         require(name.size <= 128 && text.size in 1..16384 && body.isNotBlank())
         val payload = byteArrayOf(2, name.size.toByte()) + name + text
-        pending = Upload(seal(payload), PeerText(true, topic, body))
-        flush()
+        enqueue(Upload(seal(payload), PeerText(true, topic, body)))
     }
 
     private fun receive(packet: Packet) {
@@ -202,13 +313,26 @@ class RelayPeer(setupCode: String, port: Int = 8787) {
             require(it.contentEquals(digest))
             return // An earlier ACK was lost.
         }
-        require(accepted.size < 256)
+        require(accepted.size < (if (checkpoint == null) 256 else 16384))
         when (wire.first().toInt()) {
             1 -> establish(wire.copyOfRange(1, wire.size))
             2 -> {
                 require(wire.size in 30..16543)
-                val data = crypt(packet.id, wire.copyOfRange(1, 13), wire.copyOfRange(13, wire.size), false)
-                if (data.contentEquals(byteArrayOf(1))) {
+                val data =
+                    crypt(
+                        packet.id,
+                        wire.copyOfRange(1, 13),
+                        wire.copyOfRange(13, wire.size),
+                        false,
+                    )
+                if (checkpoint != null && data.contentEquals(byteArrayOf(4))) {
+                    ended = true
+                } else if (checkpoint != null && data[0].toInt() == 3) {
+                    require(data.size in 2..161)
+                    val name = data.decodeToString(1, data.size, throwOnInvalidSequence = true)
+                    require(name.isNotBlank() && name.none { it.isISOControl() })
+                    theirName = name
+                } else if (data.contentEquals(byteArrayOf(1))) {
                     require(!confirmed)
                     confirmed = true
                 } else {
@@ -218,21 +342,43 @@ class RelayPeer(setupCode: String, port: Int = 8787) {
                     val topic = data.decodeToString(2, split, throwOnInvalidSequence = true)
                     val text = data.decodeToString(split, data.size, throwOnInvalidSequence = true)
                     require(text.isNotBlank())
-                    messages.add(PeerText(false, topic, text))
+                    val event = PeerText(false, topic, text)
+                    if (receiveText == null) messages.add(event) else receiveText.invoke(event)
                 }
             }
             else -> throw IllegalArgumentException("Invalid envelope")
         }
         accepted[packet.id] = digest
+        commit()
     }
 
-    @Synchronized fun sync() {
+    @Synchronized
+    fun disconnect() {
+        check(checkpoint != null)
+        // Do not retry an unsent message, introduction or approval after a local block.
+        pending = null
+        if (secret != null && !ended) enqueue(Upload(seal(byteArrayOf(4))))
+    }
+
+    private fun introduce(name: String?) {
+        if (checkpoint != null && name != null && sentName != name && secret != null && !ended) {
+            val bytes = name.encodeToByteArray(throwOnInvalidSequence = true)
+            require(bytes.size in 1..160)
+            enqueue(Upload(seal(byteArrayOf(3) + bytes), introduction = name))
+        }
+    }
+
+    @Synchronized
+    fun sync(profileName: String? = null) {
         flush()
+        introduce(profileName)
         repeat(32) {
             val packet = boxes.next() ?: return
             receive(packet)
-            // This isolated lab acknowledges in-memory acceptance only. See protocol/PAIR.md.
+            // The durable client has committed the event, deduplication marker and any fan-out.
             boxes.acknowledge(packet)
+            if (ended) return
+            introduce(profileName)
         }
     }
 }

@@ -1,0 +1,290 @@
+package messaging.android
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.text.DateFormat
+import java.util.Date
+import messaging.client.*
+
+@Composable
+internal fun Inbox(vm: ClientModel, state: InboxView) {
+    val privateMode = state.access != Access.NORMAL
+    val requests = state.requests.filter { it.phase != Phase.BLOCKED }
+    val empty = state.chats.isEmpty() && requests.isEmpty()
+    if (privateMode) {
+        Header(vm, stringResource(R.string.hidden_chats))
+    } else {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 70.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Brand()
+            Spacer(Modifier.weight(1f))
+            val newLabel = stringResource(R.string.new_chat)
+            val settings = stringResource(R.string.settings)
+            if (!empty)
+                IconButton(
+                    onClick = { vm.page(Page.ADD) },
+                    Modifier.semantics { contentDescription = newLabel },
+                ) {
+                    Text("+", fontSize = 30.sp, color = MaterialTheme.colorScheme.primary)
+                }
+            Box(Modifier.semantics { contentDescription = settings }) {
+                Avatar(state.name, 40) { vm.page(Page.SETTINGS) }
+            }
+        }
+        if (state.offline) Small(stringResource(R.string.offline), Modifier.padding(bottom = 8.dp))
+        if (empty) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 52.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Avatar(state.name, 70)
+                Title(stringResource(R.string.empty_title))
+                Small(stringResource(R.string.empty_intro))
+                Spacer(Modifier.height(6.dp))
+                Primary(R.string.invite, !vm.busy) { vm.connect(null) }
+                Secondary(R.string.redeem, !vm.busy) { vm.page(Page.ENTER) }
+                if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            return
+        }
+    }
+    val query = vm.inboxQuery.trim()
+    val main = stringResource(R.string.main)
+    val filtered =
+        state.chats.filter { c ->
+            c.name.contains(query, true) ||
+                c.topics.any { (if (it.id == MAIN) main else it.title).contains(query, true) }
+        }
+    LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        if (!empty)
+            item {
+                OutlinedTextField(
+                    vm.inboxQuery,
+                    { vm.inboxQuery = it },
+                    Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = shape,
+                    placeholder = { Text(stringResource(R.string.search)) },
+                    trailingIcon =
+                        if (query.isEmpty()) null
+                        else {
+                            { IconButton({ vm.inboxQuery = "" }) { Text("×", fontSize = 24.sp) } }
+                        },
+                )
+            }
+        if (empty && privateMode)
+            item {
+                Small(stringResource(R.string.private_empty), Modifier.padding(vertical = 26.dp))
+            }
+        if (requests.isNotEmpty() && query.isEmpty()) {
+            item { Section(R.string.requests) }
+            items(requests, key = { it.id }) { request ->
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clickable {
+                            vm.selection = request.id
+                            vm.page(Page.REQUEST)
+                        }
+                        .heightIn(min = 64.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (request.name.isNotEmpty()) Avatar(request.name)
+                    else
+                        Surface(
+                            Modifier.size(42.dp),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) { Text("+", fontSize = 24.sp) }
+                        }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            request.name.ifBlank { stringResource(R.string.pending) },
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Small(
+                            when (request.phase) {
+                                Phase.VERIFY -> stringResource(R.string.verify_contact)
+                                Phase.WAITING -> stringResource(R.string.waiting)
+                                Phase.CLOSED -> stringResource(R.string.closed)
+                                else ->
+                                    request.invite?.let(::prettyCode)
+                                        ?: stringResource(R.string.waiting_invite)
+                            }
+                        )
+                    }
+                    Icon(painterResource(R.drawable.arrow), null, Modifier.size(18.dp))
+                }
+            }
+        }
+        for (isGroup in listOf(false, true)) {
+            val rows = filtered.filter { it.group == isGroup }
+            if (rows.isNotEmpty()) {
+                item { Section(if (isGroup) R.string.groups else R.string.people) }
+                items(rows, key = { it.id }) { chat -> Person(vm, chat) }
+            }
+        }
+        if (filtered.isEmpty() && query.isNotEmpty())
+            item { Small(stringResource(R.string.empty_search), Modifier.padding(top = 22.dp)) }
+        if (privateMode)
+            item {
+                Spacer(Modifier.height(36.dp))
+                // Both empty states expose the same controls. No count or existing-PIN indicator.
+                TextButton(onClick = { vm.pin(PinMode.ALTERNATE) }) {
+                    Text(stringResource(R.string.pin_alt))
+                }
+            }
+    }
+}
+
+@Composable
+private fun Person(vm: ClientModel, c: Chat) {
+    val expand = c.id in vm.expanded || vm.inboxQuery.isNotBlank()
+    val preferred = c.preferred()
+    val recent = c.topics.maxByOrNull { it.recent } ?: preferred
+    val message = recent.posts.lastOrNull()
+    val preview =
+        when {
+            c.closed -> stringResource(R.string.closed)
+            !c.joined -> stringResource(R.string.group_invite)
+            preferred.draft.isNotBlank() -> stringResource(R.string.draft) + " · " + preferred.draft
+            message == null -> stringResource(R.string.start_chat)
+            else ->
+                (if (recent.id == MAIN) "" else recent.title + " · ") +
+                    (if (message.recalled) stringResource(R.string.recalled) else message.text)
+        }
+    Column {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 72.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.weight(1f).clickable { vm.open(c) }.padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Avatar(c.name, 46)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            c.name,
+                            Modifier.weight(1f),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (c.newest > 0)
+                            Text(
+                                DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(c.newest)),
+                                fontSize = 11.sp,
+                                color = LocalContentColor.current.copy(alpha = .65f),
+                            )
+                    }
+                    Text(
+                        preview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color =
+                            if (c.unread > 0 || !c.joined || preferred.draft.isNotBlank())
+                                MaterialTheme.colorScheme.primary
+                            else LocalContentColor.current.copy(alpha = .67f),
+                    )
+                }
+            }
+            if (c.unread > 0) {
+                val description = stringResource(R.string.latest_unread)
+                IconButton(
+                    { vm.open(c, c.preferred(true), true) },
+                    Modifier.semantics { contentDescription = description },
+                ) {
+                    Surface(color = citrus, contentColor = ink, shape = CircleShape) {
+                        Text(
+                            c.unread.toString(),
+                            Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            if (c.joined)
+                IconButton(
+                    { vm.expanded = if (expand) vm.expanded - c.id else vm.expanded + c.id },
+                    Modifier.width(38.dp),
+                ) {
+                    Icon(
+                        painterResource(if (expand) R.drawable.expand else R.drawable.arrow),
+                        stringResource(if (expand) R.string.hide_topics else R.string.show_topics),
+                        Modifier.size(18.dp),
+                    )
+                }
+        }
+        if (expand && c.joined)
+            for (topic in c.topics) {
+                if (
+                    vm.inboxQuery.isNotBlank() &&
+                        !c.name.contains(vm.inboxQuery, true) &&
+                        !topic.label().contains(vm.inboxQuery, true)
+                )
+                    continue
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clickable { vm.open(c, topic) }
+                        .padding(start = 58.dp, end = 16.dp)
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        topic.label(),
+                        Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (topic.draft.isNotBlank())
+                        Icon(
+                            painterResource(R.drawable.draft),
+                            stringResource(R.string.draft),
+                            Modifier.size(16.dp),
+                        )
+                    if (topic.muted)
+                        Icon(
+                            painterResource(R.drawable.bell_off),
+                            stringResource(R.string.muted),
+                            Modifier.size(16.dp),
+                        )
+                    if (topic.unread > 0)
+                        Text(
+                            topic.unread.toString(),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                }
+            }
+        HorizontalDivider(
+            Modifier.padding(start = 58.dp),
+            color = LocalContentColor.current.copy(alpha = .1f),
+        )
+    }
+}

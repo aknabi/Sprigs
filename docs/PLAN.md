@@ -1,6 +1,6 @@
 # Implementation plan
 
-The first product milestone is an encrypted two-person exchange across an iPhone and Android phone. The separate [relay test](../protocol/PAIR.md) has passed Android simulations and a Kotlin-to-Swift exchange on Linux. The normal inbox still uses sample data. Each stage below ends with an observable result. No calendar estimates are assumed.
+The first product milestone is an encrypted two-person exchange across an iPhone and Android phone. The separate [relay test](../protocol/PAIR.md) has passed Android simulations and a Kotlin-to-Swift exchange on Linux. The Android launcher uses a [persistent connected inbox](../protocol/MOBILE.md). Apple and web still use sample data. Each stage below ends with an observable result. No calendar estimates are assumed.
 
 | Order | Work and ownership | Completion gate |
 | --- | --- | --- |
@@ -23,6 +23,19 @@ The first product milestone is an encrypted two-person exchange across an iPhone
 - Prototype an ESP-IDF relay after the mailbox contract stabilizes. Use the actual board’s Wi-Fi companion or Ethernet interface. Keep resource and wear limits explicit.
 - Retain the native shells for iOS and Android and a browser client. Keep branding, language and stable identifiers separate. No live calling is planned.
 - For hosting on GCP or DigitalOcean, start with a private VM, persistent storage, TLS and monitored backups once the development spool is replaced. Do not put an Internet-facing listener in front of this prototype.
+
+## Feature priorities after the connected Android alpha
+
+Keep first use to one display name. In the inbox, show people and groups. Offer invitations and group creation behind **+**, contact and topic controls behind the chat header, and settings under the user's initials. Explain permissions at the moment of use. Keep the relay picker in advanced settings.
+
+| Area | Next usable outcome | Test that must pass |
+| --- | --- | --- |
+| Connect | Verified HTTPS invitation links with a QR version, expiring requests, key-change warnings and abuse limits. Continue without a global directory. | A forwarded or cancelled link cannot bypass consent. A changed identity needs review. |
+| Privacy | Independently protected hidden storage, device-bound key release and lock recovery design. Add contact safety reporting by explicit consent. | A locked app, decoy view, search, shared group, recent-app card, notification and export reveal no private topic. |
+| Groups | Reviewed group encryption, membership epochs, independent delivery and safe removal. | Members can exchange messages offline from the owner. Departing users receive no future messages. No implicit private rights. |
+| Media | A single attachment control for the system picker, camera, audio and files. Hold to record voice, preview and cancel before sending. Encrypt each upload independently. | A cancelled recording leaves no public copy. Downloads verify size, type and authenticity. No plaintext thumbnails or hidden previews leak. |
+| Alerts | Optional background delivery with opaque wake-ups and private local badge counts. | Hidden messages never trigger visible, audible or haptic indications. Muting preserves the unread marker. |
+| Everyday use | Per-topic rename and archive, pin, reactions, optional receipts, explicit transfer and recovery. | The user can restore a device without unexpected topic disclosure, history loss or silent trust changes. |
 
 ## Next engineering tasks
 

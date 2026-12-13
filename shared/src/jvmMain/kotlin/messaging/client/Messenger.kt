@@ -1,0 +1,675 @@
+package messaging.client
+
+import messaging.relay.RelayPeer
+
+/**
+ * One serialized worker per installation. The public view never contains mailbox or device secrets.
+ */
+class Messenger(private val vault: Vault, private val port: Int = 8789) {
+    private val db =
+        try {
+            vault.load()?.let {
+                json.fromJson(it.decodeToString(), Account::class.java).also { x ->
+                    check(x.version == 1)
+                }
+            } ?: Account()
+        } catch (e: Exception) {
+            throw VaultFailure(e)
+        }
+    private var revision = 0L
+    val revisionNumber
+        get() = revision
+
+    private var offline = false
+    private var access = Access.NORMAL
+
+    private fun commit() {
+        try {
+            vault.save(json.toJson(db).encodeToByteArray())
+            revision++
+        } catch (e: Exception) {
+            throw VaultFailure(e)
+        }
+    }
+
+    private fun contact(id: String) = db.contacts.first { it.id == id }
+
+    private fun chat(id: String) = db.chats.first { it.id == id }
+
+    private fun now() = System.currentTimeMillis()
+
+    private fun visible(c: Chat, t: Topic) =
+        access != Access.EMPTY && (c.hidden || t.hidden) == (access == Access.HIDDEN)
+
+    private fun allowed(c: Chat) =
+        c.joined &&
+            !c.closed &&
+            (if (!c.group) contact(c.id).phase == Phase.CONNECTED
+            else c.owner || contact(c.host).phase == Phase.CONNECTED)
+
+    private fun requireNormal() = check(access == Access.NORMAL)
+
+    fun view(): InboxView {
+        val chats =
+            db.chats
+                .mapNotNull { c ->
+                    val rows = c.topics.filter { visible(c, it) }
+                    if (rows.isEmpty()) return@mapNotNull null
+                    val result = Chat(c.id, c.name, c.group)
+                    result.joined = c.joined
+                    result.closed = c.closed
+                    result.me = c.me
+                    result.hidden = c.hidden
+                    result.host = c.host
+                    result.members.addAll(c.members)
+                    result.topics.clear()
+                    result.topics.addAll(rows)
+                    // Detach UI state from the writer even when a background poll arrives.
+                    json.fromJson(json.toJson(result), Chat::class.java).also {
+                        if (!c.group) it.safety = contact(c.id).state?.fingerprint.orEmpty()
+                    }
+                }
+                .sortedByDescending { it.newest }
+        val requests =
+            if (access != Access.NORMAL) emptyList()
+            else
+                db.contacts
+                    .filter { c ->
+                        c.blocked ||
+                            (!c.removed &&
+                                !c.closing &&
+                                c.phase != Phase.CONNECTED &&
+                                db.chats.none { it.id == c.id })
+                    }
+                    .map { c ->
+                        Request(
+                            c.id,
+                            c.name,
+                            c.phase,
+                            c.state?.fingerprint,
+                            c.invite.takeIf { it.isNotEmpty() },
+                            c.expires,
+                        )
+                    }
+        return InboxView(
+            db.name,
+            chats,
+            requests,
+            db.pins.primary.isNotEmpty(),
+            db.deviceLock,
+            access,
+            offline,
+            revision,
+        )
+    }
+
+    fun profile(name: String) {
+        requireNormal()
+        val label = name.trim()
+        require(
+            label.length in 1..40 &&
+                label.none { it.isISOControl() } &&
+                label.encodeToByteArray().size <= 120
+        )
+        db.name = label
+        commit()
+    }
+
+    fun setDeviceLock(value: Boolean) {
+        requireNormal()
+        db.deviceLock = value
+        commit()
+    }
+
+    fun invite(): String = add(inviteCode(), true)
+
+    fun connect(code: String): String = add(cleanCode(code), false)
+
+    private fun add(code: String, creating: Boolean): String {
+        requireNormal()
+        check(db.name.isNotBlank())
+        val setup = provision(port, code, db.claimant, if (creating) "invite" else "join")
+        if (db.contacts.any { it.setup == setup }) throw InvalidInvitation()
+        val c = Contact()
+        c.setup = setup
+        c.state = RelayPeer(setup, port).snapshot()
+        if (creating) {
+            c.invite = code
+            c.expires = now() + 15 * 60 * 1000
+        }
+        db.contacts.add(c)
+        commit()
+        return c.id
+    }
+
+    fun approve(id: String) {
+        requireNormal()
+        val c = contact(id)
+        check(c.phase == Phase.VERIFY && c.state?.fingerprint != null)
+        c.approving = true
+        commit()
+    }
+
+    private fun withdraw(c: Contact) {
+        c.removed = true
+        c.queue.clear()
+        c.closing = c.state?.ended == false && (c.state?.secret != null || c.invite.isNotEmpty())
+        if (!c.closing) forget(c)
+        db.chats.removeAll { it.id == c.id }
+        for (g in db.chats.filter { it.group && !it.closed }) {
+            if (g.host == c.id) g.closed = true
+            if (g.owner && g.members.removeAll { it.id == c.id }) roster(g)
+        }
+    }
+
+    private fun forget(c: Contact) {
+        c.closing = false
+        c.state = null
+        c.invite = ""
+        c.queue.clear()
+    }
+
+    fun remove(id: String, block: Boolean = false) {
+        requireNormal()
+        val c = contact(id)
+        check(db.chats.none { it.id == id && it.hidden })
+        c.blocked = block
+        withdraw(c)
+        commit()
+    }
+
+    fun unblock(id: String) {
+        requireNormal()
+        val c = contact(id)
+        check(c.blocked)
+        c.blocked = false
+        commit()
+    }
+
+    private fun reconcile(c: Contact) {
+        val state = c.state ?: return
+        if (state.ended) {
+            db.chats.filter { it.id == c.id || it.host == c.id }.forEach { it.closed = true }
+            for (g in
+                db.chats.filter { it.owner && it.members.removeAll { m -> m.id == c.id } }) roster(
+                g
+            )
+            c.queue.clear()
+            return
+        }
+        if (c.removed) return
+        val card = state.theirName ?: return
+        val who = card.substringBefore('|')
+        val label = card.substringAfter('|', "").trim()
+        if (
+            who.length != 36 ||
+                who == db.uid ||
+                label.length !in 1..40 ||
+                (c.person.isNotEmpty() && c.person != who) ||
+                db.contacts.any {
+                    it !== c &&
+                        it.person == who &&
+                        (it.blocked || (!it.removed && it.phase != Phase.CLOSED))
+                }
+        ) {
+            withdraw(c)
+            return
+        }
+        c.invite = ""
+        c.person = who
+        c.name = label
+        if (c.phase == Phase.CONNECTED) {
+            val chat =
+                db.chats.find { it.id == c.id } ?: Chat(c.id, label).also { db.chats.add(it) }
+            chat.name = label
+        }
+    }
+
+    /**
+     * Persist the peer's accepted digest, application change and pending deliveries before relay
+     * ACK.
+     */
+    fun sync() {
+        var unavailable = false
+        for (c in db.contacts.toList()) {
+            if (c.state == null || c.state?.ended == true) continue
+            if (c.invite.isNotEmpty() && c.state?.secret == null && now() >= c.expires) {
+                withdraw(c)
+                forget(c)
+                commit()
+                continue
+            }
+            try {
+                val peer =
+                    RelayPeer(
+                        c.setup,
+                        port,
+                        c.state,
+                        checkpoint = { state ->
+                            c.state = state
+                            reconcile(c)
+                            commit()
+                        },
+                        receiveText = { packet -> receive(c, packet.body) },
+                        sentText = {
+                            if (c.queue.isNotEmpty()) c.queue.removeAt(0)
+                            markSent()
+                        },
+                    )
+                if (c.closing) {
+                    if (
+                        c.state?.secret == null &&
+                            c.invite.isNotEmpty() &&
+                            provision(port, c.invite, db.claimant, "cancel") == "claimed"
+                    ) {
+                        // A claim raced with cancellation. Wait for the hello so we can
+                        // decline without ever sharing a name or an approval.
+                        peer.sync()
+                        if (c.state?.secret == null) continue
+                    }
+                    peer.disconnect()
+                    forget(c)
+                    commit()
+                    continue
+                }
+                peer.sync(db.uid + "|" + db.name)
+                if (c.removed || c.state?.ended == true) continue
+                if (c.approving && c.state?.approved == false) peer.approve()
+                if (c.phase == Phase.CONNECTED) {
+                    while (c.queue.isNotEmpty()) peer.send("", json.toJson(c.queue.first()))
+                }
+            } catch (e: VaultFailure) {
+                throw e
+            } catch (_: Exception) {
+                unavailable = true
+            }
+        }
+        if (offline != unavailable) {
+            offline = unavailable
+            revision++
+        }
+    }
+
+    private fun markSent() {
+        val waiting = db.contacts.flatMap { it.queue }.map { it.id }.toSet()
+        for (c in db.chats) for (t in c.topics) for (m in t.posts) {
+            if (m.pending && m.id !in waiting) m.pending = false
+        }
+    }
+
+    // Group members communicate through the owner. Each edge has its own approved ECDH session.
+    private fun distribute(c: Chat, event: Event, except: String = "") {
+        if (!c.group) contact(c.id).queue.add(event)
+        else if (!c.owner) contact(c.host).queue.add(event)
+        else
+            for (member in c.members.filter { it.active && it.id != except }) contact(member.id)
+                .queue
+                .add(event)
+    }
+
+    private fun roster(g: Chat) {
+        val people = listOf(Member(OWNER, db.name, true)) + g.members.filter { it.active }
+        distribute(g, Event("roster", g.id, members = people))
+    }
+
+    fun createGroup(name: String, recipients: Set<String>): String {
+        requireNormal()
+        require(name.trim().length in 1..48 && recipients.size in 1..20)
+        val g = Chat(id(), name.trim(), true)
+        val people = recipients.map { contact(it) }
+        check(people.all { it.phase == Phase.CONNECTED && !chat(it.id).hidden })
+        db.chats.add(g)
+        people.forEach { inviteMember(g, it) }
+        commit()
+        return g.id
+    }
+
+    private fun inviteMember(g: Chat, c: Contact) {
+        check(
+            g.owner &&
+                !g.closed &&
+                c.phase == Phase.CONNECTED &&
+                g.members.none { it.id == c.id } &&
+                g.members.size < 20
+        )
+        g.members.add(Member(c.id, c.name))
+        c.queue.add(Event("invite", g.id, title = g.name, author = c.id))
+    }
+
+    fun inviteMember(group: String, person: String) {
+        requireNormal()
+        check(!chat(group).hidden && !chat(person).hidden)
+        inviteMember(chat(group), contact(person))
+        commit()
+    }
+
+    fun expel(group: String, person: String) {
+        val g = chat(group)
+        check(g.owner && !g.closed && g.members.removeAll { it.id == person })
+        contact(person).queue.add(Event("close", group))
+        roster(g)
+        commit()
+    }
+
+    fun join(group: String) {
+        val g = chat(group)
+        check(g.group && !g.joined && !g.closed && !g.owner)
+        contact(g.host).queue.add(Event("join", g.id))
+        g.joined = true
+        commit()
+    }
+
+    fun leave(group: String) {
+        val g = chat(group)
+        check(g.group)
+        if (!g.closed) {
+            if (g.owner) for (m in g.members) contact(m.id).queue.add(Event("close", group))
+            else contact(g.host).queue.add(Event("leave", group))
+        }
+        db.chats.remove(g)
+        commit()
+    }
+
+    private fun receive(c: Contact, body: String) {
+        if (c.phase != Phase.CONNECTED) return
+        // Reject malformed or unauthorized application events without freezing the rest of the
+        // mailbox.
+        val e =
+            try {
+                json.fromJson(body, Event::class.java)
+            } catch (_: Exception) {
+                return
+            }
+        if (e == null || !valid(e)) return
+        val direct = chat(c.id)
+        if (e.group.isEmpty()) {
+            apply(direct, e, c.id, c.name, false)
+            return
+        }
+        val g = db.chats.find { it.id == e.group }
+        if (e.type == "invite") {
+            if (g != null || e.title.isBlank() || e.author.isBlank() || e.author == OWNER) return
+            val invitation = Chat(e.group, e.title, true)
+            invitation.host = c.id
+            invitation.me = e.author
+            invitation.joined = false
+            invitation.hidden = direct.hidden
+            invitation.members.add(Member(OWNER, c.name, true))
+            db.chats.add(invitation)
+            return
+        }
+        if (g == null || !g.group || g.closed) return
+        if (g.owner) {
+            val m = g.members.firstOrNull { it.id == c.id } ?: return
+            when (e.type) {
+                "join" ->
+                    if (!m.active) {
+                        m.active = true
+                        roster(g)
+                    }
+                "leave" -> {
+                    g.members.remove(m)
+                    roster(g)
+                }
+                else ->
+                    if (m.active && apply(g, e, c.id, c.name, false)) {
+                        distribute(
+                            g,
+                            Event(
+                                e.type,
+                                g.id,
+                                e.id,
+                                e.topic,
+                                e.title,
+                                e.body,
+                                c.id,
+                                c.name,
+                                replyTo = e.replyTo,
+                            ),
+                            c.id,
+                        )
+                    }
+            }
+        } else if (g.host == c.id) {
+            when {
+                e.type == "close" -> g.closed = true
+                !g.joined -> return
+                e.type == "roster" -> {
+                    if (e.members.none { it.id == g.me } || e.members.none { it.id == OWNER })
+                        return
+                    g.members.clear()
+                    g.members.addAll(e.members)
+                }
+                e.author != g.me && g.members.any { it.id == e.author && it.active } ->
+                    apply(g, e, e.author, e.writer, false)
+            }
+        }
+    }
+
+    private fun valid(e: Event) =
+        try {
+            e.type.length in 1..12 &&
+                e.id.length <= 36 &&
+                e.group.length in listOf(0, 36) &&
+                e.replyTo.length in listOf(0, 36) &&
+                e.topic.length <= 36 &&
+                e.author.length <= 36 &&
+                e.writer.length <= 40 &&
+                e.body.encodeToByteArray().size <= 12000 &&
+                e.title.length <= 64 &&
+                e.members.size <= 21 &&
+                e.members.all { it.id.length <= 36 && it.name.length <= 40 }
+        } catch (_: Exception) {
+            false
+        }
+
+    private fun apply(c: Chat, e: Event, author: String, name: String, mine: Boolean): Boolean {
+        if (e.id.length != 36) return false
+        val source = c.topics.firstOrNull { t -> t.posts.any { it.id == e.id } }
+        if (e.type == "recall" || e.type == "move") {
+            val post =
+                source?.posts?.firstOrNull { it.id == e.id && it.author == author && !it.recalled }
+                    ?: return false
+            if (source.replying == post.id) source.replying = ""
+            if (e.type == "recall") {
+                post.text = ""
+                post.recalled = true
+                post.unread = false
+                return true
+            }
+            // A remote move must never surface a previously hidden message.
+            if (!mine && source.hidden && c.topics.none { it.id == e.topic && it.hidden })
+                return false
+            val dest = target(c, e) ?: return false
+            source.posts.remove(post)
+            dest.posts.add(post)
+            return true
+        }
+        if (e.type != "text" || source != null || e.body.isBlank()) return false
+        val t = target(c, e) ?: return false
+        t.posts.add(
+            Post(
+                e.id,
+                author,
+                name,
+                e.body,
+                now(),
+                unread = !mine,
+                pending = mine,
+                mine = mine,
+                replyTo = e.replyTo,
+            )
+        )
+        return true
+    }
+
+    private fun target(c: Chat, e: Event): Topic? {
+        c.topics
+            .find { it.id == e.topic }
+            ?.let {
+                return it
+            }
+        if (e.topic.length != 36 || e.title.isBlank() || e.title.length > 64) return null
+        return Topic(e.topic, e.title).also { c.topics.add(it) }
+    }
+
+    fun read(chat: String, topic: String) {
+        val c = chat(chat)
+        val t = c.topic(topic)
+        if (!visible(c, t) || t.unread == 0) return
+        t.posts.forEach { it.unread = false }
+        commit()
+    }
+
+    fun draft(chat: String, topic: String, value: String) {
+        val c = chat(chat)
+        val t = c.topic(topic)
+        if (!visible(c, t) || t.draft == value || !allowed(c)) return
+        t.draft = value
+        t.edited = if (value.isBlank()) 0L else now()
+        commit()
+    }
+
+    // Reference the original only inside the same topic. Never copy text into the
+    // reply, so local deletion, moves and recall also remove the quoted preview.
+    fun reply(chat: String, topic: String, post: String) {
+        val c = chat(chat)
+        val t = c.topic(topic)
+        check(visible(c, t) && allowed(c) && (post.isEmpty() || t.quoted(post) != null))
+        t.replying = post
+        commit()
+    }
+
+    fun send(chat: String, topic: String, body: String, newTitle: String? = null): String {
+        val c = chat(chat)
+        check(allowed(c))
+        val t = c.topic(topic)
+        check(visible(c, t))
+        val name = newTitle?.trim() ?: t.title
+        if (newTitle != null) {
+            require(
+                name.length in 1..64 &&
+                    !name.equals("Main", true) &&
+                    !name.equals("Allgemein", true)
+            )
+            require(c.topics.none { visible(c, it) && it.title.equals(name, true) })
+        }
+        val event =
+            Event(
+                "text",
+                if (c.group) c.id else "",
+                id(),
+                if (newTitle == null) t.id else id(),
+                name,
+                body.trim(),
+                c.me,
+                db.name,
+                replyTo = if (newTitle == null) t.quoted(t.replying)?.id.orEmpty() else "",
+            )
+        require(
+            valid(event) &&
+                event.body.isNotBlank() &&
+                json.toJson(event).encodeToByteArray().size <= 14000
+        )
+        check(apply(c, event, c.me, db.name, true))
+        if (newTitle == null) {
+            t.draft = ""
+            t.edited = 0
+            t.replying = ""
+        }
+        distribute(c, event)
+        markSent()
+        commit()
+        return event.topic
+    }
+
+    fun manage(chat: String, topic: String, post: String, action: String, to: String = topic) {
+        val c = chat(chat)
+        val t = c.topic(topic)
+        check(visible(c, t))
+        val msg = t.posts.first { it.id == post }
+        if (action == "delete") {
+            if (t.replying == msg.id) t.replying = ""
+            t.posts.remove(msg)
+        } else {
+            check(msg.mine && !msg.recalled && allowed(c) && action in listOf("recall", "move"))
+            val dest = c.topic(to)
+            check(visible(c, dest))
+            val e =
+                Event(
+                    action,
+                    if (c.group) c.id else "",
+                    post,
+                    to,
+                    dest.title,
+                    author = c.me,
+                    writer = db.name,
+                )
+            check(apply(c, e, c.me, db.name, true))
+            distribute(c, e)
+        }
+        commit()
+    }
+
+    fun mute(chat: String, topic: String) {
+        val c = chat(chat)
+        val t = c.topic(topic)
+        check(visible(c, t))
+        t.muted = !t.muted
+        commit()
+    }
+
+    fun setPin(pin: String) {
+        check(db.pins.primary.isEmpty())
+        db.pins.primary = db.pins.digest(pin)
+        commit()
+    }
+
+    fun addAlternate(pin: String) {
+        check(access != Access.NORMAL)
+        val p = db.pins
+        val hash = p.digest(pin)
+        // Never expose whether a proposed PIN is already in use.
+        if (!p.match(p.primary, hash) && hash !in p.alternatives) p.alternatives.add(hash)
+        commit()
+    }
+
+    fun unlock(pin: String): Boolean {
+        requireNormal()
+        val p = db.pins
+        if (p.nextTry > now()) return false
+        val hash = p.digest(pin)
+        val main = p.match(p.primary, hash)
+        val alt = p.alternatives.fold(false) { found, value -> p.match(value, hash) or found }
+        if (!main && !alt) {
+            p.attempts++
+            if (p.attempts >= 5) p.nextTry = now() + 30000
+            commit()
+            return false
+        }
+        p.attempts = 0
+        p.nextTry = 0
+        access = if (main) Access.HIDDEN else Access.EMPTY
+        commit()
+        return true
+    }
+
+    fun lock() {
+        access = Access.NORMAL
+        revision++
+    }
+
+    fun hide(chat: String, topic: String? = null) {
+        check(db.pins.primary.isNotEmpty() && access != Access.EMPTY)
+        val c = chat(chat)
+        if (topic == null) {
+            check(c.hidden == (access == Access.HIDDEN))
+            c.hidden = !c.hidden
+        } else {
+            val t = c.topic(topic)
+            check(!c.hidden && t.id != MAIN && visible(c, t))
+            t.hidden = !t.hidden
+        }
+        commit()
+    }
+}

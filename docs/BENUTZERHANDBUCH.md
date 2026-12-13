@@ -1,5 +1,25 @@
 # Sprigs ausprobieren
 
+## Android ausprobieren
+
+Verwende nur Testnamen und erfundene Nachrichten. Beide Geräte müssen denselben [lokalen Testserver](ENGINEERING.md#android) erreichen. Im privaten Simulator ist er schon eingerichtet. Wähle **Phone A** oder **Phone B**, tippe auf ein Feld, schreibe unten und tippe auf **Insert**. Jedes Gerät hat eine eigene Zwischenablage.
+
+1. Wähle auf beiden Geräten einen Anzeigenamen und tippe auf **Profil erstellen**. Namen sind nicht eindeutig. Es gibt kein öffentliches Verzeichnis.
+2. Tippe auf dem ersten Gerät auf **Jemanden einladen**. Teile den Link vertraulich oder notiere den zwölfstelligen Code. Eine einzige andere Installation kann ihn innerhalb von 15 Minuten verwenden.
+3. Wähle auf dem zweiten Gerät **Code eingeben** und dann **Anfrage senden**. Beide Namen sind jetzt sichtbar. Vergleicht alle acht Blöcke des längeren Sicherheitscodes persönlich oder über einen vertrauten Anruf. Bei Abweichung abbrechen. Beide müssen zustimmen.
+4. Schreibe unter **Allgemein** oder erstelle mit **Neues Thema** und der ersten Nachricht ein Thema. Der Name öffnet den neuesten Entwurf, danach die neueste ungelesene Nachricht, sonst **Allgemein**. Die Zahl überspringt Entwürfe. Der Pfeil zeigt die Themen.
+5. Tippe auf eine Nachricht, um zu antworten oder sie lokal zu löschen. Eigene Nachrichten kannst du verschieben oder zurückrufen. Bereits gelesene oder kopierte Inhalte lassen sich nicht zurückholen.
+
+Über **+ → Neue Gruppe** wählst du Kontakte aus. Der Inhaber lädt ein und die eingeladene Person entscheidet. Weitere Mitglieder stimmen nicht ab. Für private Nachrichten ist eine eigene Verbindung erforderlich. Die App des Inhabers muss zur Weiterleitung geöffnet sein.
+
+Über den Namen oben im Chat kannst du suchen, stummschalten, verbergen, entfernen oder blockieren. Entfernen und Blockieren löschen den lokalen Verlauf mit allen Themen und beenden die Verbindung. Blockieren weist auch weitere Anfragen dieses Profils ab. Eine neue Installation hat eine andere Identität. Die Freigabe über dein Profil stellt den Verlauf nicht wieder her.
+
+Unter deinen Initialen findest du die Gerätesperre und **Verborgene Chats**. Die separate PIN hat 6 bis 12 Ziffern. Zusätzliche, andere PINs öffnen ein leeres Postfach. Es gibt keine PIN-Liste und keine Wiederherstellung. Diese Funktion steuert die Anzeige. Sie bietet keinen verlässlichen Schutz vor Zwang oder einer Untersuchung des Geräts. Verborgene Nachrichten bleiben in der normalen Ansicht ohne Vorschau, Treffer, Zähler und Hinweis.
+
+Die App speichert verschlüsselte Testdaten auf diesem Gerät und synchronisiert im Vordergrund. Stummgeschaltete Themen zählen weiter als ungelesen. Systembenachrichtigungen, Medien und Gerätewechsel sind noch in Arbeit. Beim Löschen der App gehen die Daten verloren.
+
+## Browser-Demo
+
 Diese Demo arbeitet mit erfundenen Personen. **Bitte keine privaten Daten eingeben.** Alle Änderungen bleiben im geöffneten Tab. Beim Neuladen wird der Ausgangszustand wiederhergestellt. Es werden keine Nachrichten an echte Personen gesendet.
 
 ## Personen, Gruppen und Themen
@@ -38,18 +58,8 @@ Biometrie, versteckte Chats, echte Benachrichtigungen, Medien und Ende-zu-Ende-V
 
 ## Native Demo
 
-Die Android-App und der Apple-Quellcode verwenden das Testpostfach von Alex. Nur im Browser kannst du die Person wechseln. Beim Beenden des App-Prozesses gehen alle Änderungen verloren.
+Die separate Android-Testansicht und der Apple-Quellcode verwenden das Testpostfach von Alex. Nur im Browser kannst du die Person wechseln. Beim Beenden des App-Prozesses gehen alle Änderungen verloren.
 
 1. Wähle **Privat** oder **Arbeit**. Klappe die Themen mit dem Pfeil auf oder suche nach **August picks**.
 2. Beginne in **Drinks next week** einen Entwurf. Wähle unter Android **Neues Thema** oder auf Apple-Geräten das Stiftsymbol. Prüfe den Empfänger. Gib einen Namen und eine erste Nachricht ein und tippe auf **Senden**. In einer Gruppe sehen alle Mitglieder das Thema.
 3. Mit der Glocke schaltest du das Gespräch stumm. Der Name führt zum letzten Entwurf, die Zahl daneben zur neuesten ungelesenen Nachricht.
-
-## Relay-Test
-
-Verwende nur erfundene Texte. Du brauchst den [lokalen Testserver und zwei Testgeräte](ENGINEERING.md#two-device-relay-test). Der Test läuft getrennt vom Beispielpostfach. Die iOS-App muss noch auf einem Mac getestet werden.
-
-1. Öffne auf beiden Geräten **Relay-Test**. Gib auf jedem Gerät einen anderen geheimen Einrichtungscode vom Testserver ein. Tippe auf **Mit Relay verbinden**.
-2. Vergleicht alle acht Gruppen des nun angezeigten Codes persönlich oder über einen vertrauten Anruf. **Bei Abweichung abbrechen.** Stimmen die Codes überein, tippt beide auf **Codes gleich · Bestätigen**.
-3. Lass das Thema für **Allgemein** leer und sende eine Testfrage. Antworte vom anderen Gerät mit einem Thema. Beide Texte erscheinen mit ihrem jeweiligen Thema im selben Verlauf. Pro Richtung sind bis zu 30 Texte möglich.
-4. Lass beide Bildschirme geöffnet. **Abrufen** aktualisiert den Verlauf und wiederholt fehlgeschlagene Übertragungen. Eine gesendete Nachricht bestätigt die Annahme durch den Server.
-5. **Beenden** verwirft den lokalen Verlauf und die Schlüssel. Beende den Test auf beiden Geräten und stoppe den Server mit der Eingabetaste. Für einen neuen Test brauchst du neue Einrichtungscodes.

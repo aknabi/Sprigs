@@ -1,5 +1,7 @@
 # Engineering guide
 
+The [connected Android client](../protocol/MOBILE.md) uses a persistent JVM repository and device-specific vault. The shared sample model below remains the basis for the browser, Apple demo and isolated Android regression tests.
+
 ## Product language
 
 Each person or group has Main and a list of named topics. An accepted connection creates a `DirectChat` for exactly two people. A `GroupChat` has an owner, a member list and pending invitations. Both expose Main first, followed by their topics. A `Branch` holds the history for Main (reserved ID `main`) or one topic. Address a message by profile, chat ID, branch ID and message ID. Titles can repeat across people and groups.
@@ -8,9 +10,9 @@ Each person or group has Main and a list of named topics. An accepted connection
 
 The shared model computes each destination from the active profile and viewer’s visible messages. A name selects the most recently edited nonblank draft for that person or group. Otherwise it selects the newest unread incoming message across Main and all visible topics, then falls back to Main. Tapping the unread count skips drafts. Capture the target message ID before marking the selected branch read so a newer outgoing message cannot displace it. Opening one branch preserves the others’ unread counts and drafts.
 
-Draft order is local and independent of message IDs. Reopening a draft leaves its priority unchanged. Sending or clearing it reveals the next most recent draft. In this prototype drafts disappear on reload. Message order follows local arrival order, independent of the displayed clock. Recalled, locally deleted, pre-join and suppressed messages are ineligible. Closed conversations supply no draft or unread destination.
+Draft order is local and independent of message IDs. Reopening a draft leaves its priority unchanged. Sending or clearing it reveals the next most recent draft. Sample drafts disappear on reload. Android launcher drafts survive process restart. Message order follows local arrival order, independent of the displayed clock. Recalled, locally deleted, pre-join and suppressed messages are ineligible. Closed conversations supply no draft or unread destination.
 
-The name shows `unread`, the total across all visible branches, including muted ones. `badgeUnread` omits muted branches. Hidden branches never contribute a count, draft indicator or destination. Device alerts and the protected hidden-chat store are planned features.
+The name shows `unread`, the total across all visible branches, including muted ones. `badgeUnread` omits muted branches. Hidden branches never contribute a count, draft indicator or destination. Android supports in-app alerts in the foreground. System notifications and a separately encrypted hidden store are still planned.
 
 ## Components and trust boundaries
 
@@ -33,9 +35,34 @@ Use JDK 17, Android SDK 36, Build Tools 35.0.0 and the included Gradle wrapper. 
 ./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
 ```
 
-The generated APK is `androidApp/build/outputs/apk/debug/androidApp-debug.apk`. On a development device with debugging enabled, install with `adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk`. The prototype package ID is `org.example.messaging.preview`. Never distribute a debug build as a secure service. Test data stays in memory. The debug variant needs Internet permission for the local test. Cleartext traffic is restricted to 127.0.0.1. The release manifest omits Internet permission.
+The launcher uses `org.example.messaging.preview`, API 26 or newer. Run the following in a terminal at the repository root with Bash, Go 1.24+ and OpenSSL.
 
-Compose selects a single pane or a two-pane inbox using Material 3 Adaptive. A ViewModel retains navigation and unfinished text across configuration changes. New topic forms check the original chat ID before sending. The launcher mark uses a vector resource derived from the browser logo. Test hinge occlusion, font scaling, rotation and process death separately.
+```sh
+scripts/mobile-relay.sh
+```
+
+The service listens on 127.0.0.1 port 8789. Its untracked operator credential and development spool live in `build/phone-delivery`. Keep that directory private and retain it between restarts. Clearing the build directory can lose connections. Do not start a second writer. Stop the foreground process with Ctrl-C when finished.
+
+In another terminal use Android Platform Tools. Replace SERIAL with each test device's serial from the first command.
+
+```sh
+adb devices
+adb -s SERIAL reverse tcp:8789 tcp:8789
+adb -s SERIAL install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
+adb -s SERIAL shell am start -n org.example.messaging.preview/messaging.android.MainActivity
+```
+
+Repeat for the second phone. Open the [quick start](USER-GUIDE.md#android-quick-start). Forwarding must be re-established after disconnects. Remove it with `adb -s SERIAL reverse --remove tcp:8789`. To test independently of a user's installation add `-PisolatedTest` to the Gradle invocation. This adds the package suffix `.qa`. Use pasted codes when both packages register the link scheme.
+
+The launcher's Compose layout switches to a side-by-side inbox and conversation when at least 700 dp are available after insets and padding. The view model retains the selection and text during a size change. The Android Keystore protects the encrypted application file. Both variants require network permission. Plain HTTP is restricted to the loopback destination. The unexported sample activity and original lab only compile in debug builds.
+
+For a reproducible three-installation test run
+
+```sh
+mkdir -p build/interop
+(cd relay && go build -o ../build/interop/mobile-relay .)
+SPRIGS_GO_TEST_RELAY="$PWD/build/interop/mobile-relay" ./gradlew :shared:jvmTest
+```
 
 ### iOS and macOS
 
@@ -47,29 +74,7 @@ The workflow in `.github/workflows/native.yml` defines Android, iOS Simulator an
 
 ## Two-device relay test
 
-The **Relay test** button belongs to debug Android and debug iOS only. It opens a separate two-person text session. Neither the sample inbox nor the browser connects to the relay. The conversation shows Main and optional topic labels in one timeline. No group, media, push, history import or durable storage is attached to this test.
-
-### Run locally
-
-Use macOS or Linux with Bash, Python 3 and Go 1.24 or newer. From the repository root, run
-
-```sh
-bash scripts/relay-lab.sh demo
-```
-
-Leave this terminal open. The script starts the existing Go server on 127.0.0.1 port 8787 with disposable storage. Keep the two setup strings secret. Each contains different read and write capabilities. Do not copy them into command-line arguments, logs or chat. The script exits and removes its temporary directory when you press Return.
-
-For each Android phone or emulator install the debug APK and forward that device’s loopback port to the same host. Use Android SDK Platform Tools in a second terminal and substitute a serial listed by `adb devices`.
-
-```sh
-adb devices
-adb -s SERIAL install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
-adb -s SERIAL reverse tcp:8787 tcp:8787
-```
-
-For two Android clients repeat both commands with the second serial. For Android and iOS, run the Go command on the Mac that hosts the iOS Simulator. Use the Android commands once, then run the iOS **Messenger** Debug scheme in Xcode. The iOS Simulator should reach the Mac over loopback. Native Apple testing is pending. A physical iPhone cannot use this host address directly. Do not expose the HTTP listener to work around that restriction.
-
-Follow the [in-app steps](USER-GUIDE.md#relay-test). End the test on both screens, press Return in the relay terminal and run `adb -s SERIAL reverse --remove tcp:8787` for each Android device. If a process ends unexpectedly or the codes differ, discard the pair and start the entire test again.
+This earlier [pair protocol](../protocol/PAIR.md) runs separately from the launcher. Android uses a non-exported debug sample activity for the automated UI checks. The SwiftUI debug source still includes the manual lab. A physical iPhone cannot reach the host over loopback. Keep the listener private.
 
 ### Reproduce the automated checks
 

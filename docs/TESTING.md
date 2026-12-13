@@ -7,14 +7,29 @@
 | Check | Result |
 | --- | --- |
 | Kotlin JVM and JavaScript | All 19 shared scenarios passed on each runtime. Main first, same-named topics with separate audiences, direct approval, separate drafts, limits, unread counts, hidden-topic suppression, move, recall, local deletion, group consent, blocking, profile isolation, native search, topic creation, stale form rejection and mobile state. |
-| Android | Debug APK built with Gradle 8.13 and SDK 36. APK signature verified. Android lint found no errors and six dependency update warnings. Only the debug manifest requests Internet access. The unsigned release build also completed. Five inbox tests and one separate relay screen test passed on simulated API 35. |
+| Android | Debug APK built with Gradle 8.13 and SDK 36. APK signature verified. Android lint found no errors and six dependency update warnings. Both variants request network access for the local service. The unsigned release build also completed. One first-use test, five isolated inbox regression tests and one separate relay screen test passed on simulated API 35. |
 | Apple | Swift 6.1.2 compiled and ran the peer with Apple Swift Crypto 3.12.3 on Linux. SwiftUI source parsed for iOS 17 and the English and German keys matched. Xcode compilation and Kotlin/Native tests still need a Mac. |
 | Browser | Desktop and 390-pixel mobile viewport passed. Person and group names, multiple drafts, count shortcuts, exact unread message selection, explicit Main rows, vertical sidebar, search by topic, expanded people and groups, phone drawer, draft retention, role switching, German UI, recall, group creation, owner invitations, joining and independent direct messaging consent. |
 | Readability | Chromium compared 19 foreground and background pairs in the initial view. Minimum contrast was 5.80 to 1. The browser also verified orange initials in DM Sans. The sidebar fit 320, 390 and 430 CSS pixels. This check covers the sampled states only. |
 | Four isolated browser contexts | Passed the synthetic stories below. Go loopback transport with an explicitly controlled test runner. |
-| Relay | Three Go tests under the race detector and go vet passed. Scope, quotas, deduplication, disk reopen, expiration, revocation and concurrent retry covered. |
+| Relay | Four Go tests under the race detector and go vet passed. Scope, quotas, deduplication, disk reopen, expiration, revocation and concurrent retry covered. |
 | Packaging | Go built for Linux amd64, ARMv7, ARM64, macOS Intel and Apple Silicon. Only Linux amd64 ran. A scratch Docker image built from that binary passed the protocol probe. |
 | Outstanding | iOS and macOS builds, real iPhones, foldables, physical Android devices, Safari, physical ESP32-P4 and Pi hardware, cloud hosting, production security and load tests. |
+
+## Connected Android alpha
+
+The Android launcher uses the [development invitation protocol](../protocol/MOBILE.md). Tests used synthetic data on Linux. No independent audit, physical device, public-network, push-delivery, hardware biometric or iOS build claim follows from these checks.
+
+| Check | Observed outcome |
+| --- | --- |
+| First use | Two API 28 Android emulators running the isolated test package started with empty profiles. Alex invited Hans. Hans pasted the link, both saw matching security codes and both accepted. Main messages passed in both directions, including emoji. |
+| Topics and privacy | Alex created Drinks next week. Hans saw one unread on the name and topic. Tapping the name landed on the new question. After Alex hid the topic, the reply left the ordinary preview and unread count unchanged. The primary PIN exposed the hidden reply. An alternate PIN showed an empty inbox after process restart. |
+| Storage and layout | Both test installations recovered their own history after an APK update. A reply with a same-topic quote reached the other phone. Resizing the emulator displayed the inbox and conversation together without losing the selection. This does not test a real hinge. |
+| Three independent JVM clients | Real Go process and separate in-memory vaults. Checked invitation cancellation, bilateral approval, restart, durable draft, simulated persistence failure before ACK, deduplication, reply references, move, recall, muting, suppressed alerts, PIN views after restart, group admission and forwarding, no implicit private chat, expulsion, block, repeat attempt and unblock. |
+| Build and handoff | Debug and unsigned release compiled. Signature verification passed for the debug APK. Removed the isolated test package. The two installed launcher APK hashes matched the exported APK. The private viewer and both fresh setup screens loaded in an iPhone-sized Chromium session against the local service. |
+| Go service | Race detector and vet passed. The invitation test covers single claimant, creator rejection, idempotent retry, cancellation, expiration, scoped credentials, restart and checks for accidentally stored raw secrets. |
+
+Reproduce the automated and device checks using the [Android instructions](ENGINEERING.md#android) and [quick start](USER-GUIDE.md#android-quick-start). Run with `-PisolatedTest` to avoid touching an existing profile. Use the same keystore to update the test installation.
 
 ## Encrypted relay checks
 
@@ -35,7 +50,7 @@ The [local harness](ENGINEERING.md#two-device-relay-test) started the repository
 
 These runs do not establish device-level security, durable app restart, iOS Simulator behavior, Android hardware provider behavior or compatibility with Apple CryptoKit. The browser scenarios below use a separate delivery mechanism.
 
-## Two Android emulators running the APK
+## Historical two-emulator diagnostic
 
 On 13 December 2026 two independent Google Android Emulator 37.3.10 instances each installed the Sprigs debug APK from commit `7f58abc`. Both ran the Android 9 AOSP x86 system image (API 28) with a 432 × 900 display. Both installed APK files matched the original SHA-256 digest `0554a76220fb747da9a173ba5c53f863a4d257defc5cf5df1dd3a87765a3ce9c`. This was a separate end-to-end smoke test of the packaged app. The six scripted protocol cases above ran on the host.
 
@@ -44,7 +59,7 @@ On 13 December 2026 two independent Google Android Emulator 37.3.10 instances ea
 - Both relay mailboxes contained three acknowledged records and no pending payloads. The test ended on both phones and the temporary relay was stopped.
 - This Linux host used software CPU emulation without KVM. System UI briefly stopped responding during startup. Both cold launches exceeded the Android activity manager wait timeout before the app rendered and accepted input. These timings do not predict performance on a phone.
 
-To repeat manually, open **Device Manager** in Android Studio and start two separate virtual phones. Use Android 8 (API 26) or later and choose a system image that matches your computer’s CPU. Drag the debug APK onto each emulator or use the installation commands in [device setup](ENGINEERING.md#two-device-relay-test). Check `adb devices` for the two serial numbers, forward each port separately, then follow the [relay walkthrough](USER-GUIDE.md#relay-test). Use synthetic data only.
+The current Android launcher goes to profile setup. The original diagnostic remains available through `bash scripts/relay-lab.sh ui` on a simulated display. Follow the [connected app instructions](ENGINEERING.md#android) for a new emulator run.
 
 ## Native UI checks
 

@@ -2,6 +2,10 @@
 
 Run this as an independent test service. Go provides small standalone binaries for the target machines without a C dependency. Keep the protocol and its acceptance probe independent of the language. This service is **local development only**. Never connect real chats or expose it to the Internet. It has no TLS endpoint, production authentication, replication, media store, push gateway or abuse controls.
 
+## Android invitation mode
+
+From the repository root use `scripts/mobile-relay.sh` to build and start a private service on 127.0.0.1 port 8789. This opts into `-invites` and uses its own operator credential and data directory. It supports the [connected app protocol](../protocol/MOBILE.md). See the [Android setup](../docs/ENGINEERING.md#android) for device forwarding. Keep the service on loopback. The standalone defaults below apply without invitation mode.
+
 ## Local process
 
 From this directory with Go 1.24 or newer run

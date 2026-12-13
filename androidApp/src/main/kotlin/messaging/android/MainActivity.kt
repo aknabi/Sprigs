@@ -1,258 +1,538 @@
 package messaging.android
 
+import android.app.Application
+import android.app.KeyguardManager
+import android.content.Intent
+import android.hardware.biometrics.BiometricPrompt
+import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
-import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewmodel.compose.viewModel
-import messaging.MobileSession
-import messaging.Conversation
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import java.util.concurrent.Executors
+import kotlinx.coroutines.*
+import messaging.client.*
 
-internal val paperColors = lightColorScheme(
-    primary = Color(0xFFA2380A), onPrimary = Color.White,
-    surface = Color(0xFFFBFAF6), onSurface = Color(0xFF26221E),
-    primaryContainer = Color(0xFF3B2E26), onPrimaryContainer = Color(0xFFFFFAF3),
-    surfaceVariant = Color(0xFFEFEBE3), onSurfaceVariant = Color(0xFF26221E),
-    secondaryContainer = Color(0xFFFFDFC8), onSecondaryContainer = Color(0xFF512509)
-)
-private val nightColors = darkColorScheme(
-    primary = Color(0xFFFFA66B), onPrimary = Color(0xFF291C11),
-    surface = Color(0xFF1E1A17), onSurface = Color(0xFFFBFAF6),
-    primaryContainer = Color(0xFF5E3D2B), onPrimaryContainer = Color(0xFFFFFAF3),
-    surfaceVariant = Color(0xFF332E29), onSurfaceVariant = Color(0xFFFBFAF6),
-    secondaryContainer = Color(0xFF69351B), onSecondaryContainer = Color(0xFFFFDFC8)
-)
+internal enum class Page {
+    HOME,
+    CHAT,
+    DETAILS,
+    SETTINGS,
+    BLOCKED,
+    ADD,
+    ENTER,
+    REQUEST,
+    GROUP,
+    MEMBER,
+    PIN,
+}
+
+internal enum class PinMode {
+    SET,
+    OPEN,
+    ALTERNATE,
+}
+
+internal enum class Popup {
+    TOPICS,
+    NEW_TOPIC,
+    ACTION,
+    MOVE,
+    REMOVE,
+    BLOCK,
+    LEAVE,
+    EXPEL,
+}
+
+internal class ClientModel(application: Application) : AndroidViewModel(application) {
+    private val worker = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private lateinit var engine: Messenger
+    private var polling: Job? = null
+    private var foreground = false
+    private var generation = 0
+    var state by mutableStateOf<InboxView?>(null)
+        private set
+
+    var locked by mutableStateOf(false)
+    var failed by mutableStateOf(false)
+    var busy by mutableStateOf(false)
+    var error by mutableIntStateOf(0)
+    var page by mutableStateOf(Page.HOME)
+    var popup by mutableStateOf<Popup?>(null)
+    var pinMode by mutableStateOf(PinMode.OPEN)
+    var selection by mutableStateOf("")
+    var branch by mutableStateOf(MAIN)
+    var post by mutableStateOf("")
+    var inputCode by mutableStateOf("")
+    var query by mutableStateOf("")
+    var inboxQuery by mutableStateOf("")
+    var notice by mutableStateOf<Pair<String, String>?>(null)
+    var obscured by mutableStateOf(false)
+    var expanded by mutableStateOf(setOf<String>())
+    var draft by mutableStateOf("")
+    var reveal by mutableStateOf<String?>(null)
+    var target by mutableStateOf("")
+    var searching by mutableStateOf(false)
+    val hidden
+        get() = state?.access != Access.NORMAL
+
+    val current
+        get() = state?.chats?.find { it.id == selection }
+
+    val currentTopic
+        get() = current?.topics?.find { it.id == branch }
+
+    init {
+        viewModelScope.launch {
+            try {
+                state =
+                    withContext(worker) {
+                        engine = Messenger(DeviceVault(application))
+                        engine.view()
+                    }
+                locked = state!!.deviceLock
+                checkLink()
+            } catch (_: Exception) {
+                failed = true
+            }
+        }
+    }
+
+    private fun checkLink() {
+        if (inputCode.isNotEmpty() && !locked && !hidden && !state?.name.isNullOrEmpty())
+            page(Page.ENTER)
+    }
+
+    fun incoming(intent: Intent?) {
+        val uri = intent?.data ?: return
+        intent.data = null
+        if (
+            intent.action == Intent.ACTION_VIEW &&
+                uri.scheme == "sprigs" &&
+                uri.host == "connect" &&
+                uri.pathSegments.size == 1
+        ) {
+            if (hidden && state != null) return
+            inputCode = uri.lastPathSegment.orEmpty().take(256)
+            checkLink()
+        }
+    }
+
+    fun resume() {
+        foreground = true
+        polling?.cancel()
+        polling =
+            viewModelScope.launch {
+                while (isActive) {
+                    if (!locked && !failed && state?.name?.isNotEmpty() == true) {
+                        try {
+                            val before = state?.revision
+                            val next =
+                                withContext(worker) {
+                                    engine.sync()
+                                    if (engine.revisionNumber != before) engine.view() else null
+                                }
+                            if (next != null) publish(next, true)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            failed = true
+                        }
+                    }
+                    withContext(Dispatchers.IO) { delay(2100) }
+                }
+            }
+    }
+
+    fun stop() {
+        foreground = false
+        generation++
+        polling?.cancel()
+        if (state?.deviceLock == true) locked = true
+        notice = null
+        if (::engine.isInitialized && (hidden || locked || page == Page.PIN)) {
+            // Cover the last frame until every pending PIN operation and the lock
+            // have finished, even when the user immediately reopens the app.
+            obscured = true
+            home()
+            viewModelScope.launch {
+                val next =
+                    withContext(worker) {
+                        engine.lock()
+                        engine.view()
+                    }
+                publish(next)
+                obscured = false
+            }
+        }
+    }
+
+    fun unlocked() {
+        locked = false
+        checkLink()
+    }
+
+    private fun publish(next: InboxView, incoming: Boolean = false) {
+        if ((state?.revision ?: -1) > next.revision) return
+        val previous = state
+        state = next
+        if (!foreground && next.deviceLock) locked = true
+        if (locked || obscured || !foreground) {
+            notice = null
+            return
+        }
+        if (hidden) notice = null
+        else if (
+            incoming &&
+                previous?.access == Access.NORMAL &&
+                page == Page.CHAT &&
+                !searching &&
+                popup == null
+        ) {
+            notice = next.newAlertSince(previous, selection, branch) ?: notice
+        }
+        if (page == Page.REQUEST && next.chats.any { it.id == selection && !it.closed })
+            open(current!!)
+        else if (
+            page == Page.CHAT &&
+                currentTopic?.unread?.let { it > 0 } == true &&
+                !locked &&
+                foreground
+        )
+            markRead()
+    }
+
+    // Only the worker touches private keys, disk or the network.
+    fun runAction(block: Messenger.() -> Unit, done: () -> Unit = {}) {
+        if (busy) return
+        busy = true
+        perform(true, done, block)
+    }
+
+    fun perform(block: Messenger.() -> Unit) = perform(false, {}, block)
+
+    private fun perform(interactive: Boolean, done: () -> Unit, block: Messenger.() -> Unit) {
+        if (failed || !::engine.isInitialized) {
+            busy = false
+            return
+        }
+        if (interactive) error = 0
+        val epoch = generation
+        val origin = page
+        viewModelScope.launch {
+            try {
+                val next =
+                    withContext(worker) {
+                        engine.block()
+                        engine.view()
+                    }
+                publish(next)
+                if (epoch == generation && (origin == page || origin == Page.PIN)) done()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: VaultFailure) {
+                failed = true
+            } catch (_: InvalidInvitation) {
+                error = R.string.expired
+            } catch (_: java.io.IOException) {
+                error = R.string.relay_fail
+            } catch (_: Exception) {
+                error = R.string.bad_input
+            } finally {
+                if (interactive) busy = false
+            }
+        }
+    }
+
+    fun page(p: Page) {
+        error = 0
+        notice = null
+        popup = null
+        if (p != Page.CHAT) {
+            searching = false
+            query = ""
+        }
+        page = p
+    }
+
+    fun home() {
+        page(Page.HOME)
+        selection = ""
+        branch = MAIN
+        draft = ""
+        post = ""
+        query = ""
+        inboxQuery = ""
+        searching = false
+        target = ""
+        inputCode = ""
+    }
+
+    fun back() {
+        if (popup != null) {
+            popup = null
+            error = 0
+            return
+        }
+        if (page == Page.CHAT && searching) {
+            searching = false
+            query = ""
+            return
+        }
+        if (page == Page.PIN && busy) return
+        when (page) {
+            Page.DETAILS -> page(Page.CHAT)
+            Page.MEMBER -> page(Page.DETAILS)
+            Page.BLOCKED -> page(Page.SETTINGS)
+            Page.PIN -> {
+                if (pinMode == PinMode.OPEN) page(Page.SETTINGS) else home()
+            }
+            Page.HOME -> if (hidden) runAction({ lock() }) { home() }
+            else -> home()
+        }
+    }
+
+    fun open(chat: Chat, topic: Topic = chat.preferred(), unread: Boolean = false) {
+        selection = chat.id
+        branch = topic.id
+        draft = topic.draft
+        reveal = if (unread || draft.isBlank()) topic.posts.lastOrNull { it.unread }?.id else null
+        query = ""
+        inboxQuery = ""
+        searching = false
+        expanded = expanded + chat.id
+        page(Page.CHAT)
+        if (topic.unread > 0) markRead()
+    }
+
+    private fun markRead() {
+        val id = selection
+        val t = branch
+        perform { read(id, t) }
+    }
+
+    fun edit(value: String) {
+        val id = selection
+        val t = branch
+        draft = value
+        perform { draft(id, t, value) }
+    }
+
+    fun sendNow(body: String, title: String? = null) {
+        val id = selection
+        val t = branch
+        var opened = ""
+        runAction({ opened = send(id, t, body, title) }) {
+            if (page == Page.CHAT && selection == id && branch == t) {
+                val chat = current ?: return@runAction
+                if (title != null) open(chat, chat.topic(opened))
+                else {
+                    if (draft == body) draft = ""
+                    reveal = null
+                }
+            }
+        }
+    }
+
+    fun connect(code: String?) {
+        var connection = ""
+        runAction({ connection = if (code == null) invite() else connect(code) }) {
+            inputCode = ""
+            selection = connection
+            page(Page.REQUEST)
+        }
+    }
+
+    fun pin(mode: PinMode) {
+        pinMode = mode
+        page(Page.PIN)
+    }
+
+    fun hide(topicOnly: Boolean) {
+        val id = selection
+        val t = if (topicOnly) branch else null
+        if (state?.hasPin != true) {
+            target = if (topicOnly) "topic" else "chat"
+            pin(PinMode.SET)
+        } else runAction({ hide(id, t) }) { home() }
+    }
+
+    fun submitPin(pin: String) {
+        val id = selection
+        val t = branch
+        val action = target
+        val mode = pinMode
+        var ok = true
+        runAction({
+            when (mode) {
+                PinMode.SET -> {
+                    setPin(pin)
+                    if (action == "topic" || action == "chat")
+                        hide(id, if (action == "topic") t else null)
+                }
+                PinMode.OPEN -> ok = unlock(pin)
+                PinMode.ALTERNATE -> addAlternate(pin)
+            }
+        }) {
+            if (ok) {
+                home()
+                expanded = emptySet()
+            } else error = R.string.pin_invalid
+        }
+    }
+
+    override fun onCleared() {
+        worker.close()
+    }
+}
 
 class MainActivity : ComponentActivity() {
+    private val model by viewModels<ClientModel>()
+    private var pendingUnlock: (() -> Unit)? = null
+    private val systemLock =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            val success = pendingUnlock
+            pendingUnlock = null
+            if (it.resultCode == RESULT_OK) success?.invoke()
+        }
+
+    @Suppress("DEPRECATION")
+    private fun authenticate(done: () -> Unit) {
+        val guard = getSystemService(KeyguardManager::class.java)
+        if (!guard.isDeviceSecure) {
+            model.error = R.string.no_lock
+            return
+        }
+        val name = getString(R.string.product_name)
+        if (Build.VERSION.SDK_INT >= 29) {
+            BiometricPrompt.Builder(this)
+                .setTitle(name)
+                .setDeviceCredentialAllowed(true)
+                .build()
+                .authenticate(
+                    CancellationSignal(),
+                    mainExecutor,
+                    object : BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(
+                            result: BiometricPrompt.AuthenticationResult
+                        ) {
+                            done()
+                        }
+                    },
+                )
+        } else {
+            pendingUnlock = done
+            systemLock.launch(guard.createConfirmDeviceCredentialIntent(name, null))
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        model.incoming(intent)
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) nightColors else paperColors) {
-                WithRelayLab { open -> Demo(open) }
+                Root(model, ::authenticate)
             }
         }
     }
-}
 
-class ChatModel : ViewModel() {
-    val session = MobileSession()
-    var expanded by mutableStateOf(false)
-    var query by mutableStateOf("")
-    var openTopics by mutableStateOf(setOf(session.chatId))
-    internal var topicForm by mutableStateOf<TopicForm?>(null)
-    var chat by mutableStateOf(session.current())
-    var branch by mutableStateOf(session.timeline())
-    var navigationId by mutableIntStateOf(session.navigationId)
-    var error by mutableStateOf(false)
-    fun sync() {
-        chat = session.current()
-        branch = session.timeline()
-        navigationId = session.navigationId
-        error = false
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        model.incoming(intent)
     }
-    fun openChat(id: String, unreadOnly: Boolean = false) {
-        if (unreadOnly) session.selectUnread(id) else session.selectChat(id)
-        showSelection()
+
+    override fun onStart() {
+        super.onStart()
+        model.resume()
     }
-    fun showSelection() {
-        openTopics = openTopics + session.chatId
-        expanded = true
-        query = ""
-        sync()
+
+    override fun onStop() {
+        model.stop()
+        super.onStop()
     }
 }
 
 @Composable
-internal fun NameRow(chat: Conversation, model: ChatModel, header: Boolean = false) {
-    val newest = stringResource(R.string.latest_unread)
-    val action = when {
-        chat.draftBranchId != null -> stringResource(R.string.resume_draft)
-        chat.unread > 0 -> newest
-        else -> stringResource(R.string.open_main)
+private fun Root(vm: ClientModel, auth: (() -> Unit) -> Unit) {
+    val state = vm.state
+    BackHandler(enabled = !vm.locked && (vm.page != Page.HOME || vm.hidden || vm.popup != null)) {
+        vm.back()
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(
-            onClick = { model.openChat(chat.id) }, modifier = Modifier.weight(1f),
-            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
-        ) {
-            if (!header) {
-                val initials = chat.name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) }.uppercase()
-                Surface(Modifier.size(34.dp), shape = CircleShape,
-                    color = Color(0xFFF87832), contentColor = Color(0xFF24190E)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(initials, style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.SansSerif,
-                            fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-            }
-            Text(chat.name, Modifier.weight(1f).semantics { contentDescription = "${chat.name}, $action" },
-                style = if (header) MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif)
-                        else MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (chat.draftBranchId != null) Icon(painterResource(R.drawable.draft), null, Modifier.size(16.dp))
-        }
-        if (chat.unread > 0) {
-            IconButton(onClick = { model.openChat(chat.id, unreadOnly = true) }) {
-                Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                    Text(chat.unread.toString(), Modifier.padding(horizontal = 8.dp, vertical = 3.dp).semantics {
-                        contentDescription = "${chat.name}, ${chat.unread}, $newest"
-                    }, style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
-        if (!header && model.query.isBlank()) {
-            val open = chat.id in model.openTopics
-            val label = stringResource(if (open) R.string.hide_topics else R.string.show_topics)
-            IconButton(onClick = {
-                model.openTopics = if (open) model.openTopics - chat.id else model.openTopics + chat.id
-            }) {
-                Icon(painterResource(if (open) R.drawable.expand else R.drawable.arrow),
-                    "$label · ${chat.name}", Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
-@Composable
-@OptIn(ExperimentalMaterial3AdaptiveApi::class)
-private fun Demo(openRelay: (() -> Unit)?, model: ChatModel = viewModel()) {
-    val session=model.session
-    val wide=calculatePaneScaffoldDirective(currentWindowAdaptiveInfo()).maxHorizontalPartitions > 1
-    val chat=model.chat
-    val branch=model.branch
-    val navigationId = model.navigationId
-    val showDetail = wide || model.expanded
-    val form = model.topicForm
-    if (form != null) {
-        BackHandler { model.topicForm = null }
-        NewTopicScreen(model, form)
-        return
-    }
-    BackHandler(enabled=!wide && model.expanded) { model.expanded=false }
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding().imePadding().padding(12.dp)) {
-            if (wide || !showDetail) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Image(painterResource(R.drawable.mark), null, Modifier.size(32.dp))
-                    Text(session.productName, fontFamily = FontFamily.Serif, style = MaterialTheme.typography.headlineSmall)
-                    Text(stringResource(R.string.sample), style = MaterialTheme.typography.labelSmall)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (key in listOf("personal", "work")) {
-                        FilterChip(session.profile == key, onClick = {
-                            if (key != session.profile) {
-                                session.switchProfile(key)
-                                model.query = ""
-                                model.openTopics = setOf(session.chatId)
-                                model.expanded = false
-                                model.sync()
-                            }
-                        }, label = { Text(stringResource(if (key == "personal") R.string.personal else R.string.work)) })
+        Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
+            when {
+                vm.failed -> Text(stringResource(R.string.save_fail), Modifier.padding(28.dp))
+                state == null ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
-                    if (openRelay != null) {
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = openRelay) { Text(stringResource(R.string.relay_lab)) }
+                vm.obscured -> Unit
+                vm.locked -> Locked(vm) { auth(vm::unlocked) }
+                state.name.isEmpty() ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        Box(Modifier.widthIn(max = 510.dp)) { Welcome(vm) }
                     }
-                }
-            }
-            Row(Modifier.fillMaxSize()) {
-                if (wide || !model.expanded) {
-                    InboxList(model, if (wide) Modifier.width(304.dp) else Modifier.fillMaxWidth(), showDetail)
-                    if (wide) VerticalDivider(Modifier.padding(horizontal = 10.dp))
-                }
-                if (showDetail) {
-                    LaunchedEffect(chat.id,branch.id) { session.read(); model.sync() }
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (!wide) TextButton(onClick = { model.expanded = false }) {
-                                Text(stringResource(R.string.back))
+                else -> {
+                    if (vm.error != 0 && vm.popup == null) ErrorLine(vm)
+                    BoxWithConstraints(
+                        Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        val split =
+                            maxWidth >= 700.dp &&
+                                state.chats.isNotEmpty() &&
+                                vm.page in setOf(Page.HOME, Page.CHAT, Page.DETAILS)
+                        Row(
+                            Modifier.widthIn(max = if (split) 1150.dp else 600.dp).fillMaxHeight()
+                        ) {
+                            if (split) {
+                                Column(Modifier.width(310.dp).padding(end = 14.dp)) {
+                                    Inbox(vm, state)
+                                }
+                                VerticalDivider()
+                                Spacer(Modifier.width(16.dp))
                             }
-                            NameRow(chat, model, header = true)
-                        }
-                        TopicActions(model)
-                        HorizontalDivider()
-                        key(chat.id,branch.id) {
-                            val list=rememberLazyListState()
-                            LaunchedEffect(branch.entries.size, navigationId) {
-                                val index = branch.entries.indexOfFirst { it.id == session.entryToReveal }
-                                if (index >= 0) list.scrollToItem(index)
-                                else if (branch.entries.isNotEmpty()) list.scrollToItem(branch.entries.lastIndex)
-                            }
-                            LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(vertical = 12.dp)) {
-                                items(branch.entries,key={it.id}) { entry ->
-                                    Row(Modifier.fillMaxWidth().padding(4.dp),
-                                        horizontalArrangement=if(entry.author=="you") Arrangement.End else Arrangement.Start) {
-                                        val colors = MaterialTheme.colorScheme
-                                        val mine = entry.author == "you"
-                                        Surface(
-                                            shape = MaterialTheme.shapes.medium,
-                                            border = if (entry.id == session.entryToReveal)
-                                                BorderStroke(2.dp, colors.primary) else null,
-                                            color = if (mine) colors.primaryContainer else colors.surfaceVariant,
-                                            contentColor = if (mine) colors.onPrimaryContainer else colors.onSurfaceVariant
-                                        ) {
-                                            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                                if (chat.owner != null && !mine) {
-                                                    Text(session.authorName(entry.author), style = MaterialTheme.typography.labelLarge)
-                                                }
-                                                Text(entry.body)
-                                                Text(entry.stamp, Modifier.align(Alignment.End), style = MaterialTheme.typography.labelSmall,
-                                                    color = LocalContentColor.current.copy(alpha = 0.8f))
+                            Column(Modifier.weight(1f)) {
+                                when (vm.page) {
+                                    Page.HOME ->
+                                        if (split) {
+                                            Box(
+                                                Modifier.fillMaxSize(),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Small(stringResource(R.string.select_chat))
                                             }
-                                        }
-                                    }
+                                        } else Inbox(vm, state)
+                                    Page.CHAT -> Conversation(vm, state)
+                                    Page.DETAILS -> Details(vm, state)
+                                    Page.SETTINGS -> Settings(vm, state, auth)
+                                    Page.BLOCKED -> Blocked(vm, state)
+                                    Page.ADD,
+                                    Page.ENTER -> Connect(vm)
+                                    Page.REQUEST -> RequestScreen(vm, state)
+                                    Page.GROUP,
+                                    Page.MEMBER -> GroupEditor(vm, state)
+                                    Page.PIN -> PinScreen(vm)
                                 }
                             }
                         }
-                        if(model.error) Text(stringResource(R.string.limit))
-                        Row {
-                            val focus = remember { FocusRequester() }
-                            var editor by remember(navigationId) {
-                                mutableStateOf(TextFieldValue(branch.draft, TextRange(branch.draft.length)))
-                            }
-                            LaunchedEffect(navigationId) { if (session.resumeDraft) focus.requestFocus() }
-                            OutlinedTextField(editor, {
-                                editor = it
-                                session.edit(it.text)
-                                model.sync()
-                            }, Modifier.weight(1f).focusRequester(focus),
-                                placeholder={Text(stringResource(R.string.message))},maxLines=4)
-                            TextButton(enabled = editor.text.isNotBlank(), onClick={
-                                val sent=session.submit(nowStamp())
-                                if (sent) editor = TextFieldValue()
-                                model.sync();model.error=!sent
-                            }) { Text(stringResource(R.string.send)) }
-                        }
                     }
+                    if (vm.popup != null) PopupScreen(vm, state)
                 }
             }
         }

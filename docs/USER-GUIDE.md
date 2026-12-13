@@ -1,5 +1,44 @@
 # Try Sprigs
 
+## Android quick start
+
+[Simulator controls](screens/android-setup.png) · [A reply in Main](screens/android-reply.png)
+
+Use invented names and messages. The two test phones must reach the same [local relay](ENGINEERING.md#android). The private simulator already has that connection. Each phone is a separate installation. The app saves your test chats on that phone. Uninstalling or clearing app data loses them.
+
+**From an iPhone** use **Phone A** and **Phone B** to switch devices. Tap an Android field, type in the bar below the screen, then tap **Insert**. Allow a few seconds. **Copy code** copies within that Android phone. To use the other phone, make a note of the 12 characters first. Use sample PINs only.
+
+### Connect with someone
+
+1. On each phone choose a display name and tap **Create profile**. People can share a name. There is no public directory or phone number lookup.
+2. On A choose **Invite someone**. Share the link privately or give the other person the code. Later, use **+** for another invitation. One other installation can claim it within 15 minutes.
+3. On B choose **Enter a code**, enter the code or link and tap **Request connection**. An invitation link can also open the installed Android app. Both people can see the other's display name at this point.
+4. Compare all eight groups of the longer security code directly with the other person. Stop and decline if any differ. Each person taps **Codes match · Accept**. The conversation opens when both accept.
+5. Send a message in **Main**. Try **+ New topic**, enter *Drinks next week* and a first message. On B, go back to the inbox and tap the name. You should land on the new question.
+
+Tap an unfinished conversation to continue typing. A person's name opens your most recently edited draft, then the newest unread message, then **Main**. Tap the unread number to skip drafts. The arrow shows all visible topics. Search the inbox for names or topics. Tap the chat header to search within the current topic.
+
+### Manage conversations
+
+- Tap a message to reply or delete it on this device. You can move your own messages between visible topics or request recall on other devices. Recall cannot undo reading, screenshots or saved copies. Replies show an excerpt only while the original is available in that topic.
+- Use **+ → New group** and select existing contacts. The owner invites people. Each invitee chooses whether to join. Existing members do not vote. Sharing a group grants no private messaging access. The owner's app must sync to pass messages between members. Open the group header to add or remove a member, leave or close a group.
+- Tap a direct chat header for **Remove contact** or **Block contact**. Both end that connection and remove your local history, including its topics. Blocking also rejects the same profile when it tries to reconnect. The other person can keep their copy. Review blocked people under your avatar. Unblocking allows a fresh invitation. A new installation has its own identity.
+- Tap your initials to edit your name or turn on **Lock when I leave**. Set up secure screen unlock in Android first. Depending on Android and the device, use biometrics or the device credential.
+
+### Private conversations and alerts
+
+Tap the header and choose **Hide topic** for a named topic or **Hide conversation** for everything under that name. Set a separate 6–12 digit PIN. Open your avatar → **Hidden chats** and enter that PIN to read or restore items. Leave the hidden inbox or switch away from the app to close it. There is no PIN recovery.
+
+Inside the hidden inbox you can set additional, different PINs. Each opens the same empty view. No list or status shows which ones exist. Your original PIN always opens your hidden conversations. This feature controls what appears on screen. Someone with access to the operating system, running process, another participant or relay metadata might discover activity. Do not rely on it for protection under coercion.
+
+Hidden items produce no visible preview, search hit, draft hint, unread count or alert in the ordinary inbox. Muted topics still count as unread. The Android app checks for messages while open. It can show a brief alert for a different visible, unmuted topic while you chat. There are no system push notifications, app-icon badges or background delivery yet.
+
+### If delivery pauses
+
+Keep both apps open. A pending message is saved locally and retries when the relay is reachable. A sent message has reached the relay. There is no read receipt. If a link is intercepted or has expired, cancel and create a fresh invitation. On a development device, check the port forwarding in the [engineering guide](ENGINEERING.md#android). Camera, media, files, voice messages and account migration are still planned.
+
+## Browser demo
+
 This is a practice inbox with fictional people. **Use invented messages only.** It runs in one browser tab. Switching people changes your view of the same sample conversations. Reload to restore the starting data. Nothing you type reaches a real person.
 
 ## Choose a person or group
@@ -45,7 +84,7 @@ Choose **New topic** under a name in the sidebar or from **More**. Name it, writ
 
 ## Native demo
 
-The Android debug app and the Apple source use Alex’s sample inbox. Only the browser demo lets you switch people. Closing the app process resets all messages and drafts.
+The isolated Android sample used by automated tests and the Apple source use Alex’s sample inbox. Only the browser demo lets you switch people. Closing the app process resets all messages and drafts.
 
 1. Choose **Personal** or **Work**. Expand a person or group with the arrow, or search for a topic such as **August picks**. A wide window can show the inbox and messages together.
 2. Open **Drinks next week**. Type an unfinished reply. Select **New topic** on Android or the compose icon on Apple. Check the recipient, enter a topic name and a first message, then tap **Send**. The first message creates the topic. In a group, everyone in the group shares it.
@@ -53,6 +92,8 @@ The Android debug app and the Apple source use Alex’s sample inbox. Only the b
 4. Use **Chats** on an Android phone to return to the inbox. On Apple use the sidebar or the system Back control.
 
 ## Relay test
+
+This older diagnostic is available to automated Android tests and in the Apple debug source. For the Android launcher follow [Android quick start](#android-quick-start).
 
 Use invented text only. This experiment needs [a computer running the local relay and two connected test clients](ENGINEERING.md#two-device-relay-test). You can use two Android clients. The iOS Simulator build still needs a Mac test. The browser does not join this session.
 
@@ -63,7 +104,3 @@ Use invented text only. This experiment needs [a computer running the local rela
 5. **Chats** returns to the sample inbox and keeps the session in memory. **End test** discards your local conversation and keys. Ask the other person to end their session too, then stop the relay. A new run needs fresh setup strings.
 
 [Android test screen](screens/android-relay.png) · [What the test protects](../protocol/PAIR.md)
-
-## What to expect
-
-The prototype has no biometric lock, hidden PINs, real notifications, camera, audio, file sharing, verified accounts or production security. Only the two-device test encrypts messages between clients. The separate design document describes those planned features. Do not treat this build as a private messenger. The mobile app source is an early starting point and has fewer screens than the browser.
