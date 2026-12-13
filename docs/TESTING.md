@@ -14,7 +14,7 @@
 | Four isolated browser contexts | Passed the synthetic stories below. Go loopback transport with an explicitly controlled test runner. |
 | Relay | Three Go tests under the race detector and go vet passed. Scope, quotas, deduplication, disk reopen, expiration, revocation and concurrent retry covered. |
 | Packaging | Go built for Linux amd64, ARMv7, ARM64, macOS Intel and Apple Silicon. Only Linux amd64 ran. A scratch Docker image built from that binary passed the protocol probe. |
-| Outstanding | iOS and macOS builds, real iPhones, foldables, installed Android devices, Safari, physical ESP32-P4 and Pi hardware, cloud hosting, production security and load tests. |
+| Outstanding | iOS and macOS builds, real iPhones, foldables, physical Android devices, Safari, physical ESP32-P4 and Pi hardware, cloud hosting, production security and load tests. |
 
 ## Encrypted relay checks
 
@@ -34,6 +34,17 @@ The [local harness](ENGINEERING.md#two-device-relay-test) started the repository
 6. Both accepted a 128-byte topic and 16,384-byte text with multibyte characters. Oversized topics and blank messages were rejected.
 
 These runs do not establish device-level security, durable app restart, iOS Simulator behavior, Android hardware provider behavior or compatibility with Apple CryptoKit. The browser scenarios below use a separate delivery mechanism.
+
+## Two Android emulators running the APK
+
+On 13 December 2026 two independent Google Android Emulator 37.3.10 instances each installed the Sprigs debug APK from commit `7f58abc`. Both ran the Android 9 AOSP x86 system image (API 28) with a 432 × 900 display. Both installed APK files matched the original SHA-256 digest `0554a76220fb747da9a173ba5c53f863a4d257defc5cf5df1dd3a87765a3ce9c`. This was a separate end-to-end smoke test of the packaged app. The six scripted protocol cases above ran on the host.
+
+- Both emulators forwarded their local port 8787 to one disposable Go relay. Each received a different setup string. An initial attempt to type the first string with simulated keystrokes failed. Pasting each full string worked. The clipboard was cleared after use.
+- The eight safety code groups matched. Both users approved on their own screens. Phone A sent “Free on Thursday?” in Main. Phone B received it and replied “Yes, at seven?” under Drinks next week. [Phone A](screens/emulator-a.png) and [Phone B](screens/emulator-b.png) each displayed both messages with the correct direction and label.
+- Both relay mailboxes contained three acknowledged records and no pending payloads. The test ended on both phones and the temporary relay was stopped.
+- This Linux host used software CPU emulation without KVM. System UI briefly stopped responding during startup. Both cold launches exceeded the Android activity manager wait timeout before the app rendered and accepted input. These timings do not predict performance on a phone.
+
+To repeat manually, open **Device Manager** in Android Studio and start two separate virtual phones. Use Android 8 (API 26) or later and choose a system image that matches your computer’s CPU. Drag the debug APK onto each emulator or use the installation commands in [device setup](ENGINEERING.md#two-device-relay-test). Check `adb devices` for the two serial numbers, forward each port separately, then follow the [relay walkthrough](USER-GUIDE.md#relay-test). Use synthetic data only.
 
 ## Native UI checks
 
