@@ -15,9 +15,10 @@ import messaging.client.Vault
 /**
  * The only persistent copy of an installation, excluded from Android backup and device transfer.
  */
-internal class DeviceVault(context: Context) : Vault {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "account.v1"))
-    private val alias = "messaging.device.v1"
+internal class DeviceVault(context: Context, work: Boolean = false) : Vault {
+    private val file =
+        AtomicFile(File(context.noBackupFilesDir, if (work) "work.v1" else "account.v1"))
+    private val alias = if (work) "messaging.work.v1" else "messaging.device.v1"
     private val prefix = byteArrayOf(0x53, 0x50, 1)
     private val key: SecretKey by lazy {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

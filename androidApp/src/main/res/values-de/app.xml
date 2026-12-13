@@ -94,7 +94,7 @@
     <string name="pin_alt">Alternative PIN festlegen</string>
     <string name="alt_note">Diese PIN öffnet ein leeres verborgenes Postfach. Sie kann keine Chats anzeigen. Bewahre die ursprüngliche PIN sicher auf.</string>
     <string name="local_notice">Entwicklungsversion · Nur Testdaten</string>
-    <string name="security_note">Nachrichten sind zwischen verbundenen Geräten verschlüsselt. Behalte diese Installation. Noch keine Kontowiederherstellung.</string>
+    <string name="security_note">Nachrichten sind zwischen verbundenen Geräten verschlüsselt. Bewahre Übertragungsdatei und Schlüssel sicher auf.</string>
     <string name="reply">Antworten</string>
     <string name="search_text">Nachrichten suchen</string>
     <string name="select_chat">Wähle eine Person oder Gruppe</string>

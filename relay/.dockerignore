@@ -1,3 +1,7 @@
 *
 !go.mod
 !*.go
+
+!go.sum
+!ui
+!ui/**

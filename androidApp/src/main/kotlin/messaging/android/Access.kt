@@ -1,0 +1,292 @@
+package messaging.android
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.unit.dp
+import com.google.zxing.*
+import java.util.Base64
+import messaging.client.*
+
+@Composable
+internal fun CodeImage(value: String) {
+    var show by remember(value) { mutableStateOf(false) }
+    TextButton({ show = !show }) { Text(stringResource(R.string.qr)) }
+    if (show) {
+        val image =
+            remember(value) {
+                val m = MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, 420, 420)
+                val data =
+                    IntArray(420 * 420) {
+                        if (m[it % 420, it / 420]) android.graphics.Color.BLACK
+                        else android.graphics.Color.WHITE
+                    }
+                android.graphics.Bitmap.createBitmap(
+                        data,
+                        420,
+                        420,
+                        android.graphics.Bitmap.Config.ARGB_8888,
+                    )
+                    .asImageBitmap()
+            }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Image(image, stringResource(R.string.qr), Modifier.size(220.dp))
+        }
+    }
+}
+
+@Composable
+private fun Entry(value: String, label: Int, password: Boolean = false, onEdit: (String) -> Unit) {
+    OutlinedTextField(
+        value,
+        { onEdit(it.take(500)) },
+        label = { Text(stringResource(label)) },
+        singleLine = true,
+        shape = shape,
+        modifier = Modifier.fillMaxWidth(),
+        keyboardOptions =
+            KeyboardOptions(
+                autoCorrectEnabled = false,
+                keyboardType = if (password) KeyboardType.Password else KeyboardType.Text,
+            ),
+        visualTransformation =
+            if (password) PasswordVisualTransformation() else VisualTransformation.None,
+    )
+}
+
+@Composable
+internal fun Restore(vm: ClientModel) {
+    val ctx = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    var recovery by remember { mutableStateOf("") }
+    val open =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                val key = recovery
+                vm.runAction({
+                    val data =
+                        ctx.contentResolver.openInputStream(uri)!!.use {
+                            it.bounded(64 * 1024 * 1024)
+                        }
+                    restoreDevice(data, key)
+                }) {
+                    vm.home()
+                }
+            }
+        }
+    TextButton({ expanded = !expanded }) { Text(stringResource(R.string.restore)) }
+    if (expanded) {
+        Small(stringResource(R.string.move_warning))
+        Entry(recovery, R.string.recovery, true) { recovery = it }
+        Secondary(R.string.choose_backup, recovery.trim().length == 43 && !vm.busy) {
+            open.launch(arrayOf("*/*"))
+        }
+    }
+}
+
+@Composable
+internal fun TransferScreen(vm: ClientModel, state: InboxView) {
+    val ctx = LocalContext.current
+    var recovery by remember { mutableStateOf("") }
+    var pin by remember { mutableStateOf("") }
+    val save =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/octet-stream")
+        ) { uri ->
+            if (uri != null) {
+                val code = pin
+                pin = ""
+                var result = ""
+                vm.runAction({
+                    val archive = if (state.hasPin) exportProtectedDevice(code) else exportDevice()
+                    ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(archive.file) }
+                    result = archive.recovery
+                }) {
+                    recovery = result
+                }
+            }
+        }
+    Header(vm, stringResource(R.string.transfer))
+    ScrollForm {
+        Small(stringResource(R.string.move_warning))
+        if (recovery.isNotEmpty()) {
+            Section(R.string.recovery)
+            Text(recovery)
+            CodeImage(recovery)
+            Small(stringResource(R.string.recovery_hint))
+        } else {
+            if (state.hasPin) Entry(pin, R.string.pin_label, true) { pin = it }
+            Primary(R.string.export_device, !vm.busy && (!state.hasPin || pin.length >= 6)) {
+                save.launch("transfer.sprigs")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
+    val ctx = LocalContext.current
+    val sponsor = vm.sponsorID.isNotBlank()
+    val invite = remember {
+        vm.inputCode
+            .takeIf { it.startsWith("sprigs://relay/") }
+            ?.removePrefix("sprigs://relay/")
+            ?.split('/')
+    }
+    var origin by remember {
+        mutableStateOf(
+            runCatching { String(Base64.getUrlDecoder().decode(invite!![0])) }.getOrDefault("")
+        )
+    }
+    var ticket by remember { mutableStateOf(invite?.getOrNull(1).orEmpty()) }
+    var email by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf<Enrollment?>(null) }
+    var info by remember { mutableStateOf<Enrollment?>(null) }
+    var adding by remember { mutableStateOf(invite != null) }
+    var mode by remember { mutableStateOf(if (invite != null) "trusted" else "") }
+    Header(vm, stringResource(if (sponsor) R.string.sponsor else R.string.relays))
+    ScrollForm {
+        Small(stringResource(if (sponsor) R.string.sponsor_hint else R.string.relay_hint))
+        for (r in state.relays) {
+            if (sponsor && r.status != "active") continue
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Text(
+                    if (r.name.startsWith("http://127.0.0.1:"))
+                        stringResource(R.string.personal_relay)
+                    else r.name,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Small(r.origin)
+                if (r.status == "pending") {
+                    Small(stringResource(R.string.awaiting))
+                    Small(r.device)
+                }
+                if (sponsor) {
+                    TextButton({
+                        val id = vm.sponsorID
+                        vm.runAction({ sponsor(id, r.origin) }) { vm.page(Page.CHAT) }
+                    }) {
+                        Text(stringResource(R.string.invite))
+                    }
+                } else if (r.selected) Small(stringResource(R.string.default_relay))
+                else if (r.status == "active" || r.origin.startsWith("http://127.0.0.1:8789"))
+                    TextButton({ vm.runAction({ selectRelay(r.origin) }) }) {
+                        Text(stringResource(R.string.use_relay))
+                    }
+                else
+                    TextButton({
+                        origin = r.origin
+                        adding = true
+                        mode = ""
+                        info = null
+                        result = null
+                    }) {
+                        Text(stringResource(R.string.check_relay))
+                    }
+            }
+        }
+        if (!sponsor) {
+            HorizontalDivider()
+            if (!adding) Option(R.string.add_relay) { adding = true }
+            else {
+                Entry(origin, R.string.address) {
+                    origin = it
+                    info = null
+                    mode = ""
+                    result = null
+                }
+                if (info == null)
+                    Primary(R.string.check_relay, origin.isNotBlank() && !vm.busy) {
+                        val target = origin
+                        var received: Enrollment? = null
+                        vm.runAction({ received = discover(target) }) {
+                            if (target == origin) info = received
+                        }
+                    }
+                info?.let { relay ->
+                    Text(relay.name, style = MaterialTheme.typography.titleMedium)
+                    for (method in
+                        relay.methods.orEmpty() +
+                            listOf("resume").filter {
+                                state.relays.any { r -> r.origin == origin }
+                            }) {
+                        val label =
+                            when (method) {
+                                "manual" -> stringResource(R.string.manual)
+                                "open" -> stringResource(R.string.no_signup)
+                                "email" -> stringResource(R.string.verify_email)
+                                "invite" -> stringResource(R.string.by_code)
+                                "trusted" -> stringResource(R.string.trusted)
+                                "resume" -> stringResource(R.string.refresh)
+                                else -> method.removePrefix("oidc-")
+                            }
+                        Row(
+                            Modifier.clickable {
+                                mode = method
+                                result = null
+                            },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                mode == method,
+                                {
+                                    mode = method
+                                    result = null
+                                },
+                            )
+                            Text(label)
+                        }
+                    }
+                    if (
+                        mode == "trusted" ||
+                            mode == "invite" ||
+                            mode == "email" ||
+                            mode.startsWith("oidc-")
+                    )
+                        Entry(ticket, R.string.admission_code) { ticket = it }
+                    if (mode == "email") {
+                        Entry(email, R.string.email) { email = it }
+                        Entry(code, R.string.mail_code) { code = it }
+                    }
+                    if (mode.isNotEmpty())
+                        Primary(R.string.enroll, !vm.busy) {
+                            val args = listOf(origin, mode, ticket, email, code)
+                            var received: Enrollment? = null
+                            vm.runAction({
+                                received = enroll(args[0], args[1], args[2], args[3], args[4])
+                            }) {
+                                result = received
+                                if (received?.status == "active") {
+                                    adding = false
+                                    vm.inputCode = ""
+                                }
+                                if (received?.status == "signin")
+                                    ctx.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(received!!.url))
+                                    )
+                            }
+                        }
+                    when (result?.status) {
+                        "pending" -> Small(stringResource(R.string.awaiting))
+                        "email" -> Small(stringResource(R.string.enter_email_code))
+                        "signin" -> Small(stringResource(R.string.finish_login))
+                    }
+                }
+            }
+        }
+        if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}

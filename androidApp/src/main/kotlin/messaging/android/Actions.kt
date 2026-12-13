@@ -73,6 +73,11 @@ internal fun Details(vm: ClientModel, state: InboxView) {
                 SafetyCode(c.safety)
             }
             if (!vm.hidden) {
+                if (!c.closed)
+                    Option(R.string.sponsor) {
+                        vm.sponsorID = c.id
+                        vm.page(Page.RELAYS)
+                    }
                 Option(R.string.block, true) { vm.popup = Popup.BLOCK }
                 Option(R.string.remove, true) { vm.popup = Popup.REMOVE }
             }
@@ -240,6 +245,18 @@ internal fun PopupScreen(vm: ClientModel, state: InboxView) {
                     }
                     Popup.ACTION ->
                         if (message != null) {
+                            if (message.file != null && !message.recalled)
+                                FileActions(vm, c, t, message)
+                            if (
+                                message.text.startsWith("sprigs://relay/") &&
+                                    !message.mine &&
+                                    !vm.hidden
+                            )
+                                Option(R.string.relay_request) {
+                                    vm.inputCode = message.text
+                                    vm.sponsorID = ""
+                                    vm.page(Page.RELAYS)
+                                }
                             if (!message.recalled && !c.closed)
                                 Option(R.string.reply) {
                                     vm.runAction({ reply(c.id, t.id, message.id) }) { close() }

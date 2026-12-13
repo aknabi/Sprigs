@@ -16,10 +16,73 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
         } catch (e: Exception) {
             throw VaultFailure(e)
         }
+    private val initialOrigin = "http://127.0.0.1:$port"
+
     init {
-        if(db.name.isNotEmpty() && db.signing==null) { db.signing=SigningKey.generate();commit() }
+        prepareRoutes()
+
+        if (db.name.isNotEmpty() && db.signing == null) {
+            db.signing = SigningKey.generate()
+            commit()
+        }
     }
-    val identity get() = db.signing?.id.orEmpty()
+
+    private fun prepareRoutes() {
+        if (db.primaryRelay.isEmpty()) db.primaryRelay = initialOrigin
+        db.contacts.filter { it.origin.isEmpty() }.forEach { it.origin = initialOrigin }
+        if (db.relays.isEmpty()) db.relays.add(Relay(initialOrigin))
+    }
+
+    private fun route(origin: String) = db.relays.first { it.origin == origin }
+
+    fun discover(raw: String): Enrollment {
+        requireNormal()
+        return Relay(relayOrigin(raw)).start()
+    }
+
+    fun enroll(
+        raw: String,
+        mode: String,
+        ticket: String = "",
+        email: String = "",
+        code: String = "",
+    ): Enrollment {
+        requireNormal()
+        val origin = relayOrigin(raw)
+        val r =
+            db.relays.find { it.origin == origin }
+                ?: Relay(origin).also {
+                    db.relays.add(it)
+                    commit()
+                }
+        val response =
+            r.enroll(mode, db.name, ticket.trim(), email.trim(), code.trim(), db.signing!!)
+        commit()
+        return response
+    }
+
+    fun selectRelay(origin: String) {
+        requireNormal()
+        val relay = route(origin)
+        check(relay.status == "active" || origin == initialOrigin)
+        db.primaryRelay = origin
+        commit()
+    }
+
+    fun sponsor(id: String, origin: String) {
+        requireNormal()
+        val c = contact(id)
+        check(c.identityKey.isNotEmpty() && c.phase == Phase.CONNECTED && !chat(id).hidden)
+        val r = route(origin)
+        r.token(db)
+        val ticket = r.request("sponsor", mapOf("identity" to c.identityKey)).ticket
+        require(ticket.length == 43)
+        send(id, MAIN, "sprigs://relay/" + encode(origin.encodeToByteArray()) + "/" + ticket)
+    }
+
+    val identity
+        get() = db.signing?.id.orEmpty()
+
     fun exportDevice(): Transfer {
         requireNormal()
         check(db.name.isNotBlank())
@@ -27,19 +90,28 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
         check(!view().hasPin)
         return Archive.seal(db)
     }
-    fun exportProtectedDevice(pin:String):Transfer {
+
+    fun exportProtectedDevice(pin: String): Transfer {
         requireNormal()
         check(db.name.isNotBlank() && unlock(pin))
-        try { check(access==Access.HIDDEN);return Archive.seal(db) } finally { lock() }
+        try {
+            check(access == Access.HIDDEN)
+            return Archive.seal(db)
+        } finally {
+            lock()
+        }
     }
-    fun restoreDevice(bytes:ByteArray,recovery:String) {
+
+    fun restoreDevice(bytes: ByteArray, recovery: String) {
         requireNormal()
         check(db.name.isEmpty() && db.contacts.isEmpty())
-        val restored=Archive.open(bytes,recovery)
-        restored.deviceLock=false
-        db=restored
+        val restored = Archive.open(bytes, recovery)
+        restored.deviceLock = false
+        db = restored
+        prepareRoutes()
         commit()
     }
+
     private var revision = 0L
     val revisionNumber
         get() = revision
@@ -85,6 +157,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
                     result.me = c.me
                     result.hidden = c.hidden
                     result.host = c.host
+                    result.origin = c.origin
                     result.members.addAll(c.members)
                     result.topics.clear()
                     result.topics.addAll(rows)
@@ -124,6 +197,18 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
             access,
             offline,
             revision,
+            if (access == Access.NORMAL)
+                db.relays.map {
+                    RelayView(
+                        it.origin,
+                        it.name,
+                        it.status,
+                        it.keys.id,
+                        it.origin == db.primaryRelay,
+                    )
+                }
+            else emptyList(),
+            identity,
         )
     }
 
@@ -135,7 +220,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
                 label.none { it.isISOControl() } &&
                 label.encodeToByteArray().size <= 120
         )
-        if(db.signing==null) db.signing=SigningKey.generate()
+        if (db.signing == null) db.signing = SigningKey.generate()
         db.name = label
         commit()
     }
@@ -153,10 +238,20 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
     private fun add(code: String, creating: Boolean): String {
         requireNormal()
         check(db.name.isNotBlank())
-        val setup = provision(port, code, db.claimant, if (creating) "invite" else "join")
+        val relay = route(db.primaryRelay)
+        val device = relay.token(db)
+        val setup =
+            provision(
+                relay.origin,
+                device,
+                code,
+                relay.keys.id.take(43),
+                if (creating) "invite" else "join",
+            )
         if (db.contacts.any { it.setup == setup }) throw InvalidInvitation()
         val c = Contact()
         c.setup = setup
+        c.origin = relay.origin
         c.state = RelayPeer(setup, port).snapshot()
         if (creating) {
             c.invite = code
@@ -230,13 +325,17 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
             if (c.identityKey.isNotEmpty() || c.person.isEmpty()) withdraw(c)
             return
         }
-        val checked=runCatching { checkCard(card,state.fingerprint!!,c.setup.split('.')[3]) }.getOrNull()
-        if(checked==null) { withdraw(c);return }
-        val (key,label)=checked
-        val who=digest(decode(key))
+        val checked =
+            runCatching { checkCard(card, state.fingerprint!!, c.setup.split('.')[3]) }.getOrNull()
+        if (checked == null) {
+            withdraw(c)
+            return
+        }
+        val (key, label) = checked
+        val who = digest(decode(key))
         if (
             who == identity ||
-                (c.identityKey.isNotEmpty() && c.identityKey!=key) ||
+                (c.identityKey.isNotEmpty() && c.identityKey != key) ||
                 db.contacts.any {
                     it !== c &&
                         it.person == who &&
@@ -254,6 +353,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
             val chat =
                 db.chats.find { it.id == c.id } ?: Chat(c.id, label).also { db.chats.add(it) }
             chat.name = label
+            chat.origin = c.origin
         }
     }
 
@@ -272,11 +372,15 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
                 continue
             }
             try {
+                val relay = route(c.origin)
+                val token = relay.token(db)
                 val peer =
                     RelayPeer(
                         c.setup,
                         port,
                         c.state,
+                        origin = relayOrigin(c.origin),
+                        device = token,
                         checkpoint = { state ->
                             c.state = state
                             reconcile(c)
@@ -292,7 +396,13 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
                     if (
                         c.state?.secret == null &&
                             c.invite.isNotEmpty() &&
-                            provision(port, c.invite, db.claimant, "cancel") == "claimed"
+                            provision(
+                                c.origin,
+                                token,
+                                c.invite,
+                                relay.keys.id.take(43),
+                                "cancel",
+                            ) == "claimed"
                     ) {
                         // A claim raced with cancellation. Wait for the hello so we can
                         // decline without ever sharing a name or an approval.
@@ -304,7 +414,9 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
                     commit()
                     continue
                 }
-                peer.sync(db.name) {session,sender -> db.signing!!.card(session,sender,db.name)}
+                peer.sync(db.name) { session, sender ->
+                    db.signing!!.card(session, sender, db.name)
+                }
                 if (c.removed || c.state?.ended == true) continue
                 if (c.approving && c.state?.approved == false) peer.approve()
                 if (c.phase == Phase.CONNECTED) {
@@ -313,6 +425,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
             } catch (e: VaultFailure) {
                 throw e
             } catch (_: Exception) {
+                db.relays.find { it.origin == c.origin }?.expires = 0
                 unavailable = true
             }
         }
@@ -349,6 +462,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
         require(name.trim().length in 1..48 && recipients.size in 1..20)
         val g = Chat(id(), name.trim(), true)
         val people = recipients.map { contact(it) }
+        g.origin = people.map { it.origin }.distinct().single()
         check(people.all { it.phase == Phase.CONNECTED && !chat(it.id).hidden })
         db.chats.add(g)
         people.forEach { inviteMember(g, it) }
@@ -362,6 +476,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
                 !g.closed &&
                 c.phase == Phase.CONNECTED &&
                 g.members.none { it.id == c.id } &&
+                g.origin == c.origin &&
                 g.members.size < 20
         )
         g.members.add(Member(c.id, c.name))
@@ -423,6 +538,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
             if (g != null || e.title.isBlank() || e.author.isBlank() || e.author == OWNER) return
             val invitation = Chat(e.group, e.title, true)
             invitation.host = c.id
+            invitation.origin = c.origin
             invitation.me = e.author
             invitation.joined = false
             invitation.hidden = direct.hidden
@@ -457,6 +573,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
                                 c.id,
                                 c.name,
                                 replyTo = e.replyTo,
+                                file = e.file,
                             ),
                             c.id,
                         )
@@ -480,7 +597,8 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
 
     private fun valid(e: Event) =
         try {
-            e.type.length in 1..12 &&
+            (e.file?.valid() != false) &&
+                e.type.length in 1..12 &&
                 e.id.length <= 36 &&
                 e.group.length in listOf(0, 36) &&
                 e.replyTo.length in listOf(0, 36) &&
@@ -506,6 +624,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
             if (e.type == "recall") {
                 post.text = ""
                 post.recalled = true
+                post.file = null
                 post.unread = false
                 return true
             }
@@ -530,6 +649,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
                 pending = mine,
                 mine = mine,
                 replyTo = e.replyTo,
+                file = e.file,
             )
         )
         return true
@@ -572,7 +692,37 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
         commit()
     }
 
-    fun send(chat: String, topic: String, body: String, newTitle: String? = null): String {
+    fun attach(chat: String, topic: String, filename: String, type: String, data: ByteArray) {
+        val c = chat(chat)
+        check(allowed(c) && visible(c, c.topic(topic)))
+        val relay = route(c.origin)
+        val label =
+            filename
+                .filterNot { it.isISOControl() || it == '/' || it.code == 92 }
+                .take(96)
+                .ifBlank { "File" }
+        val media = Attachment.upload(relay, relay.token(db), data, type)
+        sendEvent(chat, topic, label, null, media)
+    }
+
+    fun download(chat: String, topic: String, id: String): ByteArray {
+        val c = chat(chat)
+        val t = c.topic(topic)
+        check(visible(c, t))
+        val relay = route(c.origin)
+        return t.posts.first { it.id == id && !it.recalled }.file!!.download(relay, relay.token(db))
+    }
+
+    fun send(chat: String, topic: String, body: String, newTitle: String? = null): String =
+        sendEvent(chat, topic, body, newTitle, null)
+
+    private fun sendEvent(
+        chat: String,
+        topic: String,
+        body: String,
+        newTitle: String?,
+        attachment: Attachment?,
+    ): String {
         val c = chat(chat)
         check(allowed(c))
         val t = c.topic(topic)
@@ -596,6 +746,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
                 body.trim(),
                 c.me,
                 db.name,
+                file = attachment,
                 replyTo = if (newTitle == null) t.quoted(t.replying)?.id.orEmpty() else "",
             )
         require(
@@ -604,7 +755,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
                 json.toJson(event).encodeToByteArray().size <= 14000
         )
         check(apply(c, event, c.me, db.name, true))
-        if (newTitle == null) {
+        if (newTitle == null && attachment == null && !body.startsWith("sprigs://relay/")) {
             t.draft = ""
             t.edited = 0
             t.replying = ""

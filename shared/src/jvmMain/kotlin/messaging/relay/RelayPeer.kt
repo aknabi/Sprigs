@@ -64,14 +64,13 @@ class Upload(
     val introduction: String? = null,
 )
 
-// The only destination is a loopback port. A setup code cannot supply a URL or redirect
-// credentials.
-private class Mailboxes(code: String, port: Int) {
+// The caller chooses a configured origin. Setup codes cannot redirect credentials.
+private class Mailboxes(code: String, port: Int, origin: String, private val device: String) {
     val mine: String
     val theirs: String
     private val reader: String
     private val writer: String
-    private val base = "http://127.0.0.1:$port/v1"
+    private val base = origin + "/v1"
 
     init {
         val fields = code.trim().split('.')
@@ -94,6 +93,7 @@ private class Mailboxes(code: String, port: Int) {
             connection.readTimeout = 5000
             connection.requestMethod = method
             connection.setRequestProperty("Accept-Encoding", "identity")
+            if (device.isNotEmpty()) connection.setRequestProperty("X-Device", device)
             connection.setRequestProperty("Authorization", "Bearer " + if (put) writer else reader)
             connection.setRequestProperty("X-Slot", if (put) theirs else mine)
             if (method == "POST")
@@ -164,8 +164,10 @@ class RelayPeer(
     private val checkpoint: ((Checkpoint) -> Unit)? = null,
     private val receiveText: ((PeerText) -> Unit)? = null,
     private val sentText: ((PeerText) -> Unit)? = null,
+    origin: String = "http://127.0.0.1:$port",
+    device: String = "",
 ) {
-    private val boxes = Mailboxes(setupCode, port)
+    private val boxes = Mailboxes(setupCode, port, origin, device)
     private val keys =
         if (saved != null)
             KeyFactory.getInstance("EC").run {
@@ -369,13 +371,23 @@ class RelayPeer(
     }
 
     @Synchronized
-    fun sync(profileName: String? = null, signed: ((String,String)->String)?=null) {
-        fun profile():String? {
-            if(signed==null || profileName==null) return profileName
-            val session=fingerprint ?: return null
-            val cached=sentName
-            if(cached!=null && cached.startsWith("sp2.") && cached.endsWith("."+java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(profileName.encodeToByteArray()))) return cached
-            return signed(session,boxes.mine)
+    fun sync(profileName: String? = null, signed: ((String, String) -> String)? = null) {
+        fun profile(): String? {
+            if (signed == null || profileName == null) return profileName
+            val session = fingerprint ?: return null
+            val cached = sentName
+            if (
+                cached != null &&
+                    cached.startsWith("sp2.") &&
+                    cached.endsWith(
+                        "." +
+                            java.util.Base64.getUrlEncoder()
+                                .withoutPadding()
+                                .encodeToString(profileName.encodeToByteArray())
+                    )
+            )
+                return cached
+            return signed(session, boxes.mine)
         }
         flush()
         introduce(profile())

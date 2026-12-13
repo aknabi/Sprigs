@@ -19,23 +19,32 @@ class MessengerTest {
         }
     }
 
-    @Test fun signedIdentityAndRecovery() {
-        val key=SigningKey.generate()
-        val card=key.card("a","slot","Hans")
-        assertEquals(key.pub to "Hans",checkCard(card,"a","slot"))
-        assertFails { checkCard(card,"b","slot") }
-        assertFails { checkCard(card,"a","wrong") }
-        assertFails { checkCard(card.substringBeforeLast(".")+"."+encode("Jo".encodeToByteArray()),"a","slot") }
-        val original=Messenger(Memory())
+    @Test
+    fun signedIdentityAndRecovery() {
+        val key = SigningKey.generate()
+        val card = key.card("a", "slot", "Hans")
+        assertEquals(key.pub to "Hans", checkCard(card, "a", "slot"))
+        assertFails { checkCard(card, "b", "slot") }
+        assertFails { checkCard(card, "a", "wrong") }
+        assertFails {
+            checkCard(
+                card.substringBeforeLast(".") + "." + encode("Jo".encodeToByteArray()),
+                "a",
+                "slot",
+            )
+        }
+        val original = Messenger(Memory())
         original.profile("Hans")
-        val backup=original.exportDevice()
-        val fresh=Messenger(Memory())
-        assertFails { fresh.restoreDevice(backup.file,encode(random(32))) }
-        assertFails { fresh.restoreDevice(backup.file.apply {this[lastIndex]++},backup.recovery) }
+        val backup = original.exportDevice()
+        val fresh = Messenger(Memory())
+        assertFails { fresh.restoreDevice(backup.file, encode(random(32))) }
+        assertFails {
+            fresh.restoreDevice(backup.file.apply { this[lastIndex]++ }, backup.recovery)
+        }
         backup.file[backup.file.lastIndex]--
-        fresh.restoreDevice(backup.file,backup.recovery)
-        assertEquals(original.identity,fresh.identity)
-        assertFails { fresh.restoreDevice(backup.file,backup.recovery) }
+        fresh.restoreDevice(backup.file, backup.recovery)
+        assertEquals(original.identity, fresh.identity)
+        assertFails { fresh.restoreDevice(backup.file, backup.recovery) }
         original.setPin("123456")
         assertFails { original.exportDevice() }
         assertFails { original.exportProtectedDevice("456781") }
@@ -76,7 +85,9 @@ class MessengerTest {
         val server =
             ProcessBuilder(
                     executable,
-                    "-invites",
+                    "-managed",
+                    "-registration",
+                    "open,trusted",
                     "-listen",
                     "127.0.0.1:$port",
                     "-data",
@@ -133,6 +144,57 @@ class MessengerTest {
                 return x to y
             }
             val (hans, alex) = pair(b)
+            val secondPort = ServerSocket(0).use { it.localPort }
+            val second =
+                ProcessBuilder(
+                        executable,
+                        "-managed",
+                        "-registration",
+                        "open,trusted",
+                        "-listen",
+                        "127.0.0.1:$secondPort",
+                        "-data",
+                        directory.resolve("private").path,
+                    )
+                    .apply { environment()["RELAY_ADMIN"] = UUID.randomUUID().toString() }
+                    .start()
+            val home = "http://127.0.0.1:$port"
+            val secondOrigin = "http://127.0.0.1:$secondPort"
+            try {
+                for (i in 0..50) {
+                    try {
+                        Socket("127.0.0.1", secondPort).close()
+                        break
+                    } catch (_: Exception) {
+                        Thread.sleep(50)
+                    }
+                }
+                assertEquals("active", a.enroll(secondOrigin, "open").status)
+                a.sponsor(hans, secondOrigin)
+                a.sync()
+                b.sync()
+                val ticket =
+                    b.view().chats.single().topic(MAIN).posts.last().text.substringAfterLast('/')
+                assertFails { c.enroll(secondOrigin, "trusted", ticket) }
+                assertEquals("active", b.enroll(secondOrigin, "trusted", ticket).status)
+                assertEquals(2, b.view().relays.map { it.device }.distinct().size)
+                b.selectRelay(secondOrigin)
+                b.read(alex, MAIN)
+                a.selectRelay(secondOrigin)
+                val invited = a.invite()
+                val privateCode = a.view().requests.single().invite!!
+                c.selectRelay(home)
+                assertFails { c.connect(privateCode) }
+                a.remove(invited)
+                a.sync()
+            } finally {
+                second.destroy()
+                second.waitFor()
+            }
+            // Stopping the new default does not interrupt an existing connection on the original
+            // relay.
+            a.selectRelay(home)
+            b.selectRelay(home)
             a.draft(hans, MAIN, "An unfinished reply")
             val t = a.send(hans, MAIN, "Meet by the canal?", "Next week")
             a = Messenger(asave, port)
@@ -167,11 +229,11 @@ class MessengerTest {
             a.sync()
             b.sync()
             assertNull(b.view().chats.single().topic(t).quoted(original))
-            assertEquals(post.id, b.view().chats.single().topic(MAIN).posts.single().id)
+            assertEquals(post.id, b.view().chats.single().topic(MAIN).posts.last().id)
             a.manage(hans, MAIN, post.id, "recall")
             a.sync()
             b.sync()
-            assertTrue(b.view().chats.single().topic(MAIN).posts.single().recalled)
+            assertTrue(b.view().chats.single().topic(MAIN).posts.last().recalled)
             a.setPin("123456")
             a.hide(hans, t)
             val visible = a.view()
@@ -193,6 +255,12 @@ class MessengerTest {
             a.hide(hans, t)
             a.lock()
             val (mina, _) = pair(c)
+            val bytes = random(160000)
+            a.attach(hans, MAIN, "notes.pdf", "application/pdf", bytes)
+            a.sync()
+            b.sync()
+            val received = b.view().chats.first { it.id == alex }.topic(MAIN).posts.last()
+            assertContentEquals(bytes, b.download(alex, MAIN, received.id))
             val group = a.createGroup("Friends", setOf(hans, mina))
             a.sync()
             b.sync()

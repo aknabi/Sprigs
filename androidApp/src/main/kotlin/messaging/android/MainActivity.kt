@@ -23,7 +23,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import java.util.concurrent.Executors
 import kotlinx.coroutines.*
 import messaging.client.*
 
@@ -33,6 +32,8 @@ internal enum class Page {
     DETAILS,
     SETTINGS,
     BLOCKED,
+    RELAYS,
+    TRANSFER,
     ADD,
     ENTER,
     REQUEST,
@@ -59,7 +60,42 @@ internal enum class Popup {
 }
 
 internal class ClientModel(application: Application) : AndroidViewModel(application) {
-    private val worker = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val worker = Delivery.worker
+    var work by mutableStateOf(Delivery.prefs(application).getBoolean("work", false))
+    var sponsorID by mutableStateOf("")
+
+    fun switchAccount() {
+        if (busy || hidden || locked) return
+        busy = true
+        polling?.cancel()
+        generation++
+        home()
+        obscured = true
+        val next = !work
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            try {
+                state =
+                    withContext(worker) {
+                        engine.lock()
+                        engine = Delivery.get(app, next)
+                        engine.lock()
+                        engine.view()
+                    }
+                work = next
+                Delivery.prefs(app).edit().putBoolean("work", next).apply()
+                locked = state!!.deviceLock
+                expanded = emptySet()
+                if (foreground) resume()
+            } catch (_: Exception) {
+                failed = true
+            } finally {
+                busy = false
+                obscured = false
+            }
+        }
+    }
+
     private lateinit var engine: Messenger
     private var polling: Job? = null
     private var foreground = false
@@ -101,7 +137,7 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
             try {
                 state =
                     withContext(worker) {
-                        engine = Messenger(DeviceVault(application))
+                        engine = Delivery.get(application, work)
                         engine.view()
                     }
                 locked = state!!.deviceLock
@@ -297,7 +333,9 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
         when (page) {
             Page.DETAILS -> page(Page.CHAT)
             Page.MEMBER -> page(Page.DETAILS)
-            Page.BLOCKED -> page(Page.SETTINGS)
+            Page.BLOCKED,
+            Page.TRANSFER -> page(Page.SETTINGS)
+            Page.RELAYS -> if (sponsorID.isNotBlank()) page(Page.DETAILS) else page(Page.SETTINGS)
             Page.PIN -> {
                 if (pinMode == PinMode.OPEN) page(Page.SETTINGS) else home()
             }
@@ -396,7 +434,7 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
     }
 
     override fun onCleared() {
-        worker.close()
+        polling?.cancel()
     }
 }
 
@@ -458,11 +496,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Delivery.foreground = true
+        getSystemService(android.app.NotificationManager::class.java).cancel(300)
         model.resume()
     }
 
     override fun onStop() {
         model.stop()
+        Delivery.foreground = false
         super.onStop()
     }
 }
@@ -522,6 +563,8 @@ private fun Root(vm: ClientModel, auth: (() -> Unit) -> Unit) {
                                     Page.DETAILS -> Details(vm, state)
                                     Page.SETTINGS -> Settings(vm, state, auth)
                                     Page.BLOCKED -> Blocked(vm, state)
+                                    Page.RELAYS -> RelaysScreen(vm, state)
+                                    Page.TRANSFER -> TransferScreen(vm, state)
                                     Page.ADD,
                                     Page.ENTER -> Connect(vm)
                                     Page.REQUEST -> RequestScreen(vm, state)

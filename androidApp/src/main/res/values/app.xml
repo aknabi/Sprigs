@@ -94,7 +94,7 @@
     <string name="pin_alt">Set an alternate PIN</string>
     <string name="alt_note">This PIN opens an empty hidden inbox. It cannot reveal chats. Keep your original PIN private.</string>
     <string name="local_notice">Development build · Sample data only</string>
-    <string name="security_note">Messages are encrypted between connected devices. Keep this installation. There is no account recovery yet.</string>
+    <string name="security_note">Messages are encrypted between connected devices. Keep your transfer file and recovery key safe.</string>
     <string name="reply">Reply</string>
     <string name="search_text">Search messages</string>
     <string name="select_chat">Select a person or group</string>

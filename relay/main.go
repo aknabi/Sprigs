@@ -151,6 +151,10 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.access != nil {
+		if strings.HasPrefix(r.URL.Path, "/v3/media/") {
+			s.media(w, r)
+			return
+		}
 		if serveAssets(w, r) {
 			return
 		}
@@ -379,6 +383,9 @@ func main() {
 		for range time.Tick(time.Minute) {
 			s.mu.Lock()
 			err := s.purgeLocked()
+			if s.access != nil {
+				s.pruneMedia()
+			}
 			s.mu.Unlock()
 			if err != nil {
 				log.Print("cannot purge expired records")

@@ -203,6 +203,9 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                                 }
                             Text(
                                 if (message.recalled) stringResource(R.string.recalled)
+                                else if (message.file != null) "▤ " + message.text
+                                else if (message.text.startsWith("sprigs://relay/"))
+                                    stringResource(R.string.relay_request)
                                 else message.text,
                                 fontSize = 16.sp,
                                 lineHeight = 22.sp,
@@ -250,6 +253,7 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            key(chat.id, topic.id) { Attach(vm, chat, topic) }
             OutlinedTextField(
                 vm.draft,
                 { if (it.length <= 12000) vm.edit(it) },

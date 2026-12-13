@@ -53,6 +53,9 @@ internal fun Welcome(vm: ClientModel) {
             vm.runAction({ profile(label) }) { if (vm.inputCode.isNotEmpty()) vm.page(Page.ENTER) }
         }
         Small(stringResource(R.string.privacy_note))
+        Restore(vm)
+        if (vm.work)
+            TextButton(vm::switchAccount) { Text(stringResource(R.string.switch_personal)) }
     }
 }
 
@@ -141,6 +144,7 @@ internal fun RequestScreen(vm: ClientModel, state: InboxView) {
                         fontFamily = FontFamily.Monospace,
                     )
                 }
+                CodeImage(link(code))
                 Primary(R.string.invite_link) {
                     val text =
                         ctx.getString(
@@ -251,6 +255,15 @@ internal fun Settings(vm: ClientModel, state: InboxView, auth: (() -> Unit) -> U
                 val value = name
                 vm.runAction({ profile(value) })
             }
+        Option(R.string.relays) {
+            vm.sponsorID = ""
+            vm.page(Page.RELAYS)
+        }
+        Option(R.string.transfer) { vm.page(Page.TRANSFER) }
+        Option(if (vm.work) R.string.switch_personal else R.string.switch_work) {
+            vm.switchAccount()
+        }
+        Alerts()
         Section(R.string.privacy)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -275,6 +288,7 @@ internal fun Settings(vm: ClientModel, state: InboxView, auth: (() -> Unit) -> U
         Option(R.string.blocked) { vm.page(Page.BLOCKED) }
         HorizontalDivider()
         Small(stringResource(R.string.security_note))
+        Small(state.identity.chunked(8).joinToString(" "))
         Small(stringResource(R.string.local_notice))
     }
 }

@@ -20,7 +20,8 @@ private val rng = SecureRandom()
 
 internal fun random(n: Int) = ByteArray(n).also { rng.nextBytes(it) }
 
-internal fun encode(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+internal fun encode(bytes: ByteArray) =
+    Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
 private const val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -45,11 +46,17 @@ class VaultFailure(cause: Throwable) : Exception("Device storage unavailable", c
 
 class InvalidInvitation : Exception()
 
-internal fun provision(port: Int, code: String, claimant: String, action: String): String {
+internal fun provision(
+    origin: String,
+    device: String,
+    code: String,
+    claimant: String,
+    action: String,
+): String {
     if (!validCode(code)) throw InvalidInvitation()
     require(action in setOf("invite", "join", "cancel"))
     val conn =
-        URL("http://127.0.0.1:$port/v2/$action").openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        URL(relayOrigin(origin) + "/v2/$action").openConnection(Proxy.NO_PROXY) as HttpURLConnection
     try {
         conn.instanceFollowRedirects = false
         conn.useCaches = false
@@ -58,6 +65,7 @@ internal fun provision(port: Int, code: String, claimant: String, action: String
         conn.requestMethod = "POST"
         conn.setRequestProperty("Authorization", "Bearer $claimant")
         conn.setRequestProperty("X-Invitation", code)
+        conn.setRequestProperty("X-Device", device)
         val status = conn.responseCode
         if (action == "cancel")
             return when (status) {
@@ -132,6 +140,7 @@ class Post(
     var pending: Boolean = false,
     val mine: Boolean = false,
     val replyTo: String = "",
+    var file: Attachment? = null,
 )
 
 class Topic(val id: String = MAIN, var title: String = "") {
@@ -159,6 +168,7 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
     var joined = true
     var closed = false
     var host = ""
+    var origin = ""
     var me = OWNER
     val members = mutableListOf<Member>()
     val topics = mutableListOf(Topic())
@@ -204,6 +214,8 @@ class InboxView(
     val access: Access,
     val offline: Boolean,
     val revision: Long,
+    val relays: List<RelayView> = emptyList(),
+    val identity: String = "",
 )
 
 /** Resolve an in-app alert using only public projections. Never signal a hidden or muted topic. */
@@ -242,11 +254,13 @@ internal class Event(
     val writer: String = "",
     val members: List<Member> = emptyList(),
     val replyTo: String = "",
+    var file: Attachment? = null,
 )
 
 internal class Contact {
     val id = id()
     var setup = ""
+    var origin = ""
     var state: Checkpoint? = null
     var invite = ""
     var expires = 0L
@@ -275,6 +289,8 @@ internal class Account {
     val version = 1
     val uid = id()
     var signing: SigningKey? = null
+    var primaryRelay = ""
+    val relays = mutableListOf<Relay>()
     val claimant = encode(random(32))
     var name = ""
     var deviceLock = false

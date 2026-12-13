@@ -11,4 +11,4 @@ if [[ ! -e "$dir/operator" ]]; then
 fi
 export RELAY_ADMIN
 RELAY_ADMIN=$(< "$dir/operator")
-exec build/interop/mobile-relay -listen 127.0.0.1:8789 -invites -data "$dir/spool"
+exec build/interop/mobile-relay -listen 127.0.0.1:8789 -managed -registration open,trusted -data "$dir/spool"
