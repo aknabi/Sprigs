@@ -22,8 +22,11 @@ class Prototype {
         with(personal) {
             val hans = connect(this,"you","hans")
             val mina = connect(this,"you","mina")
-            connect(this,"hans","mina")
-            val club = confirmedGroup("Book club",setOf("you","hans","mina"),setOf("you","hans","mina"))
+            val club = createGroup("you","Book club")
+            for (person in listOf("hans","mina")) {
+                invite("you",club,person)
+                answer(person,club,true)
+            }
             val lou = connect(this,"you","lou")
             send("hans",hans,"main","Hey, how’s your week going?","09:15")
             send("you",hans,"main","Busy but good! Let’s catch up soon.","09:17")

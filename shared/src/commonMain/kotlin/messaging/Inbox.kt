@@ -1,11 +1,11 @@
 package messaging
 
 data class Person(val id: String, val name: String)
-data class Entry(val id: String, val author: String, val body: String, val stamp: String, val recalled: Boolean)
+data class Entry(val id: String, val author: String, val body: String, val stamp: String, val recalled: Boolean, val localOrder: Int)
 data class Timeline(val id: String, val title: String, val entries: List<Entry>, val draft: String,
                     val muted: Boolean, val unread: Int)
 data class Conversation(val id: String, val name: String, val members: List<String>,
-                        val topics: List<Timeline>, val frozen: Boolean) {
+                        val topics: List<Timeline>, val frozen: Boolean, val owner: String?) {
     val unread: Int get() = topics.filterNot { it.muted }.sumOf { it.unread }
 }
 data class Invitation(val from: String, val to: String)
@@ -16,7 +16,11 @@ private class Topic(val id: String, val title: String) {
     val muted = mutableSetOf<String>()
     val hidden = mutableSetOf<String>()
 }
-private class Room(val id: String, val members: Set<String>, val group: String?) {
+data class GroupInvite(val id: String, val name: String, val owner: String, val roster: List<String>)
+private class Room(val id: String, people: Set<String>, val group: String?, val owner: String?) {
+    val members = people.toMutableSet()
+    val invited = mutableSetOf<String>()
+    val joinedAfter = mutableMapOf<String,Int>()
     val topics = mutableListOf(Topic("main", "Main"))
     val seen = mutableMapOf<String, MutableSet<String>>()
     val deleted = mutableMapOf<String, MutableSet<String>>()
@@ -35,7 +39,21 @@ class Inbox(val profile: String, val people: List<Person>) {
     private val pending = mutableSetOf<Invitation>()
     private val blocked = mutableSetOf<Invitation>()
     private var nextId = 0
-    private fun id() = "$profile-${++nextId}"
+    private var commandId: String? = null
+    private var commandIndex = 0
+
+    // A replayed demo action can arrive after unrelated local activity. Carry
+    // stable IDs across replicas while keeping display order a local concern.
+    internal fun <T> withCommand(key: String?, action: () -> T): T {
+        require(key == null || key.matches(Regex("[a-f0-9-]{36}")))
+        commandId = key
+        commandIndex = 0
+        return try { action() } finally { commandId = null }
+    }
+    private fun id(): String {
+        nextId++
+        return commandId?.let { "$profile-$it-${++commandIndex}" } ?: "$profile-$nextId"
+    }
     fun name(person: String) = requireNotNull(people.find { it.id == person }) { "Unknown person" }.name
     private fun related(a: String, b: String) =
         rooms.any { !it.frozen && it.group == null && it.members == setOf(a,b) }
@@ -63,19 +81,50 @@ class Inbox(val profile: String, val people: List<Person>) {
         require(actor != peer)
         closeRequest(actor,peer)
         blocked.add(Invitation(actor,peer))
-        rooms.filter { actor in it.members && peer in it.members }.forEach { it.frozen = true }
+        rooms.filter { actor in it.members && peer in it.members }.forEach {
+            it.frozen = true
+            it.invited.clear()
+        }
+        rooms.filter { it.owner == actor }.forEach { it.invited.remove(peer) }
+        rooms.filter { it.owner == peer }.forEach { it.invited.remove(actor) }
     }
-    private fun addRoom(roster: Set<String>, title: String?): String {
-        val room = Room(id(), roster, title)
+    private fun addRoom(roster: Set<String>, title: String?, owner: String? = null): String {
+        val room = Room(id(), roster, title, owner)
         rooms.add(room)
         return room.id
     }
-    // A fake authorization boundary for fixtures. Real groups require signed roster consent.
-    internal fun confirmedGroup(title: String, roster: Set<String>, approved: Set<String>): String {
-        require(title.isNotBlank() && roster.size in 3..32 && approved == roster)
-        require(roster.all { a -> roster.all { b -> a == b || related(a,b) } })
-        return addRoom(roster.toSet(),title.trim())
+    fun createGroup(actor: String,title: String): String {
+        name(actor)
+        require(title.trim().length in 1..64)
+        return addRoom(setOf(actor),title.trim(),actor)
     }
+    fun candidates(actor: String,roomId: String): List<String> {
+        val r=room(actor,roomId)
+        if(r.owner!=actor || r.frozen || r.members.size+r.invited.size>=32) return emptyList()
+        return people.map { it.id }.filter { it !in r.members && it !in r.invited && related(actor,it) }
+    }
+    fun invite(actor: String,roomId: String,peer: String) {
+        require(peer in candidates(actor,roomId))
+        writable(actor,roomId).invited.add(peer)
+    }
+    fun groupInvites(actor: String): List<GroupInvite> = rooms.filter {
+        actor in it.invited && !it.frozen
+    }.map { GroupInvite(it.id,requireNotNull(it.group),requireNotNull(it.owner),it.members.toList()) }
+    fun answer(actor: String,roomId: String,join: Boolean) {
+        val r=requireNotNull(rooms.find { it.id==roomId && actor in it.invited && !it.frozen })
+        require(related(requireNotNull(r.owner),actor))
+        if (join) {
+            require(r.members.size<32 && actor !in r.members)
+            r.joinedAfter[actor]=nextId
+            r.members.add(actor)
+        }
+        r.invited.remove(actor)
+    }
+    // A group role never authorizes or constructs a two-person room.
+    fun directRoom(actor:String,peer:String):String? = rooms.firstOrNull {
+        it.owner==null && !it.frozen && it.members==setOf(actor,peer)
+    }?.id
+
     private fun room(actor: String, roomId: String): Room =
         requireNotNull(rooms.find { it.id == roomId && actor in it.members }) { "Conversation unavailable" }
     private fun writable(actor: String, roomId: String) =
@@ -92,7 +141,7 @@ class Inbox(val profile: String, val people: List<Person>) {
         require(clean.length in 1..64 && !clean.equals("Main", ignoreCase = true)) { "Choose another title" }
         val first = body(text)
         val t = Topic(id(),clean)
-        t.entries.add(Entry(id(),actor,first,stamp,false))
+        t.entries.add(Entry(id(),actor,first,stamp,false,nextId))
         r.topics.add(t)
         return t.id
     }
@@ -103,7 +152,7 @@ class Inbox(val profile: String, val people: List<Person>) {
     fun send(actor: String, roomId: String, topicId: String, text: String, stamp: String): String {
         writable(actor,roomId)
         val t = visible(actor,roomId,topicId)
-        val message = Entry(id(),actor,body(text),stamp,false)
+        val message = Entry(id(),actor,body(text),stamp,false,nextId)
         t.entries.add(message)
         t.drafts.remove(actor)
         return message.id
@@ -127,7 +176,7 @@ class Inbox(val profile: String, val people: List<Person>) {
         val r = room(actor,roomId)
         val t = visible(actor,roomId,topicId)
         val index = t.entries.indexOfFirst { it.id == entryId }
-        require(index >= 0 && entryId !in r.suppressed[actor].orEmpty() && entryId !in r.deleted[actor].orEmpty())
+        require(index >= 0 && t.entries[index].localOrder > (r.joinedAfter[actor] ?: 0) && entryId !in r.suppressed[actor].orEmpty() && entryId !in r.deleted[actor].orEmpty())
         val e = t.entries[index]
         if (action == "delete") {
             r.deleted.getOrPut(actor) { mutableSetOf() }.add(e.id)
@@ -142,7 +191,7 @@ class Inbox(val profile: String, val people: List<Person>) {
                 t.hidden.forEach { r.suppressed.getOrPut(it) { mutableSetOf() }.add(e.id) }
                 t.entries.removeAt(index)
                 to.entries.add(e)
-                to.entries.sortBy { it.id.substringAfterLast('-').toInt() }
+                to.entries.sortBy { it.localOrder }
             }
             else -> error("Unknown operation")
         }
@@ -151,13 +200,13 @@ class Inbox(val profile: String, val people: List<Person>) {
         val title = r.group ?: name(r.members.first { it != actor })
         val topics = r.topics.filterNot { actor in it.hidden }.map { t ->
             val entries = t.entries.filterNot {
-                it.id in r.deleted[actor].orEmpty() || it.id in r.suppressed[actor].orEmpty()
+                it.localOrder <= (r.joinedAfter[actor] ?: 0) || it.id in r.deleted[actor].orEmpty() || it.id in r.suppressed[actor].orEmpty()
             }
             val unread = entries.count {
                 !r.frozen && it.author != actor && !it.recalled && it.id !in r.seen[actor].orEmpty()
             }
             Timeline(t.id,t.title,entries,t.drafts[actor].orEmpty(),actor in t.muted,unread)
         }
-        Conversation(r.id,title,r.members.toList(),topics,r.frozen)
+        Conversation(r.id,title,r.members.toList(),topics,r.frozen,r.owner)
     }
 }

@@ -1,12 +1,14 @@
 // Display text only. Identifiers, message content and user-entered names never get translated.
 const strings = {
  en: {
+  createGroup:"New group",invite:"Invite member",join:"Join",owner:"Owner",groupName:"Group name",noCandidates:"No other approved contacts are available.",groupOnly:"Membership only allows group messages.",invited:"Invitation sent",
   personal:"Personal",work:"Work",chats:"Chats",topics:"Topics",main:"Main",newTopic:"New topic",title:"Topic name",first:"First message",send:"Send",
   message:"Message",preview:"Local demo",as:"Viewing as",name:"Name",notice:"Use sample text only. This local demo has no encryption or live delivery. Refresh to reset.",
   people:"Connections",request:"Request",cancel:"Cancel",accept:"Accept",decline:"Decline",pending:"Sent",incoming:"Received",try:"Try switching people to answer a request or send a reply.",
   today:"Today",empty:"Start a conversation",noChats:"No conversations yet",inboxes:"Inboxes",back:"Chats",language:"Language",change:"Switch person",close:"Close",more:"More",muted:"Muted",mute:"Mute topic",unmute:"Unmute topic",actions:"Message actions",move:"Move to topic",recall:"Recall for everyone",delete:"Delete for me",recalled:"Message recalled",confirm:"Confirm",block:"Block contact",frozen:"This conversation is closed",blocked:"Block this person and freeze shared groups?",error:"That action is unavailable. Check your selection and message length.",you:"You",participants:"Members",search:"Search chats",none:"No matches",sample:"Sample contacts",profile:"Switch inbox",options:"Demo settings",newChat:"New connection",label:"Compose a message",unread:"unread",group:"Group",alternative:"Choose another topic name.",info:"Topic settings",speech:"Welcome to your local practice inbox.",untitled:"No messages",changeLang:"Deutsch"
  },
  de: {
+  createGroup:"Neue Gruppe",invite:"Mitglied einladen",join:"Beitreten",owner:"Eigentümer",groupName:"Gruppenname",noCandidates:"Keine weiteren bestätigten Kontakte verfügbar.",groupOnly:"Die Mitgliedschaft erlaubt nur Gruppennachrichten.",invited:"Einladung gesendet",
   personal:"Privat",work:"Arbeit",chats:"Chats",topics:"Themen",main:"Allgemein",newTopic:"Neues Thema",title:"Themenname",first:"Erste Nachricht",send:"Senden",
   message:"Nachricht",preview:"Lokale Demo",as:"Ansicht als",name:"Name",notice:"Nur Testdaten verwenden. Diese lokale Demo bietet keine Verschlüsselung oder Live-Zustellung. Beim Neuladen wird alles zurückgesetzt.",
   people:"Kontakte",request:"Anfragen",cancel:"Abbrechen",accept:"Annehmen",decline:"Ablehnen",pending:"Gesendet",incoming:"Erhalten",try:"Wechsle die Person, um eine Anfrage zu bestätigen oder zu antworten.",

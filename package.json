@@ -5,5 +5,8 @@
     "test": "bash scripts/test.sh",
     "build": "bash scripts/web.sh"
   },
-  "devDependencies": { "kotlin-compiler": "2.2.21" }
+  "devDependencies": {
+    "kotlin-compiler": "2.2.21",
+    "playwright": "1.58.2"
+  }
 }

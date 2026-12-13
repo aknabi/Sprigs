@@ -19,9 +19,10 @@ const button=(a,html,v='',cls='option',label='')=>`<button type="button" class="
 const count=n=>n?`<span class="count" aria-label="${n} ${t('unread')}">${n}</span>`:'';
 const person=id=>state.people.find(p=>p.id===id).name;
 const title=tp=>tp.id==='main'?t('main'):tp.title;
-const avatar=name=>`<span class="avatar av${name.charCodeAt(0)%5}">${esc(name.split(' ').map(w=>w[0]).slice(0,2).join(''))}</span>`;
+const avatar=name=>`<span class="avatar av${name.charCodeAt(0)%5}">${esc(name.split(' ').map(w=>w[0]).slice(0,2).join('').toLocaleUpperCase(language))}</span>`;
 const time=()=>new Date().toLocaleTimeString(language,{hour:'2-digit',minute:'2-digit',hour12:false});
-const act=(action,value='',other='')=>app.act(profile,actor,action,roomId,topicId,value,other,time());
+const act=(action,value='',other='')=>app.act(profile,actor,action,roomId,topicId,value,other,time(),
+ ['send','start','accept','group'].includes(action) ? crypto.randomUUID() : null);
 const brief=e=>e.recalled?t('recalled'):e.body;
 function refresh(){
  state=app.view(profile,actor);
@@ -33,7 +34,7 @@ function refresh(){
 function renderRooms(){
  const rows=state.rooms.filter(r=>r.name.toLocaleLowerCase(language).includes(query.toLocaleLowerCase(language)));
  document.querySelector('.rooms').innerHTML=rows.map(r=>{
-   const last=r.topics.flatMap(x=>x.entries).sort((a,b)=>parseInt(b.id.split('-').pop())-parseInt(a.id.split('-').pop()))[0];
+   const last=r.topics.flatMap(x=>x.entries).sort((a,b)=>b.order-a.order)[0];
    return button('room',avatar(r.name)+`<span class="flex"><span class="row"><b class="clip">${esc(r.name)}</b><span class="push fine">${esc(last?.stamp||'')}</span></span><span class="row"><span class="desc clip">${r.frozen?t('frozen'):last?esc(brief(last)):t('empty')}</span><span class="push">${count(r.unread)}</span></span></span>`,r.id,'room '+(roomId===r.id?'selected':''));
  }).join('')||`<p class="empty">${query?t('none'):t('noChats')}</p>`;
 }
@@ -45,7 +46,7 @@ function render(scrollEnd=true) {
  document.documentElement.lang=language;
  document.title=app.brand+' · '+t('preview');
  root.className=opened?'opened':'';
- const incoming=state.invites.filter(r=>r.incoming).length;
+ const incoming=state.invites.filter(r=>r.incoming).length+state.groups.length;
  root.innerHTML=`<aside>
  <div class="brand">${logo}${esc(app.brand)}${button('settings',t('preview'),'','',t('options'))}</div>
  <div class="title"><h1>${t('chats')}</h1>${button('requests',icon('plus'),'','round filled',t('newChat'))}</div>
@@ -80,7 +81,8 @@ function show(heading,body){
 function requests(){
  const pending=state.invites.map(r=>`<div class="row"><span class="flex">${esc(person(r.peer))}<br><small>${t(r.incoming?'incoming':'pending')}</small></span>${r.incoming?button('accept',t('accept'),r.peer,'primary'):''}${button('close',t(r.incoming?'decline':'cancel'),r.peer,'secondary')}</div>`).join('');
  const available=state.people.filter(p=>p.canRequest).map(p=>button('request',esc(p.name)+'<span class="push">'+t('request')+'</span>',p.id)).join('');
- show(t('people'),pending+(available?'<p class="heading">'+t('sample')+'</p>'+available:'')+'<p class="desc">'+t('try')+'</p>'+button('actors',icon('switch')+t('change'),'','secondary'));
+ const groups=state.groups.map(g=>`<div class="row"><span class="flex"><b>${esc(g.name)}</b><br><small>${t('owner')} · ${esc(person(g.owner))}<br>${g.roster.map(id=>esc(person(id))).join(', ')}</small></span>${button('join',t('join'),g.room,'primary')}${button('decline',t('decline'),g.room,'secondary')}</div>`).join('');
+ show(t('people'),button('groupForm',icon('plus')+t('createGroup'))+groups+pending+(available?'<p class="heading">'+t('sample')+'</p>'+available:'')+'<p class="desc">'+t('try')+'</p>'+button('actors',icon('switch')+t('change'),'','secondary'));
 }
 function settings(){
  show(app.brand,`<p class="desc">${t('notice')}</p><p class="heading">${t('inboxes')}</p>`+
@@ -105,9 +107,14 @@ function dispatch(a,v){
   case 'back':opened=false;break;
   case 'requests':return requests();
   case 'close':case 'request':act(a,v);render(false);return requests();
+  case 'groupForm':return show(t('createGroup'),`<form id="group"><label>${t('groupName')}<input name="name" maxlength="64" required></label><p class="warn"></p><button class="primary">${t('createGroup')}</button></form>`);
+  case 'choose':return show(t('invite'),'<p class="desc">'+t('groupOnly')+'</p>'+(room.candidates.map(p=>button('invite',esc(person(p)),p)).join('')||t('noCandidates')));
+  case 'invite':act('invite',v);render(false);return show(t('invited'),esc(person(v))+' · '+esc(room.name));
+  case 'join':act(a,v);roomId=v;topicId='main';opened=true;query='';break;
+  case 'decline':act(a,v);render(false);return requests();
   case 'accept':roomId=act(a,v);topicId='main';opened=true;query='';break;
   case 'create':return show(t('newTopic'),`<form id="create"><label>${t('title')}<input name="name" required maxlength="64" autocomplete="off"></label><label>${t('first')}<textarea name="body" required></textarea></label><p class="warn"></p><button class="primary">${t('send')}</button></form>`);
-  case 'options':return show(room.name,button('settings',icon('switch')+t('options'))+(room.frozen?'':button('create',icon('plus')+t('newTopic')))+button('requests',icon('people')+t('people'))+ '<p class="heading">'+t('participants')+'</p>'+room.members.map(p=>esc(person(p))).join(', ')+(!room.frozen&&room.members.length===2?button('askblock',t('block'),'','option warn'):''));
+  case 'options':return show(room.name,button('settings',icon('switch')+t('options'))+(room.frozen?'':button('create',icon('plus')+t('newTopic')))+button('requests',icon('people')+t('people'))+ '<p class="heading">'+t('participants')+'</p>'+room.members.map(p=>esc(person(p))+(room.owner===p?' ('+t('owner')+')':'')).join(', ')+(room.owner?'<p class="desc">'+t('groupOnly')+'</p>':'')+(room.owner===actor&&!room.frozen?button('choose',icon('plus')+t('invite')):'')+(!room.frozen&&!room.owner?button('askblock',t('block'),'','option warn'):''));
   case 'askblock':return show(t('block'),'<p>'+t('blocked')+'</p>'+button('block',t('confirm'),room.members.find(p=>p!==actor),'primary'));
   case 'block':act(a,v);break;
   case 'mute':act('mute');return render(false);
@@ -140,6 +147,12 @@ root.addEventListener('keydown',e=>{
 document.addEventListener('submit',e=>{
  e.preventDefault();
  const f=e.target;
+ if(f.id==='group'){
+  const name=new FormData(f).get('name').trim();
+  if(!name){f.querySelector('.warn').textContent=t('error');return}
+  roomId=act('group',name);topicId='main';opened=true;query='';
+  dialog.close();render();dispatch('choose');return;
+ }
  if(f.id==='create'){
   const d=new FormData(f);
   try{topicId=act('start',d.get('name'),d.get('body'))}catch{f.querySelector('.warn').textContent=t('error');return}

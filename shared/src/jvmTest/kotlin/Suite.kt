@@ -82,19 +82,52 @@ fun main() {
         check(conversations("b").single().unread==0)
         check(conversations("a").single().topics.single().entries.size==1)
     }
-    scenario("every pair and the full roster must consent, then block freezes both rooms") {
-        val roster=setOf("a","b","c")
+    scenario("owner and invitee suffice, no member vote or implicit private connection") {
+        pair()
+        pair("a","c")
+        val group=createGroup("a","Book club")
+        invite("a",group,"b")
+        answer("b",group,true)
+        val old=send("b",group,"main","before","")
+        val t=startTopic("a",group,"Next month","old proposal","")
+        rejects { invite("b",group,"c") }
+        invite("a",group,"c")
+        rejects { send("c",group,"main","pending","") }
+        answer("c",group,true)
+        rejects { answer("c",group,true) }
+        check(conversations("c").last().topics.all { it.entries.isEmpty() })
+        send("c",group,t,"hello","")
+        check(conversations("b").last().topics.last().entries.last().body=="hello")
+        changeMessage("b",group,"main",old,"move",t)
+        check(conversations("c").last().topics.last().entries.size==1)
+        check(directRoom("b","c")==null && directRoom("c","b")==null)
+        val privateRoom=pair("b","c")
+        check(directRoom("b","c")==privateRoom)
+        send("c",privateRoom,"main","private","")
+        rejects { send("a",privateRoom,"main","owner","") }
+    }
+    scenario("owner blocks an invitee, then a group member") {
         val direct=pair()
         pair("a","c")
-        rejects { confirmedGroup("Club",roster,roster) }
-        pair("b","c")
-        rejects { confirmedGroup("Club",roster,setOf("a","c")) }
-        val group=confirmedGroup("Club",roster,roster)
-        send("b",group,"main","hi","")
+        val group=createGroup("a","Club")
+        invite("a",group,"b")
+        answer("b",group,true)
+        invite("a",group,"c")
+        block("a","c")
+        rejects { answer("c",group,true) }
         block("a","b")
         rejects { send("b",group,"main","late","") }
         rejects { send("a",direct,"main","late","") }
         rejects { request("b","a") }
+    }
+    scenario("decline grants no membership or history") {
+        pair()
+        val g=createGroup("a","Club")
+        invite("a",g,"b")
+        answer("b",g,false)
+        rejects { answer("b",g,true) }
+        rejects { read("b",g,"main") }
+        check(conversations("b").none { it.id==g })
     }
     scenario("profiles reject each other's room IDs") {
         val demo=Prototype()
