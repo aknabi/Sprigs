@@ -5,3 +5,9 @@ node_modules/
 local.properties
 *.xcuserstate
 .DS_Store
+iosApp/*.xcodeproj/
+.env
+*.keystore
+*.p12
+*.mobileprovision
+*.jks

@@ -1,0 +1,43 @@
+# Go development relay
+
+Run this as an independent test service. Go provides small standalone binaries for the target machines without a C dependency. Keep the protocol and its acceptance probe independent of the language. This service is **local development only**. Never connect real chats or expose it to the Internet. It has no TLS endpoint, production authentication, replication, media store, push gateway or abuse controls.
+
+## Local process
+
+From this directory with Go 1.24 or newer run
+
+```sh
+go test -race ./...
+go vet ./...
+export RELAY_ADMIN="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+go run . -listen 127.0.0.1:8787 -data ./data
+```
+
+From another process with the same environment use `python3 ../protocol/check.py`. Use a throwaway token per test and never paste credentials into source or issue logs. From the project root, `bash scripts/relay-build.sh` writes static builds to build/bin for Linux amd64, ARMv7 and arm64 plus Intel and Apple Silicon macOS. ARMv7 is not a universal build for older ARMv6 boards.
+
+## Local container
+
+The repository has two paths. For a build from Go source, run `docker build -t local-messaging-relay:dev relay` from the repository root with a compatible Go base image. The verified offline image path uses the prebuilt Linux binary.
+
+```sh
+bash scripts/relay-build.sh
+mkdir -p build/docker/data
+cp build/bin/relay-linux-amd64 build/docker/relay
+cp relay/Dockerfile.binary build/docker/Dockerfile
+docker build --network=none -t local-messaging-relay:dev build/docker
+bash scripts/container-smoke.sh
+```
+
+Use a dedicated build context containing only the binary, Dockerfile and empty data folder. For ARM64 Docker, substitute its binary and build for linux/arm64. The smoke script creates a disposable volume, uses a random administrative token, publishes a loopback-only port and stops the container after the probe. For a longer local test, export RELAY_ADMIN and run
+
+```sh
+docker run --rm -e RELAY_ADMIN -p 127.0.0.1:8787:8787 -v dev-spool:/data local-messaging-relay:dev
+```
+
+The service runs as UID 65532. Ensure the volume is writable by that user. The included image archive, if provided, loads with `docker load -i relay-linux-amd64-image.tar`. It targets Linux amd64 only.
+
+## Operations and limits
+
+A single process owns a directory. It saves an atomic JSON snapshot to spool.json, hashes credentials and expires envelopes after seven days. It writes every change to disk. The queue holds 32 slots with 32 records each including acknowledged retry markers. There is no slot creation retry recovery. Lost tokens require administrative cleanup. These intentionally low limits are unsuitable for production traffic or flash devices. A restart is not a tested power-loss guarantee.
+
+For a Pi, Mac mini, GCP or DigitalOcean deployment, first meet the [security gates](../docs/SECURITY.md). Use a transactional queue, TLS, restricted management access, encrypted storage, monitored resource limits and a tested backup/restore policy. Provision separate private endpoints and credentials for Work. Do not copy work traffic to Personal during failover. Multiple nodes must share consistent queue and revocation state.
