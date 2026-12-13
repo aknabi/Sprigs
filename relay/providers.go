@@ -33,6 +33,10 @@ type identity struct {
 	Verified       bool
 	Until          int64
 }
+type confirmation struct {
+	identity
+	Receipt otp
+}
 type login struct {
 	Device, Mode, Nonce, Verifier string
 	Until                         int64
@@ -155,9 +159,20 @@ func (s *spool) verifyExternal(w http.ResponseWriter, id string, in enroll, now 
 		return reject()
 	}
 	key := id + "/" + in.Mode
-	if who, ok := a.verified[key]; ok && who.Until > now {
+	if in.Code != "" {
+		// The authenticated browser hands the final proof to the user. Following
+		// a forwarded login URL cannot authorize someone else's device.
+		who, ok := a.verified[key]
+		if !ok || who.Until <= now || who.Receipt.Attempts >= 5 {
+			return reject()
+		}
+		if who.Receipt.Digest != hash([]byte(id+in.Code)) {
+			who.Receipt.Attempts++
+			a.verified[key] = who
+			return reject()
+		}
 		delete(a.verified, key)
-		return who, true
+		return who.identity, true
 	}
 	if len(a.flows) > 1024 {
 		return reject()
@@ -244,8 +259,18 @@ func (s *spool) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	a.verified[flow.Device+"/"+flow.Mode] = identity{jwt.Issuer + "#" + jwt.Subject, claims.Email, claims.Verified == true || claims.Verified == "true", s.now().Unix() + 120}
+	n, err := rand.Int(rand.Reader, big.NewInt(100000000))
+	if err != nil {
+		s.mu.Unlock()
+		w.WriteHeader(503)
+		return
+	}
+	code := fmt.Sprintf("%08d", n)
+	expiry := s.now().Unix() + 180
+	who := identity{jwt.Issuer + "#" + jwt.Subject, claims.Email, claims.Verified == true || claims.Verified == "true", expiry}
+	a.verified[flow.Device+"/"+flow.Mode] = confirmation{who, otp{hash([]byte(flow.Device + code)), 0, expiry}}
 	s.mu.Unlock()
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprint(w, "Return to Sprigs and complete enrollment on the original device.")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+	fmt.Fprintf(w, "Your Sprigs code is %s. Enter it only in the app on the device you are adding. Never send it to someone else. The code expires in three minutes.", code)
 }

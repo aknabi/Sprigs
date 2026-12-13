@@ -34,7 +34,8 @@
     <string name="mail_code">E-Mail-Code</string>
     <string name="enroll">Weiter</string>
     <string name="enter_email_code">Gib den zugeschickten Code ein und fahre fort.</string>
-    <string name="finish_login">Schließe die Anmeldung im Browser ab und tippe hier auf Weiter.</string>
+    <string name="provider_code">Browser-Code</string>
+    <string name="finish_login">Gib hier den Code aus dem Browser ein und fahre fort.</string>
     <string name="relay_request">Relay-Einladung</string>
     <string name="preview_file">Herunterladen und ansehen</string>
     <string name="save_file">Kopie speichern</string>

@@ -56,7 +56,7 @@ type admission struct {
 	window               int64
 	providers            map[string]*provider
 	flows                map[string]login
-	verified             map[string]identity
+	verified             map[string]confirmation
 	codes                map[string]otp
 	mailer               func(string, string) error
 }
@@ -78,7 +78,7 @@ func (s *spool) manage(name, methods string) error {
 		registry: registry{policy{name, strings.Split(methods, ","), false, 100, 32, 168}, map[string]member{}, map[string]invitation{}},
 		path:     filepath.Join(filepath.Dir(s.file), "members.json"),
 		sessions: map[string]lease{}, challenges: map[string]lease{}, attempts: map[string]int{},
-		flows: map[string]login{}, verified: map[string]identity{}, codes: map[string]otp{},
+		flows: map[string]login{}, verified: map[string]confirmation{}, codes: map[string]otp{},
 		providers: map[string]*provider{},
 	}
 	data, err := os.ReadFile(a.path)

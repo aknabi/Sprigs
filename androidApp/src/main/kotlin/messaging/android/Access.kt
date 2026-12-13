@@ -182,7 +182,7 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                         Text(stringResource(R.string.invite))
                     }
                 } else if (r.selected) Small(stringResource(R.string.default_relay))
-                else if (r.status == "active" || r.origin.startsWith("http://127.0.0.1:8789"))
+                else if (r.status == "active" || r.origin == "http://127.0.0.1:8789")
                     TextButton({ vm.runAction({ selectRelay(r.origin) }) }) {
                         Text(stringResource(R.string.use_relay))
                     }
@@ -204,6 +204,9 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
             else {
                 Entry(origin, R.string.address) {
                     origin = it
+                    ticket = ""
+                    email = ""
+                    code = ""
                     info = null
                     mode = ""
                     result = null
@@ -236,6 +239,7 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                         Row(
                             Modifier.clickable {
                                 mode = method
+                                code = ""
                                 result = null
                             },
                             verticalAlignment = Alignment.CenterVertically,
@@ -244,6 +248,7 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                                 mode == method,
                                 {
                                     mode = method
+                                    code = ""
                                     result = null
                                 },
                             )
@@ -261,9 +266,17 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                         Entry(email, R.string.email) { email = it }
                         Entry(code, R.string.mail_code) { code = it }
                     }
+                    if (mode.startsWith("oidc-")) Entry(code, R.string.provider_code) { code = it }
                     if (mode.isNotEmpty())
                         Primary(R.string.enroll, !vm.busy) {
-                            val args = listOf(origin, mode, ticket, email, code)
+                            val args =
+                                listOf(
+                                    origin,
+                                    mode,
+                                    if (mode in listOf("manual", "open", "resume")) "" else ticket,
+                                    if (mode == "email") email else "",
+                                    code,
+                                )
                             var received: Enrollment? = null
                             vm.runAction({
                                 received = enroll(args[0], args[1], args[2], args[3], args[4])

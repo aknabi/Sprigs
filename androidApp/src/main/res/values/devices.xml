@@ -34,7 +34,8 @@
     <string name="mail_code">Email code</string>
     <string name="enroll">Continue</string>
     <string name="enter_email_code">Enter the code sent by email and continue.</string>
-    <string name="finish_login">Sign in using your browser and tap Continue here.</string>
+    <string name="provider_code">Browser code</string>
+    <string name="finish_login">Enter the code from your browser here, then continue.</string>
     <string name="relay_request">Relay invitation</string>
     <string name="preview_file">Download and preview</string>
     <string name="save_file">Save a copy</string>
