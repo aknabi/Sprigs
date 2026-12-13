@@ -19,6 +19,28 @@ class MessengerTest {
         }
     }
 
+    @Test fun signedIdentityAndRecovery() {
+        val key=SigningKey.generate()
+        val card=key.card("a","slot","Hans")
+        assertEquals(key.pub to "Hans",checkCard(card,"a","slot"))
+        assertFails { checkCard(card,"b","slot") }
+        assertFails { checkCard(card,"a","wrong") }
+        assertFails { checkCard(card.substringBeforeLast(".")+"."+encode("Jo".encodeToByteArray()),"a","slot") }
+        val original=Messenger(Memory())
+        original.profile("Hans")
+        val backup=original.exportDevice()
+        val fresh=Messenger(Memory())
+        assertFails { fresh.restoreDevice(backup.file,encode(random(32))) }
+        assertFails { fresh.restoreDevice(backup.file.apply {this[lastIndex]++},backup.recovery) }
+        backup.file[backup.file.lastIndex]--
+        fresh.restoreDevice(backup.file,backup.recovery)
+        assertEquals(original.identity,fresh.identity)
+        assertFails { fresh.restoreDevice(backup.file,backup.recovery) }
+        original.setPin("123456")
+        assertFails { original.exportDevice() }
+        assertFails { original.exportProtectedDevice("456781") }
+    }
+
     @Test
     fun profilePinsAndReopen() {
         val store = Memory()

@@ -6,7 +6,7 @@ import messaging.relay.RelayPeer
  * One serialized worker per installation. The public view never contains mailbox or device secrets.
  */
 class Messenger(private val vault: Vault, private val port: Int = 8789) {
-    private val db =
+    private var db =
         try {
             vault.load()?.let {
                 json.fromJson(it.decodeToString(), Account::class.java).also { x ->
@@ -16,6 +16,30 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
         } catch (e: Exception) {
             throw VaultFailure(e)
         }
+    init {
+        if(db.name.isNotEmpty() && db.signing==null) { db.signing=SigningKey.generate();commit() }
+    }
+    val identity get() = db.signing?.id.orEmpty()
+    fun exportDevice(): Transfer {
+        requireNormal()
+        check(db.name.isNotBlank())
+        // Hidden history requires a second, explicit authorization.
+        check(!view().hasPin)
+        return Archive.seal(db)
+    }
+    fun exportProtectedDevice(pin:String):Transfer {
+        requireNormal()
+        check(db.name.isNotBlank() && unlock(pin))
+        try { check(access==Access.HIDDEN);return Archive.seal(db) } finally { lock() }
+    }
+    fun restoreDevice(bytes:ByteArray,recovery:String) {
+        requireNormal()
+        check(db.name.isEmpty() && db.contacts.isEmpty())
+        val restored=Archive.open(bytes,recovery)
+        restored.deviceLock=false
+        db=restored
+        commit()
+    }
     private var revision = 0L
     val revisionNumber
         get() = revision
@@ -111,6 +135,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
                 label.none { it.isISOControl() } &&
                 label.encodeToByteArray().size <= 120
         )
+        if(db.signing==null) db.signing=SigningKey.generate()
         db.name = label
         commit()
     }
@@ -199,13 +224,19 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
         }
         if (c.removed) return
         val card = state.theirName ?: return
-        val who = card.substringBefore('|')
-        val label = card.substringAfter('|', "").trim()
+        if (!card.startsWith("sp2.")) {
+            // Previous releases never proved ownership of the display card.
+            // Retain already-approved histories, never admit an unsigned new peer.
+            if (c.identityKey.isNotEmpty() || c.person.isEmpty()) withdraw(c)
+            return
+        }
+        val checked=runCatching { checkCard(card,state.fingerprint!!,c.setup.split('.')[3]) }.getOrNull()
+        if(checked==null) { withdraw(c);return }
+        val (key,label)=checked
+        val who=digest(decode(key))
         if (
-            who.length != 36 ||
-                who == db.uid ||
-                label.length !in 1..40 ||
-                (c.person.isNotEmpty() && c.person != who) ||
+            who == identity ||
+                (c.identityKey.isNotEmpty() && c.identityKey!=key) ||
                 db.contacts.any {
                     it !== c &&
                         it.person == who &&
@@ -216,6 +247,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
             return
         }
         c.invite = ""
+        c.identityKey = key
         c.person = who
         c.name = label
         if (c.phase == Phase.CONNECTED) {
@@ -272,7 +304,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
                     commit()
                     continue
                 }
-                peer.sync(db.uid + "|" + db.name)
+                peer.sync(db.name) {session,sender -> db.signing!!.card(session,sender,db.name)}
                 if (c.removed || c.state?.ended == true) continue
                 if (c.approving && c.state?.approved == false) peer.approve()
                 if (c.phase == Phase.CONNECTED) {

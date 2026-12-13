@@ -328,7 +328,7 @@ class RelayPeer(
                 if (checkpoint != null && data.contentEquals(byteArrayOf(4))) {
                     ended = true
                 } else if (checkpoint != null && data[0].toInt() == 3) {
-                    require(data.size in 2..161)
+                    require(data.size in 2..640)
                     val name = data.decodeToString(1, data.size, throwOnInvalidSequence = true)
                     require(name.isNotBlank() && name.none { it.isISOControl() })
                     theirName = name
@@ -363,22 +363,29 @@ class RelayPeer(
     private fun introduce(name: String?) {
         if (checkpoint != null && name != null && sentName != name && secret != null && !ended) {
             val bytes = name.encodeToByteArray(throwOnInvalidSequence = true)
-            require(bytes.size in 1..160)
+            require(bytes.size in 1..639)
             enqueue(Upload(seal(byteArrayOf(3) + bytes), introduction = name))
         }
     }
 
     @Synchronized
-    fun sync(profileName: String? = null) {
+    fun sync(profileName: String? = null, signed: ((String,String)->String)?=null) {
+        fun profile():String? {
+            if(signed==null || profileName==null) return profileName
+            val session=fingerprint ?: return null
+            val cached=sentName
+            if(cached!=null && cached.startsWith("sp2.") && cached.endsWith("."+java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(profileName.encodeToByteArray()))) return cached
+            return signed(session,boxes.mine)
+        }
         flush()
-        introduce(profileName)
+        introduce(profile())
         repeat(32) {
             val packet = boxes.next() ?: return
             receive(packet)
             // The durable client has committed the event, deduplication marker and any fan-out.
             boxes.acknowledge(packet)
             if (ended) return
-            introduce(profileName)
+            introduce(profile())
         }
     }
 }

@@ -18,9 +18,9 @@ internal fun id() = UUID.randomUUID().toString()
 
 private val rng = SecureRandom()
 
-private fun random(n: Int) = ByteArray(n).also { rng.nextBytes(it) }
+internal fun random(n: Int) = ByteArray(n).also { rng.nextBytes(it) }
 
-private fun encode(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+internal fun encode(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
 private const val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -250,6 +250,7 @@ internal class Contact {
     var state: Checkpoint? = null
     var invite = ""
     var expires = 0L
+    var identityKey = ""
     var person = ""
     var name = ""
     var approving = false
@@ -273,6 +274,7 @@ internal class Contact {
 internal class Account {
     val version = 1
     val uid = id()
+    var signing: SigningKey? = null
     val claimant = encode(random(32))
     var name = ""
     var deviceLock = false
