@@ -6,8 +6,8 @@
 
 | Check | Result |
 | --- | --- |
-| JVM scenarios | 12 passed. Direct approval, separate drafts, limits, unread counts, hidden-topic suppression, move, recall, local deletion, group consent, blocking, profile isolation and mobile state. |
-| Browser | Desktop and 390-pixel mobile viewport passed. Sample message entry, mobile navigation, role switching, German UI, recall, group creation, owner invitations, joining and independent DM authorization. |
+| JVM scenarios | 13 passed. Main first, same-named sprigs with separate audiences, direct approval, separate drafts, limits, unread counts, hidden-sprig suppression, move, recall, local deletion, group consent, blocking, profile isolation and mobile state. |
+| Browser | Desktop and 390-pixel mobile viewport passed. Vertical sidebar, search by sprig, expanded people and groups, phone drawer, draft retention, role switching, German UI, recall, group creation, owner invitations, joining and independent direct messaging consent. |
 | Four isolated browser contexts | Passed the synthetic stories below. Go loopback transport with an explicitly controlled test runner. |
 | Relay | Three Go tests under the race detector and go vet passed. Scope, quotas, deduplication, disk reopen, expiration, revocation and concurrent retry covered. |
 | Packaging | Go built for Linux amd64, ARMv7, ARM64, macOS Intel and Apple Silicon. Only Linux amd64 ran. A scratch Docker image built from that binary passed the protocol probe. |

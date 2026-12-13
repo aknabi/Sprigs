@@ -30,25 +30,25 @@ class Prototype {
             val lou = connect(this,"you","lou")
             send("hans",hans,"main","Hey, how’s your week going?","09:15")
             send("you",hans,"main","Busy but good! Let’s catch up soon.","09:17")
-            val drinks = startTopic("hans",hans,"Drinks next week","Are you free next week for a drink?","10:21")
+            val drinks = startSprig("hans",hans,"Drinks next week","Are you free next week for a drink?","10:21")
             send("you",hans,drinks,"Yes! How about Thursday?","10:23")
             send("hans",hans,drinks,"Thursday works. There’s a new place by the canal.","10:25")
             send("you",hans,drinks,"The one with the rooftop terrace?","10:26")
             send("hans",hans,drinks,"That’s the one! Shall we meet there at seven?","10:28")
-            val ai = startTopic("hans",hans,"AI","Have you tried running a model on your phone?","09:48")
+            val ai = startSprig("hans",hans,"AI","Have you tried running a model on your phone?","09:48")
             toggleMute("you",hans,ai)
-            val jobs = startTopic("hans",hans,"Job hunting","I found another design role for you.","10:01")
+            val jobs = startSprig("hans",hans,"Job hunting","I found another design role for you.","10:01")
             send("hans",hans,jobs,"Want me to introduce you?","10:02")
             send("mina",mina,"main","Coffee after the market?","09:52")
             send("mina",club,"main","What should we read next?","09:32")
-            startTopic("hans",club,"August picks","I vote for a mystery this time.","09:40")
+            startSprig("hans",club,"August picks","I vote for a mystery this time.","09:40")
             send("you",lou,"main","See you tomorrow!","08:55")
             request("jo","you")
         }
         with(work) {
             val hans = connect(this,"you","hans")
             send("hans",hans,"main","Can you review the project brief?","10:15")
-            startTopic("you",hans,"Project planning","I’ll send the schedule this afternoon.","10:18")
+            startSprig("you",hans,"Project planning","I’ll send the schedule this afternoon.","10:18")
         }
     }
 }

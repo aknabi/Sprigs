@@ -22,8 +22,8 @@ struct InboxScreen: View {
 
     var body: some View {
         let session = model.core
-        let room = session.current()
-        let topic = session.timeline()
+        let chat = session.current()
+        let branch = session.timeline()
         NavigationSplitView(preferredCompactColumn: $compact) {
             List {
                 Picker("Inbox", selection: Binding(get: { session.profile }, set: { value in
@@ -35,18 +35,18 @@ struct InboxScreen: View {
                 Section("Sample data only") {
                     ForEach(session.conversations(), id: \.id) { contact in
                         DisclosureGroup(contact.name) {
-                            ForEach(contact.topics, id: \.id) { item in
+                            ForEach(contact.branches, id: \.id) { item in
                                 Button {
                                     model.update {
-                                        $0.selectRoom(key: contact.id)
-                                        $0.selectTopic(key: item.id)
+                                        $0.selectChat(key: contact.id)
+                                        $0.selectBranch(key: item.id)
                                     }
                                     compact = .detail
                                 } label: {
                                     HStack {
                                         Text(item.id == "main" ? String(localized: "Main") : item.title)
                                         Spacer()
-                                        if room.id == contact.id && item.id == topic.id {
+                                        if chat.id == contact.id && item.id == branch.id {
                                             Image(systemName: "checkmark")
                                         }
                                     }
@@ -58,10 +58,10 @@ struct InboxScreen: View {
             }.navigationTitle(session.productName)
         } detail: {
             VStack {
-                Text(room.name).font(.headline)
+                Text(chat.name).font(.headline)
                 ScrollView {
                     LazyVStack(spacing: 10) {
-                        ForEach(topic.entries, id: \.id) { entry in
+                        ForEach(branch.entries, id: \.id) { entry in
                             let mine = entry.author == "you"
                             Text(entry.body)
                                 .padding(12)
@@ -78,12 +78,12 @@ struct InboxScreen: View {
                     }), axis: .vertical).textFieldStyle(.roundedBorder)
                     Button("Send") {
                         model.update { invalid = !$0.submit(stamp: Date.now.formatted(date: .omitted, time: .shortened)) }
-                    }.disabled(topic.draft.isEmpty)
+                    }.disabled(branch.draft.isEmpty)
                 }
             }
             .padding()
-            .id(room.id + "/" + topic.id)
-            .navigationTitle(topic.id == "main" ? String(localized: "Main") : topic.title)
+            .id(chat.id + "/" + branch.id)
+            .navigationTitle(branch.id == "main" ? String(localized: "Main") : branch.title)
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { model.update { $0.read() } }
         }

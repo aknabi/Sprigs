@@ -23,7 +23,7 @@ Reviewed the Kotlin model, browser bridge and DOM rendering, local storage bound
 
 - The relay validates the write capability before consuming the upload and checks it again after I/O. It rejects ambiguous authorization fields and URL queries. Expiry now examines each record individually. The spool stores high-entropy capability hashes instead of plaintext tokens. Test logs omit credentials.
 - Requests to a different mailbox with a valid token from another slot are denied. Parallel duplicate requests produce one stored record. An acknowledgment leaves a short-lived retry marker. Revocation invalidates later access.
-- The demo now treats group ownership, membership and direct relationships independently. New members see no previous messages even after a move. Tests cover a non-owner invitation attempt, declined invitation, a frozen conversation and a group-only user without a direct room.
+- The demo now treats group ownership, membership and direct relationships independently. New members see no previous messages even after a move. Tests cover a non-owner invitation attempt, declined invitation, a frozen conversation and two group members without a direct connection.
 - The web page uses escaped user strings, self-hosted scripts, a restrictive content security policy, blocked script network connections and no message persistence. Browser tests treat user markup as text. Avoid putting private content in the demo under any circumstances.
 
 **Before a pilot** record responsible reviewers for each blocker, preserve evidence and rerun the suite on the exact candidate build. Commission outside review before allowing private inboxes.

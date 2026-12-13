@@ -1,8 +1,12 @@
 # Engineering guide
 
+## Product language
+
+Each person or group has Main and a list of named sprigs. An accepted connection creates a `DirectChat` for exactly two people. A `GroupChat` has an owner, a member list and pending invitations. Both expose Main first, followed by their sprigs. A `Branch` holds the history for Main (reserved ID `main`) or one sprig. Address a message by profile, chat ID, branch ID and message ID. Titles can repeat across people and groups.
+
 ## Components and trust boundaries
 
-- `shared/src/commonMain` contains an in-memory Kotlin domain model. One Inbox object represents one profile. A direct room requires an accepted request. A group has an owner. Invitations can be issued to the owner’s approved contacts. The invited person alone accepts or declines. Room membership never creates a direct edge. Each topic has a stable ID independent of its title. User-level state tracks drafts, unread markers, muted topics and local deletions.
+- `shared/src/commonMain` contains an in-memory Kotlin domain model. One Inbox object represents one profile. A direct chat requires an accepted request. A group has an owner. Invitations can be issued to the owner’s approved contacts. The invited person alone accepts or declines. Group membership never grants direct messaging rights. Each sprig has a stable ID independent of its title. User-level state tracks drafts, unread markers, muted sprigs and local deletions.
 - `shared/src/jsMain` exposes the Kotlin model to the browser. The plain JavaScript client renders the selected view and delegates mutations to Kotlin. It does not open a transport. The sample people and profiles are intentionally accessible to the test harness.
 - `MobileSession` exposes a small native interface for profile selection, existing threads, reading and sending sample texts. Native screens currently simulate only Alex. Profile data is in memory. Desktop and browser controls are ahead of mobile.
 - `relay` is a separate Go module. It handles opaque bytes and mailbox tokens only. See its [operating guide](../relay/README.md) and [protocol](../protocol/README.md).
@@ -15,13 +19,15 @@ The verified development path uses Java 21, Node, npm, Python 3, Go 1.27.5 and L
 
 ### Android
 
-Start with Gradle 8.13, Android SDK 36 and a compatible Android Studio. Use `gradle -Pandroid :androidApp:assembleDebug` from the root. The optional module is enabled with the android property. The Compose starter uses the adaptive pane directive, with a window-aware contact list and topic strip. Move to the complete navigation scaffold in the design for production foldable handling. Validate resize continuity, process restoration and accessibility on physical hardware. This build path has not run in the current Linux workspace.
+Start with Gradle 8.13, Android SDK 36 and a compatible Android Studio. Use `gradle -Pandroid :androidApp:assembleDebug` from the root. The optional module is enabled with the android property. The Compose starter uses the adaptive pane directive, with a window-aware contact list and sprig strip. Move to the complete navigation scaffold in the design for production foldable handling. Validate resize continuity, process restoration and accessibility on physical hardware. This build path has not run in the current Linux workspace.
 
 ### iOS
 
 Use macOS, Xcode, XcodeGen, Gradle and the iOS simulator SDK. Run `python3 scripts/brand.py`, then `cd iosApp && xcodegen generate`. Open Messenger.xcodeproj and build the Messenger target. Its prebuild phase invokes the shared framework Gradle task. Xcode must have Gradle and Java on its PATH. Configure your own identifiers and signing before hardware builds. Check the generated Swift interface against the pinned Kotlin version. This has not been compiled on macOS.
 
 ### Browser
+
+The sidebar groups direct chats under People and group chats under Groups. Requests appear above both. A name opens Main. The disclosure arrow expands the list without marking messages as read. Below 741 CSS pixels the same navigation opens as a drawer. The conversation behind it is inert. Search matches visible names and branch titles in the active profile. Each action targets the selected chat ID and branch ID, including when several names are expanded.
 
 The static site in `build/web` contains the compiled core and presentation files. Serve only this directory over localhost or HTTPS. Browser source in `web` has no runtime package downloads, analytics, local persistence or real delivery. Keep test tools separate from a real build. The current content security policy deliberately blocks network requests from scripts. A real linked client needs an account-bound device key, audited crypto bindings and explicit origin and update protections.
 
@@ -33,4 +39,4 @@ Use semantic keys in `web/strings.js`, Android values folders and iOS Localizabl
 
 ## Production data model
 
-Replace mutable sample storage with a transactional, encrypted per-profile database. Bind an authenticated actor, profile, room, membership generation and event ID on each mutation. A group invitation must have its own single-use ID and signed validity. Bind a direct request to a distinct direct room. Use an MLS epoch boundary for new members, even when old packets arrive late. Persist consumed IDs with state and the outbox atomically. Never infer admission from the arrival sequence alone. Keep media keys out of unprotected caches. See pages 12–17 of the [design](Design.pdf).
+Replace mutable sample storage with a transactional, encrypted per-profile database. Bind an authenticated actor, profile, chat ID, membership generation and event ID on each mutation. A group invitation must have its own single-use ID and signed validity. Bind a direct request to a distinct direct chat. Use an MLS epoch boundary for new members, even when old packets arrive late. Persist consumed IDs with state and the outbox atomically. Never infer admission from the arrival sequence alone. Keep media keys out of unprotected caches. See pages 12–17 of the [design](Design.pdf).

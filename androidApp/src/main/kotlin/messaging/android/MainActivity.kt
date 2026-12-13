@@ -29,12 +29,12 @@ class MainActivity : ComponentActivity() {
 class ChatModel : ViewModel() {
     val session = MobileSession()
     var expanded by mutableStateOf(false)
-    var room by mutableStateOf(session.current())
-    var topic by mutableStateOf(session.timeline())
+    var chat by mutableStateOf(session.current())
+    var branch by mutableStateOf(session.timeline())
     var error by mutableStateOf(false)
     fun sync() {
-        room = session.current()
-        topic = session.timeline()
+        chat = session.current()
+        branch = session.timeline()
         error = false
     }
 }
@@ -43,8 +43,8 @@ class ChatModel : ViewModel() {
 private fun Demo(model: ChatModel = viewModel()) {
     val session=model.session
     val wide=calculatePaneScaffoldDirective(currentWindowAdaptiveInfo()).maxHorizontalPartitions > 1
-    val room=model.room
-    val topic=model.topic
+    val chat=model.chat
+    val branch=model.branch
     BackHandler(enabled=!wide && model.expanded) { model.expanded=false }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().imePadding().padding(12.dp)) {
@@ -62,29 +62,29 @@ private fun Demo(model: ChatModel = viewModel()) {
                     LazyColumn(if(wide) Modifier.width(240.dp) else Modifier.fillMaxWidth()) {
                         items(session.conversations(),key={it.id}) { contact ->
                             TextButton(onClick={
-                                session.selectRoom(contact.id);model.expanded=true;model.sync()
+                                session.selectChat(contact.id);model.expanded=true;model.sync()
                             }) { Text(contact.name) }
                         }
                     }
                 }
                 if (wide || model.expanded) {
-                    LaunchedEffect(room.id,topic.id) { session.read(); model.sync() }
+                    LaunchedEffect(chat.id,branch.id) { session.read(); model.sync() }
                     Column(Modifier.weight(1f)) {
                         if (!wide) TextButton(onClick={model.expanded=false}) { Text(stringResource(R.string.back)) }
-                        Text(room.name,style=MaterialTheme.typography.titleLarge)
+                        Text(chat.name,style=MaterialTheme.typography.titleLarge)
                         LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                            items(room.topics,key={it.id}) { tab ->
-                                FilterChip(tab.id==topic.id, onClick={session.selectTopic(tab.id);model.sync()},
+                            items(chat.branches,key={it.id}) { tab ->
+                                FilterChip(tab.id==branch.id, onClick={session.selectBranch(tab.id);model.sync()},
                                     label={ Text(if(tab.id=="main") stringResource(R.string.main) else tab.title) })
                             }
                         }
-                        key(room.id,topic.id) {
+                        key(chat.id,branch.id) {
                             val list=rememberLazyListState()
-                            LaunchedEffect(topic.entries.size) {
-                                if(topic.entries.isNotEmpty()) list.scrollToItem(topic.entries.lastIndex)
+                            LaunchedEffect(branch.entries.size) {
+                                if(branch.entries.isNotEmpty()) list.scrollToItem(branch.entries.lastIndex)
                             }
                             LazyColumn(Modifier.weight(1f),state=list) {
-                                items(topic.entries,key={it.id}) { entry ->
+                                items(branch.entries,key={it.id}) { entry ->
                                     Row(Modifier.fillMaxWidth().padding(4.dp),
                                         horizontalArrangement=if(entry.author=="you") Arrangement.End else Arrangement.Start) {
                                         Surface(shape=MaterialTheme.shapes.medium,color=if(entry.author=="you")
@@ -97,7 +97,7 @@ private fun Demo(model: ChatModel = viewModel()) {
                         }
                         if(model.error) Text(stringResource(R.string.limit))
                         Row {
-                            OutlinedTextField(topic.draft,{session.edit(it);model.sync()},Modifier.weight(1f),
+                            OutlinedTextField(branch.draft,{session.edit(it);model.sync()},Modifier.weight(1f),
                                 placeholder={Text(stringResource(R.string.message))},maxLines=4)
                             TextButton(onClick={
                                 val sent=session.submit(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")))

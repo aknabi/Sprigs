@@ -1,6 +1,6 @@
 # Talksprig · prototype
 
-A messenger that keeps multiple topics under each person or group. The name is provisional. The project is organized for one Git repository with independent app, relay and firmware builds.
+Choose a person or group, then chat in Main or start a **sprig** for a particular topic. The name is provisional. The project is organized for one Git repository with independent app, relay and firmware builds.
 
 **Use sample data only.** The browser runs a local simulation. Anyone using the demo can switch identities. Reloading clears all changes. The test runner can exchange synthetic events through a development relay. The application does not yet provide real identity, private transport or end-to-end encryption.
 

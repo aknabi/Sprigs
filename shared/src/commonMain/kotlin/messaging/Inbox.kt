@@ -5,28 +5,54 @@ data class Entry(val id: String, val author: String, val body: String, val stamp
 data class Timeline(val id: String, val title: String, val entries: List<Entry>, val draft: String,
                     val muted: Boolean, val unread: Int)
 data class Conversation(val id: String, val name: String, val members: List<String>,
-                        val topics: List<Timeline>, val frozen: Boolean, val owner: String?) {
-    val unread: Int get() = topics.filterNot { it.muted }.sumOf { it.unread }
+                        val branches: List<Timeline>, val frozen: Boolean, val owner: String?) {
+    val unread: Int get() = branches.filterNot { it.muted }.sumOf { it.unread }
 }
 data class Invitation(val from: String, val to: String)
 
-private class Topic(val id: String, val title: String) {
+private class Branch(val id: String, val title: String) {
     val entries = mutableListOf<Entry>()
     val drafts = mutableMapOf<String, String>()
     val muted = mutableSetOf<String>()
     val hidden = mutableSetOf<String>()
 }
 data class GroupInvite(val id: String, val name: String, val owner: String, val roster: List<String>)
-private class Room(val id: String, people: Set<String>, val group: String?, val owner: String?) {
-    val members = people.toMutableSet()
-    val invited = mutableSetOf<String>()
-    val joinedAfter = mutableMapOf<String,Int>()
-    val topics = mutableListOf(Topic("main", "Main"))
+
+private sealed class Chat(val id: String) {
+    abstract val members: Set<String>
+    private val main = Branch("main", "Main")
+    val sprigs = mutableListOf<Branch>()
+    val branches get() = listOf(main) + sprigs
     val seen = mutableMapOf<String, MutableSet<String>>()
     val deleted = mutableMapOf<String, MutableSet<String>>()
     val suppressed = mutableMapOf<String, MutableSet<String>>()
     var frozen = false
-    fun topic(id: String) = requireNotNull(topics.find { it.id == id }) { "Unknown topic" }
+
+    fun branch(id: String) = if (id == main.id) main
+        else requireNotNull(sprigs.find { it.id == id }) { "Unknown sprig" }
+    open fun joinedAfter(actor: String) = 0
+}
+
+private class DirectChat(id: String, a: String, b: String) : Chat(id) {
+    override val members = setOf(a, b)
+    fun peer(actor: String) = members.single { it != actor }
+}
+
+private class GroupChat(id: String, val title: String, val owner: String) : Chat(id) {
+    override val members = mutableSetOf(owner)
+    val invited = mutableSetOf<String>()
+    private val joinedAt = mutableMapOf<String, Int>()
+    override fun joinedAfter(actor: String) = joinedAt[actor] ?: 0
+
+    fun answer(actor: String, join: Boolean, order: Int) {
+        require(!frozen && actor in invited)
+        if (join) {
+            require(members.size < 32 && actor !in members)
+            joinedAt[actor] = order
+            members.add(actor)
+        }
+        invited.remove(actor)
+    }
 }
 
 /**
@@ -35,7 +61,8 @@ private class Room(val id: String, people: Set<String>, val group: String?, val 
  * Replace the harness with verified peers and a transactional event store before real delivery.
  */
 class Inbox(val profile: String, val people: List<Person>) {
-    private val rooms = mutableListOf<Room>()
+    private val chats = mutableListOf<Chat>()
+    private val groups get() = chats.filterIsInstance<GroupChat>()
     private val pending = mutableSetOf<Invitation>()
     private val blocked = mutableSetOf<Invitation>()
     private var nextId = 0
@@ -55,13 +82,15 @@ class Inbox(val profile: String, val people: List<Person>) {
         return commandId?.let { "$profile-$it-${++commandIndex}" } ?: "$profile-$nextId"
     }
     fun name(person: String) = requireNotNull(people.find { it.id == person }) { "Unknown person" }.name
-    private fun related(a: String, b: String) =
-        rooms.any { !it.frozen && it.group == null && it.members == setOf(a,b) }
+    // Only an accepted direct connection allows private messages.
+    fun directChat(actor: String, peer: String): String? = chats.firstOrNull {
+        it is DirectChat && !it.frozen && actor in it.members && it.peer(actor) == peer
+    }?.id
 
     fun canRequest(actor: String, peer: String): Boolean {
         name(actor); name(peer)
         val pair = listOf(Invitation(actor,peer), Invitation(peer,actor))
-        return actor != peer && !related(actor,peer) && pair.none { it in pending || it in blocked }
+        return actor != peer && directChat(actor,peer) == null && pair.none { it in pending || it in blocked }
     }
     fun request(actor: String, peer: String) {
         require(canRequest(actor,peer)) { "Request unavailable" }
@@ -74,109 +103,102 @@ class Inbox(val profile: String, val people: List<Person>) {
     }
     fun accept(actor: String, sender: String): String {
         require(pending.remove(Invitation(sender,actor))) { "No pending request" }
-        return addRoom(setOf(actor,sender), null)
+        return DirectChat(id(), actor, sender).also { chats.add(it) }.id
     }
     fun block(actor: String, peer: String) {
         name(actor); name(peer)
         require(actor != peer)
         closeRequest(actor,peer)
         blocked.add(Invitation(actor,peer))
-        rooms.filter { actor in it.members && peer in it.members }.forEach {
+        chats.filter { actor in it.members && peer in it.members }.forEach {
             it.frozen = true
-            it.invited.clear()
+            if (it is GroupChat) it.invited.clear()
         }
-        rooms.filter { it.owner == actor }.forEach { it.invited.remove(peer) }
-        rooms.filter { it.owner == peer }.forEach { it.invited.remove(actor) }
+        groups.forEach {
+            when (it.owner) {
+                actor -> it.invited.remove(peer)
+                peer -> it.invited.remove(actor)
+            }
+        }
     }
-    private fun addRoom(roster: Set<String>, title: String?, owner: String? = null): String {
-        val room = Room(id(), roster, title, owner)
-        rooms.add(room)
-        return room.id
-    }
-    fun createGroup(actor: String,title: String): String {
+    fun createGroup(actor: String, title: String): String {
         name(actor)
         require(title.trim().length in 1..64)
-        return addRoom(setOf(actor),title.trim(),actor)
+        return GroupChat(id(), title.trim(), actor).also { chats.add(it) }.id
     }
-    fun candidates(actor: String,roomId: String): List<String> {
-        val r=room(actor,roomId)
-        if(r.owner!=actor || r.frozen || r.members.size+r.invited.size>=32) return emptyList()
-        return people.map { it.id }.filter { it !in r.members && it !in r.invited && related(actor,it) }
-    }
-    fun invite(actor: String,roomId: String,peer: String) {
-        require(peer in candidates(actor,roomId))
-        writable(actor,roomId).invited.add(peer)
-    }
-    fun groupInvites(actor: String): List<GroupInvite> = rooms.filter {
-        actor in it.invited && !it.frozen
-    }.map { GroupInvite(it.id,requireNotNull(it.group),requireNotNull(it.owner),it.members.toList()) }
-    fun answer(actor: String,roomId: String,join: Boolean) {
-        val r=requireNotNull(rooms.find { it.id==roomId && actor in it.invited && !it.frozen })
-        require(related(requireNotNull(r.owner),actor))
-        if (join) {
-            require(r.members.size<32 && actor !in r.members)
-            r.joinedAfter[actor]=nextId
-            r.members.add(actor)
+    fun candidates(actor: String, chatId: String): List<String> {
+        val group = chat(actor, chatId) as? GroupChat ?: return emptyList()
+        if (group.owner != actor || group.frozen || group.members.size + group.invited.size >= 32) return emptyList()
+        return people.map { it.id }.filter {
+            it !in group.members && it !in group.invited && directChat(actor, it) != null
         }
-        r.invited.remove(actor)
     }
-    // A group role never authorizes or constructs a two-person room.
-    fun directRoom(actor:String,peer:String):String? = rooms.firstOrNull {
-        it.owner==null && !it.frozen && it.members==setOf(actor,peer)
-    }?.id
+    fun invite(actor: String, groupId: String, peer: String) {
+        val group = chat(actor, groupId)
+        require(group is GroupChat && peer in candidates(actor, groupId))
+        group.invited.add(peer)
+    }
+    fun groupInvites(actor: String): List<GroupInvite> = groups.filter {
+        actor in it.invited && !it.frozen
+    }.map { GroupInvite(it.id, it.title, it.owner, it.members.toList()) }
+    fun answer(actor: String, groupId: String, join: Boolean) {
+        val group = requireNotNull(groups.find { it.id == groupId })
+        require(directChat(group.owner, actor) != null)
+        group.answer(actor, join, nextId)
+    }
 
-    private fun room(actor: String, roomId: String): Room =
-        requireNotNull(rooms.find { it.id == roomId && actor in it.members }) { "Conversation unavailable" }
-    private fun writable(actor: String, roomId: String) =
-        room(actor,roomId).also { require(!it.frozen) { "Connection closed" } }
-    private fun visible(actor: String, roomId: String, topicId: String) =
-        room(actor,roomId).topic(topicId).also { require(actor !in it.hidden) }
+    private fun chat(actor: String, chatId: String): Chat =
+        requireNotNull(chats.find { it.id == chatId && actor in it.members }) { "Conversation unavailable" }
+    private fun writable(actor: String, chatId: String) =
+        chat(actor,chatId).also { require(!it.frozen) { "Connection closed" } }
+    private fun visible(actor: String, chatId: String, branchId: String) =
+        chat(actor,chatId).branch(branchId).also { require(actor !in it.hidden) }
     private fun body(text: String): String {
         require(text.isNotBlank() && text.encodeToByteArray().size <= 16384) { "Enter 1–16384 bytes" }
         return text.trim()
     }
-    fun startTopic(actor: String, roomId: String, title: String, text: String, stamp: String): String {
-        val r = writable(actor,roomId)
+    fun startSprig(actor: String, chatId: String, title: String, text: String, stamp: String): String {
+        val r = writable(actor,chatId)
         val clean = title.trim()
         require(clean.length in 1..64 && !clean.equals("Main", ignoreCase = true)) { "Choose another title" }
         val first = body(text)
-        val t = Topic(id(),clean)
+        val t = Branch(id(),clean)
         t.entries.add(Entry(id(),actor,first,stamp,false,nextId))
-        r.topics.add(t)
+        r.sprigs.add(t)
         return t.id
     }
-    fun draft(actor: String, roomId: String, topicId: String, text: String) {
-        writable(actor,roomId)
-        visible(actor,roomId,topicId).drafts[actor] = text
+    fun draft(actor: String, chatId: String, branchId: String, text: String) {
+        writable(actor,chatId)
+        visible(actor,chatId,branchId).drafts[actor] = text
     }
-    fun send(actor: String, roomId: String, topicId: String, text: String, stamp: String): String {
-        writable(actor,roomId)
-        val t = visible(actor,roomId,topicId)
+    fun send(actor: String, chatId: String, branchId: String, text: String, stamp: String): String {
+        writable(actor,chatId)
+        val t = visible(actor,chatId,branchId)
         val message = Entry(id(),actor,body(text),stamp,false,nextId)
         t.entries.add(message)
         t.drafts.remove(actor)
         return message.id
     }
-    fun read(actor: String, roomId: String, topicId: String) {
-        val r = room(actor,roomId)
-        val t = visible(actor,roomId,topicId)
+    fun read(actor: String, chatId: String, branchId: String) {
+        val r = chat(actor,chatId)
+        val t = visible(actor,chatId,branchId)
         val seen = r.seen.getOrPut(actor) { mutableSetOf() }
         t.entries.filterNot { it.id in r.suppressed[actor].orEmpty() }.forEach { seen.add(it.id) }
     }
-    fun toggleMute(actor: String, roomId: String, topicId: String) {
-        val muted = visible(actor,roomId,topicId).muted
+    fun toggleMute(actor: String, chatId: String, branchId: String) {
+        val muted = visible(actor,chatId,branchId).muted
         if (!muted.remove(actor)) muted.add(actor)
     }
     // Only exercised by policy tests. No UI unlock path until a protected store exists.
-    internal fun hide(actor: String, roomId: String, topicId: String) {
-        require(topicId != "main")
-        room(actor,roomId).topic(topicId).hidden.add(actor)
+    internal fun hide(actor: String, chatId: String, branchId: String) {
+        require(branchId != "main")
+        chat(actor,chatId).branch(branchId).hidden.add(actor)
     }
-    fun changeMessage(actor: String, roomId: String, topicId: String, entryId: String, action: String, target: String = "") {
-        val r = room(actor,roomId)
-        val t = visible(actor,roomId,topicId)
+    fun changeMessage(actor: String, chatId: String, branchId: String, entryId: String, action: String, target: String = "") {
+        val r = chat(actor,chatId)
+        val t = visible(actor,chatId,branchId)
         val index = t.entries.indexOfFirst { it.id == entryId }
-        require(index >= 0 && t.entries[index].localOrder > (r.joinedAfter[actor] ?: 0) && entryId !in r.suppressed[actor].orEmpty() && entryId !in r.deleted[actor].orEmpty())
+        require(index >= 0 && t.entries[index].localOrder > r.joinedAfter(actor) && entryId !in r.suppressed[actor].orEmpty() && entryId !in r.deleted[actor].orEmpty())
         val e = t.entries[index]
         if (action == "delete") {
             r.deleted.getOrPut(actor) { mutableSetOf() }.add(e.id)
@@ -186,8 +208,8 @@ class Inbox(val profile: String, val people: List<Person>) {
         when (action) {
             "recall" -> t.entries[index] = e.copy(body = "", recalled = true)
             "move" -> {
-                require(target != topicId)
-                val to = visible(actor,roomId,target)
+                require(target != branchId)
+                val to = visible(actor,chatId,target)
                 t.hidden.forEach { r.suppressed.getOrPut(it) { mutableSetOf() }.add(e.id) }
                 t.entries.removeAt(index)
                 to.entries.add(e)
@@ -196,17 +218,20 @@ class Inbox(val profile: String, val people: List<Person>) {
             else -> error("Unknown operation")
         }
     }
-    fun conversations(actor: String): List<Conversation> = rooms.filter { actor in it.members }.map { r ->
-        val title = r.group ?: name(r.members.first { it != actor })
-        val topics = r.topics.filterNot { actor in it.hidden }.map { t ->
+    fun conversations(actor: String): List<Conversation> = chats.filter { actor in it.members }.map { r ->
+        val title = when (r) {
+            is DirectChat -> name(r.peer(actor))
+            is GroupChat -> r.title
+        }
+        val branches = r.branches.filterNot { actor in it.hidden }.map { t ->
             val entries = t.entries.filterNot {
-                it.localOrder <= (r.joinedAfter[actor] ?: 0) || it.id in r.deleted[actor].orEmpty() || it.id in r.suppressed[actor].orEmpty()
+                it.localOrder <= r.joinedAfter(actor) || it.id in r.deleted[actor].orEmpty() || it.id in r.suppressed[actor].orEmpty()
             }
             val unread = entries.count {
                 !r.frozen && it.author != actor && !it.recalled && it.id !in r.seen[actor].orEmpty()
             }
             Timeline(t.id,t.title,entries,t.drafts[actor].orEmpty(),actor in t.muted,unread)
         }
-        Conversation(r.id,title,r.members.toList(),topics,r.frozen,r.owner)
+        Conversation(r.id,title,r.members.toList(),branches,r.frozen,(r as? GroupChat)?.owner)
     }
 }

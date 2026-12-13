@@ -29,10 +29,16 @@ const button=(p,name)=>p.getByRole('button',{name,exact:true});
 const click=(p,name)=>button(p,name).click();
 const conversation=p=>p.locator('.conversation');
 const chat=async(p,name)=>{
- if(await p.locator('.back').isVisible())await click(p,'Chats');
- await p.locator('.room').filter({hasText:name}).first().click();
+ await navigation(p);
+ await p.locator('.chat').filter({hasText:name}).first().click();
 };
-const tab=(p,name)=>p.locator('.tab').filter({hasText:name}).first().click();
+const navigation=async p=>{
+ if(!await p.locator('aside').isVisible())await click(p,'Chats');
+};
+const chooseBranch=async(p,name)=>{
+ await navigation(p);
+ await p.locator('.selected .branch').filter({hasText:name}).first().click();
+};
 const send=async(p,text)=>{await p.locator('#text').fill(text);await click(p,'Send')};
 const has=async(p,text)=>assert.ok((await conversation(p).innerText()).includes(text),text);
 const absent=async(p,text)=>assert.ok(!(await conversation(p).innerText()).includes(text),text);
@@ -95,8 +101,9 @@ async function fetchFor({p,box,key},expected) {
  }
  assert.equal(n,expected);
 }
-async function submitTopic(p,title,text) {
- await p.locator('.tab.add').click();
+async function submitSprig(p,title,text) {
+ await navigation(p);
+ await p.locator('.selected .branch.add').click();
  await p.locator('[name=name]').fill(title);
  await p.locator('[name=body]').fill(text);
  await p.locator('#create .primary').click();
@@ -113,45 +120,45 @@ async function run(){
  await route(jo,alex);await fetchFor(alex,1);await has(a,'Thanks for connecting!');
  log('PASS  Jo can reply after Alex accepts the seeded request.');
  await chat(a,'Hans Weber');await chat(b,'Alex');
- await tab(a,'Drinks');await tab(b,'Drinks');
+ await chooseBranch(a,'Drinks');await chooseBranch(b,'Drinks');
  await a.locator('#text').fill('Draft for Thursday');
- await tab(a,'Job hunting');await send(a,'I got an interview!');
+ await chooseBranch(a,'Job hunting');await send(a,'I got an interview!');
  await route(alex,hans);await fetchFor(hans,1);await absent(b,'I got an interview!');
- await tab(b,'Job hunting');await has(b,'I got an interview!');
+ await chooseBranch(b,'Job hunting');await has(b,'I got an interview!');
  await send(b,'Good luck!');await route(hans,alex);await fetchFor(alex,1);await has(a,'Good luck!');
- await tab(a,'Drinks');assert.equal(await a.locator('#text').inputValue(),'Draft for Thursday');
- await tab(b,'Drinks');await absent(b,'Draft for Thursday');
- log('PASS  Topic replies reach the right chat. Alex’s unsent draft stays private.');
+ await chooseBranch(a,'Drinks');assert.equal(await a.locator('#text').inputValue(),'Draft for Thursday');
+ await chooseBranch(b,'Drinks');await absent(b,'Draft for Thursday');
+ log('PASS  Replies reach the right sprig. Alex’s unsent draft stays private.');
  // The same four replicas have different histories at this point.
  const [aa,hh,mm,jj]=[alex,hans,mina,jo];
  const [x,y,z,j]=[a,b,c,d];
  for(const p of [x,y,z])await chat(p,'Book club');
- assert.doesNotMatch(await j.locator('.rooms').textContent(),/Book club/);
+ assert.doesNotMatch(await j.locator('.chats').textContent(),/Book club/);
  await mm.context.setOffline(true);
- await submitTopic(x,'Meetup','Shall we meet Sunday?');
+ await submitSprig(x,'Meetup','Shall we meet Sunday?');
  await route(aa,hh,mm);await fetchFor(hh,1);
- await tab(y,'Meetup');await has(y,'Shall we meet Sunday?');
+ await chooseBranch(y,'Meetup');await has(y,'Shall we meet Sunday?');
  await send(y,'Sunday at four works for me.');
  await route(hh,aa,mm);await fetchFor(aa,1);
  await has(x,'Sunday at four works for me.');
- assert.doesNotMatch(await z.locator('.tabs').innerText(),/Meetup/);
- await mm.context.setOffline(false);await fetchFor(mm,2);await tab(z,'Meetup');await has(z,'Shall we meet Sunday?');await has(z,'Sunday at four works for me.');
+ assert.doesNotMatch(await z.locator('.branches').innerText(),/Meetup/);
+ await mm.context.setOffline(false);await fetchFor(mm,2);await chooseBranch(z,'Meetup');await has(z,'Shall we meet Sunday?');await has(z,'Sunday at four works for me.');
  assert.equal(await z.locator('.bubble').count(),2);
  await send(z,'I’ll bring the book.');await route(mm,aa,hh);await fetchFor(aa,1);await fetchFor(hh,1);
  await has(x,'I’ll bring the book.');await has(y,'I’ll bring the book.');
  await fetchFor(jj,0);
- const groupId=await x.evaluate(()=>roomId);
+ const groupId=await x.evaluate(()=>chatId);
  const outsiderRejected=await j.evaluate(id=>{try{app.act('personal','jo','send',id,'main','oops','','09:00',crypto.randomUUID());return false}catch{return true}},groupId);
  assert.ok(outsiderRejected);
  log('PASS  Three group members, two delayed messages, duplicate upload retries and no delivery or posting access for Jo.');
  await y.screenshot({path:'build/book-club.png'});
  await y.locator('.bubble').filter({hasText:'Sunday at four'}).click();await y.locator('dialog [data-action=move][data-id=main]').click();
  await route(hh,aa,mm);await fetchFor(aa,1);await fetchFor(mm,1);
- await absent(x,'Sunday at four');await tab(x,'Main');await has(x,'Sunday at four');
+ await absent(x,'Sunday at four');await chooseBranch(x,'Main');await has(x,'Sunday at four');
  await y.locator('.bubble').filter({hasText:'Sunday at four'}).click();await click(y,'Recall for everyone');await click(y,'Confirm');
  await route(hh,aa,mm);await fetchFor(aa,1);await fetchFor(mm,1);
  await absent(x,'Sunday at four');await has(x,'Message recalled');
- await tab(z,'Main');await has(z,'Message recalled');
+ await chooseBranch(z,'Main');await has(z,'Message recalled');
  log('PASS  Hans moves his own message and recalls it. Alex and Mina see the change.');
  await chat(x,'Hans Weber');await click(x,'More');await click(x,'Block contact');await click(x,'Confirm');
  await route(aa,hh,mm);await fetchFor(hh,1);await fetchFor(mm,1);
@@ -159,7 +166,7 @@ async function run(){
   await chat(p,'Book club');assert.equal(await p.locator('#text').count(),0);
   assert.match(await p.locator('.composer').innerText(),/closed/);
  }
- log('PASS  Simulated block freezes the shared room. The harness bypasses real membership rekeying.');
+ log('PASS  Simulated block freezes the group. The harness bypasses real membership rekeying.');
  assert.deepEqual(errors,[]);
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{

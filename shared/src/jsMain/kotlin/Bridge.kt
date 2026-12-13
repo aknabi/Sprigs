@@ -25,29 +25,29 @@ class Session {
         }.toTypedArray()
         state.groups = box.groupInvites(actor).map {
             val invite=js("({})")
-            invite.room=it.id
+            invite.groupId=it.id
             invite.name=it.name
             invite.owner=it.owner
             invite.roster=it.roster.toTypedArray()
             invite
         }.toTypedArray()
-        state.rooms = box.conversations(actor).map { room ->
+        state.chats = box.conversations(actor).map { chat ->
             val r = js("({})")
-            r.id = room.id
-            r.name = room.name
-            r.owner = room.owner
-            r.candidates = box.candidates(actor,room.id).toTypedArray()
-            r.members = room.members.toTypedArray()
-            r.unread = room.unread
-            r.frozen = room.frozen
-            r.topics = room.topics.map { topic ->
+            r.id = chat.id
+            r.name = chat.name
+            r.owner = chat.owner
+            r.candidates = box.candidates(actor,chat.id).toTypedArray()
+            r.members = chat.members.toTypedArray()
+            r.unread = chat.unread
+            r.frozen = chat.frozen
+            r.branches = chat.branches.map { branch ->
                 val t = js("({})")
-                t.id = topic.id
-                t.title = topic.title
-                t.muted = topic.muted
-                t.unread = topic.unread
-                t.draft = topic.draft
-                t.entries = topic.entries.map { entry ->
+                t.id = branch.id
+                t.title = branch.title
+                t.muted = branch.muted
+                t.unread = branch.unread
+                t.draft = branch.draft
+                t.entries = branch.entries.map { entry ->
                     val e = js("({})")
                     e.id = entry.id
                     e.order = entry.localOrder
@@ -64,24 +64,24 @@ class Session {
         return state
     }
 
-    fun act(profile: String, actor: String, action: String, room: String, topic: String,
+    fun act(profile: String, actor: String, action: String, chat: String, branch: String,
             value: String, other: String, time: String, command: String?): String {
         val box = app.inbox(profile)
         return box.withCommand(command) {
             when (action) {
                 "group" -> return@withCommand box.createGroup(actor,value)
-                "invite" -> box.invite(actor,room,value)
+                "invite" -> box.invite(actor,chat,value)
                 "join","decline" -> box.answer(actor,value,action=="join")
-                "send" -> return@withCommand box.send(actor,room,topic,value,time)
-                "start" -> return@withCommand box.startTopic(actor,room,value,other,time)
-                "draft" -> box.draft(actor,room,topic,value)
-                "read" -> box.read(actor,room,topic)
-                "mute" -> box.toggleMute(actor,room,topic)
+                "send" -> return@withCommand box.send(actor,chat,branch,value,time)
+                "start" -> return@withCommand box.startSprig(actor,chat,value,other,time)
+                "draft" -> box.draft(actor,chat,branch,value)
+                "read" -> box.read(actor,chat,branch)
+                "mute" -> box.toggleMute(actor,chat,branch)
                 "request" -> box.request(actor,value)
                 "accept" -> return@withCommand box.accept(actor,value)
                 "close" -> box.closeRequest(actor,value)
                 "block" -> box.block(actor,value)
-                "delete","move","recall" -> box.changeMessage(actor,room,topic,value,action,other)
+                "delete","move","recall" -> box.changeMessage(actor,chat,branch,value,action,other)
                 else -> error("Unsupported command")
             }
             ""
