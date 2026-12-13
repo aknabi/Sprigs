@@ -16,9 +16,20 @@ final class LocalModel: ObservableObject {
 }
 
 struct InboxScreen: View {
+    @Environment(\.colorScheme) private var scheme
     @StateObject private var model = LocalModel()
     @State private var invalid = false
     @State private var compact: NavigationSplitViewColumn = .sidebar
+
+    private var accent: Color {
+        scheme == .dark ? Color(red: 1, green: 0.65, blue: 0.42) : Color(red: 0.63, green: 0.22, blue: 0.04)
+    }
+    private var received: Color {
+        scheme == .dark ? Color(red: 0.20, green: 0.18, blue: 0.16) : Color(red: 0.94, green: 0.92, blue: 0.89)
+    }
+    private var sent: Color {
+        scheme == .dark ? Color(red: 0.37, green: 0.24, blue: 0.17) : Color(red: 0.23, green: 0.18, blue: 0.15)
+    }
 
     var body: some View {
         let session = model.core
@@ -58,15 +69,15 @@ struct InboxScreen: View {
             }.navigationTitle(session.productName)
         } detail: {
             VStack {
-                Text(chat.name).font(.headline)
+                Text(chat.name).font(.system(.title3, design: .serif, weight: .medium))
                 ScrollView {
                     LazyVStack(spacing: 10) {
                         ForEach(branch.entries, id: \.id) { entry in
                             let mine = entry.author == "you"
                             Text(entry.body)
                                 .padding(12)
-                                .background(mine ? Color.mint.opacity(0.25) : Color.gray.opacity(0.12),
-                                            in: RoundedRectangle(cornerRadius: 16))
+                                .foregroundStyle(mine ? Color.white : Color.primary)
+                                .background(mine ? sent : received, in: RoundedRectangle(cornerRadius: 12))
                                 .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
                         }
                     }
@@ -87,5 +98,6 @@ struct InboxScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { model.update { $0.read() } }
         }
+        .tint(accent)
     }
 }

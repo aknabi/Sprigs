@@ -31,6 +31,12 @@ The sidebar groups direct chats under People and group chats under Groups. Reque
 
 The static site in `build/web` contains the compiled core and presentation files. Serve only this directory over localhost or HTTPS. Browser source in `web` has no runtime package downloads, analytics, local persistence or real delivery. Keep test tools separate from a real build. The current content security policy deliberately blocks network requests from scripts. A real linked client needs an account-bound device key, audited crypto bindings and explicit origin and update protections.
 
+### Visual design and readability
+
+The browser uses warm ivory surfaces, espresso for sent messages and orange for selected actions. The sprig title, bold row and edge marker indicate the active conversation. Message direction also has a fixed position. Keep the 16 px message size, allow zoom and check both foreground and background colors when changing the CSS variables in `web/style.css`.
+
+The browser serves DM Sans for text and Newsreader for display type from `web/fonts`. The unmodified Latin and extended Latin WOFF2 assets come from Fontsource variable packages version 5.3.1. Preserve both SIL Open Font License files when redistributing them. Other scripts use system fallbacks. Native screens use platform-scaled text, serif headings and separate light and dark colors. Verify text size, contrast, controls and increased contrast settings on each OS.
+
 ## Branding and languages
 
 Change `PRODUCT_NAME` in `shared/src/commonMain/kotlin/messaging/Prototype.kt`, run `python3 scripts/brand.py`, rebuild, and commit the generated Android and iOS labels. Browser branding reads the Kotlin value. Names allow letters, spaces, numbers and hyphens. The example package identifiers are placeholders. Pick stable production IDs before distributing the first signed build. Repository and documentation titles can change independently.

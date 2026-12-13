@@ -8,12 +8,39 @@ const assert=require('node:assert/strict');
  p.on('pageerror',err=>errors.push(err.message));
  p.setDefaultTimeout(2500);
  await p.goto(process.env.APP_URL || 'http://127.0.0.1:3000/app/');
+ await p.evaluate(()=>document.fonts.ready);
  await p.screenshot({path:'build/desktop.png'});
  assert.deepEqual(errors,[]);
  const btn=name=>p.getByRole('button',{name,exact:true});
  const click=name=>btn(name).click();
  const chooseBranch=name=>p.locator('.branch').filter({hasText:name}).first().click();
  const nav=p.locator('aside');
+ // Compare rendered colors in the default view. Walk transparent wrappers up to the painted surface.
+ const contrast=await p.evaluate(()=>{
+  function luminance(css){
+   return css.match(/[0-9.]+/g).slice(0,3).reduce((sum,c,i)=>{
+    const v=c/255;
+    return sum+[0.2126,0.7152,0.0722][i]*(v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+   },0);
+  }
+  return ['.brand h1','.demo','.search input','.requests','.requests .count','.category h2','.chat .desc',
+   '.branch.active','.branch.add','.muted+.count','.avatar','.head h2','.subject','.date',
+   '.bubble','.bubble time','.mine','.mine time','.compose textarea'].map(selector=>{
+    const item=document.querySelector(selector);
+    let bg;
+    for(let parent=item;parent;parent=parent.parentElement){
+     bg=getComputedStyle(parent).backgroundColor;
+     if(bg!=='rgba(0, 0, 0, 0)')break;
+    }
+    const fg=getComputedStyle(item,item.matches('input,textarea')?'::placeholder':null).color;
+    const a=luminance(bg),b=luminance(fg);
+    return [selector,(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)];
+   });
+ });
+ for(const [selector,ratio] of contrast)assert.ok(ratio>=4.5,selector+' contrast '+ratio);
+ console.log('Checked '+contrast.length+' text colors. Minimum contrast '+Math.min(...contrast.map(i=>i[1])).toFixed(2)+':1');
+ assert.ok(await p.evaluate(()=>document.fonts.check('16px "DM Sans"')&&document.fonts.check('28px Newsreader')));
+ await p.keyboard.press('Control+k');assert.ok(await p.getByRole('searchbox').evaluate(el=>el===document.activeElement));
  assert.equal(await nav.locator('.chat').count(),4);
  assert.equal(await nav.locator('.requests .count').innerText(),'1');
  assert.equal(await p.locator('section .branch').count(),0);
@@ -59,12 +86,18 @@ const assert=require('node:assert/strict');
  await click('Neuer Sprig');await p.locator('#create input').fill('Allgemein');await p.locator('#create textarea').fill('Hallo');
  await p.locator('#create button').click();assert.ok(await p.locator('#create .warn').innerText());await click('Schließen');
  await p.setViewportSize({width:390,height:844});await p.reload();
+ await p.evaluate(()=>document.fonts.ready);
  await p.screenshot({path:'build/mobile.png'});
  await p.locator('#text').fill('Mobile draft');
  await click('Chats');
  await p.screenshot({path:'build/mobile-nav.png'});
  assert.ok(await nav.isVisible());
  assert.ok(await p.locator('section').evaluate(el=>el.inert));
+ for(const width of [320,390,430]){
+  await p.setViewportSize({width,height:844});
+  assert.ok(await nav.evaluate(el=>el.scrollWidth===el.clientWidth));
+ }
+ await p.setViewportSize({width:390,height:844});
  await chooseBranch('Job hunting');assert.equal(await p.locator('#text').inputValue(),'');
  await click('Chats');await chooseBranch('Drinks');
  assert.equal(await p.locator('#text').inputValue(),'Mobile draft');

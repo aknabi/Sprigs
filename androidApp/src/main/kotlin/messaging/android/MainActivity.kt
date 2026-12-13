@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -11,6 +12,8 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -19,10 +22,27 @@ import messaging.MobileSession
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
+private val paperColors = lightColorScheme(
+    primary = Color(0xFFA2380A), onPrimary = Color.White,
+    surface = Color(0xFFFBFAF6), onSurface = Color(0xFF26221E),
+    primaryContainer = Color(0xFF3B2E26), onPrimaryContainer = Color(0xFFFFFAF3),
+    surfaceVariant = Color(0xFFEFEBE3), onSurfaceVariant = Color(0xFF26221E),
+    secondaryContainer = Color(0xFFFFDFC8), onSecondaryContainer = Color(0xFF512509)
+)
+private val nightColors = darkColorScheme(
+    primary = Color(0xFFFFA66B), onPrimary = Color(0xFF291C11),
+    surface = Color(0xFF1E1A17), onSurface = Color(0xFFFBFAF6),
+    primaryContainer = Color(0xFF5E3D2B), onPrimaryContainer = Color(0xFFFFFAF3),
+    surfaceVariant = Color(0xFF332E29), onSurfaceVariant = Color(0xFFFBFAF6),
+    secondaryContainer = Color(0xFF69351B), onSecondaryContainer = Color(0xFFFFDFC8)
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { Demo() } }
+        setContent {
+            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) nightColors else paperColors) { Demo() }
+        }
     }
 }
 
@@ -48,7 +68,7 @@ private fun Demo(model: ChatModel = viewModel()) {
     BackHandler(enabled=!wide && model.expanded) { model.expanded=false }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().imePadding().padding(12.dp)) {
-            Text(session.productName,style=MaterialTheme.typography.headlineSmall)
+            Text(session.productName,fontFamily=FontFamily.Serif,style=MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.sample))
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 for (key in listOf("personal","work")) {
@@ -71,7 +91,7 @@ private fun Demo(model: ChatModel = viewModel()) {
                     LaunchedEffect(chat.id,branch.id) { session.read(); model.sync() }
                     Column(Modifier.weight(1f)) {
                         if (!wide) TextButton(onClick={model.expanded=false}) { Text(stringResource(R.string.back)) }
-                        Text(chat.name,style=MaterialTheme.typography.titleLarge)
+                        Text(chat.name,fontFamily=FontFamily.Serif,style=MaterialTheme.typography.titleLarge)
                         LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                             items(chat.branches,key={it.id}) { tab ->
                                 FilterChip(tab.id==branch.id, onClick={session.selectBranch(tab.id);model.sync()},
@@ -87,8 +107,13 @@ private fun Demo(model: ChatModel = viewModel()) {
                                 items(branch.entries,key={it.id}) { entry ->
                                     Row(Modifier.fillMaxWidth().padding(4.dp),
                                         horizontalArrangement=if(entry.author=="you") Arrangement.End else Arrangement.Start) {
-                                        Surface(shape=MaterialTheme.shapes.medium,color=if(entry.author=="you")
-                                            MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant) {
+                                        val colors = MaterialTheme.colorScheme
+                                        val mine = entry.author == "you"
+                                        Surface(
+                                            shape = MaterialTheme.shapes.medium,
+                                            color = if (mine) colors.primaryContainer else colors.surfaceVariant,
+                                            contentColor = if (mine) colors.onPrimaryContainer else colors.onSurfaceVariant
+                                        ) {
                                             Text(entry.body,Modifier.padding(12.dp))
                                         }
                                     }

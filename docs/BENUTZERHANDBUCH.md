@@ -4,7 +4,9 @@ Diese Demo arbeitet mit erfundenen Personen. **Bitte keine privaten Daten eingeb
 
 ## Personen, Gruppen und Sprigs
 
-In der linken Seitenleiste findest du **Kontaktanfragen**, **Personen** und **Gruppen**. Auf dem Handy öffnest du die Leiste über das Menü oben links. Tippe auf einen Namen, um **Allgemein** zu öffnen. Der Pfeil daneben zeigt die Sprigs an. Du kannst nach Personen, Gruppen und Sprigs suchen.
+In der linken Seitenleiste findest du **Kontaktanfragen**, **Personen** und **Gruppen**. Auf dem Handy öffnest du die Leiste über das Menü oben links. Tippe auf einen Namen, um **Allgemein** zu öffnen. Der Pfeil daneben zeigt die Sprigs an. Du kannst nach Personen, Gruppen und Sprigs suchen. Mit **⌘K** auf dem Mac oder **Strg+K** auf anderen Rechnern springst du zur Suche.
+
+Die markierte Zeile und die Überschrift zeigen das aktuelle Gespräch. Deine Nachrichten stehen rechts auf dunkelbraunem Hintergrund. Antworten stehen links auf hellem Hintergrund.
 
 Jede Person oder Gruppe steht nur einmal in der Chatliste. **Allgemein** ist für den Alltag gedacht. Ein **Sprig** ist ein eigener Gesprächszweig für ein Thema. In einer Gruppe können alle Mitglieder jeden Sprig sehen. Für ein privates Gespräch verbindet ihr euch separat.
 

@@ -4,7 +4,9 @@ This is a practice inbox with fictional people. **Use invented messages only.** 
 
 ## Choose a person or group
 
-The left sidebar has **Connection requests**, **People** and **Groups**. On a phone, tap the menu at the top left to open it. Tap a name to open Main or use the arrow beside it to see the list of sprigs. Search by person, group or sprig name.
+The left sidebar has **Connection requests**, **People** and **Groups**. On a phone, tap the menu at the top left to open it. Tap a name to open Main or use the arrow beside it to see the list of sprigs. Search by person, group or sprig name. Press **⌘K** on a Mac or **Ctrl+K** on other desktops to jump to search.
+
+The highlighted row and the title above the messages show which conversation you are reading. Your messages appear on the right in dark brown. Replies appear on the left on a light background.
 
 Each person or group appears once. **Main** is for everyday conversation. A **sprig** is a named branch for one topic. With Hans you might use Main to say hello, Drinks next week to pick a time and Job hunting to share a lead.
 

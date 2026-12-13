@@ -7,25 +7,27 @@ const compact=matchMedia('(max-width:740px)');
 const expanded=new Set();
 const iconPaths={
  menu:'M3 5h18M3 12h18M3 19h18',
- sprig:'M5 4v11a4 4 0 0 0 4 4h3m-7-7h6a6 6 0 0 0 6-6m-2-2a2 2 0 1 0 4 0 2 2 0 0 0-4 0M12 19a2 2 0 1 0 4 0 2 2 0 0 0-4 0',
- main:'M20 11a8 8 0 0 1-8 8H5l-3 2 1.5-5A9 9 0 1 1 20 11Z',
-
+ sprig:'M4 4v9a4 4 0 0 0 4 4h11m-5-5 5 5-5 5',
+ main:'M20 6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14l4-4h11a2 2 0 0 0 2-2z',
+ group:'M3 19v-2a5 5 0 0 1 5-5h1a5 5 0 0 1 5 5v2M12 6a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M16 12a5 5 0 0 1 5 5v2M15 3a3.5 3.5 0 0 1 0 7',
  plus:'M12 5v14M5 12h14', search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6',
- close:'M6 6l12 12M6 18 18 6', send:'M3 11 21 3l-7 18-3-8-8-2Zm8 2L21 3',
- people:'M16 21v-2a6 6 0 0 0-6-6H8a6 6 0 0 0-6 6v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0m4 6a5 5 0 0 1 5 5v3M17 3a4 4 0 0 1 0 8',
+ close:'M6 6l12 12M6 18 18 6', send:'M12 20V4m-7 7 7-7 7 7',
+ people:'M3 20v-1a6 6 0 0 1 6-6h1a6 6 0 0 1 6 6v1M13 6.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M19 6v6m-3-3h6',
  bell:'M6 9a6 6 0 1 1 12 0c0 5 3 6 3 8H3c0-2 3-3 3-8M10 21h4',
  muted:'M2 2l20 20M6 9c0 5-3 6-3 8h14M9 4a6 6 0 0 1 9 5q0 3 1 5M10 21h4',
  more:'M5 12h.2M12 12h.2M19 12h.2',tick:'m4 12 5 5L20 6',down:'m6 9 6 6 6-6',switch:'M3 8h17l-4-4M21 16H4l4 4',globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20'
 };
-const logo='<svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#006954" d="M3 18A15 15 0 0 1 18 3h18v16a16 16 0 0 1-16 16h-4L4 39l2-11Q3 24 3 18"/><path fill="#aeefd2" d="M13 25C13 13 22 11 29 10c-1 12-6 15-16 15"/><path d="m11 29 11-11" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
-const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==='more'?3.5:1.9)+'" stroke-linejoin="round" stroke-linecap="round"><path d="'+iconPaths[k]+'"/></svg>';
+const logo=`<svg viewBox="0 0 36 36" aria-hidden="true" fill="currentColor">
+ <path d="M3 2h7v8L3 17zm0 20L23 2h10L3 32zm6 11 7-7h17v7zm12-12 12-12v10l-2 2z"/>
+</svg>`;
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==='more'?3.5:k==='send'?2:1.65)+'" stroke-linejoin="round" stroke-linecap="round"><path d="'+iconPaths[k]+'"/></svg>';
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const t=k=>strings[language][k];
 const button=(a,html,v='',cls='option',label='')=>`<button type="button" class="${cls}" data-action="${a}" data-id="${esc(v)}" ${label?'aria-label="'+esc(label)+'" title="'+esc(label)+'"':''}>${html}</button>`;
 const count=n=>n?`<span class="count" aria-label="${n} ${t('unread')}">${n}</span>`:'';
 const person=id=>state.people.find(p=>p.id===id).name;
 const title=tp=>tp.id==='main'?t('main'):tp.title;
-const avatar=name=>`<span class="avatar av${name.charCodeAt(0)%5}">${esc(name.split(' ').map(w=>w[0]).slice(0,2).join('').toLocaleUpperCase(language))}</span>`;
+const avatar=(name,group=false)=>group?`<span class="avatar group" aria-hidden="true">${icon('group')}</span>`:`<span class="avatar av${(name.charCodeAt(0)+name.length)%5}" aria-hidden="true">${esc(name.split(' ').map(w=>w[0]).slice(0,2).join('').toLocaleUpperCase(language))}</span>`;
 const time=()=>new Date().toLocaleTimeString(language,{hour:'2-digit',minute:'2-digit',hour12:false});
 const act=(action,value='',other='')=>app.act(profile,actor,action,chatId,branchId,value,other,time(),
  ['send','accept','group'].includes(action) ? crypto.randomUUID() : null);
@@ -51,7 +53,7 @@ function renderChats(){
    const subtitle=c.frozen?t('frozen'):last?brief(last):t('empty');
    const label=t(open?'collapse':'expand')+' '+c.name;
    const toggle=filter?'':`<button class="toggle" type="button" aria-expanded="${open}" aria-label="${esc(label)}" data-action="toggle" data-id="${esc(c.id)}">${icon('down')}</button>`;
-   const row=avatar(c.name)+`<span class="flex"><b class="clip">${esc(c.name)}</b>${open?'':'<span class="desc clip">'+esc(subtitle)+'</span>'}</span>`+count(c.unread);
+   const row=avatar(c.name,c.owner)+`<span class="flex"><b class="clip">${esc(c.name)}</b>${open?'':'<span class="desc clip">'+esc(subtitle)+'</span>'}</span>`+count(c.unread);
    const items=branches.map(b=>{
      const active=current&&branchId===b.id;
      return `<button type="button" class="branch${active?' active':''}" data-action="branch" data-chat="${esc(c.id)}" data-id="${esc(b.id)}" ${active?'aria-current="page"':''}>
@@ -94,7 +96,7 @@ function render(scrollEnd=true) {
  const incoming=state.invites.filter(r=>r.incoming).length+state.groups.length;
  root.innerHTML=`<aside aria-label="${t('chats')}">
  <div class="brand">${logo}<h1 class="clip">${esc(app.brand)}</h1>${button('settings',t('preview'),'','demo',t('options'))}${drawer&&chat?button('resume',icon('close'),'','round',t('close')):''}</div>
- <label class="row search">${icon('search')}<input type="search" value="${esc(query)}" placeholder="${t('search')}" aria-label="${t('search')}"></label>
+ <label class="row search">${icon('search')}<input type="search" value="${esc(query)}" placeholder="${t('search')}" aria-label="${t('search')}" aria-keyshortcuts="Control+k Meta+k"><kbd aria-hidden="true">${/Mac/.test(navigator.platform)?'⌘':'Ctrl '}K</kbd></label>
  ${button('requests',icon('people')+t('people')+'<span class="push">'+count(incoming)+'</span>','','requests',t('people'))}
  <nav aria-label="${t('chats')}" class="chats"></nav>
  <div class="footer">${button('settings',avatar(person(actor))+`<span class="flex"><b class="clip">${esc(person(actor))}</b><span class="desc">${t(profile)} ${icon('down')}</span></span>`,'','flex',t('options'))}
@@ -113,8 +115,8 @@ function render(scrollEnd=true) {
  }
 }
 function threadHTML(){
- return `<div class="head">${button('back',icon('menu'),'','round back',t('back'))}${avatar(chat.name)}
- <div class="flex"><h2 class="clip">${esc(chat.name)}</h2><p class="desc clip">${esc(title(branch))}</p></div>
+ return `<div class="head">${button('back',icon('menu'),'','round back',t('back'))}${avatar(chat.name,chat.owner)}
+ <div class="flex"><h2 class="clip">${esc(chat.name)}</h2><p class="subject clip">${esc(title(branch))}</p></div>
  ${button('mute',icon(branch.muted?'muted':'bell'),'',branch.muted?'round on':'round',t((branch.muted?'unmute':'mute')+(branchId==='main'?'Main':'')))}
  ${button('options',icon('more'),'','round',t('more'))}</div>
  <div class="thread"><div class="conversation"><span class="date">${t('today')}</span>${branch.entries.map(e=>button('entry',(chat.owner && e.from!==actor?'<strong>'+esc(person(e.from))+'</strong>':'')+(e.recalled?'<i>'+t('recalled')+'</i>':esc(e.body))+'<time>'+esc(e.stamp)+'</time>',e.id,'bubble '+(actor===e.from?'mine':''))).join('')||'<p class="empty">'+t('empty')+'</p>'}</div></div>
@@ -230,6 +232,11 @@ document.addEventListener('submit',e=>{
 dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
 compact.addEventListener('change',()=>render(false));
 document.addEventListener('keydown',e=>{
+ if(!dialog.open&&e.key.toLowerCase()==='k'&&(e.ctrlKey||e.metaKey)){
+  e.preventDefault();
+  if(compact.matches&&opened)dispatch('back');
+  document.querySelector('.search input').select();
+ }
  if(e.key==='Escape'&&!dialog.open&&root.classList.contains('drawer')&&chat)dispatch('resume');
 });
 refresh();
