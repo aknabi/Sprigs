@@ -1,9 +1,9 @@
 name: Native clients
 on:
   push:
-    paths: ['androidApp/**', 'iosApp/**', 'shared/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', '.github/workflows/native.yml']
+    paths: ['androidApp/**', 'iosApp/**', 'shared/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', 'relay/**', 'scripts/interop/**', 'scripts/relay-lab.sh', '.github/workflows/native.yml']
   pull_request:
-    paths: ['androidApp/**', 'iosApp/**', 'shared/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', '.github/workflows/native.yml']
+    paths: ['androidApp/**', 'iosApp/**', 'shared/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', 'relay/**', 'scripts/interop/**', 'scripts/relay-lab.sh', '.github/workflows/native.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,9 +17,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
       - uses: gradle/actions/setup-gradle@v4
       - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
       - run: ./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
+      - run: bash scripts/relay-lab.sh ui
   apple:
     runs-on: macos-15
     timeout-minutes: 40
@@ -33,9 +38,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
       - uses: gradle/actions/setup-gradle@v4
       - run: command -v xcodegen || brew install xcodegen
       - run: scripts/apple-build.sh ${{ matrix.target }}
+      - name: Test Kotlin and Swift clients against Go using CryptoKit
+        if: matrix.target == 'macos'
+        run: |
+          npm ci --ignore-scripts
+          bash scripts/relay-lab.sh check
       - name: Run common scenarios on Kotlin/Native
         if: matrix.target == 'macos'
         run: |

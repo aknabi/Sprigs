@@ -52,6 +52,18 @@ The Android debug app and the Apple source use Alex’s sample inbox. Only the b
 3. Tap the bell to mute the conversation. Tap the person’s name to return to the previous draft. Tap the unread number to catch up without sending the draft.
 4. Use **Chats** on an Android phone to return to the inbox. On Apple use the sidebar or the system Back control.
 
+## Relay test
+
+Use invented text only. This experiment needs [a computer running the local relay and two connected test clients](ENGINEERING.md#two-device-relay-test). You can use two Android clients. The iOS Simulator build still needs a Mac test. The browser does not join this session.
+
+1. In each debug app, open **Relay test**. Enter the first secret setup string on one device and the second on the other. Tap **Connect to relay** on both. Keep setup strings private.
+2. Compare all eight groups of the new safety code in person or over an independent trusted call. **Stop if any group differs.** If the codes match, each person taps **Codes match · Approve**. Wait for **Encrypted test chat**.
+3. Leave the topic blank, type “Free on Thursday?” and tap **Send**. On the other device enter “Drinks next week” as the topic and reply. Both messages appear in one timeline with their topic labels. The test allows up to 30 texts each way on a fresh pair.
+4. Keep both screens open for automatic updates. **Sync** checks immediately or retries a failed upload. A sent bubble means the relay accepted it. It does not confirm the other person read it.
+5. **Chats** returns to the sample inbox and keeps the session in memory. **End test** discards your local conversation and keys. Ask the other person to end their session too, then stop the relay. A new run needs fresh setup strings.
+
+[Android test screen](screens/android-relay.png) · [What the test protects](../protocol/PAIR.md)
+
 ## What to expect
 
-The prototype has no biometric lock, hidden PINs, real notifications, camera, audio, file sharing, verified identity or end-to-end encryption yet. The separate design document describes those planned features. Do not treat this build as a private messenger. The mobile app source is an early starting point and has fewer screens than the browser.
+The prototype has no biometric lock, hidden PINs, real notifications, camera, audio, file sharing, verified accounts or production security. Only the two-device test encrypts messages between clients. The separate design document describes those planned features. Do not treat this build as a private messenger. The mobile app source is an early starting point and has fewer screens than the browser.

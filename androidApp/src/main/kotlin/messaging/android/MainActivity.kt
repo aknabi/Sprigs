@@ -36,7 +36,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import messaging.MobileSession
 import messaging.Conversation
 
-private val paperColors = lightColorScheme(
+internal val paperColors = lightColorScheme(
     primary = Color(0xFFA2380A), onPrimary = Color.White,
     surface = Color(0xFFFBFAF6), onSurface = Color(0xFF26221E),
     primaryContainer = Color(0xFF3B2E26), onPrimaryContainer = Color(0xFFFFFAF3),
@@ -55,7 +55,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) nightColors else paperColors) { Demo() }
+            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) nightColors else paperColors) {
+                WithRelayLab { open -> Demo(open) }
+            }
         }
     }
 }
@@ -104,10 +106,10 @@ internal fun NameRow(chat: Conversation, model: ChatModel, header: Boolean = fal
             if (!header) {
                 val initials = chat.name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) }.uppercase()
                 Surface(Modifier.size(34.dp), shape = CircleShape,
-                    color = if (chat.owner == null) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.secondaryContainer) {
+                    color = Color(0xFFF87832), contentColor = Color(0xFF24190E)) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text(initials, style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.Serif)
+                        Text(initials, style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Spacer(Modifier.width(10.dp))
@@ -142,7 +144,7 @@ internal fun NameRow(chat: Conversation, model: ChatModel, header: Boolean = fal
 
 @Composable
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
-private fun Demo(model: ChatModel = viewModel()) {
+private fun Demo(openRelay: (() -> Unit)?, model: ChatModel = viewModel()) {
     val session=model.session
     val wide=calculatePaneScaffoldDirective(currentWindowAdaptiveInfo()).maxHorizontalPartitions > 1
     val chat=model.chat
@@ -175,6 +177,10 @@ private fun Demo(model: ChatModel = viewModel()) {
                                 model.sync()
                             }
                         }, label = { Text(stringResource(if (key == "personal") R.string.personal else R.string.work)) })
+                    }
+                    if (openRelay != null) {
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = openRelay) { Text(stringResource(R.string.relay_lab)) }
                     }
                 }
             }

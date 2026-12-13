@@ -7,14 +7,33 @@
 | Check | Result |
 | --- | --- |
 | Kotlin JVM and JavaScript | All 19 shared scenarios passed on each runtime. Main first, same-named topics with separate audiences, direct approval, separate drafts, limits, unread counts, hidden-topic suppression, move, recall, local deletion, group consent, blocking, profile isolation, native search, topic creation, stale form rejection and mobile state. |
-| Android | Debug APK built with Gradle 8.13 and SDK 36. APK signature verified. Android lint found no errors and six dependency update warnings. The manifest has no Internet permission. Five Robolectric tests passed on simulated API 35. |
-| Apple | The Swift source parsed and the English and German keys matched. Xcode compilation and Kotlin/Native tests still need a Mac. |
+| Android | Debug APK built with Gradle 8.13 and SDK 36. APK signature verified. Android lint found no errors and six dependency update warnings. Only the debug manifest requests Internet access. The unsigned release build also completed. Five inbox tests and one separate relay screen test passed on simulated API 35. |
+| Apple | Swift 6.1.2 compiled and ran the peer with Apple Swift Crypto 3.12.3 on Linux. SwiftUI source parsed for iOS 17 and the English and German keys matched. Xcode compilation and Kotlin/Native tests still need a Mac. |
 | Browser | Desktop and 390-pixel mobile viewport passed. Person and group names, multiple drafts, count shortcuts, exact unread message selection, explicit Main rows, vertical sidebar, search by topic, expanded people and groups, phone drawer, draft retention, role switching, German UI, recall, group creation, owner invitations, joining and independent direct messaging consent. |
-| Readability | Chromium compared 19 foreground and background pairs in the initial view. Minimum contrast was 5.80 to 1. The sidebar fit 320, 390 and 430 CSS pixels. This check covers the sampled states only. |
+| Readability | Chromium compared 19 foreground and background pairs in the initial view. Minimum contrast was 5.80 to 1. The browser also verified orange initials in DM Sans. The sidebar fit 320, 390 and 430 CSS pixels. This check covers the sampled states only. |
 | Four isolated browser contexts | Passed the synthetic stories below. Go loopback transport with an explicitly controlled test runner. |
 | Relay | Three Go tests under the race detector and go vet passed. Scope, quotas, deduplication, disk reopen, expiration, revocation and concurrent retry covered. |
 | Packaging | Go built for Linux amd64, ARMv7, ARM64, macOS Intel and Apple Silicon. Only Linux amd64 ran. A scratch Docker image built from that binary passed the protocol probe. |
 | Outstanding | iOS and macOS builds, real iPhones, foldables, installed Android devices, Safari, physical ESP32-P4 and Pi hardware, cloud hosting, production security and load tests. |
+
+## Encrypted relay checks
+
+The [local harness](ENGINEERING.md#two-device-relay-test) started the repository’s Go binary against a temporary directory. Each client had its own mailbox capabilities, key pair, pending upload and history. The host runner provided synthetic plaintext, issued actions and read the results. It did not supply the session keys.
+
+| Pair | What actually ran |
+| --- | --- |
+| Kotlin ↔ Kotlin | Two separate JVM processes with the Android peer code. Passed all six scenarios below. |
+| Kotlin ↔ Swift | One JVM process and the same Swift peer source used by the iOS app, compiled on Linux. Passed the same six scenarios. |
+| Android screen ↔ Android screen | Two separate view models on one simulated API 35 Compose display. Connected to Go, checked identical codes, required approvals, sent Main, replied under Drinks next week and ended the test. [See the reply](screens/android-relay.png). |
+
+1. An unrelated public key substituted in the temporary spool changed the displayed code and prevented confirmation.
+2. Both peers agreed on the normal safety code. Sending before each approval failed.
+3. Unicode text and a topic label traveled in both directions. The stored envelope contained neither plaintext string. A relay restart preserved delivery. Restoring a pre-acknowledgment snapshot produced no duplicate.
+4. An unavailable relay left a pending upload. Sync delivered it after restart. An oversized body was rejected locally.
+5. Both clients rejected a damaged authentication tag and a changed envelope ID without displaying or acknowledging the item. The original still decrypted.
+6. Both accepted a 128-byte topic and 16,384-byte text with multibyte characters. Oversized topics and blank messages were rejected.
+
+These runs do not establish device-level security, durable app restart, iOS Simulator behavior, Android hardware provider behavior or compatibility with Apple CryptoKit. The browser scenarios below use a separate delivery mechanism.
 
 ## Native UI checks
 

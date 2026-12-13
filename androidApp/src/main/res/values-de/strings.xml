@@ -27,4 +27,18 @@
 <string name="audience">Senden an</string>
 <string name="show_topics">Themen anzeigen</string>
 <string name="hide_topics">Themen ausblenden</string>
+<string name="relay_lab">Relay-Test</string>
+<string name="end_test">Beenden</string>
+<string name="lab_notice">Nur lokale Testdaten verwenden. Beim Beenden des Tests oder des Prozesses gehen Schlüssel und Nachrichten verloren.</string>
+<string name="setup_code">Einrichtungscode</string>
+<string name="connect_relay">Mit Relay verbinden</string>
+<string name="lab_error">Prüfung oder Zustellung fehlgeschlagen. Prüfe Relay und Einrichtungscode und versuche es erneut.</string>
+<string name="retry_upload">Übertragung ausstehend</string>
+<string name="connected">Verschlüsselter Testchat</string>
+<string name="wait_for_peer">Warte auf das andere Gerät</string>
+<string name="wait_for_approval">Warte auf Bestätigung</string>
+<string name="verify">Vergleicht diesen Code persönlich oder über einen vertrauten Anruf. Bei Abweichung abbrechen.</string>
+<string name="sync">Abrufen</string>
+<string name="approve_peer">Codes gleich · Bestätigen</string>
+<string name="optional_topic">Thema (leer für Allgemein)</string>
 </resources>

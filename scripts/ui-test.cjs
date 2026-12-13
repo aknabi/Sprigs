@@ -39,6 +39,15 @@ const assert=require('node:assert/strict');
   assert.equal(await nav.locator('.branch.active').getAttribute('data-id'),'main');
  };
  // Compare rendered colors in the default view. Walk transparent wrappers up to the painted surface.
+ const initials = await p.locator('.avatar:not(.group)').evaluateAll(items=>items.map(item=>{
+  const style=getComputedStyle(item);
+  return [style.backgroundColor,style.fontFamily];
+ }));
+ assert.ok(initials.length>=4);
+ for(const [bg,font] of initials){
+  assert.equal(bg,'rgb(248, 120, 50)');
+  assert.match(font,/DM Sans.*sans-serif/);
+ }
  const contrast=await p.evaluate(()=>{
   function luminance(css){
    return css.match(/[0-9.]+/g).slice(0,3).reduce((sum,c,i)=>{

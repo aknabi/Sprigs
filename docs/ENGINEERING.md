@@ -16,7 +16,7 @@ The name shows `unread`, the total across all visible branches, including muted 
 
 - `shared/src/commonMain` contains an in-memory Kotlin domain model. One Inbox object represents one profile. A direct chat requires an accepted request. A group has an owner. Invitations can be issued to the owner’s approved contacts. The invited person alone accepts or declines. Group membership never grants direct messaging rights. Each topic has a stable ID independent of its title. User-level state tracks drafts, unread markers, muted topics and local deletions.
 - `shared/src/jsMain` exposes the Kotlin model to the browser. The plain JavaScript client renders the selected view and delegates mutations to Kotlin. It does not open a transport. The sample people and profiles are intentionally accessible to the test harness.
-- `MobileSession` exposes a small native interface for profile selection, search, topic creation, per-topic mute, drafts and local text messages. Native screens simulate only Alex. The browser has additional consent, group administration and message-management controls. Profile data is in memory.
+- `MobileSession` exposes a small native interface for profile selection, search, topic creation, per-topic mute, drafts and local text messages. The native sample inbox simulates only Alex. The browser has additional consent, group administration and message-management controls. Profile data is in memory.
 - `relay` is a separate Go module. It handles opaque bytes and mailbox tokens only. See its [operating guide](../relay/README.md) and [protocol](../protocol/README.md).
 - `scripts/people.cjs` runs in Node, outside the app. It creates a private test relay and forwards ordered synthetic actions between isolated Chromium contexts. The temporary per-recipient test keys are known to the runner. This does not implement MLS.
 - `firmware/esp32p4` is an implementation brief for a separate, limited endpoint.
@@ -33,7 +33,7 @@ Use JDK 17, Android SDK 36, Build Tools 35.0.0 and the included Gradle wrapper. 
 ./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
 ```
 
-The generated APK is `androidApp/build/outputs/apk/debug/androidApp-debug.apk`. On a development device with debugging enabled, install with `adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk`. The prototype package ID is `org.example.messaging.preview`. Never distribute a debug build as a secure service. Test data stays in memory. The app requests no Internet permission.
+The generated APK is `androidApp/build/outputs/apk/debug/androidApp-debug.apk`. On a development device with debugging enabled, install with `adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk`. The prototype package ID is `org.example.messaging.preview`. Never distribute a debug build as a secure service. Test data stays in memory. The debug variant needs Internet permission for the local test. Cleartext traffic is restricted to 127.0.0.1. The release manifest omits Internet permission.
 
 Compose selects a single pane or a two-pane inbox using Material 3 Adaptive. A ViewModel retains navigation and unfinished text across configuration changes. New topic forms check the original chat ID before sending. The launcher mark uses a vector resource derived from the browser logo. Test hinge occlusion, font scaling, rotation and process death separately.
 
@@ -45,7 +45,49 @@ Both targets use `iosApp/Sources` and the same SwiftUI navigation, search and to
 
 The workflow in `.github/workflows/native.yml` defines Android, iOS Simulator and macOS build checks. The macOS job also runs the shared scenarios on Kotlin/Native for the runner architecture. It requires a macOS runner. See the [platform plan](PLATFORMS.md) and [verification record](TESTING.md) for what has actually run.
 
-### Browser
+## Two-device relay test
+
+The **Relay test** button belongs to debug Android and debug iOS only. It opens a separate two-person text session. Neither the sample inbox nor the browser connects to the relay. The conversation shows Main and optional topic labels in one timeline. No group, media, push, history import or durable storage is attached to this test.
+
+### Run locally
+
+Use macOS or Linux with Bash, Python 3 and Go 1.24 or newer. From the repository root, run
+
+```sh
+bash scripts/relay-lab.sh demo
+```
+
+Leave this terminal open. The script starts the existing Go server on 127.0.0.1 port 8787 with disposable storage. Keep the two setup strings secret. Each contains different read and write capabilities. Do not copy them into command-line arguments, logs or chat. The script exits and removes its temporary directory when you press Return.
+
+For each Android phone or emulator install the debug APK and forward that device’s loopback port to the same host. Use Android SDK Platform Tools in a second terminal and substitute a serial listed by `adb devices`.
+
+```sh
+adb devices
+adb -s SERIAL install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
+adb -s SERIAL reverse tcp:8787 tcp:8787
+```
+
+For two Android clients repeat both commands with the second serial. For Android and iOS, run the Go command on the Mac that hosts the iOS Simulator. Use the Android commands once, then run the iOS **Messenger** Debug scheme in Xcode. The iOS Simulator should reach the Mac over loopback. Native Apple testing is pending. A physical iPhone cannot use this host address directly. Do not expose the HTTP listener to work around that restriction.
+
+Follow the [in-app steps](USER-GUIDE.md#relay-test). End the test on both screens, press Return in the relay terminal and run `adb -s SERIAL reverse --remove tcp:8787` for each Android device. If a process ends unexpectedly or the codes differ, discard the pair and start the entire test again.
+
+### Reproduce the automated checks
+
+Use the same host tools plus JDK 17 or 21, Node.js 22+ and `npm ci --ignore-scripts`. The UI test needs the Android SDK and JDK 17 setup above. Stop any manual lab using 8787 before the UI test. The mixed test needs Swift 5.9+ with CryptoKit on macOS 14+ or Swift and Apple Swift Crypto on Linux. We tested Swift 6.1.2 and Swift Crypto 3.12.3 on Linux. The first Linux build normally fetches the Swift package and its dependencies.
+
+```sh
+bash scripts/relay-lab.sh android
+bash scripts/relay-lab.sh ui
+bash scripts/relay-lab.sh check
+```
+
+- **android** runs two separate JVM processes with the Android peer implementation.
+- **ui** drives two independent Android view models through the Compose screens on one Robolectric API 35 display. It provisions the clients automatically and writes a synthetic screenshot to `androidApp/build/relay.png`.
+- **check** repeats the JVM pairing, then replaces one client with the Swift implementation. Linux uses Apple Swift Crypto. Apple platforms import CryptoKit. The command-line driver excludes SwiftUI.
+
+The Kotlin peer is in `shared/src/jvmMain/kotlin/messaging/relay`. The Swift peer is in `iosApp/Sources/Relay`. Each generates its own secrets. The [format and trust model](../protocol/PAIR.md) include key comparison, encrypted confirmations, message framing, retries and limits. These adapters are temporary. Keep the shared Kotlin inbox rules separate from transport tests until a reviewed production protocol and durable store are in place.
+
+## Browser
 
 The sidebar groups direct chats under People and group chats under Groups. Requests appear above both. The sidebar and header use the same selection rules. The explicit Main row and topic rows always select their own branch. The disclosure arrow expands the list without marking messages as read. Below 741 CSS pixels the same navigation opens as a drawer. The conversation behind it is inert. Search matches visible names and branch titles in the active profile. Each action targets the selected chat ID and branch ID, including when several names are expanded.
 
@@ -55,7 +97,7 @@ The static site in `build/web` contains the compiled core and presentation files
 
 The browser uses warm ivory surfaces, espresso for sent messages and orange for selected actions. The topic title, bold row and edge marker indicate the active conversation. Message direction also has a fixed position. Keep the 16 px message size, allow zoom and check both foreground and background colors when changing the CSS variables in `web/style.css`.
 
-The browser serves DM Sans for text and Newsreader for display type from `web/fonts`. The unmodified Latin and extended Latin WOFF2 assets come from Fontsource variable packages version 5.3.1. Preserve both SIL Open Font License files when redistributing them. Other scripts use system fallbacks. Native screens use platform-scaled text, serif headings and separate light and dark colors. Verify text size, contrast, controls and increased contrast settings on each OS.
+Initials use dark ink (`#24190e`) on orange (`#f87832`) with DM Sans in the browser and the system sans-serif face on mobile. The browser serves DM Sans for text and Newsreader for display type from `web/fonts`. The unmodified Latin and extended Latin WOFF2 assets come from Fontsource variable packages version 5.3.1. Preserve both SIL Open Font License files when redistributing them. Other scripts use system fallbacks. Native screens use platform-scaled text, serif headings and separate light and dark colors. Verify text size, contrast, controls and increased contrast settings on each OS.
 
 ## Branding and languages
 

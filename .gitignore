@@ -11,3 +11,5 @@ iosApp/*.xcodeproj/
 *.p12
 *.mobileprovision
 *.jks
+iosApp/.build/
+iosApp/.swiftpm/

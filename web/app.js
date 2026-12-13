@@ -34,7 +34,7 @@ const nameLabel=c=>{
 };
 const unreadShortcut=c=>c.unread?button('unread',count(c.unread),c.id,'unread-jump',
  c.name+' · '+c.unread+' '+t('unread')+' · '+t('latest')):'';
-const avatar=(name,group=false)=>group?`<span class="avatar group" aria-hidden="true">${icon('group')}</span>`:`<span class="avatar av${(name.charCodeAt(0)+name.length)%5}" aria-hidden="true">${esc(name.split(' ').map(w=>w[0]).slice(0,2).join('').toLocaleUpperCase(language))}</span>`;
+const avatar=(name,group=false)=>group?`<span class="avatar group" aria-hidden="true">${icon('group')}</span>`:`<span class="avatar" aria-hidden="true">${esc(name.split(' ').map(w=>w[0]).slice(0,2).join('').toLocaleUpperCase(language))}</span>`;
 const time=()=>new Date().toLocaleTimeString(language,{hour:'2-digit',minute:'2-digit',hour12:false});
 const act=(action,value='',other='')=>app.act(profile,actor,action,chatId,branchId,value,other,time(),
  ['send','accept','group'].includes(action) ? crypto.randomUUID() : null);

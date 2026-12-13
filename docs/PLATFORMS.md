@@ -6,13 +6,13 @@ Keep the six clients in one repository. Share messaging rules in Kotlin Multipla
 
 | Platform | Presentation | Current state | Next gate |
 | --- | --- | --- | --- |
-| Android | Jetpack Compose and Material 3 Adaptive | Installable debug APK with local sample data | Verify on a phone and a physical foldable |
-| iOS | SwiftUI and NavigationSplitView | SwiftUI source and iOS device and simulator framework targets | Build on macOS and test an iPhone |
+| Android | Jetpack Compose and Material 3 Adaptive | Installable debug APK with sample inbox and separate encrypted relay test | Verify on a phone and a physical foldable |
+| iOS | SwiftUI and NavigationSplitView | SwiftUI source, framework targets and Swift relay client tested on Linux | Build on macOS and test an iPhone |
 | macOS | The Apple SwiftUI sources with Mac-specific layout and commands | Separate Xcode target, Kotlin targets for Apple silicon and Intel | Verify a Mac build, keyboard navigation, lock and device revocation |
 | Web | HTML, CSS and JavaScript calling the Kotlin/JS core | Tested local simulation | Review origin security, client updates and browser device keys |
 | Windows and Linux | Browser initially, optionally a common Compose Multiplatform desktop app on the JVM | No desktop app packaged | Validate installer, update, key storage, notification and accessibility requirements on each OS |
 
-The browser demo works without a mobile account. **No client exchanges real private messages yet.** The current Go relay and the proposed ESP32-P4 firmware have separate build and security requirements.
+The browser demo works without a mobile account. The [two-device test](../protocol/PAIR.md) exchanges encrypted sample messages over loopback. Private use is unsafe at this stage. The current Go relay and the proposed ESP32-P4 firmware have separate build and security requirements.
 
 ## What to share
 

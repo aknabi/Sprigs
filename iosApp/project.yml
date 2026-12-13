@@ -36,6 +36,10 @@ targets:
     settings:
       base:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEBUG"
+          INFOPLIST_FILE: Lab.plist
   MessengerMac:
     templates: [AppleClient]
     platform: macOS

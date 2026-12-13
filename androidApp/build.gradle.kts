@@ -36,4 +36,12 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     maxHeapSize = "1536m"
+    // The local relay harness provisions a fresh pair for each integration run.
+    val codes = providers.environmentVariable("SPRIGS_UI_CODES")
+    if (codes.isPresent) {
+        environment("SPRIGS_UI_CODES", codes.get())
+        outputs.upToDateWhen { false }
+    } else {
+        exclude("**/RelayScreenTest*")
+    }
 }

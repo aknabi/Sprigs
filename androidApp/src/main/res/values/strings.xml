@@ -27,4 +27,18 @@
 <string name="audience">Send to</string>
 <string name="show_topics">Show topics</string>
 <string name="hide_topics">Hide topics</string>
+<string name="relay_lab">Relay test</string>
+<string name="end_test">End test</string>
+<string name="lab_notice">Local test only. Use sample text. Ending the test or closing the process discards the keys and messages.</string>
+<string name="setup_code">Device setup code</string>
+<string name="connect_relay">Connect to relay</string>
+<string name="lab_error">Could not verify or deliver. Check the relay and setup code, then retry.</string>
+<string name="retry_upload">Upload pending</string>
+<string name="connected">Encrypted test chat</string>
+<string name="wait_for_peer">Waiting for the other device</string>
+<string name="wait_for_approval">Waiting for approval</string>
+<string name="verify">Compare this code in person or on a trusted call. Stop if the codes differ.</string>
+<string name="sync">Sync</string>
+<string name="approve_peer">Codes match · Approve</string>
+<string name="optional_topic">Topic (blank for Main)</string>
 </resources>

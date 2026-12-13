@@ -41,3 +41,7 @@ The service runs as UID 65532. Ensure the volume is writable by that user. The i
 A single process owns a directory. It saves an atomic JSON snapshot to spool.json, hashes credentials and expires envelopes after seven days. It writes every change to disk. The queue holds 32 slots with 32 records each including acknowledged retry markers. There is no slot creation retry recovery. Lost tokens require administrative cleanup. These intentionally low limits are unsuitable for production traffic or flash devices. A restart is not a tested power-loss guarantee.
 
 For a Pi, Mac mini, GCP or DigitalOcean deployment, first meet the [security gates](../docs/SECURITY.md). Use a transactional queue, TLS, restricted management access, encrypted storage, monitored resource limits and a tested backup/restore policy. Provision separate private endpoints and credentials for Work. Do not copy work traffic to Personal during failover. Multiple nodes must share consistent queue and revocation state.
+
+## Paired client test
+
+From the repository root, run `bash scripts/relay-lab.sh demo` with Go 1.24+ and Python 3. It starts its own disposable relay on loopback, prints two secret setup strings to your local terminal and waits for Return. Stop any previous instance on port 8787 first. See [device setup](../docs/ENGINEERING.md#two-device-relay-test) and the [encrypted test format](../protocol/PAIR.md). Do not use real conversations.

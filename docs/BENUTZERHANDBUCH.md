@@ -43,3 +43,13 @@ Die Android-App und der Apple-Quellcode verwenden das Testpostfach von Alex. Nur
 1. Wähle **Privat** oder **Arbeit**. Klappe die Themen mit dem Pfeil auf oder suche nach **August picks**.
 2. Beginne in **Drinks next week** einen Entwurf. Wähle unter Android **Neues Thema** oder auf Apple-Geräten das Stiftsymbol. Prüfe den Empfänger. Gib einen Namen und eine erste Nachricht ein und tippe auf **Senden**. In einer Gruppe sehen alle Mitglieder das Thema.
 3. Mit der Glocke schaltest du das Gespräch stumm. Der Name führt zum letzten Entwurf, die Zahl daneben zur neuesten ungelesenen Nachricht.
+
+## Relay-Test
+
+Verwende nur erfundene Texte. Du brauchst den [lokalen Testserver und zwei Testgeräte](ENGINEERING.md#two-device-relay-test). Der Test läuft getrennt vom Beispielpostfach. Die iOS-App muss noch auf einem Mac getestet werden.
+
+1. Öffne auf beiden Geräten **Relay-Test**. Gib auf jedem Gerät einen anderen geheimen Einrichtungscode vom Testserver ein. Tippe auf **Mit Relay verbinden**.
+2. Vergleicht alle acht Gruppen des nun angezeigten Codes persönlich oder über einen vertrauten Anruf. **Bei Abweichung abbrechen.** Stimmen die Codes überein, tippt beide auf **Codes gleich · Bestätigen**.
+3. Lass das Thema für **Allgemein** leer und sende eine Testfrage. Antworte vom anderen Gerät mit einem Thema. Beide Texte erscheinen mit ihrem jeweiligen Thema im selben Verlauf. Pro Richtung sind bis zu 30 Texte möglich.
+4. Lass beide Bildschirme geöffnet. **Abrufen** aktualisiert den Verlauf und wiederholt fehlgeschlagene Übertragungen. Eine gesendete Nachricht bestätigt die Annahme durch den Server.
+5. **Beenden** verwirft den lokalen Verlauf und die Schlüssel. Beende den Test auf beiden Geräten und stoppe den Server mit der Eingabetaste. Für einen neuen Test brauchst du neue Einrichtungscodes.

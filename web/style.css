@@ -96,18 +96,13 @@ kbd{font:11px/1.25 var(--mono);white-space:nowrap}
 .avatar{
  display:grid;place-items:center;flex-shrink:0;
  width:37px;height:37px;border-radius:50%;
- font:570 14px/1 var(--display);letter-spacing:-.4px;padding-top:3px;
- background:#decdbd;color:#432a1a;
+ font:650 14px/1 "DM Sans",system-ui,sans-serif;
+ background:var(--orange);color:#24190e;
 }
-.av1{color:#f9f4e9;background:#656653}
-.av2{color:#fff8ee;background:#90502f}
-.av3{color:#393d31;background:#d7d9c8}
-.av4{color:#fffaf0;background:#555149}
 .group{background:#e1d8c6;color:#423426;border-radius:10px;padding-top:0}
 .footer{border-top:1px solid var(--rule);padding:16px 18px;gap:5px}
 .footer button{padding:5px;line-height:1.4}
 .footer .flex{justify-content:flex-start;text-align:start;gap:12px}
-.footer .avatar{background:var(--ink);color:var(--paper)}
 .footer .desc svg{width:14px;height:14px}
 .head{padding:14px clamp(22px,3vw,48px);gap:14px;border-bottom:1px solid var(--rule)}
 .identity{position:relative;padding-inline-start:60px}

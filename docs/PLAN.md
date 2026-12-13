@@ -1,6 +1,6 @@
 # Implementation plan
 
-The first product milestone is an encrypted two-person exchange across an iPhone and Android phone. The current demo exercises the interaction model. Each stage below ends with an observable result. No calendar estimates are assumed.
+The first product milestone is an encrypted two-person exchange across an iPhone and Android phone. The separate [relay test](../protocol/PAIR.md) has passed Android simulations and a Kotlin-to-Swift exchange on Linux. The normal inbox still uses sample data. Each stage below ends with an observable result. No calendar estimates are assumed.
 
 | Order | Work and ownership | Completion gate |
 | --- | --- | --- |
@@ -29,4 +29,4 @@ The first product milestone is an encrypted two-person exchange across an iPhone
 1. Run the native CI workflow on a Mac and Linux runner. Verify the iPhone simulator and Mac targets, then test on real iOS and Android hardware.
 2. Select an MLS library against cross-platform compatibility, maintained releases, storage transactions, review history and licensing. Reject candidates that cannot survive a forced restart without rolling back state.
 3. Replace the simulated actor selector with per-device credentials. Define authenticated event and invitation schemas, persistent replay protection and a test transport that can reorder messages.
-4. Implement a relay-backed encrypted round-trip between separate devices before investing in cosmetic polish. Keep a test-mode build that cannot point at a real inbox.
+4. Repeat the two-client test with the iOS Simulator and an Android device on the same Mac. Replace the disposable pairing format with the reviewed protocol before integrating a real inbox. Verify retries after terminating each app, then test on both phones.

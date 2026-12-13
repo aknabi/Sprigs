@@ -24,6 +24,7 @@ jobs:
       - run: npm test && npm run build
       - working-directory: relay
         run: go vet ./... && go test -race ./... && go build -o ../build/test-relay .
+      - run: bash scripts/relay-lab.sh android
       - run: npx playwright install --with-deps chromium
       - name: Synthetic people and client flows
         env:

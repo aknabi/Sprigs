@@ -16,3 +16,5 @@ Use Authorization with a Bearer credential. Provisioning alone uses a private op
 Missing credentials return 401, a wrong capability returns 403, oversize upload returns 413 and exhausted capacity returns 429. Storage failure returns 503. Persist received ciphertext before acknowledging. Back off retries and use the same ID and bytes for a single destination. A relay acknowledgment never means a human saw the message.
 
 Run the portable probe with a disposable relay. Set RELAY_ADMIN and optionally RELAY_URL. The default is http://127.0.0.1:8787. The probe tests bounded test bytes, duplicate PUT, replay, acknowledgment, scope and revocation. Never use real message data.
+
+The [two-device test](PAIR.md) specifies how the debug clients encrypt and approve one another above this transport. It uses disposable mailboxes and acknowledges in memory. Production clients must persist authenticated state before acknowledging.

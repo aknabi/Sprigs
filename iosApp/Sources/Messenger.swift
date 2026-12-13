@@ -18,6 +18,10 @@ final class LocalModel: ObservableObject {
 struct InboxScreen: View {
     @Environment(\.colorScheme) private var scheme
     @StateObject private var model = LocalModel()
+    #if DEBUG && os(iOS)
+    @StateObject private var lab = LabModel()
+    @State private var showLab = false
+    #endif
     @State private var invalid = false
     @State private var expanded = Set<String>()
     @State private var query = ""
@@ -52,6 +56,12 @@ struct InboxScreen: View {
             openChat(chat.id)
         } label: {
             HStack {
+                Text(chat.name.split(separator: " ").prefix(2).map { String($0.prefix(1)) }.joined().uppercased())
+                    .font(.system(.subheadline, design: .default, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.141, green: 0.098, blue: 0.055))
+                    .frame(width: 34, height: 34)
+                    .background(Color(red: 0.973, green: 0.471, blue: 0.196), in: Circle())
+                    .accessibilityHidden(true)
                 Text(chat.name)
                 if chat.draftBranchId != nil { Image(systemName: "pencil").accessibilityHidden(true) }
             }
@@ -142,6 +152,9 @@ struct InboxScreen: View {
                     Text("Work").tag("work")
                 }.pickerStyle(.segmented)
                 Text("Sample data only").font(.caption).foregroundStyle(.secondary)
+                #if DEBUG && os(iOS)
+                Button("Relay test") { showLab = true }
+                #endif
                 section("People", matches: matches.filter { $0.chat.owner == nil })
                 section("Groups", matches: matches.filter { $0.chat.owner != nil })
                 if matches.isEmpty { Text("No matches") }
@@ -219,6 +232,9 @@ struct InboxScreen: View {
             .onAppear { model.update { $0.read() } }
         }
         .tint(accent)
+        #if DEBUG && os(iOS)
+        .sheet(isPresented: $showLab) { RelayLab(lab: lab) }
+        #endif
         .sheet(item: $newTopic) { target in
             NewTopic(chat: target.chat) { title, message in
                 var created = false
