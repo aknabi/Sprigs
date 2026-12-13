@@ -102,5 +102,18 @@ fun main() {
         rejects { demo.work.send("you",r,"main","private","") }
         check(demo.work.conversations("you").single().topics.none { it.title=="AI" })
     }
+    scenario("native screens keep each draft separate across inbox changes") {
+        val mobile=MobileSession()
+        val topic=mobile.current().topics[1].id
+        mobile.selectTopic(topic)
+        mobile.edit("hello")
+        mobile.switchProfile("work")
+        check(!mobile.submit(""))
+        mobile.switchProfile("personal")
+        mobile.selectTopic(topic)
+        check(mobile.timeline().draft=="hello")
+        check(mobile.submit("11:30") && !mobile.submit("11:31"))
+        check(mobile.timeline().entries.last().body=="hello")
+    }
     println("$count scenarios passed")
 }

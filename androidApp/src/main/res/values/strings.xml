@@ -1,0 +1,10 @@
+<resources>
+<string name="sample">Local demo · Sample data only</string>
+<string name="main">Main</string>
+<string name="work">Work</string>
+<string name="personal">Personal</string>
+<string name="message">Message</string>
+<string name="send">Send</string>
+<string name="back">Chats</string>
+<string name="limit">Enter a message up to 16 KiB</string>
+</resources>

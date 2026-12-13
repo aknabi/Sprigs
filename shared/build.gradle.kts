@@ -1,4 +1,4 @@
-plugins { kotlin("multiplatform") version "2.2.21" }
+plugins { kotlin("multiplatform") }
 kotlin {
     jvm()
     js(IR) { browser(); binaries.executable() }

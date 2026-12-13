@@ -1,0 +1,10 @@
+<resources>
+<string name="sample">Lokale Demo · Nur Testdaten</string>
+<string name="main">Allgemein</string>
+<string name="work">Arbeit</string>
+<string name="personal">Privat</string>
+<string name="message">Nachricht</string>
+<string name="send">Senden</string>
+<string name="back">Chats</string>
+<string name="limit">Eine Nachricht mit bis zu 16 KiB eingeben</string>
+</resources>
