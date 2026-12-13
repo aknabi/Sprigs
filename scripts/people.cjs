@@ -101,7 +101,7 @@ async function fetchFor({p,box,key},expected) {
  }
  assert.equal(n,expected);
 }
-async function submitSprig(p,title,text) {
+async function submitTopic(p,title,text) {
  await navigation(p);
  await p.locator('.selected .branch.add').click();
  await p.locator('[name=name]').fill(title);
@@ -128,14 +128,14 @@ async function run(){
  await send(b,'Good luck!');await route(hans,alex);await fetchFor(alex,1);await has(a,'Good luck!');
  await chooseBranch(a,'Drinks');assert.equal(await a.locator('#text').inputValue(),'Draft for Thursday');
  await chooseBranch(b,'Drinks');await absent(b,'Draft for Thursday');
- log('PASS  Replies reach the right sprig. Alex’s unsent draft stays private.');
+ log('PASS  Replies reach the right topic. Alex’s unsent draft stays private.');
  // The same four replicas have different histories at this point.
  const [aa,hh,mm,jj]=[alex,hans,mina,jo];
  const [x,y,z,j]=[a,b,c,d];
  for(const p of [x,y,z])await chat(p,'Book club');
  assert.doesNotMatch(await j.locator('.chats').textContent(),/Book club/);
  await mm.context.setOffline(true);
- await submitSprig(x,'Meetup','Shall we meet Sunday?');
+ await submitTopic(x,'Meetup','Shall we meet Sunday?');
  await route(aa,hh,mm);await fetchFor(hh,1);
  await chooseBranch(y,'Meetup');await has(y,'Shall we meet Sunday?');
  await send(y,'Sunday at four works for me.');

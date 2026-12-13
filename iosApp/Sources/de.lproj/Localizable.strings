@@ -6,3 +6,9 @@
 "Message" = "Nachricht";
 "Send" = "Senden";
 "Check message length" = "Bitte Nachrichtenlänge prüfen";
+"Open Main" = "Allgemein öffnen";
+"Show topics" = "Themen anzeigen";
+"Hide topics" = "Themen ausblenden";
+"Resume draft" = "Entwurf fortsetzen";
+"Newest unread message" = "Neueste ungelesene Nachricht";
+"Draft" = "Entwurf";

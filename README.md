@@ -1,6 +1,6 @@
-# Talksprig · prototype
+# Sprigs · prototype
 
-Choose a person or group, then chat in Main or start a **sprig** for a particular topic. The name is provisional. The project is organized for one Git repository with independent app, relay and firmware builds.
+Select a person or group to resume your last draft, jump to the newest unread message or open **Main**, in that order. Each **topic** has its own history, draft and unread count. The project is organized for one Git repository with independent app, relay and firmware builds.
 
 **Use sample data only.** The browser runs a local simulation. Anyone using the demo can switch identities. Reloading clears all changes. The test runner can exchange synthetic events through a development relay. The application does not yet provide real identity, private transport or end-to-end encryption.
 
@@ -38,4 +38,4 @@ Open [the local app](http://127.0.0.1:3000/). Use localhost or HTTPS for the bro
 
 ## Git and identity
 
-The default branch is `main`. No hosting account, app registration, remote or license has been selected. Do not publish private materials or sign a release until the project owner chooses distribution terms and production identifiers. Rename the app with [one display-name setting](docs/ENGINEERING.md#branding-and-languages). The existing service names Chatty, Conversations and Convos are reasons to avoid confusion. Talksprig is a working suggestion, without trademark clearance.
+The default branch is `main`. No hosting account, app registration, remote or license has been selected. Do not publish private materials or sign a release until the project owner chooses distribution terms and production identifiers. Rename the app with [one display-name setting](docs/ENGINEERING.md#branding-and-languages). **Sprigs** is the provisional display name. **Sprigs Messenger** is the proposed store listing name. Neither has been reserved or cleared for trademark use.

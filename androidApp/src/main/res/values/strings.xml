@@ -7,4 +7,8 @@
 <string name="send">Send</string>
 <string name="back">Chats</string>
 <string name="limit">Enter a message up to 16 KiB</string>
+<string name="open_main">Open Main</string>
+<string name="resume_draft">Resume draft</string>
+<string name="latest_unread">Newest unread message</string>
+<string name="draft">Draft</string>
 </resources>

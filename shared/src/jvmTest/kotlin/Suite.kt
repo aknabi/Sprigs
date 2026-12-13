@@ -32,13 +32,13 @@ fun main() {
         rejects { send("c",chat,"main","hello","") }
         check(conversations("a").single().branches.single().id == "main")
     }
-    scenario("Main stays first and sprigs belong to their person or group") {
+    scenario("Main stays first and topics belong to their person or group") {
         val direct = pair()
         val group = createGroup("a", "Book club")
         invite("a", group, "b")
         answer("b", group, true)
-        val privateId = startSprig("a", direct, "AI", "Just us", "")
-        val sharedId = startSprig("b", group, "AI", "For the club", "")
+        val privateId = startTopic("a", direct, "AI", "Just us", "")
+        val sharedId = startTopic("b", group, "AI", "For the club", "")
         for (actor in listOf("a", "b")) {
             val (person, club) = conversations(actor)
             check(person.name == (if (actor == "a") "B" else "A"))
@@ -50,16 +50,16 @@ fun main() {
         }
         rejects { invite("a", direct, "c") }
     }
-    scenario("failed first send leaves no empty shared sprig") {
+    scenario("failed first send leaves no empty shared topic") {
         val r=pair()
-        rejects { startSprig("a",r,"Main","duplicate","") }
-        rejects { startSprig("a",r,"AI","  ","") }
-        rejects { startSprig("a",r,"AI","é".repeat(8193),"") }
+        rejects { startTopic("a",r,"Main","duplicate","") }
+        rejects { startTopic("a",r,"AI","  ","") }
+        rejects { startTopic("a",r,"AI","é".repeat(8193),"") }
         check(conversations("b").single().branches.size==1)
     }
     scenario("draft isolation and independent unread counts") {
         val r=pair()
-        val t=startSprig("a",r,"AI","first","")
+        val t=startTopic("a",r,"AI","first","")
         draft("b",r,t,"private")
         send("b",r,"main","other","")
         check(conversations("a").single().branches.last().draft.isEmpty())
@@ -67,12 +67,13 @@ fun main() {
         read("b",r,"main")
         check(conversations("b").single().unread==1)
         toggleMute("b",r,t)
-        check(conversations("b").single().unread==0)
+        check(conversations("b").single().unread==1)
+        check(conversations("b").single().badgeUnread==0)
         check(conversations("b").single().branches.last().unread==1)
     }
-    scenario("a hidden sprig never leaks through a move or unread count") {
+    scenario("a hidden topic never leaks through a move or unread count") {
         val r=pair()
-        val t=startSprig("a",r,"AI","original","")
+        val t=startTopic("a",r,"AI","original","")
         hide("b",r,t)
         val e=send("a",r,t,"private","")
         changeMessage("a",r,t,e,"move","main")
@@ -82,7 +83,7 @@ fun main() {
     }
     scenario("move preserves ID, read state and author rights") {
         val r=pair()
-        val t=startSprig("b",r,"Jobs","job","")
+        val t=startTopic("b",r,"Jobs","job","")
         val e=send("a",r,"main","hi","")
         read("b",r,"main")
         rejects { changeMessage("b",r,"main",e,"recall") }
@@ -107,7 +108,7 @@ fun main() {
         invite("a",group,"b")
         answer("b",group,true)
         val old=send("b",group,"main","before","")
-        val t=startSprig("a",group,"Next month","old proposal","")
+        val t=startTopic("a",group,"Next month","old proposal","")
         rejects { invite("b",group,"c") }
         invite("a",group,"c")
         rejects { send("c",group,"main","pending","") }
@@ -152,6 +153,71 @@ fun main() {
         val r=demo.personal.conversations("you").first().id
         rejects { demo.work.send("you",r,"main","private","") }
         check(demo.work.conversations("you").single().branches.none { it.title=="AI" })
+    }
+    scenario("unread navigation uses visible incoming message order, including muted topics") {
+        val c = pair()
+        val a = startTopic("a",c,"First","original","23:59")
+        val b = startTopic("b",c,"Second","created by me","00:00")
+        send("a",c,"main","hi","20:00")
+        val last = send("a",c,a,"newest unread","00:01")
+        send("b",c,b,"outgoing","00:02")
+        toggleMute("b",c,a)
+        val newer = send("a",c,b,"removed","00:03")
+        changeMessage("a",c,b,newer,"recall")
+        val deleted = send("a",c,b,"removed locally","00:04")
+        changeMessage("b",c,b,deleted,"delete")
+        val view = conversations("b").single()
+        check(view.unread == 3 && view.badgeUnread == 1)
+        check(view.preferredBranchId == a && view.unreadEntryId == last)
+        read("b",c,a)
+        check(conversations("b").single().unread == 1)
+        read("b",c,"main")
+        val empty = conversations("b").single()
+        check(empty.preferredBranchId == "main" && empty.unreadEntryId == null)
+    }
+    scenario("private draft priority follows real edits and excludes hidden or blank drafts") {
+        val c = pair()
+        val a = startTopic("a",c,"First","first","")
+        val b = startTopic("a",c,"Second","second","")
+        fun view() = conversations("b").single()
+        draft("b",c,a,"old")
+        draft("b",c,"main","new")
+        check(view().preferredBranchId == "main" && view().unreadBranchId == b)
+        check(conversations("a").single().draftBranchId == null)
+        draft("b",c,a,"revised")
+        check(view().preferredBranchId == a)
+        draft("b",c,"main","new")
+        check(view().preferredBranchId == a)
+        send("b",c,a,"sent","")
+        check(view().preferredBranchId == "main")
+        draft("b",c,"main","  ")
+        check(view().preferredBranchId == b && view().draftBranchId == null)
+        draft("b",c,b,"secret")
+        hide("b",c,b)
+        check(view().draftBranchId == null && view().preferredBranchId == a && view().unread == 1)
+        block("a","b")
+        check(view().unread == 0 && view().preferredBranchId == "main")
+    }
+    scenario("person and group names resume drafts, count skips drafts, explicit Main always works") {
+        val mobile = MobileSession()
+        val chats = mobile.conversations()
+        for (chat in listOf(chats.first { it.owner == null }, chats.first { it.owner != null })) {
+            val topic = chat.branches.first { it.id != "main" }
+            mobile.selectChat(chat.id)
+            check(mobile.entryToReveal == chat.unreadEntryId && mobile.entryToReveal != null)
+            mobile.openBranch(chat.id,"main")
+            mobile.edit("Main for " + chat.name)
+            mobile.selectBranch(topic.id)
+            mobile.edit("Draft for " + topic.title)
+            mobile.selectChat(chat.id)
+            check(mobile.resumeDraft && mobile.entryToReveal == null && mobile.branchId == topic.id)
+            mobile.selectUnread(chat.id)
+            check(mobile.entryToReveal == chat.unreadEntryId && !mobile.resumeDraft)
+            mobile.openBranch(chat.id,"main")
+            check(mobile.timeline().draft == "Main for " + chat.name && mobile.entryToReveal == null)
+            mobile.selectChat(chat.id)
+            check(mobile.timeline().draft == "Draft for " + topic.title)
+        }
     }
     scenario("native screens keep each draft separate across inbox changes") {
         val mobile=MobileSession()

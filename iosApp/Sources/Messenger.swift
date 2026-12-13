@@ -19,7 +19,9 @@ struct InboxScreen: View {
     @Environment(\.colorScheme) private var scheme
     @StateObject private var model = LocalModel()
     @State private var invalid = false
+    @State private var expanded = Set<String>()
     @State private var compact: NavigationSplitViewColumn = .sidebar
+    @FocusState private var composerFocused: Bool
 
     private var accent: Color {
         scheme == .dark ? Color(red: 1, green: 0.65, blue: 0.42) : Color(red: 0.63, green: 0.22, blue: 0.04)
@@ -31,6 +33,46 @@ struct InboxScreen: View {
         scheme == .dark ? Color(red: 0.37, green: 0.24, blue: 0.17) : Color(red: 0.23, green: 0.18, blue: 0.15)
     }
 
+    private func openChat(_ id: String, branchID: String? = nil, unreadOnly: Bool = false) {
+        model.update {
+            if let branchID { $0.openBranch(chat: id, branch: branchID) }
+            else if unreadOnly { $0.selectUnread(key: id) }
+            else { $0.selectChat(key: id) }
+        }
+        expanded.insert(id)
+        invalid = false
+        compact = .detail
+    }
+
+    @ViewBuilder private func nameButtons(_ chat: Conversation) -> some View {
+        Button {
+            openChat(chat.id)
+        } label: {
+            HStack {
+                Text(chat.name)
+                if chat.draftBranchId != nil { Image(systemName: "pencil").accessibilityHidden(true) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .accessibilityHint(chat.draftBranchId != nil ? Text("Resume draft")
+                            : chat.unread > 0 ? Text("Newest unread message") : Text("Open Main"))
+        if chat.unread > 0 {
+            Button {
+                openChat(chat.id, unreadOnly: true)
+            } label: {
+                Text(String(chat.unread))
+                    .font(.subheadline.bold())
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(accent.opacity(0.13), in: Capsule())
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityValue(Text(chat.name))
+            .accessibilityHint("Newest unread message")
+        }
+    }
+
     var body: some View {
         let session = model.core
         let chat = session.current()
@@ -38,6 +80,7 @@ struct InboxScreen: View {
         NavigationSplitView(preferredCompactColumn: $compact) {
             List {
                 Picker("Inbox", selection: Binding(get: { session.profile }, set: { value in
+                    expanded.removeAll()
                     model.update { $0.switchProfile(key: value) }
                 })) {
                     Text("Personal").tag("personal")
@@ -45,22 +88,37 @@ struct InboxScreen: View {
                 }.pickerStyle(.segmented)
                 Section("Sample data only") {
                     ForEach(session.conversations(), id: \.id) { contact in
-                        DisclosureGroup(contact.name) {
+                        HStack(spacing: 0) {
+                            nameButtons(contact)
+                            Button {
+                                if expanded.contains(contact.id) { expanded.remove(contact.id) }
+                                else { expanded.insert(contact.id) }
+                            } label: {
+                                Image(systemName: expanded.contains(contact.id) ? "chevron.down" : "chevron.forward")
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(expanded.contains(contact.id) ? Text("Hide topics") : Text("Show topics"))
+                            .accessibilityValue(Text(contact.name))
+                        }
+                        .buttonStyle(.borderless)
+                        if expanded.contains(contact.id) {
                             ForEach(contact.branches, id: \.id) { item in
                                 Button {
-                                    model.update {
-                                        $0.selectChat(key: contact.id)
-                                        $0.selectBranch(key: item.id)
-                                    }
-                                    compact = .detail
+                                    openChat(contact.id, branchID: item.id)
                                 } label: {
                                     HStack {
                                         Text(item.id == "main" ? String(localized: "Main") : item.title)
+                                        if item.draftOrder > 0 {
+                                            Image(systemName: "pencil").accessibilityLabel("Draft")
+                                        }
                                         Spacer()
+                                        if item.unread > 0 { Text(String(item.unread)).font(.caption) }
                                         if chat.id == contact.id && item.id == branch.id {
                                             Image(systemName: "checkmark")
                                         }
                                     }
+                                    .padding(.leading)
                                 }
                             }
                         }
@@ -69,24 +127,38 @@ struct InboxScreen: View {
             }.navigationTitle(session.productName)
         } detail: {
             VStack {
-                Text(chat.name).font(.system(.title3, design: .serif, weight: .medium))
-                ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(branch.entries, id: \.id) { entry in
-                            let mine = entry.author == "you"
-                            Text(entry.body)
-                                .padding(12)
-                                .foregroundStyle(mine ? Color.white : Color.primary)
-                                .background(mine ? sent : received, in: RoundedRectangle(cornerRadius: 12))
-                                .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+                HStack { nameButtons(chat) }
+                    .font(.system(.title3, design: .serif, weight: .medium))
+                ScrollViewReader { reader in
+                    ScrollView {
+                        LazyVStack(spacing: 10) {
+                            ForEach(branch.entries, id: \.id) { entry in
+                                let mine = entry.author == "you"
+                                Text(entry.body)
+                                    .padding(12)
+                                    .foregroundStyle(mine ? Color.white : Color.primary)
+                                    .background(mine ? sent : received, in: RoundedRectangle(cornerRadius: 12))
+                                    .overlay {
+                                        if entry.id == session.entryToReveal {
+                                            RoundedRectangle(cornerRadius: 12).stroke(accent, lineWidth: 2)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+                                    .id(entry.id)
+                            }
                         }
                     }
-                }.defaultScrollAnchor(.bottom)
+                    .defaultScrollAnchor(.bottom)
+                    .task(id: session.navigationId) {
+                        composerFocused = session.resumeDraft
+                        if let target = session.entryToReveal { reader.scrollTo(target, anchor: .center) }
+                    }
+                }
                 if invalid { Text("Check message length").foregroundStyle(.red) }
                 HStack {
                     TextField("Message", text: Binding(get: { session.timeline().draft }, set: { text in
                         model.update { $0.edit(text: text) }
-                    }), axis: .vertical).textFieldStyle(.roundedBorder)
+                    }), axis: .vertical).textFieldStyle(.roundedBorder).focused($composerFocused)
                     Button("Send") {
                         model.update { invalid = !$0.submit(stamp: Date.now.formatted(date: .omitted, time: .shortened)) }
                     }.disabled(branch.draft.isEmpty)

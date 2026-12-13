@@ -3,16 +3,25 @@ package messaging
 data class Person(val id: String, val name: String)
 data class Entry(val id: String, val author: String, val body: String, val stamp: String, val recalled: Boolean, val localOrder: Int)
 data class Timeline(val id: String, val title: String, val entries: List<Entry>, val draft: String,
-                    val muted: Boolean, val unread: Int)
+                    val muted: Boolean, val unread: Int, val latestUnread: Entry?, val draftOrder: Int)
 data class Conversation(val id: String, val name: String, val members: List<String>,
                         val branches: List<Timeline>, val frozen: Boolean, val owner: String?) {
-    val unread: Int get() = branches.filterNot { it.muted }.sumOf { it.unread }
+    // Only visible branches make it into this actor's view. Mute affects alerts, not navigation.
+    val unread = branches.sumOf { it.unread }
+    val badgeUnread = branches.filterNot { it.muted }.sumOf { it.unread }
+    val draftBranchId = branches.filter { it.draftOrder > 0 }.maxByOrNull { it.draftOrder }?.id
+    private val newest = branches.filter { it.latestUnread != null }.maxByOrNull { it.latestUnread!!.localOrder }
+    val unreadBranchId = newest?.id
+    val unreadEntryId = newest?.latestUnread?.id
+    val preferredBranchId = draftBranchId ?: unreadBranchId ?: "main"
 }
 data class Invitation(val from: String, val to: String)
 
+private data class Draft(val text: String, val order: Int)
+
 private class Branch(val id: String, val title: String) {
     val entries = mutableListOf<Entry>()
-    val drafts = mutableMapOf<String, String>()
+    val drafts = mutableMapOf<String, Draft>()
     val muted = mutableSetOf<String>()
     val hidden = mutableSetOf<String>()
 }
@@ -21,15 +30,15 @@ data class GroupInvite(val id: String, val name: String, val owner: String, val 
 private sealed class Chat(val id: String) {
     abstract val members: Set<String>
     private val main = Branch("main", "Main")
-    val sprigs = mutableListOf<Branch>()
-    val branches get() = listOf(main) + sprigs
+    val topics = mutableListOf<Branch>()
+    val branches get() = listOf(main) + topics
     val seen = mutableMapOf<String, MutableSet<String>>()
     val deleted = mutableMapOf<String, MutableSet<String>>()
     val suppressed = mutableMapOf<String, MutableSet<String>>()
     var frozen = false
 
     fun branch(id: String) = if (id == main.id) main
-        else requireNotNull(sprigs.find { it.id == id }) { "Unknown sprig" }
+        else requireNotNull(topics.find { it.id == id }) { "Unknown topic" }
     open fun joinedAfter(actor: String) = 0
 }
 
@@ -66,6 +75,8 @@ class Inbox(val profile: String, val people: List<Person>) {
     private val pending = mutableSetOf<Invitation>()
     private val blocked = mutableSetOf<Invitation>()
     private var nextId = 0
+    // Editing a local draft must never advance a shared event ID.
+    private var draftOrder = 0
     private var commandId: String? = null
     private var commandIndex = 0
 
@@ -157,19 +168,21 @@ class Inbox(val profile: String, val people: List<Person>) {
         require(text.isNotBlank() && text.encodeToByteArray().size <= 16384) { "Enter 1–16384 bytes" }
         return text.trim()
     }
-    fun startSprig(actor: String, chatId: String, title: String, text: String, stamp: String): String {
+    fun startTopic(actor: String, chatId: String, title: String, text: String, stamp: String): String {
         val r = writable(actor,chatId)
         val clean = title.trim()
         require(clean.length in 1..64 && !clean.equals("Main", ignoreCase = true)) { "Choose another title" }
         val first = body(text)
         val t = Branch(id(),clean)
         t.entries.add(Entry(id(),actor,first,stamp,false,nextId))
-        r.sprigs.add(t)
+        r.topics.add(t)
         return t.id
     }
     fun draft(actor: String, chatId: String, branchId: String, text: String) {
         writable(actor,chatId)
-        visible(actor,chatId,branchId).drafts[actor] = text
+        val drafts = visible(actor,chatId,branchId).drafts
+        if (text.isEmpty()) drafts.remove(actor)
+        else if (drafts[actor]?.text != text) drafts[actor] = Draft(text, ++draftOrder)
     }
     fun send(actor: String, chatId: String, branchId: String, text: String, stamp: String): String {
         writable(actor,chatId)
@@ -227,10 +240,12 @@ class Inbox(val profile: String, val people: List<Person>) {
             val entries = t.entries.filterNot {
                 it.localOrder <= r.joinedAfter(actor) || it.id in r.deleted[actor].orEmpty() || it.id in r.suppressed[actor].orEmpty()
             }
-            val unread = entries.count {
+            val unread = entries.filter {
                 !r.frozen && it.author != actor && !it.recalled && it.id !in r.seen[actor].orEmpty()
             }
-            Timeline(t.id,t.title,entries,t.drafts[actor].orEmpty(),actor in t.muted,unread)
+            val draft = t.drafts[actor]?.takeUnless { r.frozen }
+            Timeline(t.id, t.title, entries, draft?.text.orEmpty(), actor in t.muted, unread.size,
+                unread.maxByOrNull { it.localOrder }, draft?.takeIf { it.text.isNotBlank() }?.order ?: 0)
         }
         Conversation(r.id,title,r.members.toList(),branches,r.frozen,(r as? GroupChat)?.owner)
     }

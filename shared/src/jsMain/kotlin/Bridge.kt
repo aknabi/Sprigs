@@ -39,6 +39,10 @@ class Session {
             r.candidates = box.candidates(actor,chat.id).toTypedArray()
             r.members = chat.members.toTypedArray()
             r.unread = chat.unread
+            r.draftBranch = chat.draftBranchId
+            r.unreadBranch = chat.unreadBranchId
+            r.unreadEntry = chat.unreadEntryId
+            r.preferredBranch = chat.preferredBranchId
             r.frozen = chat.frozen
             r.branches = chat.branches.map { branch ->
                 val t = js("({})")
@@ -73,7 +77,7 @@ class Session {
                 "invite" -> box.invite(actor,chat,value)
                 "join","decline" -> box.answer(actor,value,action=="join")
                 "send" -> return@withCommand box.send(actor,chat,branch,value,time)
-                "start" -> return@withCommand box.startSprig(actor,chat,value,other,time)
+                "start" -> return@withCommand box.startTopic(actor,chat,value,other,time)
                 "draft" -> box.draft(actor,chat,branch,value)
                 "read" -> box.read(actor,chat,branch)
                 "mute" -> box.toggleMute(actor,chat,branch)

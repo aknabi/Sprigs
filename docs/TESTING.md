@@ -6,8 +6,8 @@
 
 | Check | Result |
 | --- | --- |
-| JVM scenarios | 13 passed. Main first, same-named sprigs with separate audiences, direct approval, separate drafts, limits, unread counts, hidden-sprig suppression, move, recall, local deletion, group consent, blocking, profile isolation and mobile state. |
-| Browser | Desktop and 390-pixel mobile viewport passed. Vertical sidebar, search by sprig, expanded people and groups, phone drawer, draft retention, role switching, German UI, recall, group creation, owner invitations, joining and independent direct messaging consent. |
+| JVM scenarios | 16 passed. Main first, same-named topics with separate audiences, direct approval, separate drafts, limits, unread counts, hidden-topic suppression, move, recall, local deletion, group consent, blocking, profile isolation and mobile state. |
+| Browser | Desktop and 390-pixel mobile viewport passed. Person and group names, multiple drafts, count shortcuts, exact unread message selection, explicit Main rows, vertical sidebar, search by topic, expanded people and groups, phone drawer, draft retention, role switching, German UI, recall, group creation, owner invitations, joining and independent direct messaging consent. |
 | Readability | Chromium compared 19 foreground and background pairs in the initial view. Minimum contrast was 5.80 to 1. The sidebar fit 320, 390 and 430 CSS pixels. This check covers the sampled states only. |
 | Four isolated browser contexts | Passed the synthetic stories below. Go loopback transport with an explicitly controlled test runner. |
 | Relay | Three Go tests under the race detector and go vet passed. Scope, quotas, deduplication, disk reopen, expiration, revocation and concurrent retry covered. |
@@ -15,6 +15,8 @@
 | Outstanding | SwiftUI and Compose builds, real iPhones, foldables, installed Android devices, Safari, physical ESP32-P4 and Pi hardware, cloud hosting, production security and load tests. |
 
 ## People and stories
+
+- Alex has several unfinished replies. Tapping a name resumes the last one edited. The count opens the newest unread message even if a more recent outgoing message follows. Each explicit row still opens its own conversation. The shared tests cover hidden and blank drafts, muted totals, local deletion and recall.
 
 - Alex accepts Jo’s pending request. Jo replies and Alex receives the message.
 - Alex leaves a draft in Drinks next week and posts in Job hunting. Hans sees it only in Job hunting, replies, and never receives Alex’s private draft.

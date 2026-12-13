@@ -6,8 +6,9 @@ let state, chat, branch, selectedEntry, query='', opened=true;
 const compact=matchMedia('(max-width:740px)');
 const expanded=new Set();
 const iconPaths={
+ pencil:'m15 5 4 4M4 20l4-1L21 6l-3-3L5 16z',
  menu:'M3 5h18M3 12h18M3 19h18',
- sprig:'M4 4v9a4 4 0 0 0 4 4h11m-5-5 5 5-5 5',
+ topic:'M4 4v9a4 4 0 0 0 4 4h11m-5-5 5 5-5 5',
  main:'M20 6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14l4-4h11a2 2 0 0 0 2-2z',
  group:'M3 19v-2a5 5 0 0 1 5-5h1a5 5 0 0 1 5 5v2M12 6a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M16 12a5 5 0 0 1 5 5v2M15 3a3.5 3.5 0 0 1 0 7',
  plus:'M12 5v14M5 12h14', search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6',
@@ -24,6 +25,15 @@ const button=(a,html,v='',cls='option',label='')=>`<button type="button" class="
 const count=n=>n?`<span class="count" aria-label="${n} ${t('unread')}">${n}</span>`:'';
 const person=id=>state.people.find(p=>p.id===id).name;
 const title=tp=>tp.id==='main'?t('main'):tp.title;
+const draftMark=()=>`<span class="draft" title="${t('draft')}" role="img" aria-label="${t('draft')}">${icon('pencil')}</span>`;
+const nameLabel=c=>{
+ const target=c.branches.find(b=>b.id===c.preferredBranch);
+ if(c.draftBranch)return c.name+' · '+t('resumeDraft')+' · '+title(target);
+ if(c.unread)return c.name+' · '+t('latest')+' · '+title(target);
+ return c.name+' · '+t('openMain');
+};
+const unreadShortcut=c=>c.unread?button('unread',count(c.unread),c.id,'unread-jump',
+ c.name+' · '+c.unread+' '+t('unread')+' · '+t('latest')):'';
 const avatar=(name,group=false)=>group?`<span class="avatar group" aria-hidden="true">${icon('group')}</span>`:`<span class="avatar av${(name.charCodeAt(0)+name.length)%5}" aria-hidden="true">${esc(name.split(' ').map(w=>w[0]).slice(0,2).join('').toLocaleUpperCase(language))}</span>`;
 const time=()=>new Date().toLocaleTimeString(language,{hour:'2-digit',minute:'2-digit',hour12:false});
 const act=(action,value='',other='')=>app.act(profile,actor,action,chatId,branchId,value,other,time(),
@@ -50,14 +60,14 @@ function renderChats(){
    const subtitle=c.frozen?t('frozen'):last?brief(last):t('empty');
    const label=t(open?'collapse':'expand')+' '+c.name;
    const toggle=filter?'':`<button class="toggle" type="button" aria-expanded="${open}" aria-label="${esc(label)}" data-action="toggle" data-id="${esc(c.id)}">${icon('down')}</button>`;
-   const row=avatar(c.name,c.owner)+`<span class="flex"><b class="clip">${esc(c.name)}</b>${open?'':'<span class="desc clip">'+esc(subtitle)+'</span>'}</span>`+count(c.unread);
+   const row=avatar(c.name,c.owner)+`<span class="flex"><b class="clip">${esc(c.name)}</b>${open?'':'<span class="desc clip">'+esc(subtitle)+'</span>'}</span>`+(c.draftBranch&&!open?draftMark():'');
    const items=branches.map(b=>{
      const active=current&&branchId===b.id;
      return `<button type="button" class="branch${active?' active':''}" data-action="branch" data-chat="${esc(c.id)}" data-id="${esc(b.id)}" ${active?'aria-current="page"':''}>
-       ${icon(b.id==='main'?'main':'sprig')}<span class="flex clip">${esc(title(b))}</span>${b.muted?'<span class="muted" aria-label="'+t('muted')+'">'+icon('muted')+'</span>':''}${count(b.unread)}</button>`;
+       ${icon(b.id==='main'?'main':'topic')}<span class="flex clip">${esc(title(b))}</span>${b.draft.trim()?draftMark():''}${b.muted?'<span class="muted" aria-label="'+t('muted')+'">'+icon('muted')+'</span>':''}${count(b.unread)}</button>`;
    }).join('');
-   const create=c.frozen||filter?'':button('create',icon('plus')+t('newSprig'),c.id,'branch add');
-   return `<div class="tree${current?' selected':''}"><div class="contact">${button('chat',row,c.id,'chat')}${toggle}</div>
+   const create=c.frozen||filter?'':button('create',icon('plus')+t('newTopic'),c.id,'branch add');
+   return `<div class="tree${current?' selected':''}"><div class="contact">${button('chat',row,c.id,'chat',nameLabel(c))}${unreadShortcut(c)}${toggle}</div>
     ${open?`<div role="group" aria-label="${esc(c.name)} · ${t('branches')}" class="branches">${items}${create}</div>`:''}</div>`;
  }
  function section(group){
@@ -111,9 +121,13 @@ function render(scrollEnd=true) {
    if(field){field.value=branch.draft;resize(field)}
  }
 }
+function nameHTML(){
+ const name=avatar(chat.name,chat.owner)+'<span class="clip">'+esc(chat.name)+'</span>'+(chat.draftBranch?draftMark():'');
+ return button('chat',name,chat.id,'open-chat',nameLabel(chat))+unreadShortcut(chat);
+}
 function threadHTML(){
- return `<div class="head">${button('back',icon('menu'),'','round back',t('back'))}${avatar(chat.name,chat.owner)}
- <div class="flex"><h2 class="clip">${esc(chat.name)}</h2><p class="subject clip">${esc(title(branch))}</p></div>
+ return `<div class="head">${button('back',icon('menu'),'','round back',t('back'))}
+ <div class="flex identity"><h2>${nameHTML()}</h2><p class="subject clip">${esc(title(branch))}</p></div>
  ${button('mute',icon(branch.muted?'muted':'bell'),'',branch.muted?'round on':'round',t((branch.muted?'unmute':'mute')+(branchId==='main'?'Main':'')))}
  ${button('options',icon('more'),'','round',t('more'))}</div>
  <div class="thread"><div class="conversation"><span class="date">${t('today')}</span>${branch.entries.map(e=>button('entry',(chat.owner && e.from!==actor?'<strong>'+esc(person(e.from))+'</strong>':'')+(e.recalled?'<i>'+t('recalled')+'</i>':esc(e.body))+'<time>'+esc(e.stamp)+'</time>',e.id,'bubble '+(actor===e.from?'mine':''))).join('')||'<p class="empty">'+t('empty')+'</p>'}</div></div>
@@ -138,6 +152,33 @@ function resize(field){
  field.style.height='auto'; field.style.height=Math.min(100,field.scrollHeight)+'px';
  document.querySelector('#compose button').disabled=!field.value.trim();
 }
+function openChat(id,unreadOnly){
+ refresh();
+ const target=state.chats.find(c=>c.id===id);
+ if(!target||unreadOnly&&!target.unread)return;
+ // Save the destination before render marks the selected timeline read.
+ const editing=!unreadOnly&&target.draftBranch;
+ const entry=editing?null:target.unreadEntry;
+ const alreadyMain=chatId===id&&branchId==='main'&&!root.classList.contains('drawer');
+ selectChat(id,unreadOnly?target.unreadBranch:target.preferredBranch);
+ render();
+ if(entry){
+  const bubble=[...document.querySelectorAll('.bubble')].find(el=>el.dataset.id===entry);
+  if(bubble){
+   bubble.scrollIntoView({block:'center'});
+   bubble.focus({preventScroll:true});
+   bubble.classList.add('arrival');
+   setTimeout(()=>bubble.classList.remove('arrival'),2400);
+  }
+ }else if(editing||alreadyMain){
+  const field=document.querySelector('#text');
+  if(field){
+   field.focus();
+   field.setSelectionRange(field.value.length,field.value.length);
+   field.scrollTop=field.scrollHeight;
+  }
+ }
+}
 function dispatch(a,v,sourceChat){
  dialog.close();
  switch(a){
@@ -153,7 +194,8 @@ function dispatch(a,v,sourceChat){
    document.querySelectorAll('.toggle').forEach(b=>{if(b.dataset.id===v)b.focus({preventScroll:true})});
    return;
   }
-  case 'chat':selectChat(v);break;
+  case 'chat':return openChat(v,false);
+  case 'unread':return openChat(v,true);
   case 'branch':selectChat(sourceChat,v);break;
   case 'back':opened=false;expanded.add(chatId);render(false);document.querySelector('.branch.active')?.focus();return;
   case 'resume':opened=true;render(false);document.querySelector('.back')?.focus();return;
@@ -168,9 +210,9 @@ function dispatch(a,v,sourceChat){
   case 'create':{
    const target=state.chats.find(c=>c.id===(v||chatId));
    if(!target||target.frozen)return;
-   return show(t('newSprig'),`<form id="create" data-chat="${esc(target.id)}"><p class="desc">${esc(t(target.owner?'sprigGroup':'sprigDirect').replace('{name}',()=>target.name))}</p><label>${t('title')}<input name="name" required maxlength="64" autocomplete="off"></label><label>${t('first')}<textarea name="body" required></textarea></label><p class="warn"></p><button class="primary">${t('send')}</button></form>`);
+   return show(t('newTopic'),`<form id="create" data-chat="${esc(target.id)}"><p class="desc">${esc(t(target.owner?'topicGroup':'topicDirect').replace('{name}',()=>target.name))}</p><label>${t('title')}<input name="name" required maxlength="64" autocomplete="off"></label><label>${t('first')}<textarea name="body" required></textarea></label><p class="warn"></p><button class="primary">${t('send')}</button></form>`);
   }
-  case 'options':return show(chat.name,button('settings',icon('switch')+t('options'))+(chat.frozen?'':button('create',icon('plus')+t('newSprig')))+button('requests',icon('people')+t('people'))+ '<p class="heading">'+t('participants')+'</p>'+chat.members.map(p=>esc(person(p))+(chat.owner===p?' ('+t('owner')+')':'')).join(', ')+(chat.owner?'<p class="desc">'+t('groupOnly')+'</p>':'')+(chat.owner===actor&&!chat.frozen?button('choose',icon('plus')+t('invite')):'')+(!chat.frozen&&!chat.owner?button('askblock',t('block'),'','option warn'):''));
+  case 'options':return show(chat.name,button('settings',icon('switch')+t('options'))+(chat.frozen?'':button('create',icon('plus')+t('newTopic')))+button('requests',icon('people')+t('people'))+ '<p class="heading">'+t('participants')+'</p>'+chat.members.map(p=>esc(person(p))+(chat.owner===p?' ('+t('owner')+')':'')).join(', ')+(chat.owner?'<p class="desc">'+t('groupOnly')+'</p>':'')+(chat.owner===actor&&!chat.frozen?button('choose',icon('plus')+t('invite')):'')+(!chat.frozen&&!chat.owner?button('askblock',t('block'),'','option warn'):''));
   case 'askblock':return show(t('block'),'<p>'+t('blocked')+'</p>'+button('block',t('confirm'),chat.members.find(p=>p!==actor),'primary'));
   case 'block':act(a,v);break;
   case 'mute':act('mute');return render(false);
@@ -193,7 +235,17 @@ document.addEventListener('click',e=>{
 root.addEventListener('input',e=>{
  const field=e.target;
  if(field.type==='search'){query=field.value;renderChats()}
- if(field.id==='text'){act('draft',field.value);resize(field)}
+ if(field.id==='text'){
+  const changed=field.value.trim()?chat.draftBranch!==branchId:!!branch.draft.trim();
+  act('draft',field.value);
+  resize(field);
+  // Update navigation only when the draft target changes. Preserve input and IME state.
+  if(changed){
+   refresh();
+   renderChats();
+   document.querySelector('.identity h2').innerHTML=nameHTML();
+  }
+ }
 });
 root.addEventListener('keydown',e=>{
  if(e.target.id==='text'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){
