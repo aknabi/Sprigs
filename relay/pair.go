@@ -19,6 +19,9 @@ var invitationPattern = regexp.MustCompile("^[A-HJ-NP-Z2-9]{12}$")
 var claimantPattern = regexp.MustCompile("^[A-Za-z0-9_-]{43}$")
 
 func (s *spool) capacity() int {
+	if s.access != nil {
+		return min(16384, s.access.Policy.Members*s.access.Policy.Pairs*2)
+	}
 	if s.invites {
 		return 256
 	}
@@ -60,7 +63,7 @@ func (s *spool) pair(w http.ResponseWriter, r *http.Request, raw, caller string)
 	}
 	if r.URL.Path == "/v2/invite" {
 		if first == nil && second == nil {
-			if len(s.slots)+2 > s.capacity() {
+			if s.full(caller) || len(s.slots)+2 > s.capacity() {
 				w.WriteHeader(429)
 				return
 			}
@@ -70,6 +73,8 @@ func (s *spool) pair(w http.ResponseWriter, r *http.Request, raw, caller string)
 				}
 			}
 			first, second = makeSlot(a), makeSlot(b)
+			first.ReadID = caller
+			second.WriteID = caller
 			first.Pair = &pairInfo{Other: b, Creator: caller, Expiry: s.now().Add(15 * time.Minute).Unix()}
 			if s.commitMany(map[string]*slot{a: first, b: second}) != nil {
 				w.WriteHeader(503)
@@ -85,12 +90,23 @@ func (s *spool) pair(w http.ResponseWriter, r *http.Request, raw, caller string)
 			w.WriteHeader(404)
 			return
 		}
+		if s.access != nil && s.access.Devices[first.Pair.Creator].State != "active" {
+			w.WriteHeader(403)
+			return
+		}
 		if first.Pair.Claim == "" {
+			if s.full(caller) {
+				w.WriteHeader(429)
+				return
+			}
 			pair := *first.Pair
 			pair.Claim = caller
 			clone := *first
 			clone.Pair = &pair
-			if s.commit(a, &clone) != nil {
+			other := *second
+			other.ReadID = caller
+			clone.WriteID = caller
+			if s.commitMany(map[string]*slot{a: &clone, b: &other}) != nil {
 				w.WriteHeader(503)
 				return
 			}
@@ -99,4 +115,17 @@ func (s *spool) pair(w http.ResponseWriter, r *http.Request, raw, caller string)
 	}
 	w.Header().Set("Content-Type", "text/plain")
 	_, _ = w.Write([]byte("spr1." + a + "." + derive(a+"/read") + "." + b + "." + derive(b+"/write")))
+}
+
+func (s *spool) full(id string) bool {
+	if s.access == nil {
+		return false
+	}
+	n := 0
+	for _, box := range s.slots {
+		if box.ReadID == id {
+			n++
+		}
+	}
+	return n >= s.access.Policy.Pairs
 }

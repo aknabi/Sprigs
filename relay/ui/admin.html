@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relay settings</title><link rel="stylesheet" href="style.css">
+<main><header><b class="brand">Sprigs</b><span>Relay administration</span></header>
+<p id="notice" role="status"></p>
+<form id="signin"><h1>Manage this relay</h1><label>Operator token<input type="password" id="secret" autocomplete="off" required></label><button>Unlock</button></form>
+<div id="panel" hidden><div class="bar"><h1 id="title"></h1><button id="refresh" class="quiet">Refresh</button><button id="lock" class="quiet">Lock</button></div>
+<section><h2>Devices</h2><p id="usage"></p><div id="devices"></div></section>
+<section><h2>Invitations</h2><form id="invite"><label>Restrict to a verified email address, optional<input id="email" type="email" placeholder="name@example.org"></label><p>Email restrictions require a verification provider. Send this ticket privately.</p><button>Create invitation</button></form>
+<output id="result"></output><div id="invites"></div></section>
+<section><h2>Registration</h2><form id="settings"><label>Relay name<input id="name" maxlength="80" required></label>
+<p>Choose how people can join. Each enabled method is an independent way in. Open allows anyone. Clear all methods to close registration.</p>
+<div id="methods"></div><label><input id="review" type="checkbox"> Review all new devices</label>
+<div class="limits"><label>Device limit<input type="number" id="members" min="1" max="10000" required></label><label>Connections per device<input type="number" id="pairs" min="1" max="512" required></label><label>Retention hours<input type="number" id="hours" min="1" max="720" required></label></div>
+<button>Save policy</button></form></section></div></main><script src="admin.js"></script></html>

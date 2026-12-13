@@ -35,11 +35,13 @@ type record struct {
 	Until  int64
 }
 type slot struct {
+	ReadID, WriteID       string
 	Pair                  *pairInfo `json:",omitempty"`
 	Reader, Writer, Owner string    // token hashes only
 	Messages              []record
 }
 type spool struct {
+	access      *admission
 	invites     bool
 	mu          sync.Mutex
 	slots       map[string]*slot
@@ -148,6 +150,19 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
+	if s.access != nil {
+		if serveAssets(w, r) {
+			return
+		}
+		if r.URL.Path == "/v3/admin" {
+			s.administer(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/v3/") {
+			s.control(w, r)
+			return
+		}
+	}
 	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || raw == "" || len(r.Header.Values("Authorization")) != 1 || len(r.Header.Values("X-Slot")) > 1 || r.URL.RawQuery != "" {
 		w.WriteHeader(401)
@@ -158,12 +173,23 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	fail := func() { http.Error(w, "storage unavailable", 503) }
+	device := ""
+	if s.access != nil {
+		device = s.access.session(r, s.now().Unix())
+		if device == "" {
+			w.WriteHeader(401)
+			return
+		}
+	}
 	if s.invites && r.Method == "POST" && (r.URL.Path == "/v2/invite" || r.URL.Path == "/v2/join" || r.URL.Path == "/v2/cancel") {
+		if device != "" {
+			digest = device
+		}
 		s.pair(w, r, raw, digest)
 		return
 	}
 	if r.Method == "POST" && r.URL.Path == "/v1/slots" {
-		if !matches(s.admin) {
+		if s.access != nil || !matches(s.admin) {
 			w.WriteHeader(403)
 			return
 		}
@@ -204,6 +230,16 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
+	if device != "" {
+		required := box.ReadID
+		if r.Method == "PUT" {
+			required = box.WriteID
+		}
+		if required != device {
+			w.WriteHeader(403)
+			return
+		}
+	}
 	if !matches(auth) {
 		w.WriteHeader(403)
 		return
@@ -216,6 +252,10 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var err error
 		body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
 		s.mu.Lock()
+		if device != "" && s.access.session(r, s.now().Unix()) != device {
+			w.WriteHeader(401)
+			return
+		}
 		if s.slots[slotID] == nil || !matches(s.slots[slotID].Writer) {
 			w.WriteHeader(403)
 			return
@@ -272,7 +312,11 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(429)
 			return
 		}
-		clone.Messages = append(messages, record{ID: id, Bytes: body, Digest: h, Until: s.now().Add(lifetime).Unix()})
+		ttl := lifetime
+		if s.access != nil {
+			ttl = time.Duration(s.access.Policy.Hours) * time.Hour
+		}
+		clone.Messages = append(messages, record{ID: id, Bytes: body, Digest: h, Until: s.now().Add(ttl).Unix()})
 		if s.commit(slotID, &clone) != nil {
 			fail()
 			return
@@ -312,15 +356,25 @@ func main() {
 	addr := flag.String("listen", "127.0.0.1:8787", "HTTP address, local development only")
 	dir := flag.String("data", "data", "exclusive spool directory")
 	invites := flag.Bool("invites", false, "enable local mobile invitation service")
+	managed := flag.Bool("managed", false, "enable authenticated devices and enrollment")
+	name := flag.String("name", "Sprigs", "initial relay label")
+	methods := flag.String("registration", "invite", "initial comma separated enrollment methods")
+	cert := flag.String("cert", "", "TLS certificate chain")
+	key := flag.String("key", "", "TLS private key")
 	flag.Parse()
-	if *invites && !strings.HasPrefix(*addr, "127.0.0.1:") {
-		log.Fatal("mobile invitations require loopback")
+	if (*managed || *invites) && !strings.HasPrefix(*addr, "127.0.0.1:") && (!*managed || *cert == "" || *key == "") {
+		log.Fatal("remote enrollment requires managed mode and TLS")
 	}
 	s, err := openSpool(*dir, os.Getenv("RELAY_ADMIN"))
 	if err != nil {
 		log.Fatal(err)
 	}
 	s.invites = *invites
+	if *managed {
+		if err := s.manage(*name, *methods); err != nil {
+			log.Fatal(err)
+		}
+	}
 	go func() {
 		for range time.Tick(time.Minute) {
 			s.mu.Lock()
@@ -334,5 +388,8 @@ func main() {
 	server := http.Server{Addr: *addr, Handler: s, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	server.ReadHeaderTimeout = 5 * time.Second
 	fmt.Println("local development relay", *addr)
+	if *cert != "" || *key != "" {
+		log.Fatal(server.ListenAndServeTLS(*cert, *key))
+	}
 	log.Fatal(server.ListenAndServe())
 }
