@@ -11,6 +11,20 @@ const assert=require('node:assert/strict');
  await p.evaluate(()=>document.fonts.ready);
  await p.screenshot({path:'build/desktop.png'});
  assert.deepEqual(errors,[]);
+ const icons=await p.evaluate(async()=>{
+  const sizes={};
+  for(const rel of ['icon','apple-touch-icon']){
+   const image=new Image();
+   image.src=document.querySelector('link[rel="'+rel+'"]').href;
+   await image.decode();
+   sizes[rel]=[image.naturalWidth,image.naturalHeight];
+   if(rel==='icon'&&!getComputedStyle(document.querySelector('.brand'),'::before').backgroundImage.includes(image.src)){
+    throw Error('Sidebar and tab use different icons');
+   }
+  }
+  return sizes;
+ });
+ assert.deepEqual(icons,{'icon':[40,40],'apple-touch-icon':[180,180]});
  const btn=name=>p.getByRole('button',{name,exact:true});
  const click=name=>btn(name).click();
  const chooseBranch=name=>p.locator('.branch').filter({hasText:name}).first().click();

@@ -46,7 +46,7 @@ svg{width:20px;height:20px;flex-shrink:0;vertical-align:middle}
 aside,section{display:flex;flex-direction:column;min-width:0;min-height:0}
 aside{border-right:1px solid var(--rule);background:var(--linen)}
 .brand,.head{min-height:87px;padding:15px 24px}
-.brand>svg{width:32px;height:32px;color:#dc510e}
+.brand::before{content:"";flex:none;width:35px;height:35px;background:url(mark.svg) center/contain no-repeat}
 .brand .demo,.category h2,.date,dialog .heading{
  font:600 11.5px/1.3 var(--mono);
  letter-spacing:1.15px;
@@ -161,7 +161,7 @@ dialog .heading{margin:20px 0 6px}
  .head h2{font-size:13px}.head .subject{font-size:22px;padding-top:5px;letter-spacing:-.5px}
  .back{display:inline-flex}
  .brand{min-height:76px;padding:10px 12px 10px 17px;gap:6px}
- .brand h1{font-size:28px}.brand>svg{width:27px}
+ .brand h1{font-size:28px}.brand::before{width:31px;height:31px}
  .branch{min-height:42px;font-size:15px}
  .toggle,.category .round{height:42px;width:42px}
  .bubble{max-width:92%;padding:12px 14px;margin:7px 0}

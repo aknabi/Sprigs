@@ -17,9 +17,6 @@ const iconPaths={
  muted:'M2 2l20 20M6 9c0 5-3 6-3 8h14M9 4a6 6 0 0 1 9 5q0 3 1 5M10 21h4',
  more:'M5 12h.2M12 12h.2M19 12h.2',tick:'m4 12 5 5L20 6',down:'m6 9 6 6 6-6',switch:'M3 8h17l-4-4M21 16H4l4 4',globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20'
 };
-const logo=`<svg viewBox="0 0 36 36" aria-hidden="true" fill="currentColor">
- <path d="M3 2h7v8L3 17zm0 20L23 2h10L3 32zm6 11 7-7h17v7zm12-12 12-12v10l-2 2z"/>
-</svg>`;
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==='more'?3.5:k==='send'?2:1.65)+'" stroke-linejoin="round" stroke-linecap="round"><path d="'+iconPaths[k]+'"/></svg>';
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const t=k=>strings[language][k];
@@ -95,7 +92,7 @@ function render(scrollEnd=true) {
  root.className=drawer?'drawer':'';
  const incoming=state.invites.filter(r=>r.incoming).length+state.groups.length;
  root.innerHTML=`<aside aria-label="${t('chats')}">
- <div class="brand">${logo}<h1 class="clip">${esc(app.brand)}</h1>${button('settings',t('preview'),'','demo',t('options'))}${drawer&&chat?button('resume',icon('close'),'','round',t('close')):''}</div>
+ <div class="brand"><h1 class="clip">${esc(app.brand)}</h1>${button('settings',t('preview'),'','demo',t('options'))}${drawer&&chat?button('resume',icon('close'),'','round',t('close')):''}</div>
  <label class="row search">${icon('search')}<input type="search" value="${esc(query)}" placeholder="${t('search')}" aria-label="${t('search')}" aria-keyshortcuts="Control+k Meta+k"><kbd aria-hidden="true">${/Mac/.test(navigator.platform)?'⌘':'Ctrl '}K</kbd></label>
  ${button('requests',icon('people')+t('people')+'<span class="push">'+count(incoming)+'</span>','','requests',t('people'))}
  <nav aria-label="${t('chats')}" class="chats"></nav>

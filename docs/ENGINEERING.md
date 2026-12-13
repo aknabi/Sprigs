@@ -39,6 +39,12 @@ The browser serves DM Sans for text and Newsreader for display type from `web/fo
 
 ## Branding and languages
 
+The sidebar and browser tab share `web/mark.svg`. The iPhone Home Screen uses an opaque PNG with space for rounded corners. After changing the vector, regenerate this asset from the project root using Inkscape.
+
+```sh
+inkscape web/mark.svg --export-area=-7:-7:47:47 --export-width=180 --export-height=180 --export-background=#f3f0e9 --export-background-opacity=1 --export-filename=web/apple-touch-icon.png
+```
+
 Change `PRODUCT_NAME` in `shared/src/commonMain/kotlin/messaging/Prototype.kt`, run `python3 scripts/brand.py`, rebuild, and commit the generated Android and iOS labels. Browser branding reads the Kotlin value. Names allow letters, spaces, numbers and hyphens. The example package identifiers are placeholders. Pick stable production IDs before distributing the first signed build. Repository and documentation titles can change independently.
 
 Use semantic keys in `web/strings.js`, Android values folders and iOS Localizable.strings. Test English and German after changes. Browser language follows the browser initially and the globe toggles UI text. Content supplied by users is never translated. Extend the locale selector, pluralization and bidirectional layout checks before adding more locales. Localize the accessibility labels as well.
