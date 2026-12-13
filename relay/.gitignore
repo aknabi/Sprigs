@@ -1,2 +1,7 @@
 /data/
 /relay
+/certs/
+/operator
+/providers.json
+*.key
+*.pem

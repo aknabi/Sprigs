@@ -2,7 +2,42 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
-## Observed results
+## Connected 0.3 results
+
+These are local observations using sample data. The earlier scenario table below describes the separate demo, lab and preceding alpha.
+
+| Run | Evidence |
+| --- | --- |
+| Android and browser | An isolated Android QA installation on an emulator handled a connection link, displayed the same eight groups as Chromium and received a question. The reply survived a browser reload. The QA package was removed. Both private emulators then received the signed 0.3 debug APK. |
+| Kotlin, Swift and Go | Managed device sessions, signed profile cards, safety-code agreement, mutual approval, Unicode text, named topic, reply and two Swift process-state reloads passed. Swift used Swift Crypto on Linux. The UI was parsed for iOS and macOS, with no Apple SDK type check or Keychain evaluation. |
+| Three Android engines and two services | Enrollment, sponsor key binding, copied invitation rejection, separate device keys, service isolation after shutdown, failed commit and replay, group rules, silent hidden items, empty alternate PIN, blocking, archive validation and 160,000-byte encrypted file passed. |
+| Browser link | A real Chromium profile connected to the JVM messaging client. It received one new message in the selected topic, replied to the other user and stopped on hide. The JVM suite separately checked wrong code, wrong scope, repeated message ID and cancellation of pending linked text. |
+| Connected browser | Three isolated Chromium profiles plus Swift. Reload, topic draft, 32,000-byte file, recall, owner adding another member, replies across the owner, no new direct relationship, 390-pixel layout, operator login, invitation and lock all passed. A separate mobile-width check verified the private preview routing and exclusion of admin endpoints. |
+| Go | Race detector and vet passed. Tests include nonce consumption, key mismatch, cross-device mailbox denial, revocation, pending approval, persisted policy, fake mail delivery and a disposable issuer signing a real OIDC token. No live Google, Apple or SMTP account was used. |
+| Build and container | Debug and unsigned release assembled. Debug APK signature verified. Lint found zero errors, seven dependency notices and two Kotlin convenience suggestions. Local scratch image passed a mailbox probe and managed TLS check. Cross-builds completed for Linux x86-64, ARMv7, ARM64 and macOS x86-64 and ARM64. Only Linux x86-64 was executed. |
+
+The ESP32-P4 mailbox component passed the separate `bash scripts/firmware-test.sh` host test with an in-memory index and injected commit failures. No board, radio, TLS, physical journal or ESP-IDF build was tested.
+
+### Reproduce connected runs
+
+Use the [engineering setup](ENGINEERING.md) with the Android SDK, JDK 17, Go, Node, Chromium and Swift. Set CHROMIUM to the path of a compatible Chromium binary when it is outside /usr/bin. Run in the repository root.
+
+```sh
+npm ci --ignore-scripts
+mkdir -p build/interop
+(cd relay && go vet ./... && go test -race ./... && go build -o ../build/interop/mobile-relay .)
+bash scripts/relay-lab.sh check
+export SPRIGS_GO_TEST_RELAY="$PWD/build/interop/mobile-relay"
+export SPRIGS_SWIFT_PEER="$PWD/build/interop/swift-build/debug/ApplePeer"
+export SPRIGS_LINK_TEST="$PWD/scripts/linked.cjs"
+./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:assembleRelease :androidApp:testDebugUnitTest :androidApp:lintDebug
+node scripts/connected.cjs
+bash scripts/relay-lab.sh ui
+```
+
+The JVM harness runs Swift and linked Chromium paths only when the corresponding variables are set. Without SPRIGS_GO_TEST_RELAY the multi-installation test is skipped. The Android QA run also used a real emulator and a separate app ID via `-PisolatedTest`. For manual reproduction follow the [guided test](CONNECTED.md#start-with-two-people) with the browser as one participant. Inspect [the actual exchange](screens/android-connected.png).
+
+## Earlier observed results
 
 | Check | Result |
 | --- | --- |

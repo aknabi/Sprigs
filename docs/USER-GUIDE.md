@@ -1,8 +1,10 @@
 # Try Sprigs
 
+**Version 0.3** · See the [connected app guide](CONNECTED.md) for private services, invitations, file sharing, device transfer and linking an Android topic to the browser.
+
 ## Android quick start
 
-[Simulator controls](screens/android-setup.png) · [A reply in Main](screens/android-reply.png)
+[Simulator controls](screens/phone-preview.png) · [A reply in Main](screens/android-reply.png)
 
 Use invented names and messages. The two test phones must reach the same [local relay](ENGINEERING.md#android). The private simulator already has that connection. Each phone is a separate installation. The app saves your test chats on that phone. Uninstalling or clearing app data loses them.
 
@@ -31,13 +33,15 @@ Tap the header and choose **Hide topic** for a named topic or **Hide conversatio
 
 Inside the hidden inbox you can set additional, different PINs. Each opens the same empty view. No list or status shows which ones exist. Your original PIN always opens your hidden conversations. This feature controls what appears on screen. Someone with access to the operating system, running process, another participant or relay metadata might discover activity. Do not rely on it for protection under coercion.
 
-Hidden items produce no visible preview, search hit, draft hint, unread count or alert in the ordinary inbox. Muted topics still count as unread. The Android app checks for messages while open. It can show a brief alert for a different visible, unmuted topic while you chat. There are no system push notifications, app-icon badges or background delivery yet.
+Hidden items produce no visible preview, search hit, draft hint, unread count or alert in the ordinary inbox. Muted topics still count as unread. The Android app checks for messages while open. It can show a brief alert for a different visible, unmuted topic while you chat. Enable **Background notifications** for periodic checks on the selected profile. Android schedules delivery. Generic alerts carry an unmuted count where the launcher supports it.
 
 ### If delivery pauses
 
-Keep both apps open. A pending message is saved locally and retries when the relay is reachable. A sent message has reached the relay. There is no read receipt. If a link is intercepted or has expired, cancel and create a fresh invitation. On a development device, check the port forwarding in the [engineering guide](ENGINEERING.md#android). Camera, media, files, voice messages and account migration are still planned.
+Keep both apps open. A pending message is saved locally and retries when the relay is reachable. A sent message has reached the relay. There is no read receipt. If a link is intercepted or has expired, cancel and create a fresh invitation. On a development device, check the port forwarding in the [engineering guide](ENGINEERING.md#android). Use the **+** beside the message field for media, files or voice messages. Choose **Transfer device** under your initials to move a profile.
 
 ## Browser demo
+
+The following sections describe the separate offline practice build. For real test exchanges, use the [connected inbox](CONNECTED.md#browser).
 
 This is a practice inbox with fictional people. **Use invented messages only.** It runs in one browser tab. Switching people changes your view of the same sample conversations. Reload to restore the starting data. Nothing you type reaches a real person.
 
@@ -84,7 +88,7 @@ Choose **New topic** under a name in the sidebar or from **More**. Name it, writ
 
 ## Native demo
 
-The isolated Android sample used by automated tests and the Apple source use Alex’s sample inbox. Only the browser demo lets you switch people. Closing the app process resets all messages and drafts.
+The isolated Android and Apple sample screens use Alex’s sample inbox. The connected app launches separately. Only the browser demo lets you switch people. Closing the app process resets all messages and drafts.
 
 1. Choose **Personal** or **Work**. Expand a person or group with the arrow, or search for a topic such as **August picks**. A wide window can show the inbox and messages together.
 2. Open **Drinks next week**. Type an unfinished reply. Select **New topic** on Android or the compose icon on Apple. Check the recipient, enter a topic name and a first message, then tap **Send**. The first message creates the topic. In a group, everyone in the group shares it.

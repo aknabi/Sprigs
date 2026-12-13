@@ -16,7 +16,27 @@ Verwende nur Testnamen und erfundene Nachrichten. Beide Geräte müssen denselbe
 
 Unter deinen Initialen findest du die Gerätesperre und **Verborgene Chats**. Die separate PIN hat 6 bis 12 Ziffern. Zusätzliche, andere PINs öffnen ein leeres Postfach. Es gibt keine PIN-Liste und keine Wiederherstellung. Diese Funktion steuert die Anzeige. Sie bietet keinen verlässlichen Schutz vor Zwang oder einer Untersuchung des Geräts. Verborgene Nachrichten bleiben in der normalen Ansicht ohne Vorschau, Treffer, Zähler und Hinweis.
 
-Die App speichert verschlüsselte Testdaten auf diesem Gerät und synchronisiert im Vordergrund. Stummgeschaltete Themen zählen weiter als ungelesen. Systembenachrichtigungen, Medien und Gerätewechsel sind noch in Arbeit. Beim Löschen der App gehen die Daten verloren.
+Die App speichert verschlüsselte Testdaten auf diesem Gerät und synchronisiert im Vordergrund. Stummgeschaltete Themen zählen weiter als ungelesen. Aktiviere unter deinen Initialen **Benachrichtigungen im Hintergrund** für regelmäßige Prüfungen des gewählten Profils. Android bestimmt den Zeitpunkt. Verborgene Nachrichten bleiben stumm und erhöhen keinen Zähler. Bei unterstützten Geräten zeigt die Benachrichtigung die Anzahl der nicht stummgeschalteten ungelesenen Nachrichten.
+
+## Medien und Gerätewechsel
+
+Tippe neben dem Eingabefeld auf **+**. Wähle eine Datei, ein Bild oder Video, nimm ein kleines Kamerabild auf oder erstelle eine Sprachnachricht. Dateien dürfen bis zu 8 MiB groß sein. Aufnahmen enden nach spätestens zwei Minuten. Downloads laufen normalerweise nach sieben Tagen ab.
+
+Unter **Gerät wechseln** erhältst du eine verschlüsselte Datei und einmalig einen Schlüssel. Bewahre beides getrennt auf. Die Datei enthält private Schlüssel und verborgene Chats. Verwende dafür deine echte PIN. Wähle auf dem neuen Gerät **Gerät wiederherstellen**. Verwende danach das alte Profil nicht mehr. Die Gerätesperre muss erneut aktiviert werden.
+
+## Private und berufliche Dienste
+
+Unter deinen Initialen → **Nachrichtendienste** kannst du eine HTTPS-Adresse hinzufügen. Ein Dienst kann eine Einladung, manuelle Freigabe, E-Mail oder Anmeldung beim Identitätsanbieter verlangen. Vergleiche bei der manuellen Freigabe die vollständige Geräte-ID auf einem vertrauten Weg. Gib den Bestätigungscode aus dem Browser nur in der ursprünglichen App ein. Ein Dienstzugang erlaubt noch keine Direktnachrichten.
+
+Wähle einen Standarddienst für neue Verbindungen. Bestehende Gespräche bleiben beim gewählten Dienst. Mit **Zum Arbeitsprofil wechseln** richtest du eine getrennte Identität ein. Über **Zu einem Relay einladen** sendest du einem bestätigten Kontakt eine an dessen Profilschlüssel gebundene Einladung.
+
+## Verbundener Browser
+
+Öffne den Pfad `/ui/` auf dem Testserver. Im Browser entsteht ein eigenes Profil mit eigenen Schlüsseln. Das Löschen der Websitedaten kann den Verlauf unwiederbringlich löschen.
+
+Verbinde den eigenen Browser und Android wie zwei Kontakte. Prüfe beide Sicherheitscodes. Wähle im Browser beim Telefon **Details → Mit meinem Android-Telefon verknüpfen**. Öffne auf Android die Kontaktdetails des Browsers. Wähle **Browser mit Thema verknüpfen** und gib innerhalb von fünf Minuten den Code ein. Erlaube den Zugriff für genau ein sichtbares Thema. Für 24 Stunden kann der Browser neue Texte lesen und in deinem Namen antworten. Frühere Nachrichten, Dateien und Gruppen werden nicht übertragen. Ausblenden oder Trennen stoppt die Weitergabe. Zugestellte Kopien bleiben erhalten.
+
+Nur Testdaten verwenden. Das Verschlüsselungsverfahren ist experimentell und wurde nicht unabhängig geprüft.
 
 ## Browser-Demo
 
@@ -58,7 +78,7 @@ Biometrie, versteckte Chats, echte Benachrichtigungen, Medien und Ende-zu-Ende-V
 
 ## Native Demo
 
-Die separate Android-Testansicht und der Apple-Quellcode verwenden das Testpostfach von Alex. Nur im Browser kannst du die Person wechseln. Beim Beenden des App-Prozesses gehen alle Änderungen verloren.
+Die separaten Android- und Apple-Testansichten verwenden das Testpostfach von Alex. Nur im Browser kannst du die Person wechseln. Beim Beenden des App-Prozesses gehen alle Änderungen verloren.
 
 1. Wähle **Privat** oder **Arbeit**. Klappe die Themen mit dem Pfeil auf oder suche nach **August picks**.
 2. Beginne in **Drinks next week** einen Entwurf. Wähle unter Android **Neues Thema** oder auf Apple-Geräten das Stiftsymbol. Prüfe den Empfänger. Gib einen Namen und eine erste Nachricht ein und tippe auf **Senden**. In einer Gruppe sehen alle Mitglieder das Thema.

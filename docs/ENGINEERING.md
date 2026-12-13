@@ -12,16 +12,18 @@ The shared model computes each destination from the active profile and viewer’
 
 Draft order is local and independent of message IDs. Reopening a draft leaves its priority unchanged. Sending or clearing it reveals the next most recent draft. Sample drafts disappear on reload. Android launcher drafts survive process restart. Message order follows local arrival order, independent of the displayed clock. Recalled, locally deleted, pre-join and suppressed messages are ineligible. Closed conversations supply no draft or unread destination.
 
-The name shows `unread`, the total across all visible branches, including muted ones. `badgeUnread` omits muted branches. Hidden branches never contribute a count, draft indicator or destination. Android supports in-app alerts in the foreground. System notifications and a separately encrypted hidden store are still planned.
+The name shows `unread`, the total across all visible branches, including muted ones. `badgeUnread` omits muted branches. Hidden branches never contribute a count, draft indicator or destination. Android supports in-app alerts in the foreground. Optional periodic Android notifications use the filtered projection. A separately encrypted hidden store is still planned.
 
 ## Components and trust boundaries
+
+The [managed contract](../protocol/MANAGED.md) describes the connected clients, distinct from the in-memory demos below. The JVM client and Compose UI use serialized writes. The Swift peer uses an actor. The connected browser uses Web Crypto and IndexedDB. These implementations interoperate at the wire layer. KMP shares the original model and its tests. The connected clients still duplicate application rules. Keep common fixtures and cross-language integration tests as a compatibility gate.
 
 - `shared/src/commonMain` contains an in-memory Kotlin domain model. One Inbox object represents one profile. A direct chat requires an accepted request. A group has an owner. Invitations can be issued to the owner’s approved contacts. The invited person alone accepts or declines. Group membership never grants direct messaging rights. Each topic has a stable ID independent of its title. User-level state tracks drafts, unread markers, muted topics and local deletions.
 - `shared/src/jsMain` exposes the Kotlin model to the browser. The plain JavaScript client renders the selected view and delegates mutations to Kotlin. It does not open a transport. The sample people and profiles are intentionally accessible to the test harness.
 - `MobileSession` exposes a small native interface for profile selection, search, topic creation, per-topic mute, drafts and local text messages. The native sample inbox simulates only Alex. The browser has additional consent, group administration and message-management controls. Profile data is in memory.
-- `relay` is a separate Go module. It handles opaque bytes and mailbox tokens only. See its [operating guide](../relay/README.md) and [protocol](../protocol/README.md).
+- `relay` is a separate Go module. It handles ciphertext, admission records and delivery metadata. See [managed operations](../relay/OPERATIONS.md). See its [operating guide](../relay/README.md) and [protocol](../protocol/README.md).
 - `scripts/people.cjs` runs in Node, outside the app. It creates a private test relay and forwards ordered synthetic actions between isolated Chromium contexts. The temporary per-recipient test keys are known to the runner. This does not implement MLS.
-- `firmware/esp32p4` is an implementation brief for a separate, limited endpoint.
+- `firmware/esp32p4` contains the host-tested portable mailbox index and integration brief for an ESP-IDF endpoint.
 
 ## Tooling
 
@@ -68,7 +70,7 @@ SPRIGS_GO_TEST_RELAY="$PWD/build/interop/mobile-relay" ./gradlew :shared:jvmTest
 
 Use a Mac with JDK 17, Xcode, an iOS simulator SDK and XcodeGen. Run `scripts/apple-build.sh ios` or `scripts/apple-build.sh macos` from the repository root. These generate the Xcode project and build unsigned debug apps. For interactive testing, run `cd iosApp && xcodegen generate`, open `Messenger.xcodeproj` and choose the Messenger or MessengerMac scheme. Select a simulator or This Mac. Use your own identifiers and signing configuration for physical devices.
 
-Both targets use `iosApp/Sources` and the same SwiftUI navigation, search and topic editor. The iOS deployment target is 17.0 and the Mac target is 14.0. The Xcode build phase runs the Gradle wrapper to build the static MessagingCore framework. Desktop-specific menu commands, multiple-window state sharing, device linking and secure storage remain future work.
+Both targets use `iosApp/Sources` and the same SwiftUI connected inbox, topic selector and composer. The original sample remains in source. The iOS deployment target is 17.0 and the Mac target is 14.0. The Xcode build phase runs the Gradle wrapper to build the static MessagingCore framework. The new Keychain-backed store and adaptive navigation require validation with signed Apple builds. Desktop commands, Apple group handling, protected hidden items and background delivery remain future work.
 
 The workflow in `.github/workflows/native.yml` defines Android, iOS Simulator and macOS build checks. The macOS job also runs the shared scenarios on Kotlin/Native for the runner architecture. It requires a macOS runner. See the [platform plan](PLATFORMS.md) and [verification record](TESTING.md) for what has actually run.
 
@@ -94,6 +96,8 @@ The Kotlin peer is in `shared/src/jvmMain/kotlin/messaging/relay`. The Swift pee
 
 ## Browser
 
+The connected inbox is embedded in the Go binary under `relay/ui`. Use the [operator guide](../relay/OPERATIONS.md) to start it. The remainder of this section covers the separate offline demo.
+
 The sidebar groups direct chats under People and group chats under Groups. Requests appear above both. The sidebar and header use the same selection rules. The explicit Main row and topic rows always select their own branch. The disclosure arrow expands the list without marking messages as read. Below 741 CSS pixels the same navigation opens as a drawer. The conversation behind it is inert. Search matches visible names and branch titles in the active profile. Each action targets the selected chat ID and branch ID, including when several names are expanded.
 
 The static site in `build/web` contains the compiled core and presentation files. Serve only this directory over localhost or HTTPS. Browser source in `web` has no runtime package downloads, analytics, local persistence or real delivery. Keep test tools separate from a real build. The current content security policy deliberately blocks network requests from scripts. A real linked client needs an account-bound device key, audited crypto bindings and explicit origin and update protections.
@@ -112,7 +116,7 @@ The sidebar and browser tab share `web/mark.svg`. The iPhone Home Screen uses an
 inkscape web/mark.svg --export-area=-7:-7:47:47 --export-width=180 --export-height=180 --export-background=#f3f0e9 --export-background-opacity=1 --export-filename=web/apple-touch-icon.png
 ```
 
-Change `PRODUCT_NAME` in `shared/src/commonMain/kotlin/messaging/Prototype.kt`, run `python3 scripts/brand.py`, rebuild, and commit the generated Android and Apple labels. Browser branding reads the Kotlin value. Names allow letters, spaces, numbers and hyphens. The example package identifiers are placeholders. Pick stable production IDs before distributing the first signed build. Repository and documentation titles can change independently.
+Change `PRODUCT_NAME` in `shared/src/commonMain/kotlin/messaging/Prototype.kt`, run `python3 scripts/brand.py`, rebuild, and commit the generated Android and Apple labels. The offline demo reads the Kotlin value. The generator updates the managed client and operator page titles and copies the shared icon. Keep protocol labels stable for compatibility. Names allow letters, spaces, numbers and hyphens. The example package identifiers are placeholders. Pick stable production IDs before distributing the first signed build. Repository and documentation titles can change independently.
 
 Use semantic keys in `web/strings.js`, Android values folders and iOS Localizable.strings. Test English and German after changes. Browser language follows the browser initially and the globe toggles UI text. Content supplied by users is never translated. Extend the locale selector, pluralization and bidirectional layout checks before adding more locales. Localize the accessibility labels as well.
 

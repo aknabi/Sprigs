@@ -1,18 +1,25 @@
-# Sprigs · prototype
+# Sprigs · 0.3 alpha
 
 Select a person or group to resume your last draft, jump to the newest unread message or open **Main**, in that order. Each **topic** has its own history, draft and unread count. The project is organized for one Git repository with independent app, relay and firmware builds.
 
-**Use sample data only.** Android now starts with an empty inbox. Create a profile, invite someone, compare security codes and exchange encrypted messages through a local Go relay. Contacts, group chats, drafts and hidden items persist on that installation. The browser and Apple screens remain separate simulations. Security review and public deployment are pending.
+**Use sample data only.** Android, the connected browser and Swift transport exchange encrypted text over the Go relay. There is no global username directory. Each relationship starts with an invitation, a safety-code comparison and two approvals. The protocol is experimental and lacks forward secrecy. An independent audit, Apple platform validation and production infrastructure are outstanding.
+
+![The connected web client showing a test group and separate topics](docs/screens/connected.png)
 
 ## Start here
 
+- [Connected app guide](docs/CONNECTED.md) · [Running a personal or company relay](relay/OPERATIONS.md) · [Device and message protocol](protocol/MANAGED.md)
 - [Android quick start and browser demo](docs/USER-GUIDE.md) · [Deutsch](docs/BENUTZERHANDBUCH.md)
 - [Platform choices and release order](docs/PLATFORMS.md) · [Build plan](docs/PLAN.md) · [Technical guide](docs/ENGINEERING.md)
 - [First-party security audit](docs/SECURITY.md) · [Verification record](docs/TESTING.md)
-- [Development relay](relay/README.md) · [Mailbox protocol](protocol/README.md) · [ESP32-P4 plan](firmware/esp32p4/README.md)
+- [Development relay](relay/README.md) · [Mailbox protocol](protocol/README.md) · [ESP32-P4 component](firmware/esp32p4/README.md)
 - [Full product design](docs/Design.pdf) · [Editable design](docs/Design.docx)
 
-## Run in a browser
+## Run the connected client
+
+Use Bash, Go 1.24 or newer and OpenSSL. Run `scripts/mobile-relay.sh` from the repository root. Open [the local inbox](http://127.0.0.1:8789/ui/) in two separate browser profiles, or connect an Android emulator with `adb reverse tcp:8789 tcp:8789`. The app creates an independent identity per browser storage profile. Use **Connect** to exchange an invitation. The [operator guide](relay/OPERATIONS.md) covers private services, company sign-in, Docker and revocation.
+
+## Run the separate browser demo
 
 Use a JDK 21 installation, Node.js 22+, npm, Bash and Python 3. From the project root run
 
@@ -49,12 +56,12 @@ With the prerequisites above, run `bash scripts/relay-lab.sh android` for two in
 | Component | State |
 | --- | --- |
 | Shared Kotlin | Same scenarios verified on the JVM and Kotlin/JS |
-| Browser | Responsive English and German demo with test identities and two sample profiles |
-| Android | Keystore-backed profile, invitation approval, text, topics, owner-forwarded groups and local privacy controls. Hardware checks pending |
-| iOS and macOS | Shared SwiftUI source. Swift peer tested against Kotlin on Linux. Xcode builds and simulator checks pending |
-| Windows and Linux | Use the web demo. Native desktop clients deferred |
-| Go relay | Independent test spool, loopback HTTP. Linux container tested, cross-builds produced |
-| ESP32-P4 | Target specification and contract test only |
+| Browser | Web Crypto inbox, independent profiles, groups, topics, attachments and one optional Android topic link. A separate offline Kotlin demo remains |
+| Android | Keystore-backed profiles, multiple services, topics, owner-forwarded groups, media, transfer, silent hidden chats and optional periodic alerts. Hardware checks pending |
+| iOS and macOS | Connected SwiftUI direct chats and topics. Swift transport tested against Kotlin and Chromium on Linux. Xcode builds and Apple platform tests pending |
+| Windows and Linux | Use the connected browser. Native desktop clients deferred |
+| Go relay | Managed enrollment, sponsorship, operator UI, optional OIDC, SMTP, TLS and opaque file storage. Linux container tested, cross-builds produced |
+| ESP32-P4 | ESP-IDF queue component tested on Linux. Firmware, storage and radio integration pending |
 | Secure production delivery | Planned. See the [security gates](docs/SECURITY.md) |
 
 ## Git and identity

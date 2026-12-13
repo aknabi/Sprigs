@@ -1,12 +1,12 @@
 # Go development relay
 
-Run this as an independent test service. Go provides small standalone binaries for the target machines without a C dependency. Keep the protocol and its acceptance probe independent of the language. This service is **local development only**. Never connect real chats or expose it to the Internet. It has no TLS endpoint, production authentication, replication, media store, push gateway or abuse controls.
+**Start with [managed relay operations](OPERATIONS.md)** for Android, Apple and the connected browser. This independent Go module supports TLS, per-device membership, multiple enrollment methods, an operator console and temporary encrypted media. Keep it private and use synthetic data. The custom protocol and single-writer snapshots need further work before production.
 
 ## Android invitation mode
 
-From the repository root use `scripts/mobile-relay.sh` to build and start a private service on 127.0.0.1 port 8789. This opts into `-invites` and uses its own operator credential and data directory. It supports the [connected app protocol](../protocol/MOBILE.md). See the [Android setup](../docs/ENGINEERING.md#android) for device forwarding. Keep the service on loopback. The standalone defaults below apply without invitation mode.
+From the repository root use `scripts/mobile-relay.sh` to build and start a private service on 127.0.0.1 port 8789. This opts into `-managed -registration open,trusted` and uses its own operator credential and data directory. It supports the [connected app protocol](../protocol/MOBILE.md). See the [Android setup](../docs/ENGINEERING.md#android) for device forwarding. Keep the service on loopback. The standalone defaults below apply without invitation mode.
 
-## Local process
+## Local process for legacy protocol diagnostics
 
 From this directory with Go 1.24 or newer run
 
@@ -28,6 +28,7 @@ bash scripts/relay-build.sh
 mkdir -p build/docker/data
 cp build/bin/relay-linux-amd64 build/docker/relay
 cp relay/Dockerfile.binary build/docker/Dockerfile
+cat /usr/share/ca-certificates/mozilla/*.crt > build/docker/ca-certificates.crt
 docker build --network=none -t local-messaging-relay:dev build/docker
 bash scripts/container-smoke.sh
 ```
@@ -38,9 +39,9 @@ Use a dedicated build context containing only the binary, Dockerfile and empty d
 docker run --rm -e RELAY_ADMIN -p 127.0.0.1:8787:8787 -v dev-spool:/data local-messaging-relay:dev
 ```
 
-The service runs as UID 65532. Ensure the volume is writable by that user. The included image archive, if provided, loads with `docker load -i relay-linux-amd64-image.tar`. It targets Linux amd64 only.
+The service runs as UID 65532. Ensure the volume is writable by that user. The included image archive, if provided, loads with `docker load -i relay-linux-amd64-image.tar.gz`. It targets Linux amd64 only.
 
-## Operations and limits
+## Legacy diagnostic limits
 
 A single process owns a directory. It saves an atomic JSON snapshot to spool.json, hashes credentials and expires envelopes after seven days. It writes every change to disk. The queue holds 32 slots with 32 records each including acknowledged retry markers. There is no slot creation retry recovery. Lost tokens require administrative cleanup. These intentionally low limits are unsuitable for production traffic or flash devices. A restart is not a tested power-loss guarantee.
 

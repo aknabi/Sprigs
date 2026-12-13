@@ -1,6 +1,6 @@
 # Implementation plan
 
-The first product milestone is an encrypted two-person exchange across an iPhone and Android phone. The separate [relay test](../protocol/PAIR.md) has passed Android simulations and a Kotlin-to-Swift exchange on Linux. The Android launcher uses a [persistent connected inbox](../protocol/MOBILE.md). Apple and web still use sample data. Each stage below ends with an observable result. No calendar estimates are assumed.
+The first product milestone is an encrypted two-person exchange across an iPhone and Android phone. The separate [relay test](../protocol/PAIR.md) has passed Android simulations and a Kotlin-to-Swift exchange on Linux. The Android launcher uses a [persistent connected inbox](../protocol/MOBILE.md). The Swift transport and connected browser exchange encrypted messages. Native Apple screens still need a Mac. See [current evidence](TESTING.md). Each stage below ends with an observable result. No calendar estimates are assumed.
 
 | Order | Work and ownership | Completion gate |
 | --- | --- | --- |
@@ -25,6 +25,8 @@ The first product milestone is an encrypted two-person exchange across an iPhone
 - For hosting on GCP or DigitalOcean, start with a private VM, persistent storage, TLS and monitored backups once the development spool is replaced. Do not put an Internet-facing listener in front of this prototype.
 
 ## Feature priorities after the connected Android alpha
+
+These are release criteria. Alpha features already available are listed in the [user guide](CONNECTED.md).
 
 Keep first use to one display name. In the inbox, show people and groups. Offer invitations and group creation behind **+**, contact and topic controls behind the chat header, and settings under the user's initials. Explain permissions at the moment of use. Keep the relay picker in advanced settings.
 
