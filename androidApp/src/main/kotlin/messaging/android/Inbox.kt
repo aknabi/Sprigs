@@ -169,6 +169,7 @@ private fun Person(vm: ClientModel, c: Chat) {
             !c.joined -> stringResource(R.string.group_invite)
             preferred.draft.isNotBlank() -> stringResource(R.string.draft) + " · " + preferred.draft
             message == null -> stringResource(R.string.start_chat)
+            message.text.startsWith("sprigs://relay/") -> stringResource(R.string.relay_request)
             else ->
                 (if (recent.id == MAIN) "" else recent.title + " · ") +
                     (if (message.recalled) stringResource(R.string.recalled) else message.text)

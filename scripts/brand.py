@@ -9,3 +9,10 @@ if not re.fullmatch(r"[\w -]+",name):
 (root / "androidApp/src/main/res/values/brand.xml").write_text(
     f'<resources><string name="product_name" translatable="false">{name}</string></resources>\n')
 (root / "iosApp/Branding.xcconfig").write_text(f"PRODUCT_LABEL = {name}\n")
+for page in ('index.html', 'admin.html'):
+    path = root / 'relay/ui' / page
+    html = re.sub(r'(<(?:div|b) class="brand">(?:<img [^>]+>)?)[^<]+', lambda m:m.group(1)+name, path.read_text())
+    if page == 'index.html':
+        html = re.sub(r'<title>[^<]+</title>', f'<title>{name}</title>', html)
+    path.write_text(html)
+(root / 'relay/ui/mark.svg').write_bytes((root / 'web/mark.svg').read_bytes())

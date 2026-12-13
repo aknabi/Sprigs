@@ -38,3 +38,4 @@ jobs:
           curl --retry-connrefused --retry 5 --silent --fail -o /dev/null "$APP_URL"
           node scripts/ui-test.cjs
           node scripts/people.cjs
+          node scripts/connected.cjs

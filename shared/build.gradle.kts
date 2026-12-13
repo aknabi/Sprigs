@@ -13,6 +13,8 @@ kotlin {
 }
 
 tasks.withType<Test>().configureEach {
+    val swift = providers.environmentVariable("SPRIGS_SWIFT_PEER")
+    if (swift.isPresent) environment("SPRIGS_SWIFT_PEER", swift.get())
     val relay = providers.environmentVariable("SPRIGS_GO_TEST_RELAY")
     if (relay.isPresent) {
         environment("SPRIGS_GO_TEST_RELAY", relay.get())
