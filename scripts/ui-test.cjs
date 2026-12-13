@@ -1,0 +1,44 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM || '/usr/bin/chromium', args:['--no-sandbox']});
+ try{
+ const p=await browser.newPage({viewport:{width:1200,height:800},locale:'en-US'});
+ const errors=[];
+ p.on('pageerror',err=>errors.push(err.message));
+ p.setDefaultTimeout(2500);
+ await p.goto(process.env.APP_URL || 'http://127.0.0.1:3000/app/');
+ await p.screenshot({path:'build/desktop.png'});
+ assert.deepEqual(errors,[]);
+ const btn=name=>p.getByRole('button',{name,exact:true});
+ const click=name=>btn(name).click();
+ const tab=name=>p.locator('.tab').filter({hasText:name}).first().click();
+ await p.locator('#text').fill('Drinks draft');
+ await tab('Job hunting'); assert.equal(await p.locator('#text').inputValue(),'');
+ await tab('Drinks');assert.equal(await p.locator('#text').inputValue(),'Drinks draft');
+ await click('Send');await p.getByText('Drinks draft',{exact:false}).first().waitFor();
+ await click('New topic');await p.locator('[name=name]').fill('Hiking');await p.locator('[name=body]').fill('Saturday?');await p.locator('dialog .primary').click();
+ assert.equal(await p.locator('.tab.active').innerText(),'Hiking');
+ await click('Switch person');await p.locator('dialog [data-id=hans]').click();
+ assert.match(await p.locator('.conversation').innerText(),/Saturday/);
+ await p.locator('#text').fill('Yes!');await click('Send');
+ await p.locator('.bubble').filter({hasText:'Yes!'}).click();await click('Recall for everyone');await click('Confirm');
+ assert.match(await p.locator('.conversation').innerText(),/Message recalled/);
+ await click('Switch person');await p.locator('dialog [data-id=you]').click();
+ await click('New connection');await click('Accept');
+ assert.equal(await p.locator('.head h2').innerText(),'Jo Ellis');
+ await p.locator('.footer .flex').first().click();await click('Work');
+ assert.equal(await p.locator('.room').count(),1);
+ assert.doesNotMatch(await p.locator('.tabs').innerText(),/Hiking/);
+ await click('Deutsch');assert.equal(await p.locator('.tab.active').innerText(),'Allgemein');
+ await p.setViewportSize({width:390,height:844});await p.reload();
+ await p.screenshot({path:'build/mobile.png'});
+ await click('Chats');await p.locator('.room').first().click();await tab('Drinks');
+ await click('More');await p.locator('dialog [data-action=create]').click();await p.locator('[name=name]').fill('Main');await p.locator('[name=body]').fill('Hello');await p.locator('dialog .primary').click();
+ assert.ok(await p.locator('dialog .warn').innerText());await click('Close');
+ await p.locator('#text').fill('<img src=x>');await click('Send');
+ assert.equal(await p.locator('.conversation img').count(),0);
+ assert.deepEqual(errors,[]);
+ console.log('Desktop and mobile browser scenarios passed');
+ }finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});
