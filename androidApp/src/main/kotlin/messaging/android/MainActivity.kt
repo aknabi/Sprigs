@@ -5,10 +5,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.runtime.*
@@ -20,8 +24,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -29,8 +35,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import messaging.MobileSession
 import messaging.Conversation
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 
 private val paperColors = lightColorScheme(
     primary = Color(0xFFA2380A), onPrimary = Color.White,
@@ -59,9 +63,12 @@ class MainActivity : ComponentActivity() {
 class ChatModel : ViewModel() {
     val session = MobileSession()
     var expanded by mutableStateOf(false)
+    var query by mutableStateOf("")
+    var openTopics by mutableStateOf(setOf(session.chatId))
+    internal var topicForm by mutableStateOf<TopicForm?>(null)
     var chat by mutableStateOf(session.current())
     var branch by mutableStateOf(session.timeline())
-    var navigationId by mutableStateOf(session.navigationId)
+    var navigationId by mutableIntStateOf(session.navigationId)
     var error by mutableStateOf(false)
     fun sync() {
         chat = session.current()
@@ -71,13 +78,18 @@ class ChatModel : ViewModel() {
     }
     fun openChat(id: String, unreadOnly: Boolean = false) {
         if (unreadOnly) session.selectUnread(id) else session.selectChat(id)
+        showSelection()
+    }
+    fun showSelection() {
+        openTopics = openTopics + session.chatId
         expanded = true
+        query = ""
         sync()
     }
 }
 
 @Composable
-private fun NameRow(chat: Conversation, model: ChatModel, header: Boolean = false) {
+internal fun NameRow(chat: Conversation, model: ChatModel, header: Boolean = false) {
     val newest = stringResource(R.string.latest_unread)
     val action = when {
         chat.draftBranchId != null -> stringResource(R.string.resume_draft)
@@ -85,70 +97,103 @@ private fun NameRow(chat: Conversation, model: ChatModel, header: Boolean = fals
         else -> stringResource(R.string.open_main)
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { model.openChat(chat.id) }, modifier = Modifier.weight(1f)) {
+        TextButton(
+            onClick = { model.openChat(chat.id) }, modifier = Modifier.weight(1f),
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+        ) {
+            if (!header) {
+                val initials = chat.name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) }.uppercase()
+                Surface(Modifier.size(34.dp), shape = CircleShape,
+                    color = if (chat.owner == null) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.secondaryContainer) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(initials, style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.Serif)
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+            }
             Text(chat.name, Modifier.weight(1f).semantics { contentDescription = "${chat.name}, $action" },
                 style = if (header) MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif)
-                        else MaterialTheme.typography.labelLarge,
+                        else MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (chat.draftBranchId != null) Text("✎")
+            if (chat.draftBranchId != null) Icon(painterResource(R.drawable.draft), null, Modifier.size(16.dp))
         }
         if (chat.unread > 0) {
-            FilledTonalButton(onClick = { model.openChat(chat.id, unreadOnly = true) },
-                contentPadding = PaddingValues(horizontal = 12.dp)) {
-                Text(chat.unread.toString(), Modifier.semantics {
-                    contentDescription = "${chat.name}, ${chat.unread}, $newest"
-                })
+            IconButton(onClick = { model.openChat(chat.id, unreadOnly = true) }) {
+                Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                    Text(chat.unread.toString(), Modifier.padding(horizontal = 8.dp, vertical = 3.dp).semantics {
+                        contentDescription = "${chat.name}, ${chat.unread}, $newest"
+                    }, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+        if (!header && model.query.isBlank()) {
+            val open = chat.id in model.openTopics
+            val label = stringResource(if (open) R.string.hide_topics else R.string.show_topics)
+            IconButton(onClick = {
+                model.openTopics = if (open) model.openTopics - chat.id else model.openTopics + chat.id
+            }) {
+                Icon(painterResource(if (open) R.drawable.expand else R.drawable.arrow),
+                    "$label · ${chat.name}", Modifier.size(18.dp))
             }
         }
     }
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 private fun Demo(model: ChatModel = viewModel()) {
     val session=model.session
     val wide=calculatePaneScaffoldDirective(currentWindowAdaptiveInfo()).maxHorizontalPartitions > 1
     val chat=model.chat
     val branch=model.branch
     val navigationId = model.navigationId
+    val showDetail = wide || model.expanded
+    val form = model.topicForm
+    if (form != null) {
+        BackHandler { model.topicForm = null }
+        NewTopicScreen(model, form)
+        return
+    }
     BackHandler(enabled=!wide && model.expanded) { model.expanded=false }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().imePadding().padding(12.dp)) {
-            Text(session.productName,fontFamily=FontFamily.Serif,style=MaterialTheme.typography.headlineSmall)
-            Text(stringResource(R.string.sample))
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                for (key in listOf("personal","work")) {
-                    FilterChip(session.profile==key, onClick={
-                        session.switchProfile(key);model.expanded=false;model.sync()
-                    },label={Text(stringResource(if (key=="personal") R.string.personal else R.string.work))})
+            if (wide || !showDetail) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Image(painterResource(R.drawable.mark), null, Modifier.size(32.dp))
+                    Text(session.productName, fontFamily = FontFamily.Serif, style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.sample), style = MaterialTheme.typography.labelSmall)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (key in listOf("personal", "work")) {
+                        FilterChip(session.profile == key, onClick = {
+                            if (key != session.profile) {
+                                session.switchProfile(key)
+                                model.query = ""
+                                model.openTopics = setOf(session.chatId)
+                                model.expanded = false
+                                model.sync()
+                            }
+                        }, label = { Text(stringResource(if (key == "personal") R.string.personal else R.string.work)) })
+                    }
                 }
             }
             Row(Modifier.fillMaxSize()) {
                 if (wide || !model.expanded) {
-                    val contacts = session.conversations()
-                    LazyColumn(if(wide) Modifier.width(240.dp) else Modifier.fillMaxWidth()) {
-                        items(contacts,key={it.id}) { contact ->
-                            NameRow(contact, model)
-                        }
-                    }
+                    InboxList(model, if (wide) Modifier.width(304.dp) else Modifier.fillMaxWidth(), showDetail)
+                    if (wide) VerticalDivider(Modifier.padding(horizontal = 10.dp))
                 }
-                if (wide || model.expanded) {
+                if (showDetail) {
                     LaunchedEffect(chat.id,branch.id) { session.read(); model.sync() }
                     Column(Modifier.weight(1f)) {
-                        if (!wide) TextButton(onClick={model.expanded=false}) { Text(stringResource(R.string.back)) }
-                        NameRow(chat, model, header = true)
-                        LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                            items(chat.branches,key={it.id}) { tab ->
-                                FilterChip(tab.id==branch.id, onClick={session.selectBranch(tab.id);model.sync()},
-                                    label = {
-                                        val title = if (tab.id == "main") stringResource(R.string.main) else tab.title
-                                        val label = if (tab.unread > 0) "$title (${tab.unread})" else title
-                                        if (tab.draftOrder > 0) {
-                                            val draft = stringResource(R.string.draft)
-                                            Text("$label ✎", Modifier.semantics { contentDescription = "$label, $draft" })
-                                        } else Text(label)
-                                    })
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!wide) TextButton(onClick = { model.expanded = false }) {
+                                Text(stringResource(R.string.back))
                             }
+                            NameRow(chat, model, header = true)
                         }
+                        TopicActions(model)
+                        HorizontalDivider()
                         key(chat.id,branch.id) {
                             val list=rememberLazyListState()
                             LaunchedEffect(branch.entries.size, navigationId) {
@@ -156,7 +201,7 @@ private fun Demo(model: ChatModel = viewModel()) {
                                 if (index >= 0) list.scrollToItem(index)
                                 else if (branch.entries.isNotEmpty()) list.scrollToItem(branch.entries.lastIndex)
                             }
-                            LazyColumn(Modifier.weight(1f),state=list) {
+                            LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(vertical = 12.dp)) {
                                 items(branch.entries,key={it.id}) { entry ->
                                     Row(Modifier.fillMaxWidth().padding(4.dp),
                                         horizontalArrangement=if(entry.author=="you") Arrangement.End else Arrangement.Start) {
@@ -169,7 +214,14 @@ private fun Demo(model: ChatModel = viewModel()) {
                                             color = if (mine) colors.primaryContainer else colors.surfaceVariant,
                                             contentColor = if (mine) colors.onPrimaryContainer else colors.onSurfaceVariant
                                         ) {
-                                            Text(entry.body,Modifier.padding(12.dp))
+                                            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                                if (chat.owner != null && !mine) {
+                                                    Text(session.authorName(entry.author), style = MaterialTheme.typography.labelLarge)
+                                                }
+                                                Text(entry.body)
+                                                Text(entry.stamp, Modifier.align(Alignment.End), style = MaterialTheme.typography.labelSmall,
+                                                    color = LocalContentColor.current.copy(alpha = 0.8f))
+                                            }
                                         }
                                     }
                                 }
@@ -188,8 +240,8 @@ private fun Demo(model: ChatModel = viewModel()) {
                                 model.sync()
                             }, Modifier.weight(1f).focusRequester(focus),
                                 placeholder={Text(stringResource(R.string.message))},maxLines=4)
-                            TextButton(onClick={
-                                val sent=session.submit(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")))
+                            TextButton(enabled = editor.text.isNotBlank(), onClick={
+                                val sent=session.submit(nowStamp())
                                 if (sent) editor = TextFieldValue()
                                 model.sync();model.error=!sent
                             }) { Text(stringResource(R.string.send)) }

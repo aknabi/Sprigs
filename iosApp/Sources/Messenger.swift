@@ -20,6 +20,8 @@ struct InboxScreen: View {
     @StateObject private var model = LocalModel()
     @State private var invalid = false
     @State private var expanded = Set<String>()
+    @State private var query = ""
+    @State private var newTopic: TopicDestination?
     @State private var compact: NavigationSplitViewColumn = .sidebar
     @FocusState private var composerFocused: Bool
 
@@ -39,6 +41,7 @@ struct InboxScreen: View {
             else if unreadOnly { $0.selectUnread(key: id) }
             else { $0.selectChat(key: id) }
         }
+        query = ""
         expanded.insert(id)
         invalid = false
         compact = .detail
@@ -73,23 +76,14 @@ struct InboxScreen: View {
         }
     }
 
-    var body: some View {
-        let session = model.core
-        let chat = session.current()
-        let branch = session.timeline()
-        NavigationSplitView(preferredCompactColumn: $compact) {
-            List {
-                Picker("Inbox", selection: Binding(get: { session.profile }, set: { value in
-                    expanded.removeAll()
-                    model.update { $0.switchProfile(key: value) }
-                })) {
-                    Text("Personal").tag("personal")
-                    Text("Work").tag("work")
-                }.pickerStyle(.segmented)
-                Section("Sample data only") {
-                    ForEach(session.conversations(), id: \.id) { contact in
-                        HStack(spacing: 0) {
-                            nameButtons(contact)
+    @ViewBuilder private func section(_ title: LocalizedStringKey, matches: [ChatMatch]) -> some View {
+        if !matches.isEmpty {
+            Section(title) {
+                ForEach(matches, id: \.chat.id) { result in
+                    let contact = result.chat
+                    HStack(spacing: 0) {
+                        nameButtons(contact)
+                        if query.isEmpty {
                             Button {
                                 if expanded.contains(contact.id) { expanded.remove(contact.id) }
                                 else { expanded.insert(contact.id) }
@@ -101,30 +95,59 @@ struct InboxScreen: View {
                             .accessibilityLabel(expanded.contains(contact.id) ? Text("Hide topics") : Text("Show topics"))
                             .accessibilityValue(Text(contact.name))
                         }
-                        .buttonStyle(.borderless)
-                        if expanded.contains(contact.id) {
-                            ForEach(contact.branches, id: \.id) { item in
-                                Button {
-                                    openChat(contact.id, branchID: item.id)
-                                } label: {
-                                    HStack {
-                                        Text(item.id == "main" ? String(localized: "Main") : item.title)
-                                        if item.draftOrder > 0 {
-                                            Image(systemName: "pencil").accessibilityLabel("Draft")
-                                        }
-                                        Spacer()
-                                        if item.unread > 0 { Text(String(item.unread)).font(.caption) }
-                                        if chat.id == contact.id && item.id == branch.id {
-                                            Image(systemName: "checkmark")
-                                        }
+                    }
+                    .buttonStyle(.borderless)
+                    if !query.isEmpty || expanded.contains(contact.id) {
+                        ForEach(result.branches, id: \.id) { item in
+                            Button {
+                                openChat(contact.id, branchID: item.id)
+                            } label: {
+                                HStack {
+                                    Text(item.id == "main" ? String(localized: "Main") : item.title)
+                                    if item.draftOrder > 0 {
+                                        Image(systemName: "pencil").accessibilityLabel("Draft")
                                     }
-                                    .padding(.leading)
+                                    if item.muted {
+                                        Image(systemName: "bell.slash").accessibilityLabel("Muted")
+                                    }
+                                    Spacer()
+                                    if item.unread > 0 { Text(String(item.unread)).font(.caption) }
+                                    if model.core.chatId == contact.id && model.core.branchId == item.id {
+                                        Image(systemName: "checkmark")
+                                    }
                                 }
+                                .padding(.leading)
                             }
                         }
                     }
                 }
-            }.navigationTitle(session.productName)
+            }
+        }
+    }
+
+    var body: some View {
+        let session = model.core
+        let chat = session.current()
+        let branch = session.timeline()
+        let matches = session.search(query: query, mainLabel: String(localized: "Main"))
+        NavigationSplitView(preferredCompactColumn: $compact) {
+            List {
+                Picker("Inbox", selection: Binding(get: { session.profile }, set: { value in
+                    expanded.removeAll()
+                    query = ""
+                    invalid = false
+                    model.update { $0.switchProfile(key: value) }
+                })) {
+                    Text("Personal").tag("personal")
+                    Text("Work").tag("work")
+                }.pickerStyle(.segmented)
+                Text("Sample data only").font(.caption).foregroundStyle(.secondary)
+                section("People", matches: matches.filter { $0.chat.owner == nil })
+                section("Groups", matches: matches.filter { $0.chat.owner != nil })
+                if matches.isEmpty { Text("No matches") }
+            }
+            .navigationTitle(session.productName)
+            .searchable(text: $query, prompt: "Search chats and topics")
         } detail: {
             VStack {
                 HStack { nameButtons(chat) }
@@ -134,7 +157,13 @@ struct InboxScreen: View {
                         LazyVStack(spacing: 10) {
                             ForEach(branch.entries, id: \.id) { entry in
                                 let mine = entry.author == "you"
-                                Text(entry.body)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    if chat.owner != nil && !mine {
+                                        Text(session.authorName(key: entry.author)).font(.caption.bold())
+                                    }
+                                    Text(entry.body)
+                                    Text(entry.stamp).font(.caption2)
+                                }
                                     .padding(12)
                                     .foregroundStyle(mine ? Color.white : Color.primary)
                                     .background(mine ? sent : received, in: RoundedRectangle(cornerRadius: 12))
@@ -167,9 +196,45 @@ struct InboxScreen: View {
             .padding()
             .id(chat.id + "/" + branch.id)
             .navigationTitle(branch.id == "main" ? String(localized: "Main") : branch.title)
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem {
+                    Button {
+                        model.update { $0.toggleMute() }
+                    } label: {
+                        Label(branch.muted ? String(localized: "Unmute") : String(localized: "Mute"),
+                              systemImage: branch.muted ? "bell.slash" : "bell")
+                    }
+                }
+                ToolbarItem {
+                    Button {
+                        newTopic = TopicDestination(chat: chat)
+                    } label: {
+                        Label("New topic", systemImage: "square.and.pencil")
+                    }
+                }
+            }
             .onAppear { model.update { $0.read() } }
         }
         .tint(accent)
+        .sheet(item: $newTopic) { target in
+            NewTopic(chat: target.chat) { title, message in
+                var created = false
+                model.update {
+                    created = $0.createTopic(expectedChat: target.id, title: title,
+                        mainLabel: String(localized: "Main"), message: message,
+                        stamp: Date.now.formatted(date: .omitted, time: .shortened))
+                }
+                if created {
+                    expanded.insert(target.id)
+                    query = ""
+                    invalid = false
+                    compact = .detail
+                }
+                return created
+            }
+        }
     }
 }

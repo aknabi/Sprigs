@@ -16,7 +16,7 @@ The name shows `unread`, the total across all visible branches, including muted 
 
 - `shared/src/commonMain` contains an in-memory Kotlin domain model. One Inbox object represents one profile. A direct chat requires an accepted request. A group has an owner. Invitations can be issued to the owner’s approved contacts. The invited person alone accepts or declines. Group membership never grants direct messaging rights. Each topic has a stable ID independent of its title. User-level state tracks drafts, unread markers, muted topics and local deletions.
 - `shared/src/jsMain` exposes the Kotlin model to the browser. The plain JavaScript client renders the selected view and delegates mutations to Kotlin. It does not open a transport. The sample people and profiles are intentionally accessible to the test harness.
-- `MobileSession` exposes a small native interface for profile selection, existing threads, reading and sending sample texts. Native screens currently simulate only Alex. Profile data is in memory. Desktop and browser controls are ahead of mobile.
+- `MobileSession` exposes a small native interface for profile selection, search, topic creation, per-topic mute, drafts and local text messages. Native screens simulate only Alex. The browser has additional consent, group administration and message-management controls. Profile data is in memory.
 - `relay` is a separate Go module. It handles opaque bytes and mailbox tokens only. See its [operating guide](../relay/README.md) and [protocol](../protocol/README.md).
 - `scripts/people.cjs` runs in Node, outside the app. It creates a private test relay and forwards ordered synthetic actions between isolated Chromium contexts. The temporary per-recipient test keys are known to the runner. This does not implement MLS.
 - `firmware/esp32p4` is an implementation brief for a separate, limited endpoint.
@@ -27,11 +27,23 @@ The verified development path uses Java 21, Node, npm, Python 3, Go 1.27.5 and L
 
 ### Android
 
-Start with Gradle 8.13, Android SDK 36 and a compatible Android Studio. Use `gradle -Pandroid :androidApp:assembleDebug` from the root. The optional module is enabled with the android property. The Compose starter uses the adaptive pane directive, with a window-aware contact list and row of topics. Move to the complete navigation scaffold in the design for production foldable handling. Validate resize continuity, process restoration and accessibility on physical hardware. This build path has not run in the current Linux workspace.
+Use JDK 17, Android SDK 36, Build Tools 35.0.0 and the included Gradle wrapper. Set `ANDROID_HOME` to the SDK directory. The Android app consumes the JVM variant of the pure Kotlin core. The project property enables the optional Android app module.
 
-### iOS
+```sh
+./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
+```
 
-Use macOS, Xcode, XcodeGen, Gradle and the iOS simulator SDK. Run `python3 scripts/brand.py`, then `cd iosApp && xcodegen generate`. Open Messenger.xcodeproj and build the Messenger target. Its prebuild phase invokes the shared framework Gradle task. Xcode must have Gradle and Java on its PATH. Configure your own identifiers and signing before hardware builds. Check the generated Swift interface against the pinned Kotlin version. This has not been compiled on macOS.
+The generated APK is `androidApp/build/outputs/apk/debug/androidApp-debug.apk`. On a development device with debugging enabled, install with `adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk`. The prototype package ID is `org.example.messaging.preview`. Never distribute a debug build as a secure service. Test data stays in memory. The app requests no Internet permission.
+
+Compose selects a single pane or a two-pane inbox using Material 3 Adaptive. A ViewModel retains navigation and unfinished text across configuration changes. New topic forms check the original chat ID before sending. The launcher mark uses a vector resource derived from the browser logo. Test hinge occlusion, font scaling, rotation and process death separately.
+
+### iOS and macOS
+
+Use a Mac with JDK 17, Xcode, an iOS simulator SDK and XcodeGen. Run `scripts/apple-build.sh ios` or `scripts/apple-build.sh macos` from the repository root. These generate the Xcode project and build unsigned debug apps. For interactive testing, run `cd iosApp && xcodegen generate`, open `Messenger.xcodeproj` and choose the Messenger or MessengerMac scheme. Select a simulator or This Mac. Use your own identifiers and signing configuration for physical devices.
+
+Both targets use `iosApp/Sources` and the same SwiftUI navigation, search and topic editor. The iOS deployment target is 17.0 and the Mac target is 14.0. The Xcode build phase runs the Gradle wrapper to build the static MessagingCore framework. Desktop-specific menu commands, multiple-window state sharing, device linking and secure storage remain future work.
+
+The workflow in `.github/workflows/native.yml` defines Android, iOS Simulator and macOS build checks. The macOS job also runs the shared scenarios on Kotlin/Native for the runner architecture. It requires a macOS runner. See the [platform plan](PLATFORMS.md) and [verification record](TESTING.md) for what has actually run.
 
 ### Browser
 
@@ -53,7 +65,7 @@ The sidebar and browser tab share `web/mark.svg`. The iPhone Home Screen uses an
 inkscape web/mark.svg --export-area=-7:-7:47:47 --export-width=180 --export-height=180 --export-background=#f3f0e9 --export-background-opacity=1 --export-filename=web/apple-touch-icon.png
 ```
 
-Change `PRODUCT_NAME` in `shared/src/commonMain/kotlin/messaging/Prototype.kt`, run `python3 scripts/brand.py`, rebuild, and commit the generated Android and iOS labels. Browser branding reads the Kotlin value. Names allow letters, spaces, numbers and hyphens. The example package identifiers are placeholders. Pick stable production IDs before distributing the first signed build. Repository and documentation titles can change independently.
+Change `PRODUCT_NAME` in `shared/src/commonMain/kotlin/messaging/Prototype.kt`, run `python3 scripts/brand.py`, rebuild, and commit the generated Android and Apple labels. Browser branding reads the Kotlin value. Names allow letters, spaces, numbers and hyphens. The example package identifiers are placeholders. Pick stable production IDs before distributing the first signed build. Repository and documentation titles can change independently.
 
 Use semantic keys in `web/strings.js`, Android values folders and iOS Localizable.strings. Test English and German after changes. Browser language follows the browser initially and the globe toggles UI text. Content supplied by users is never translated. Extend the locale selector, pluralization and bidirectional layout checks before adding more locales. Localize the accessibility labels as well.
 

@@ -7,7 +7,7 @@ Select a person or group to resume your last draft, jump to the newest unread me
 ## Start here
 
 - [Try the demo](docs/USER-GUIDE.md) · [Deutsch](docs/BENUTZERHANDBUCH.md)
-- [Build plan](docs/PLAN.md) · [Technical guide](docs/ENGINEERING.md)
+- [Platform choices and release order](docs/PLATFORMS.md) · [Build plan](docs/PLAN.md) · [Technical guide](docs/ENGINEERING.md)
 - [First-party security audit](docs/SECURITY.md) · [Verification record](docs/TESTING.md)
 - [Development relay](relay/README.md) · [Mailbox protocol](protocol/README.md) · [ESP32-P4 plan](firmware/esp32p4/README.md)
 - [Full product design](docs/Design.pdf) · [Editable design](docs/Design.docx)
@@ -25,13 +25,26 @@ python3 -m http.server 3000 --bind 127.0.0.1 --directory build/web
 
 Open [the local app](http://127.0.0.1:3000/). Use localhost or HTTPS for the browser UUID API. The browser build uses a pinned Kotlin compiler and the common Kotlin sources. No Android SDK, Xcode or relay is required for this demo.
 
+## Run the native demos
+
+Use JDK 17 and the checked-in Gradle 8.13 wrapper. Android needs SDK 36 and Build Tools 35.0.0. The Apple builds need a Mac with Xcode and XcodeGen. See [native setup](docs/ENGINEERING.md#android) and the [demo walkthrough](docs/USER-GUIDE.md#native-demo).
+
+```sh
+./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
+# On macOS, build the iOS simulator app and optional Mac target
+scripts/apple-build.sh ios
+scripts/apple-build.sh macos
+```
+
 ## What runs
 
 | Component | State |
 | --- | --- |
-| Shared Kotlin | JVM scenario tests and browser build verified |
+| Shared Kotlin | Same scenarios verified on the JVM and Kotlin/JS |
 | Browser | Responsive English and German demo with test identities and two sample profiles |
-| Android and iOS | Compose and SwiftUI starter sources. Native SDK builds and device testing outstanding |
+| Android | Compose debug APK and local Robolectric tests verified. Hardware checks pending |
+| iOS and macOS | Shared SwiftUI source and XcodeGen build targets. Apple builds unverified |
+| Windows and Linux | Use the web demo. Native desktop clients deferred |
 | Go relay | Independent test spool, loopback HTTP. Linux container tested, cross-builds produced |
 | ESP32-P4 | Target specification and contract test only |
 | Secure production delivery | Planned. See the [security gates](docs/SECURITY.md) |

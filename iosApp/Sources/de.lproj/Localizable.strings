@@ -12,3 +12,17 @@
 "Resume draft" = "Entwurf fortsetzen";
 "Newest unread message" = "Neueste ungelesene Nachricht";
 "Draft" = "Entwurf";
+"People" = "Personen";
+"Groups" = "Gruppen";
+"Search chats and topics" = "Chats und Themen suchen";
+"No matches" = "Keine Treffer";
+"New topic" = "Neues Thema";
+"Topic name" = "Name des Themas";
+"First message" = "Erste Nachricht";
+"Cancel" = "Abbrechen";
+"Choose a name other than Main (1–64 characters) and enter a message up to 16 KiB." = "Wähle einen Namen außer Allgemein oder Main (1–64 Zeichen) und gib eine Nachricht mit bis zu 16 KiB ein.";
+"Mute" = "Stummschalten";
+"Unmute" = "Stummschaltung aufheben";
+"Muted" = "Stumm";
+"Everyone in this group will see the topic and message." = "Alle in dieser Gruppe sehen das Thema und die Nachricht.";
+"Send to" = "Senden an";

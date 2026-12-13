@@ -1,0 +1,45 @@
+name: Native clients
+on:
+  push:
+    paths: ['androidApp/**', 'iosApp/**', 'shared/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', '.github/workflows/native.yml']
+  pull_request:
+    paths: ['androidApp/**', 'iosApp/**', 'shared/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', '.github/workflows/native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - run: ./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
+  apple:
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [ios, macos]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: command -v xcodegen || brew install xcodegen
+      - run: scripts/apple-build.sh ${{ matrix.target }}
+      - name: Run common scenarios on Kotlin/Native
+        if: matrix.target == 'macos'
+        run: |
+          case "$(uname -m)" in
+            arm64) ./gradlew :shared:macosArm64Test ;;
+            x86_64) ./gradlew :shared:macosX64Test ;;
+          esac

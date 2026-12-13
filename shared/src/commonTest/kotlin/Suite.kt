@@ -5,7 +5,7 @@ private fun rejects(block: () -> Unit) {
     error("Expected the operation to be denied")
 }
 
-fun main() {
+internal fun runScenarios() {
     var count = 0
     fun scenario(label: String, test: Inbox.() -> Unit) {
         Inbox("p",listOf(Person("a","A"),Person("b","B"),Person("c","C"))).test()
@@ -231,6 +231,54 @@ fun main() {
         check(mobile.timeline().draft=="hello")
         check(mobile.submit("11:30") && !mobile.submit("11:31"))
         check(mobile.timeline().entries.last().body=="hello")
+    }
+    scenario("native creation sends the first message to the selected person or group only") {
+        val mobile = MobileSession()
+        val chats = mobile.conversations()
+        for (chat in listOf(chats.first(), chats.first { it.owner != null })) {
+            mobile.openBranch(chat.id, "main")
+            mobile.edit("Keep this draft")
+            check(mobile.createTopic(chat.id, "  Weekend  ", "Main", chat.name, "16:04"))
+            check(mobile.timeline().title == "Weekend")
+            check(mobile.timeline().entries.single().body == chat.name)
+            check(mobile.current().branches.first().draft == "Keep this draft")
+            check(mobile.current().branches.size == chat.branches.size + 1)
+            mobile.toggleMute()
+            check(mobile.timeline().muted && !mobile.current().branches.first().muted)
+        }
+        check(mobile.search("weekend", "Main").size == 2)
+    }
+    scenario("invalid or stale topic forms preserve drafts and never create an empty topic") {
+        val mobile = MobileSession()
+        val id = mobile.chatId
+        mobile.edit("Unsent")
+        val before = mobile.conversations()
+        for (title in listOf(" ", "Main", " ALLGEMEIN ", "a".repeat(65))) {
+            check(!mobile.createTopic(id, title, "Allgemein", "First", ""))
+        }
+        for (body in listOf(" ", "é".repeat(8193))) {
+            check(!mobile.createTopic(id, "Dinner", "Main", body, ""))
+        }
+        mobile.selectChat(before.last().id)
+        check(!mobile.createTopic(id, "Dinner", "Main", "Wrong recipient", ""))
+        check(mobile.conversations() == before)
+        mobile.switchProfile("work")
+        check(!mobile.createTopic(id, "Dinner", "Main", "Wrong inbox", ""))
+    }
+    scenario("native search narrows topic rows while keeping full unread totals and destinations") {
+        val mobile = MobileSession()
+        val chat = mobile.current()
+        val match = mobile.search(" DRINKS ", "Main").single()
+        check(match.branches.single().title == "Drinks next week")
+        check(match.chat.unread == chat.unread && match.chat.preferredBranchId == chat.preferredBranchId)
+        check(mobile.search("Weber", "Main").single().branches == chat.branches)
+        check(mobile.search("allgemein", "Allgemein").all { it.branches.single().id == "main" })
+        check(mobile.search("August", "Main").single().chat.name == "Book club")
+        mobile.toggleMute()
+        check(mobile.current().unread == chat.unread)
+        check(mobile.current().badgeUnread == chat.badgeUnread - chat.branches.first().unread)
+        mobile.switchProfile("work")
+        check(mobile.search("Drinks", "Main").isEmpty())
     }
     println("$count scenarios passed")
 }

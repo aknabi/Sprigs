@@ -11,4 +11,20 @@
 <string name="resume_draft">Entwurf fortsetzen</string>
 <string name="latest_unread">Neueste ungelesene Nachricht</string>
 <string name="draft">Entwurf</string>
+<string name="people">Personen</string>
+<string name="groups">Gruppen</string>
+<string name="search">Chats und Themen suchen</string>
+<string name="empty_search">Keine Treffer</string>
+<string name="new_topic">Neues Thema</string>
+<string name="topic_title">Name des Themas</string>
+<string name="first_message">Erste Nachricht</string>
+<string name="cancel">Abbrechen</string>
+<string name="topic_error">Wähle einen Namen außer Allgemein oder Main (1–64 Zeichen) und gib eine Nachricht mit bis zu 16 KiB ein.</string>
+<string name="mute">Stummschalten</string>
+<string name="unmute">Stummschaltung aufheben</string>
+<string name="muted">Stumm</string>
+<string name="group_audience">Alle in dieser Gruppe sehen das Thema und die Nachricht.</string>
+<string name="audience">Senden an</string>
+<string name="show_topics">Themen anzeigen</string>
+<string name="hide_topics">Themen ausblenden</string>
 </resources>

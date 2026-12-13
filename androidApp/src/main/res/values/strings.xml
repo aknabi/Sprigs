@@ -11,4 +11,20 @@
 <string name="resume_draft">Resume draft</string>
 <string name="latest_unread">Newest unread message</string>
 <string name="draft">Draft</string>
+<string name="people">People</string>
+<string name="groups">Groups</string>
+<string name="search">Search chats and topics</string>
+<string name="empty_search">No matches</string>
+<string name="new_topic">New topic</string>
+<string name="topic_title">Topic name</string>
+<string name="first_message">First message</string>
+<string name="cancel">Cancel</string>
+<string name="topic_error">Choose a name other than Main (1–64 characters) and enter a message up to 16 KiB.</string>
+<string name="mute">Mute</string>
+<string name="unmute">Unmute</string>
+<string name="muted">Muted</string>
+<string name="group_audience">Everyone in this group will see the topic and message.</string>
+<string name="audience">Send to</string>
+<string name="show_topics">Show topics</string>
+<string name="hide_topics">Hide topics</string>
 </resources>

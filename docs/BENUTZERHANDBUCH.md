@@ -35,3 +35,11 @@ Jede Person oder Gruppe steht nur einmal in der Chatliste. **Allgemein** ist fü
 Tippe auf eine Nachricht, um sie für dich zu löschen. Eigene Nachrichten kannst du verschieben oder zurückrufen. In einem direkten Chat sperrt **Kontakt blockieren** in dieser Demo auch gemeinsame Gruppen. Die Demo-Einstellungen trennen Privat und Arbeit. Über das Globussymbol wechselst du die Sprache.
 
 Biometrie, versteckte Chats, echte Benachrichtigungen, Medien und Ende-zu-Ende-Verschlüsselung sind geplant. Diese Demo bietet dafür noch keinen Schutz.
+
+## Native Demo
+
+Die Android-App und der Apple-Quellcode verwenden das Testpostfach von Alex. Nur im Browser kannst du die Person wechseln. Beim Beenden des App-Prozesses gehen alle Änderungen verloren.
+
+1. Wähle **Privat** oder **Arbeit**. Klappe die Themen mit dem Pfeil auf oder suche nach **August picks**.
+2. Beginne in **Drinks next week** einen Entwurf. Wähle unter Android **Neues Thema** oder auf Apple-Geräten das Stiftsymbol. Prüfe den Empfänger. Gib einen Namen und eine erste Nachricht ein und tippe auf **Senden**. In einer Gruppe sehen alle Mitglieder das Thema.
+3. Mit der Glocke schaltest du das Gespräch stumm. Der Name führt zum letzten Entwurf, die Zahl daneben zur neuesten ungelesenen Nachricht.

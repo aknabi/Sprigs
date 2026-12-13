@@ -7,11 +7,15 @@ The first product milestone is an encrypted two-person exchange across an iPhone
 | 0 · Prototype | Shared Kotlin, browser, test identities, local Go spool and scripted scenarios. Implemented for simulation. | Reproduce the [test record](TESTING.md) on a clean checkout. |
 | 1 · Platform feasibility | Mobile developers compile the SwiftUI and Compose shells, pin Gradle and SDK versions and integrate a reviewed MLS candidate on supported architectures. Security engineering verifies licenses, key storage, enrollment and crash-safe state transactions. | Two physical phones establish a verified two-member group, restart and continue without key reuse. A failed unlock never opens history. |
 | 2 · Real delivery | Relay team replaces the snapshot spool with a transactional store. Add TLS, scoped provisioning, retention, throttling, idempotent retries, crash tests and safe telemetry. App team implements signed single-use invitations, separate profiles and independent provider selection. | Verify an offline round-trip across two providers. Remove a peer during retries. No work data reaches a public fallback, including attachments. |
-| 3 · Topics and consent | Port topic actions, drafts, search and unread rules to native shells. Persist event IDs, handle out-of-order events and add an owner-controlled membership log. Group members need no direct connection. | Owner invites Jo while Mina is offline. Jo joins, sees topic names and future messages only. Jo can chat privately with Hans only after separate consent. Remove Jo and rotate keys. |
+| 3 · Topics and consent | Extend the native topic, draft, search and unread flows to connected devices. Persist event IDs, handle out-of-order events and add an owner-controlled membership log. Group members need no direct connection. | Owner invites Jo while Mina is offline. Jo joins, sees topic names and future messages only. Jo can chat privately with Hans only after separate consent. Remove Jo and rotate keys. |
 | 4 · Browser security | Make the browser a supported endpoint. Decide device linking and revocation, per-origin keys, client updates and protection from compromised hosting. Share protocol fixtures and business rules. | A linked browser can be revoked, requires local authorization and cannot recover expired keys. Threat model and independent review accepted before real use. |
 | 5 · Privacy and notifications | Implement biometric unlock, optional password, isolated hidden store and dual PINs. Verify identical decoy and empty screens. Honor the absolute silence rule. | No alerts, counts, watch or media details from hidden content. No hidden data after changing windows or switching accounts. Document metadata and coercion limitations. |
 | 6 · Media and usability | Encrypted file store, camera, selected media and files, voice notes with review. Native foldable tests, keyboard navigation, Dynamic Type, TalkBack, VoiceOver and localization. | Interrupt transfers, cancel uploads and verify expiry, recall and scoped media access. Run in compact, wide and split windows. |
 | 7 · Release candidate | Commission independent protocol, client, relay and dependency review. Close release blockers, validate operational restoration and incident response. | Sign-off on all critical and high findings and repeatable recovery tests. Begin a small opt-in pilot only then. |
+
+## Platform rollout
+
+[Platform choices and release order](PLATFORMS.md) records how a single KMP repository can cover all six platforms. Develop iOS and Android together, keep the Kotlin/JS demo running and validate the Mac target against the same SwiftUI source. Add linked-device support after the two-phone milestone. Windows and Linux use the web app initially.
 
 ## Separate workstreams
 
@@ -22,7 +26,7 @@ The first product milestone is an encrypted two-person exchange across an iPhone
 
 ## Next engineering tasks
 
-1. Reproduce the native builds on macOS and Android SDK runners. Add target-specific CI and signed simulator fixtures.
+1. Run the native CI workflow on a Mac and Linux runner. Verify the iPhone simulator and Mac targets, then test on real iOS and Android hardware.
 2. Select an MLS library against cross-platform compatibility, maintained releases, storage transactions, review history and licensing. Reject candidates that cannot survive a forced restart without rolling back state.
 3. Replace the simulated actor selector with per-device credentials. Define authenticated event and invitation schemas, persistent replay protection and a test transport that can reorder messages.
 4. Implement a relay-backed encrypted round-trip between separate devices before investing in cosmetic polish. Keep a test-mode build that cannot point at a real inbox.

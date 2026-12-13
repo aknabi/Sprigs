@@ -43,6 +43,15 @@ Choose **New topic** under a name in the sidebar or from **More**. Name it, writ
 - From a private conversation, **More → Block contact** closes that conversation and freezes shared groups in the demo. Refresh to reset.
 - **Demo settings** switches between Personal and Work. The work inbox contains a separate conversation with Hans. The globe changes the interface between English and German. Messages and names stay as written.
 
+## Native demo
+
+The Android debug app and the Apple source use Alex’s sample inbox. Only the browser demo lets you switch people. Closing the app process resets all messages and drafts.
+
+1. Choose **Personal** or **Work**. Expand a person or group with the arrow, or search for a topic such as **August picks**. A wide window can show the inbox and messages together.
+2. Open **Drinks next week**. Type an unfinished reply. Select **New topic** on Android or the compose icon on Apple. Check the recipient, enter a topic name and a first message, then tap **Send**. The first message creates the topic. In a group, everyone in the group shares it.
+3. Tap the bell to mute the conversation. Tap the person’s name to return to the previous draft. Tap the unread number to catch up without sending the draft.
+4. Use **Chats** on an Android phone to return to the inbox. On Apple use the sidebar or the system Back control.
+
 ## What to expect
 
 The prototype has no biometric lock, hidden PINs, real notifications, camera, audio, file sharing, verified identity or end-to-end encryption yet. The separate design document describes those planned features. Do not treat this build as a private messenger. The mobile app source is an early starting point and has fewer screens than the browser.

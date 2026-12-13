@@ -12,3 +12,17 @@
 "Resume draft" = "Resume draft";
 "Newest unread message" = "Newest unread message";
 "Draft" = "Draft";
+"People" = "People";
+"Groups" = "Groups";
+"Search chats and topics" = "Search chats and topics";
+"No matches" = "No matches";
+"New topic" = "New topic";
+"Topic name" = "Topic name";
+"First message" = "First message";
+"Cancel" = "Cancel";
+"Choose a name other than Main (1–64 characters) and enter a message up to 16 KiB." = "Choose a name other than Main (1–64 characters) and enter a message up to 16 KiB.";
+"Mute" = "Mute";
+"Unmute" = "Unmute";
+"Muted" = "Muted";
+"Everyone in this group will see the topic and message." = "Everyone in this group will see the topic and message.";
+"Send to" = "Send to";

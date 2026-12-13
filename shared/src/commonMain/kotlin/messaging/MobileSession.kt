@@ -1,5 +1,7 @@
 package messaging
 
+data class ChatMatch(val chat: Conversation, val branches: List<Timeline>)
+
 // Narrow synchronous interface for the first native screens. Each screen keeps a
 // single session through layout changes. Production storage must use async events.
 class MobileSession {
@@ -18,6 +20,19 @@ class MobileSession {
     var navigationId: Int = 0
         private set
     fun conversations(): List<Conversation> = inbox.conversations("you")
+    // Keep only visible matches. Navigation and totals still use the full conversation.
+    fun search(query: String, mainLabel: String): List<ChatMatch> {
+        val term = query.trim()
+        return conversations().mapNotNull { chat ->
+            val matches = if (term.isEmpty() || chat.name.contains(term, ignoreCase = true)) {
+                chat.branches
+            } else chat.branches.filter {
+                val title = if (it.id == "main") mainLabel else it.title
+                title.contains(term, ignoreCase = true)
+            }
+            if (matches.isEmpty()) null else ChatMatch(chat, matches)
+        }
+    }
     fun current(): Conversation = conversations().first { it.id == chatId }
     fun timeline(): Timeline = current().branches.first { it.id == branchId }
     fun switchProfile(key: String) {
@@ -45,6 +60,19 @@ class MobileSession {
         select(conversations().find { it.id == chat } ?: return, branch)
     }
     fun selectBranch(key: String) = select(current(), key)
+    fun toggleMute() = inbox.toggleMute("you", chatId, branchId)
+    fun authorName(key: String) = inbox.name(key)
+    fun createTopic(expectedChat: String, title: String, mainLabel: String, message: String, stamp: String): Boolean {
+        // A form opened for a different person, group or profile must never send here.
+        if (chatId != expectedChat || title.trim().equals(mainLabel, ignoreCase = true)) return false
+        val created = try {
+            inbox.startTopic("you", chatId, title, message, stamp)
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        selectBranch(created)
+        return true
+    }
     fun read() { inbox.read("you",chatId,branchId) }
     fun edit(text:String) { inbox.draft("you",chatId,branchId,text) }
     fun submit(stamp:String):Boolean {
