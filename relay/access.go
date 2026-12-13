@@ -10,7 +10,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"net/mail"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,27 +18,33 @@ import (
 // Admission and message delivery share a lock. A revocation applies to the next
 // operation on an existing mailbox, including an upload waiting for its body.
 type member struct {
-	Name    string `json:"name"`
-	State   string `json:"state"`
-	Via     string `json:"via"`
-	Subject string `json:"subject,omitempty"`
-	Joined  int64  `json:"joined"`
+	Label         string `json:"label,omitempty"`
+	Sponsor       string `json:"sponsor,omitempty"`
+	VerifiedEmail string `json:"verifiedEmail,omitempty"`
+	Name          string `json:"name"`
+	State         string `json:"state"`
+	Via           string `json:"via"`
+	Subject       string `json:"subject,omitempty"`
+	Joined        int64  `json:"joined"`
 }
 type invitation struct {
+	Label   string `json:"label,omitempty"`
 	Email   string `json:"email,omitempty"`
 	Target  string `json:"target,omitempty"`
 	Sponsor string `json:"sponsor,omitempty"`
 	Until   int64  `json:"until"`
 }
 type policy struct {
-	Name    string   `json:"name"`
-	Methods []string `json:"methods"`
-	Review  bool     `json:"review"`
-	Members int      `json:"members"`
-	Pairs   int      `json:"pairs"`
-	Hours   int      `json:"hours"`
+	RequireTicket bool     `json:"requireTicket,omitempty"`
+	Name          string   `json:"name"`
+	Methods       []string `json:"methods"`
+	Review        bool     `json:"review"`
+	Members       int      `json:"members"`
+	Pairs         int      `json:"pairs"`
+	Hours         int      `json:"hours"`
 }
 type registry struct {
+	Events  []adminEvent          `json:"events,omitempty"`
 	Policy  policy                `json:"policy"`
 	Devices map[string]member     `json:"devices"`
 	Invites map[string]invitation `json:"invitations"`
@@ -49,6 +54,8 @@ type lease struct {
 	Until int64
 }
 type admission struct {
+	started    int64
+	mailFailed bool
 	registry
 	path                 string
 	sessions, challenges map[string]lease
@@ -75,7 +82,8 @@ type enroll struct {
 
 func (s *spool) manage(name, methods string) error {
 	a := &admission{
-		registry: registry{policy{name, strings.Split(methods, ","), false, 100, 32, 168}, map[string]member{}, map[string]invitation{}},
+		started:  s.now().Unix(),
+		registry: registry{Policy: policy{Name: name, Methods: strings.Split(methods, ","), Members: 100, Pairs: 32, Hours: 168}, Devices: map[string]member{}, Invites: map[string]invitation{}},
 		path:     filepath.Join(filepath.Dir(s.file), "members.json"),
 		sessions: map[string]lease{}, challenges: map[string]lease{}, attempts: map[string]int{},
 		flows: map[string]login{}, verified: map[string]confirmation{}, codes: map[string]otp{},
@@ -103,12 +111,20 @@ func (s *spool) manage(name, methods string) error {
 	return a.save(a.registry)
 }
 func (a *admission) validPolicy(p policy) bool {
-	if strings.TrimSpace(p.Name) == "" || len(p.Name) > 80 || p.Members < 1 || p.Members > 10000 || p.Pairs < 1 || p.Pairs > 512 || p.Hours < 1 || p.Hours > 720 || len(p.Methods) > 20 {
+	if !validLabel(p.Name, 80) || p.Members < 1 || p.Members > 10000 || p.Pairs < 1 || p.Pairs > 512 || p.Hours < 1 || p.Hours > 720 || len(p.Methods) > 20 {
 		return false
 	}
+	seen := map[string]bool{}
 	for _, method := range p.Methods {
+		if seen[method] {
+			return false
+		}
+		seen[method] = true
 		switch method {
 		case "open", "manual", "invite", "trusted":
+			if p.RequireTicket {
+				return false
+			}
 		case "email":
 			if a.mailer == nil {
 				return false
@@ -121,6 +137,15 @@ func (a *admission) validPolicy(p policy) bool {
 	}
 	return true
 }
+func (a *admission) atCapacity() bool {
+	count := 0
+	for _, m := range a.Devices {
+		if m.State != "revoked" {
+			count++
+		}
+	}
+	return count >= a.Policy.Members
+}
 func (a *admission) allows(method string) bool {
 	for _, m := range a.Policy.Methods {
 		if method == m {
@@ -130,7 +155,7 @@ func (a *admission) allows(method string) bool {
 	return false
 }
 func (a *admission) copy() registry {
-	d := registry{a.Policy, make(map[string]member), make(map[string]invitation)}
+	d := registry{Policy: a.Policy, Devices: make(map[string]member), Invites: make(map[string]invitation), Events: append([]adminEvent(nil), a.Events...)}
 	for k, v := range a.Devices {
 		d.Devices[k] = v
 	}
@@ -264,7 +289,14 @@ func (s *spool) control(w http.ResponseWriter, r *http.Request) {
 	case "/v3/nonce":
 		n := token()
 		a.challenges[n] = lease{"", now + 90}
-		respond(w, 200, map[string]any{"nonce": n, "name": a.Policy.Name, "methods": a.Policy.Methods, "review": a.Policy.Review})
+		ticketMethods := []string{}
+		for _, method := range a.Policy.Methods {
+			p := a.providers[method]
+			if method == "invite" || method == "trusted" || a.Policy.RequireTicket || (p != nil && p.RequireInvite) {
+				ticketMethods = append(ticketMethods, method)
+			}
+		}
+		respond(w, 200, map[string]any{"nonce": n, "name": a.Policy.Name, "methods": a.Policy.Methods, "review": a.Policy.Review, "ticketMethods": ticketMethods})
 	case "/v3/session":
 		challenge := a.challenges[input.Nonce]
 		delete(a.challenges, input.Nonce)
@@ -279,21 +311,15 @@ func (s *spool) control(w http.ResponseWriter, r *http.Request) {
 		}
 		m, found := a.Devices[id]
 		if !found {
-			if strings.TrimSpace(input.Name) == "" || len(input.Name) > 120 || !a.allows(input.Mode) {
+			if !validLabel(input.Name, 120) || !a.allows(input.Mode) {
 				w.WriteHeader(403)
 				return
 			}
-			count := 0
-			for _, p := range a.Devices {
-				if p.State != "revoked" {
-					count++
-				}
-			}
-			if count >= a.Policy.Members {
+			if a.atCapacity() {
 				w.WriteHeader(429)
 				return
 			}
-			m = member{input.Name, "active", input.Mode, "", now}
+			m = member{Name: input.Name, State: "active", Via: input.Mode, Joined: now}
 			if a.Policy.Review || input.Mode == "manual" {
 				m.State = "pending"
 			}
@@ -307,6 +333,13 @@ func (s *spool) control(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				delete(d.Invites, h)
+				m.Label = inv.Label
+				m.Sponsor = inv.Sponsor
+				d.record(now, "redeemed", h, id)
+			}
+			if (a.Policy.RequireTicket && inv.Until == 0) || (inv.Until != 0 && (input.Mode == "manual" || input.Mode == "open")) {
+				w.WriteHeader(403)
+				return
 			}
 			if inv.Target != "" && input.Mode != "trusted" || inv.Email != "" && (input.Mode == "invite" || input.Mode == "open" || input.Mode == "manual" || input.Mode == "trusted") {
 				w.WriteHeader(403)
@@ -326,6 +359,14 @@ func (s *spool) control(w http.ResponseWriter, r *http.Request) {
 				m.Subject = inv.Target
 			case "manual", "open":
 			default:
+				if input.Mode == "email" && inv.Email != "" && !strings.EqualFold(inv.Email, input.Email) {
+					w.WriteHeader(403)
+					return
+				}
+				if p := a.providers[input.Mode]; p != nil && p.RequireInvite && inv.Until == 0 {
+					w.WriteHeader(403)
+					return
+				}
 				who, ok := s.verifyExternal(w, id, input, now)
 				if !ok {
 					return
@@ -334,13 +375,17 @@ func (s *spool) control(w http.ResponseWriter, r *http.Request) {
 					w.WriteHeader(403)
 					return
 				}
-				if a.providers[input.Mode] != nil && a.providers[input.Mode].RequireInvite && inv.Until == 0 {
-					w.WriteHeader(403)
-					return
+				if who.Verified {
+					m.VerifiedEmail = who.Email
 				}
 				m.Subject = who.Subject
 			}
 			d.Devices[id] = m
+			kind := "joined"
+			if m.State == "pending" {
+				kind = "requested"
+			}
+			d.record(now, kind, id, input.Mode)
 			if a.save(d) != nil {
 				w.WriteHeader(503)
 				return
@@ -360,95 +405,12 @@ func (s *spool) control(w http.ResponseWriter, r *http.Request) {
 	case "/v3/sponsor":
 		sponsor := a.session(r, now)
 		key, err := base64.RawURLEncoding.DecodeString(input.Identity)
-		if sponsor == "" || !a.allows("trusted") || err != nil || len(key) != 91 || len(a.Invites) >= a.Policy.Members*2 {
+		if sponsor == "" || !a.allows("trusted") || err != nil || len(key) != 91 || a.atCapacity() || len(a.Invites) >= a.Policy.Members*2 {
 			w.WriteHeader(403)
 			return
 		}
-		a.issue(w, invitation{Target: hash(key), Sponsor: sponsor, Until: now + 86400})
+		a.issue(w, invitation{Target: hash(key), Sponsor: sponsor, Until: now + 86400}, now)
 	default:
 		w.WriteHeader(404)
 	}
-}
-func (a *admission) issue(w http.ResponseWriter, inv invitation) {
-	raw := token()
-	d := a.copy()
-	d.Invites[hash([]byte(raw))] = inv
-	if a.save(d) != nil {
-		w.WriteHeader(503)
-		return
-	}
-	respond(w, 201, map[string]string{"ticket": raw})
-}
-func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
-	raw, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") || hash([]byte(raw)) != s.admin {
-		w.WriteHeader(403)
-		return
-	}
-	var cmd struct {
-		Action, ID, Email string
-		Policy            policy
-	}
-	if !readJSON(r, w, &cmd) {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	a := s.access
-	now := s.now().Unix()
-	a.cleanup(now)
-	d := a.copy()
-	switch cmd.Action {
-	case "status":
-		options := []string{"open", "manual", "invite", "trusted"}
-		if a.mailer != nil {
-			options = append(options, "email")
-		}
-		for k := range a.providers {
-			options = append(options, k)
-		}
-		respond(w, 200, map[string]any{"registry": d, "options": options, "slots": len(s.slots)})
-		return
-	case "policy":
-		if !a.validPolicy(cmd.Policy) {
-			w.WriteHeader(400)
-			return
-		}
-		d.Policy = cmd.Policy
-	case "invite":
-		if len(a.Invites) >= a.Policy.Members*2 {
-			w.WriteHeader(429)
-			return
-		}
-		if cmd.Email != "" {
-			address, err := mail.ParseAddress(cmd.Email)
-			if err != nil || address.Address != cmd.Email {
-				w.WriteHeader(400)
-				return
-			}
-		}
-		a.issue(w, invitation{Email: cmd.Email, Until: now + 86400})
-		return
-	case "cancel":
-		delete(d.Invites, cmd.ID)
-	case "approve", "revoke":
-		m, ok := d.Devices[cmd.ID]
-		if !ok || cmd.Action == "approve" && m.State != "pending" {
-			w.WriteHeader(409)
-			return
-		}
-		m.State = "revoked"
-		if cmd.Action == "approve" {
-			m.State = "active"
-		}
-		d.Devices[cmd.ID] = m
-	default:
-		w.WriteHeader(400)
-		return
-	}
-	if a.save(d) != nil {
-		w.WriteHeader(503)
-		return
-	}
-	respond(w, 200, map[string]bool{"ok": true})
 }

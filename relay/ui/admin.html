@@ -1,14 +1,56 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Relay settings</title><link rel="stylesheet" href="style.css">
-<main><header><b class="brand">Sprigs</b><span>Relay administration</span></header>
-<p id="notice" role="status"></p>
-<form id="signin"><h1>Manage this relay</h1><label>Operator token<input type="password" id="secret" autocomplete="off" required></label><button>Unlock</button></form>
-<div id="panel" hidden><div class="bar"><h1 id="title"></h1><button id="refresh" class="quiet">Refresh</button><button id="lock" class="quiet">Lock</button></div>
-<section><h2>Devices</h2><p id="usage"></p><div id="devices"></div></section>
-<section><h2>Invitations</h2><form id="invite"><label>Restrict to a verified email address, optional<input id="email" type="email" placeholder="name@example.org"></label><p>Email restrictions require a verification provider. Send this ticket privately.</p><button>Create invitation</button></form>
-<output id="result"></output><div id="invites"></div></section>
-<section><h2>Registration</h2><form id="settings"><label>Relay name<input id="name" maxlength="80" required></label>
-<p>Choose how people can join. Each enabled method is an independent way in. Open allows anyone. Clear all methods to close registration.</p>
-<div id="methods"></div><label><input id="review" type="checkbox"> Review all new devices</label>
-<div class="limits"><label>Device limit<input type="number" id="members" min="1" max="10000" required></label><label>Connections per device<input type="number" id="pairs" min="1" max="512" required></label><label>Retention hours<input type="number" id="hours" min="1" max="720" required></label></div>
-<button>Save policy</button></form></section></div></main><script src="admin.js"></script></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Relay administration</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <main id="gate">
+    <form id="signin" autocomplete="off">
+      <div class="brand"><img src="mark.svg" alt="" width="42" height="42">Sprigs</div>
+      <h1 id="welcome">Manage this relay</h1>
+      <p class="address" id="destination"></p>
+      <label for="secret" id="keyLabel">Operator token</label>
+      <input type="password" id="secret" required maxlength="4096" autocomplete="off" spellcheck="false">
+      <button id="unlock" class="primary">Unlock</button>
+      <p id="signinError" role="alert"></p>
+      <details><summary id="helpTitle"></summary><p id="helpText"></p></details>
+    </form>
+  </main>
+  <div id="panel" hidden>
+    <aside id="rail">
+      <div class="brand"><img src="mark.svg" alt="" width="35" height="35">Sprigs</div>
+      <div class="eyebrow" id="context"></div>
+      <nav id="nav"></nav>
+      <div class="railBottom">
+        <button id="lock"></button>
+        <small id="idleText"></small>
+      </div>
+    </aside>
+    <main id="workspace">
+      <header class="top">
+        <button id="menu" aria-controls="nav" aria-expanded="false"></button>
+        <div class="address" id="host"></div>
+        <div id="health" role="status"></div>
+        <button id="refresh"></button>
+        <button id="lockCompact"></button>
+      </header>
+      <div id="content">
+        <div class="pageHead"><h1 id="title" tabindex="-1"></h1><div id="actions"></div></div>
+        <div id="notice" role="status" hidden></div>
+        <div id="body"></div>
+      </div>
+    </main>
+  </div>
+  <dialog id="dialog" aria-labelledby="modalHeading">
+    <div class="sectionHead"><h2 id="modalHeading"></h2><button id="close"></button></div>
+    <div id="modalBody"></div>
+    <div id="modalError" role="alert" hidden></div>
+  </dialog>
+  <script src="admin.js"></script>
+</body>
+</html>

@@ -5,11 +5,25 @@ The managed Go service layers admission on the existing [pair framing](PAIR.md) 
 ## Credentials and ordering
 
 1. A profile holds a P-256 signing key. Each configured relay gets a separate P-256 device key. Each approved pair uses a distinct ECDH key. Keys and capabilities are stored on the endpoint. Public keys for signatures are DER SPKI, signatures are ASN.1 DER and text binary fields use unpadded base64url.
-2. POST JSON `{}` to `/v3/nonce` to discover the label, available methods and a single-use 90-second challenge. Sign the UTF-8 bytes of `Sprigs/access/v1/{nonce}` using ECDSA with SHA-256. POST `key, nonce, signature, name, mode` and any required `ticket, email, code, identity, proof` to `/v3/session`. Only HTTPS or private local testing is appropriate. The app binds the target to a user-selected origin and refuses redirects.
+2. POST JSON `{}` to `/v3/nonce` to discover the label, available methods, `ticketMethods` and a single-use 90-second challenge. A method listed in `ticketMethods` requires a ticket on first admission. Sign the UTF-8 bytes of `Sprigs/access/v1/{nonce}` using ECDSA with SHA-256. POST `key, nonce, signature, name, mode` and any required `ticket, email, code, identity, proof` to `/v3/session`. Only HTTPS or private local testing is appropriate. The app binds the target to a user-selected origin and refuses redirects.
 3. HTTP 202 can signal awaiting review, email verification or browser sign-in. Repeat with a fresh challenge. HTTP 200 returns an active session and the device ID, which is the lowercase SHA-256 hex of the public DER. Session grants expire in 900 seconds. Existing devices can use mode `resume`. Every mailbox operation includes `X-Device` with the session grant. The relay checks the current registry and the device assigned to that mailbox direction on each operation.
 4. An active sponsor calls `/v3/sponsor` with the approved contact’s public signing key as `identity`. The ticket is sent in an encrypted direct message. Redemption mode `trusted` requires the target profile to sign `Sprigs/sponsor/v1/{ticket}/{newDevicePublicKey}`. The origin comes from the invitation and must be checked before approval. A revoked sponsor cannot admit a new device.
 5. The pair exchanges public ECDH introductions. The protected type 03 payload is UTF-8 `sp2.{profilePublicKey}.{proof}.{encodedName}`. The signature covers `Sprigs/profile/v2/{fingerprint}/{senderSlot}/{encodedName}`, including the spaces in the 8-group fingerprint. The verified key is pinned for the connection. Compare all groups before issuing type 01 approval. A shared group or service does not count as approval.
 6. Only mutually approved peers accept application frames. Store the pending ciphertext before PUT. On receipt, authenticate the envelope ID, both slot IDs, nonce and ciphertext. Save applied changes and the accepted digest before ACK. Same-ID retries must be identical. A digest collision with different bytes is rejected. The host can still withhold, reorder or replay data.
+
+## Relay management
+
+Use `POST /v3/admin` with a single operator bearer header and a JSON object with an `action`. Never send the bearer in a query or store it in the inbox. With `-admin-listen`, the endpoint exists only on the private management origin. The [operator guide](../relay/OPERATIONS.md) covers setup.
+
+| Action | Contract |
+| --- | --- |
+| `status` | Returns the registry, available methods and provider restrictions, a policy version digest, session and queue counts, capacity, attachment totals and service flags. It omits raw invitations, access tokens, mailbox credentials and message bodies. |
+| `policy` | Send a complete `policy` with `name`, `methods`, `review`, `requireTicket`, `members`, `pairs` and `hours`. Include the last status `version` to detect competing changes. Empty methods close registration. The strict switch permits email and OIDC methods only. Individual OIDC provider restrictions still apply. |
+| `invite`, `cancel` | An optional `label`, verified `email` restriction, `version` and `hours` from 1 to 168 can be supplied when issuing. HTTP 201 returns `ticket` once, its digest `id` and Unix expiry `until`. Cancel using that digest. The label follows the admitted device. |
+| `approve`, `deny`, `suspend`, `resume`, `revoke`, `label` | Supply device `id` and, for labeling, `label`. Only pending requests accept approve or deny. Suspension is reversible. Denial and revocation are permanent for that key. Device sessions are removed on loss of access. |
+| `cleanup` | Run expiry and revoked mailbox collection immediately. Successful administrative mutations append to the bounded registry history. |
+
+A stale supplied policy digest returns HTTP 409 with `policyChanged`. Refetch and compare before retrying. Older clients may omit the digest. The digest covers policy fields only. Invalid transitions return 409, invalid operator credentials return 403 and a storage failure returns 503. Recheck status after any interrupted request before repeating an action.
 
 ## Media
 

@@ -10,7 +10,7 @@ const dir=fs.mkdtempSync(os.tmpdir()+'/managed-chat-')
 const address='127.0.0.1:'+(process.env.TEST_RELAY_PORT||'18861')
 const host='http://'+address
 const token=randomBytes(32).toString('hex')
-const relay=spawn(process.env.TEST_RELAY||'build/interop/mobile-relay',['-managed','-registration','open,trusted','-data',dir,'-listen',address],{env:{...process.env,RELAY_ADMIN:token},stdio:['ignore','ignore','inherit']})
+const relay=spawn(process.env.TEST_RELAY||'build/interop/mobile-relay',['-managed','-registration','open,trusted,invite','-data',dir,'-listen',address],{env:{...process.env,RELAY_ADMIN:token},stdio:['ignore','ignore','inherit']})
 const errors=[]
 let browser,swift
 const button=(p,name)=>p.getByRole('button',{name,exact:true})
@@ -143,9 +143,12 @@ async function run(){
   await admin.goto(host+'/ui/admin.html')
   await admin.fill('#secret',token)
   await click(admin,'Unlock')
+  await click(admin,'Devices')
   await admin.waitForSelector('#devices .item')
   await click(admin,'Create invitation')
+  await click(admin,'Generate ticket')
   await admin.locator('#result').filter({hasText:/[\w-]{43}/}).waitFor()
+  await click(admin,'Done')
   await click(admin,'Lock')
   await admin.waitForSelector('#signin')
   const spool=fs.readFileSync(dir+'/spool.json','utf8')

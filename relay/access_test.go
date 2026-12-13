@@ -95,7 +95,7 @@ func TestManagedEnrollment(t *testing.T) {
 	mailbox("invite", "", 401)
 	setup := strings.Split(mailbox("invite", dev, 200), ".")
 	guest := second["session"].(string)
-	mailbox("join", guest, 200)
+	joined := strings.Split(mailbox("join", guest, 200), ".")
 	read := func(device string, want int) {
 		req := httptest.NewRequest("GET", "/v1/envelopes", nil)
 		req.Header.Set("Authorization", "Bearer "+setup[2])
@@ -109,8 +109,37 @@ func TestManagedEnrollment(t *testing.T) {
 	}
 	read(guest, 403)
 	read(dev, 204)
-	operator("revoke", first["id"].(string), 200)
+	// A paused profile retains its queue but cannot reuse any session.
+	req := httptest.NewRequest("PUT", "/v1/envelopes/"+strings.Repeat("a", 32), strings.NewReader("opaque"))
+	req.Header.Set("X-Device", guest)
+	req.Header.Set("Authorization", "Bearer "+joined[4])
+	req.Header.Set("X-Slot", joined[3])
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, req)
+	if w.Code != 201 {
+		t.Fatal(w.Code)
+	}
+	firstID := first["id"].(string)
+	old := send(prepare(hannah, enroll{}), 200)["session"].(string)
+	api("sponsor", enroll{Identity: pub(newKey())}, "", dev, 201)
+	operator("suspend", firstID, 200)
 	read(dev, 401)
+	send(prepare(hannah, enroll{}), 403)
+	operator("cleanup", "", 200)
+	if summary := operator("status", "", 200); summary["queued"] != float64(1) || summary["queuedBytes"] != float64(6) || summary["slots"] != float64(2) {
+		t.Fatal("suspension lost a queued item")
+	}
+	operator("resume", firstID, 200)
+	read(dev, 401)
+	read(old, 401)
+	dev = send(prepare(hannah, enroll{}), 200)["session"].(string)
+	read(dev, 200)
+	operator("revoke", firstID, 200)
+	operator("resume", firstID, 409)
+	read(dev, 401)
+	if err := s.maintenance(); err != nil || len(s.slots) != 0 || len(s.access.Invites) != 0 {
+		t.Fatal("revocation left mailboxes or sponsorships", err)
+	}
 	manual := newKey()
 	pending := send(prepare(manual, enroll{Mode: "manual"}), 202)
 	operator("approve", pending["id"].(string), 200)
@@ -123,9 +152,20 @@ func TestManagedEnrollment(t *testing.T) {
 	send(prepare(manual, enroll{}), 200)
 	codes := make(chan string, 1)
 	s.access.mailer = func(_, code string) error { codes <- code; return nil }
-	s.access.Policy.Methods = []string{"email"}
+	p := s.access.Policy
+	p.RequireTicket = true
+	p.Methods = []string{"email", "open"}
+	api("admin", adminCommand{Action: "policy", Policy: p}, admin, "", 400)
+	p.Methods = []string{"email"}
+	api("admin", adminCommand{Action: "policy", Policy: p}, admin, "", 200)
+	if m := api("nonce", enroll{}, "", "", 200)["ticketMethods"].([]any); len(m) != 1 || m[0] != "email" {
+		t.Fatal("missing ticket requirement")
+	}
 	mailKey := newKey()
 	in := enroll{Mode: "email", Email: "hans@example.test"}
+	send(prepare(mailKey, in), 403)
+	in.Ticket = api("admin", adminCommand{Action: "invite", Email: in.Email, Label: "Office phone"}, admin, "", 201)["ticket"].(string)
+	send(prepare(newKey(), enroll{Mode: "email", Ticket: in.Ticket, Email: "other@example.test"}), 403)
 	send(prepare(mailKey, in), 202)
 	select {
 	case in.Code = <-codes:
@@ -133,6 +173,10 @@ func TestManagedEnrollment(t *testing.T) {
 		t.Fatal("missing verification")
 	}
 	send(prepare(newKey(), in), 403)
-	send(prepare(mailKey, in), 200)
+	mailID := send(prepare(mailKey, in), 200)["id"].(string)
+	m := s.access.Devices[mailID]
+	if m.Label != "Office phone" || m.VerifiedEmail != in.Email {
+		t.Fatal("missing verified identity or label")
+	}
 	send(prepare(newKey(), in), 403)
 }

@@ -14,24 +14,53 @@ const mediaLimit = 8*1024*1024 + 28
 
 var mediaName = regexp.MustCompile("^[a-f0-9]{64}$")
 
-func (s *spool) pruneMedia() int64 {
-	var total int64
+const mediaCapacity = 512 << 20
+
+type mediaTotals struct {
+	Count   int   `json:"count"`
+	Bytes   int64 `json:"bytes"`
+	Expired int   `json:"expired"`
+}
+
+// A status request must not delete attachments. Removal is reserved for
+// scheduled cleanup, uploads and explicit maintenance.
+func (s *spool) mediaUsage(prune bool) (mediaTotals, error) {
+	var totals mediaTotals
 	root := filepath.Join(filepath.Dir(s.file), "attachments")
-	files, _ := os.ReadDir(root)
+	files, err := os.ReadDir(root)
+	if os.IsNotExist(err) {
+		return totals, nil
+	}
+	if err != nil {
+		return totals, err
+	}
+	now := s.now()
 	for _, f := range files {
-		info, err := f.Info()
-		if err != nil || !info.Mode().IsRegular() {
+		if !mediaName.MatchString(f.Name()) {
 			continue
 		}
-		if info.ModTime().Add(time.Duration(s.access.Policy.Hours) * time.Hour).Before(s.now()) {
-			if os.Remove(filepath.Join(root, f.Name())) == nil {
+		info, err := f.Info()
+		if err != nil {
+			return totals, err
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		if !info.ModTime().Add(time.Duration(s.access.Policy.Hours) * time.Hour).After(now) {
+			if prune {
+				if err := os.Remove(filepath.Join(root, f.Name())); err != nil {
+					return totals, err
+				}
 				continue
 			}
+			totals.Expired++
 		}
-		total += info.Size()
+		totals.Count++
+		totals.Bytes += info.Size()
 	}
-	return total
+	return totals, nil
 }
+
 func (s *spool) media(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/v3/media/")
 	s.mu.Lock()
@@ -76,8 +105,9 @@ func (s *spool) media(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
-	if s.pruneMedia()+int64(len(payload)) > 512<<20 {
-		w.WriteHeader(429)
+	totals, err := s.mediaUsage(true)
+	if err != nil {
+		w.WriteHeader(503)
 		return
 	}
 	if os.MkdirAll(root, 0700) != nil {
@@ -86,6 +116,10 @@ func (s *spool) media(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := os.Stat(path); err == nil {
 		w.WriteHeader(204)
+		return
+	}
+	if totals.Bytes+int64(len(payload)) > mediaCapacity {
+		w.WriteHeader(429)
 		return
 	}
 	f, err := os.CreateTemp(root, ".upload-")

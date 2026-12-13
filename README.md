@@ -15,9 +15,13 @@ Select a person or group to resume your last draft, jump to the newest unread me
 - [Development relay](relay/README.md) · [Mailbox protocol](protocol/README.md) · [ESP32-P4 component](firmware/esp32p4/README.md)
 - [Full product design](docs/Design.pdf) · [Editable design](docs/Design.docx)
 
+## Run your own relay
+
+The [operator review](relay/REVIEW.md) lists fixes and remaining limitations. The [operator guide](relay/OPERATIONS.md) covers the invitation-only launcher, device approvals, suspension, recovery, company sign-in and Docker. From a source checkout with Go 1.24 or newer run `bash scripts/relay-build.sh` and then `bash scripts/start-relay.sh`. The [console](http://127.0.0.1:8791/admin) and [inbox](http://127.0.0.1:8790/ui/) use separate local ports. See the [desktop](docs/screens/relay-overview.png) and [phone](docs/screens/relay-phone.png) layouts with synthetic devices.
+
 ## Run the connected client
 
-Use Bash, Go 1.24 or newer and OpenSSL. Run `scripts/mobile-relay.sh` from the repository root. Open [the local inbox](http://127.0.0.1:8789/ui/) in two separate browser profiles, or connect an Android emulator with `adb reverse tcp:8789 tcp:8789`. The app creates an independent identity per browser storage profile. Use **Connect** to exchange an invitation. The [operator guide](relay/OPERATIONS.md) covers private services, company sign-in, Docker and revocation.
+Use Bash, Go 1.24 or newer and OpenSSL. Run `scripts/mobile-relay.sh` from the repository root. Open [the local inbox](http://127.0.0.1:8789/ui/) in two separate browser profiles, or connect an Android emulator with `adb reverse tcp:8789 tcp:8789`. The app creates an independent identity per browser storage profile. Use **Connect** to exchange an invitation. The [operator review](relay/REVIEW.md) lists fixes and remaining limitations. The [operator guide](relay/OPERATIONS.md) covers private services, company sign-in, Docker and revocation.
 
 ## Run the separate browser demo
 

@@ -1,0 +1,278 @@
+package main
+
+import (
+	"crypto/subtle"
+	"encoding/json"
+	"net/http"
+	"net/mail"
+	"sort"
+	"strings"
+	"unicode"
+)
+
+// A bounded registry history, committed atomically with the change. Never log
+// bearer credentials, mail codes, raw invitations or delivery activity here.
+type adminEvent struct {
+	At     int64  `json:"at"`
+	Kind   string `json:"kind"`
+	Ref    string `json:"ref,omitempty"`
+	Detail string `json:"detail,omitempty"`
+}
+
+const eventLimit = 150
+
+func (d *registry) record(now int64, kind, ref, detail string) {
+	d.Events = append(d.Events, adminEvent{now, kind, ref, detail})
+	if len(d.Events) > eventLimit {
+		d.Events = d.Events[len(d.Events)-eventLimit:]
+	}
+}
+
+func validLabel(s string, max int) bool {
+	return strings.TrimSpace(s) != "" && len(s) <= max && strings.IndexFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.In(r, unicode.Bidi_Control)
+	}) == -1
+}
+
+func (a *admission) issue(w http.ResponseWriter, inv invitation, now int64) {
+	raw := token()
+	id := hash([]byte(raw))
+	d := a.copy()
+	d.Invites[id] = inv
+	d.record(now, "issued", id, inv.Sponsor)
+	if a.save(d) != nil {
+		w.WriteHeader(503)
+		return
+	}
+	respond(w, 201, map[string]any{"ticket": raw, "id": id, "until": inv.Until})
+}
+
+func (p policy) fingerprint() string {
+	data, _ := json.Marshal(p)
+	return hash(data)
+}
+
+type adminCommand struct {
+	Action, ID, Email, Label, Version string
+	Policy                            policy
+	Hours                             int
+}
+
+func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
+	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || len(r.Header.Values("Authorization")) != 1 || r.URL.RawQuery != "" || subtle.ConstantTimeCompare([]byte(hash([]byte(raw))), []byte(s.admin)) != 1 {
+		w.WriteHeader(403)
+		return
+	}
+	var cmd adminCommand
+	if !readJSON(r, w, &cmd) {
+		return
+	}
+	s.mu.Lock()
+	a := s.access
+	now := s.now().Unix()
+	a.cleanup(now)
+	d := a.copy()
+	if cmd.Action == "status" {
+		status := s.operatorStatus(d, now, r.TLS != nil)
+		s.mu.Unlock()
+		respond(w, 200, status)
+		return
+	}
+	defer s.mu.Unlock()
+	reject := func(status int, code string) { respond(w, status, map[string]string{"error": code}) }
+	if cmd.Version != "" && cmd.Version != d.Policy.fingerprint() {
+		reject(409, "policyChanged")
+		return
+	}
+	switch cmd.Action {
+	case "policy":
+		cmd.Policy.Name = strings.TrimSpace(cmd.Policy.Name)
+		if !a.validPolicy(cmd.Policy) {
+			reject(400, "invalidPolicy")
+			return
+		}
+		if cmd.Policy.Methods == nil {
+			cmd.Policy.Methods = []string{}
+		}
+		d.Policy = cmd.Policy
+		d.record(now, "policy", "", strings.Join(d.Policy.Methods, ","))
+	case "invite":
+		if a.atCapacity() {
+			reject(409, "deviceLimit")
+			return
+		}
+		if len(d.Invites) >= d.Policy.Members*2 {
+			reject(429, "inviteLimit")
+			return
+		}
+		cmd.Email = strings.TrimSpace(cmd.Email)
+		cmd.Label = strings.TrimSpace(cmd.Label)
+		if cmd.Hours == 0 {
+			cmd.Hours = 24
+		}
+		if cmd.Hours < 1 || cmd.Hours > 168 || (cmd.Label != "" && !validLabel(cmd.Label, 80)) {
+			reject(400, "invalidInvite")
+			return
+		}
+		verify := a.allows("email")
+		for key := range a.providers {
+			verify = verify || a.allows(key)
+		}
+		if !verify && !a.allows("invite") {
+			reject(409, "noTickets")
+			return
+		}
+		if cmd.Email != "" {
+			if !verify {
+				reject(409, "noVerification")
+				return
+			}
+			address, err := mail.ParseAddress(cmd.Email)
+			if err != nil || address.Address != cmd.Email || len(cmd.Email) > 254 {
+				reject(400, "invalidEmail")
+				return
+			}
+		}
+		a.issue(w, invitation{Email: cmd.Email, Label: cmd.Label, Until: now + int64(cmd.Hours)*3600}, now)
+		return
+	case "cancel":
+		if _, ok := d.Invites[cmd.ID]; !ok {
+			reject(409, "changed")
+			return
+		}
+		delete(d.Invites, cmd.ID)
+		d.record(now, "cancel", cmd.ID, "")
+	case "approve", "deny", "suspend", "resume", "revoke", "label":
+		m, ok := d.Devices[cmd.ID]
+		if !ok {
+			reject(409, "changed")
+			return
+		}
+		switch {
+		case cmd.Action == "label":
+			label := strings.TrimSpace(cmd.Label)
+			if label != "" && !validLabel(label, 80) {
+				reject(400, "invalidLabel")
+				return
+			}
+			m.Label = label
+		case cmd.Action == "approve" && m.State == "pending":
+			if m.Sponsor != "" && d.Devices[m.Sponsor].State != "active" {
+				reject(409, "inactiveSponsor")
+				return
+			}
+			m.State = "active"
+		case cmd.Action == "deny" && m.State == "pending":
+			m.State = "revoked"
+		case cmd.Action == "suspend" && m.State == "active":
+			m.State = "suspended"
+		case cmd.Action == "resume" && m.State == "suspended":
+			m.State = "active"
+		case cmd.Action == "revoke" && m.State != "revoked":
+			m.State = "revoked"
+			for k, i := range d.Invites {
+				if i.Sponsor == cmd.ID {
+					delete(d.Invites, k)
+				}
+			}
+		default:
+			reject(409, "changed")
+			return
+		}
+		d.Devices[cmd.ID] = m
+		d.record(now, cmd.Action, cmd.ID, "")
+	case "cleanup":
+		if s.purgeLocked() != nil {
+			reject(503, "storage")
+			return
+		}
+		if _, err := s.mediaUsage(true); err != nil {
+			reject(503, "storage")
+			return
+		}
+		s.cleanupFailed = false
+		d.record(now, "cleanup", "", "")
+	default:
+		w.WriteHeader(400)
+		return
+	}
+	if a.save(d) != nil {
+		reject(503, "storage")
+		return
+	}
+	if cmd.Action == "revoke" || cmd.Action == "suspend" || cmd.Action == "deny" {
+		for k, v := range a.sessions {
+			if v.ID == cmd.ID {
+				delete(a.sessions, k)
+			}
+		}
+	}
+	respond(w, 200, map[string]bool{"ok": true})
+}
+
+type providerInfo struct {
+	RequireInvite bool `json:"requireInvite"`
+	Restricted    bool `json:"restricted"`
+}
+
+func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
+	a := s.access
+	options := []string{"invite", "trusted", "manual", "open"}
+	if a.mailer != nil {
+		options = append(options, "email")
+	}
+	providers := map[string]providerInfo{}
+	names := []string{}
+	for name, p := range a.providers {
+		names = append(names, name)
+		providers[name] = providerInfo{p.RequireInvite, len(p.Subjects) > 0}
+	}
+	sort.Strings(names)
+	options = append(options, names...)
+	sessions := map[string]bool{}
+	for _, v := range a.sessions {
+		if d.Devices[v.ID].State == "active" {
+			sessions[v.ID] = true
+		}
+	}
+	connections := map[string]int{}
+	queued, full, expired, unclaimed := 0, 0, 0, 0
+	var queuedBytes int64
+	for _, box := range s.slots {
+		if box.ReadID != "" {
+			connections[box.ReadID]++
+		}
+		if box.Pair != nil && box.Pair.Claim == "" {
+			unclaimed++
+		}
+		live := 0
+		lastAck := -1
+		for _, e := range box.Messages {
+			if e.Until <= now {
+				expired++
+				continue
+			}
+			if len(e.Bytes) > 0 {
+				queued++
+				queuedBytes += int64(len(e.Bytes))
+			} else if lastAck < 0 {
+				lastAck = live
+			}
+			live++
+		}
+		// Delivery can discard old retry markers once the queue reaches 256.
+		if live >= 256 && (lastAck < 0 || lastAck >= live-128) {
+			full++
+		}
+	}
+	media, err := s.mediaUsage(false)
+	return map[string]any{
+		"publicURL": s.publicURL, "registry": d, "options": options, "providers": providers, "version": d.Policy.fingerprint(),
+		"slots": len(s.slots), "capacity": s.capacity(), "unclaimed": unclaimed, "connections": connections,
+		"queued": queued, "queuedBytes": queuedBytes, "expired": expired, "full": full,
+		"media": media, "mediaLimit": mediaCapacity, "storageError": err != nil || s.cleanupFailed,
+		"tls": tls || s.tlsEnabled, "sessions": len(sessions), "now": now, "started": a.started,
+		"mailError": a.mailFailed, "isolated": s.separateAdmin,
+	}
+}

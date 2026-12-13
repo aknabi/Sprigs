@@ -41,12 +41,13 @@ type slot struct {
 	Messages              []record
 }
 type spool struct {
-	access      *admission
-	invites     bool
-	mu          sync.Mutex
-	slots       map[string]*slot
-	file, admin string
-	now         func() time.Time
+	separateAdmin, tlsEnabled, cleanupFailed bool
+	access                                   *admission
+	invites                                  bool
+	mu                                       sync.Mutex
+	slots                                    map[string]*slot
+	file, admin, publicURL                   string
+	now                                      func() time.Time
 }
 
 func token() string {
@@ -117,31 +118,55 @@ func (s *spool) commitMany(changes map[string]*slot) error {
 }
 func (s *spool) purgeLocked() error {
 	now := s.now().Unix()
-	for key, v := range s.slots {
-		if s.slots[key] == nil { // An expired pair may have removed this slot already.
+	changes := map[string]*slot{}
+	for id, box := range s.slots {
+		if _, removed := changes[id]; removed {
 			continue
 		}
-		if v.Pair != nil && v.Pair.Claim == "" && v.Pair.Expiry <= now {
-			if err := s.commitMany(map[string]*slot{key: nil, v.Pair.Other: nil}); err != nil {
-				return err
-			}
+		if box.Pair != nil && box.Pair.Claim == "" && box.Pair.Expiry <= now {
+			changes[id] = nil
+			changes[box.Pair.Other] = nil
 			continue
 		}
-		live := make([]record, 0, len(v.Messages))
-		for _, e := range v.Messages {
+		// Both halves of a managed pair contain the two device IDs. Only
+		// permanent revocation removes queues. A suspension is reversible.
+		if s.access != nil && (s.access.Devices[box.ReadID].State == "revoked" || s.access.Devices[box.WriteID].State == "revoked") {
+			changes[id] = nil
+			continue
+		}
+		for i, e := range box.Messages {
 			if e.Until > now {
-				live = append(live, e)
+				continue
 			}
-		}
-		if len(live) != len(v.Messages) {
-			clone := *v
-			clone.Messages = live
-			if err := s.commit(key, &clone); err != nil {
-				return err
+			clone := *box
+			clone.Messages = append([]record(nil), box.Messages[:i]...)
+			for _, live := range box.Messages[i+1:] {
+				if live.Until > now {
+					clone.Messages = append(clone.Messages, live)
+				}
 			}
+			changes[id] = &clone
+			break
 		}
 	}
+	if len(changes) > 0 {
+		return s.commitMany(changes)
+	}
 	return nil
+}
+
+func (s *spool) maintenance() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err := s.purgeLocked()
+	if s.access != nil {
+		s.access.cleanup(s.now().Unix())
+		if _, failure := s.mediaUsage(true); failure != nil {
+			err = failure
+		}
+	}
+	s.cleanupFailed = err != nil
+	return err
 }
 func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -151,6 +176,18 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.access != nil {
+		if s.separateAdmin && adminRoute(r.URL.Path) {
+			http.NotFound(w, r)
+			return
+		}
+		if (r.Method == "HEAD" || r.Method == "GET") && (r.URL.Path == "/admin" || r.URL.Path == "/" || r.URL.Path == "/ui") {
+			dest := "/ui/"
+			if r.URL.Path == "/admin" {
+				dest += "admin.html"
+			}
+			http.Redirect(w, r, dest, 303)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/v3/media/") {
 			s.media(w, r)
 			return
@@ -365,36 +402,66 @@ func main() {
 	methods := flag.String("registration", "invite", "initial comma separated enrollment methods")
 	cert := flag.String("cert", "", "TLS certificate chain")
 	key := flag.String("key", "", "TLS private key")
+	operatorFile := flag.String("operator-file", "", "private operator token file, generated for a fresh managed relay")
+	publicURL := flag.String("public-url", "", "optional client-facing HTTPS origin for sharing invitations")
+	adminAddr := flag.String("admin-listen", "", "move management to a separate 127.0.0.1:port listener")
 	flag.Parse()
+	if *adminAddr != "" && (!*managed || !strings.HasPrefix(*adminAddr, "127.0.0.1:")) {
+		log.Fatal("use -managed and a 127.0.0.1:port for the management listener")
+	}
+	if *publicURL != "" && (!*managed || !validPublicURL(*publicURL)) {
+		log.Fatal("use -managed and an HTTPS origin such as https://relay.example.org for -public-url")
+	}
+	if *operatorFile != "" && !*managed {
+		log.Fatal("-operator-file requires -managed")
+	}
 	if (*managed || *invites) && !strings.HasPrefix(*addr, "127.0.0.1:") && (!*managed || *cert == "" || *key == "") {
 		log.Fatal("remote enrollment requires managed mode and TLS")
 	}
-	s, err := openSpool(*dir, os.Getenv("RELAY_ADMIN"))
+	credential, err := operatorCredential(*operatorFile, *dir)
+	if err != nil {
+		log.Fatal(err)
+	}
+	s, err := openSpool(*dir, credential)
 	if err != nil {
 		log.Fatal(err)
 	}
 	s.invites = *invites
+	s.publicURL = *publicURL
+	s.separateAdmin = *adminAddr != ""
+	s.tlsEnabled = *cert != "" && *key != ""
 	if *managed {
 		if err := s.manage(*name, *methods); err != nil {
 			log.Fatal(err)
 		}
 	}
+	if s.separateAdmin {
+		go func() {
+			server := http.Server{Addr: *adminAddr, Handler: http.HandlerFunc(s.managementOnly), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+			log.Fatal(server.ListenAndServe())
+		}()
+	}
 	go func() {
 		for range time.Tick(time.Minute) {
-			s.mu.Lock()
-			err := s.purgeLocked()
-			if s.access != nil {
-				s.pruneMedia()
-			}
-			s.mu.Unlock()
-			if err != nil {
+			if err := s.maintenance(); err != nil {
 				log.Print("cannot purge expired records")
 			}
 		}
 	}()
 	server := http.Server{Addr: *addr, Handler: s, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	server.ReadHeaderTimeout = 5 * time.Second
-	fmt.Println("local development relay", *addr)
+	fmt.Println("development relay", *addr)
+	if *managed {
+		prefix := "http://"
+		if s.tlsEnabled {
+			prefix = "https://"
+		}
+		if s.separateAdmin {
+			fmt.Println("Operator console", "http://"+*adminAddr+"/admin")
+		} else {
+			fmt.Println("Operator console", prefix+*addr+"/admin")
+		}
+	}
 	if *cert != "" || *key != "" {
 		log.Fatal(server.ListenAndServeTLS(*cert, *key))
 	}

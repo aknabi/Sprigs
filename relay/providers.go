@@ -138,7 +138,20 @@ func (s *spool) verifyExternal(w http.ResponseWriter, id string, in enroll, now 
 			}
 			code := fmt.Sprintf("%08d", n)
 			a.codes[k] = otp{hash([]byte(id + code)), 0, now + 600}
-			go func() { _ = a.mailer(email, code) }()
+			send := a.mailer
+			go func() {
+				err := send(email, code)
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				if err != nil {
+					a.mailFailed = true
+					if a.codes[k].Digest == hash([]byte(id+code)) {
+						delete(a.codes, k)
+					}
+				} else {
+					a.mailFailed = false
+				}
+			}()
 			respond(w, 202, map[string]string{"status": "email"})
 			return identity{}, false
 		}

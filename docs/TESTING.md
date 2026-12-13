@@ -2,6 +2,17 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
+## Relay console review · 14 December 2026
+
+The operator checks use real local relay processes with disposable keys and synthetic identities. They run separately from the phone preview.
+
+- Go vet and the race-enabled tests passed. Coverage includes management port isolation, token file handling, rejected settings conflicts, strict email and ticket admission, active session invalidation, recovery after suspension, revoked mailbox collection, sponsorship cancellation, expiry, usage reporting and bounded history.
+- Chromium exercised first sign-in, a rejected token, manual approval and denial, search and labels, suspension and restoration, revocation, issue and cancellation, and a real second browser profile redeeming a ticket. It tested dirty settings, competing updates, quick setup, closing admission, activity export, cleanup, immediate lock and the idle lock.
+- Layout checks covered English at 390 and 1340 CSS pixels and German at 320 and 768. Screenshots include light and dark desktop views. A phone-sized browser cannot verify Safari on a physical iPhone.
+- The Linux amd64 launcher started with a new operator file. A stopped directory was copied to a fresh location. After restart the policy, pending ticket and history were present and the ticket could be cancelled. The TLS container, mailbox protocol and browser plus Swift message flows passed again. The Kotlin JVM suite also passed with three installations, two relays, a Swift peer and a scoped Chromium link. Live provider sign-in and external email delivery were outside this run.
+
+Run `TEST_RELAY=./build/interop/mobile-relay node scripts/operator.cjs` after the Go build below. The operator test uses loopback ports 18862 and 18863. Set SCREEN_DIR to an existing directory to save synthetic screenshots.
+
 ## Connected 0.3 results
 
 These are local observations using sample data. The earlier scenario table below describes the separate demo, lab and preceding alpha.
@@ -32,6 +43,7 @@ export SPRIGS_SWIFT_PEER="$PWD/build/interop/swift-build/debug/ApplePeer"
 export SPRIGS_LINK_TEST="$PWD/scripts/linked.cjs"
 ./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:assembleRelease :androidApp:testDebugUnitTest :androidApp:lintDebug
 node scripts/connected.cjs
+node scripts/operator.cjs
 bash scripts/relay-lab.sh ui
 ```
 

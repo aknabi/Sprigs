@@ -1,48 +1,690 @@
 'use strict'
-const el=id=>document.getElementById(id)
-let token=''
-function make(tag,text){const node=document.createElement(tag);node.textContent=text;return node}
-async function call(action,data={}){
- el('notice').textContent=''
- try{
- const response=await fetch('/v3/admin',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action,...data}),redirect:'error',cache:'no-store'})
- if(!response.ok)throw Error(response.status===403?'Check your operator token.':'Request declined. Review these settings.')
- return await response.json()
- }catch(e){el('notice').textContent=e.message;return null}
+const $ = id => document.getElementById(id)
+const german = navigator.language.startsWith('de')
+const t = (en,de) => german ? de : en
+document.documentElement.lang = german ? 'de' : 'en'
+
+const pages = {
+  overview:t('Overview','Übersicht'), devices:t('Devices','Geräte'), invitations:t('Invitations','Einladungen'),
+  access:t('Access & limits','Zugang & Limits'), activity:t('Activity','Aktivität'), service:t('System','System')
 }
-function row(parent,label,id,actions){
- const item=make('div','');item.className='item'
- item.append(make('span',label))
- for(const action of actions){
- const button=make('button',action[0].toUpperCase()+action.slice(1));button.className='quiet'
- button.onclick=async()=>{if(confirm(button.textContent+' this entry?')&&await call(action,{id})){el('result').textContent='';load()}}
- item.append(button)}
- el(parent).append(item)
+const labels = {
+  active:t('Active','Aktiv'), pending:t('Pending','Ausstehend'), suspended:t('Suspended','Pausiert'),
+  revoked:t('Revoked','Gesperrt'), all:t('All devices','Alle Geräte')
 }
-async function load(){
- const data=await call('status');if(!data)return
- const {devices,policy,invitations}=data.registry
- el('panel').hidden=false;el('signin').hidden=true
- el('title').textContent=policy.name
- for(const x of ['devices','methods','invites'])el(x).replaceChildren()
- for(const k of ['name','members','pairs','hours'])el(k).value=policy[k]
- el('review').checked=policy.review
- for(const m of data.options){
- const l=make('label',''),c=document.createElement('input')
- c.type='checkbox';c.checked=policy.methods?.includes(m)||false;c.value=m
- l.append(c,' '+m);el('methods').append(l)}
- el('usage').textContent=Object.values(devices).filter(m=>m.state==='active').length+' active · '+data.slots+' mailboxes'
- for(const [id,m] of Object.entries(devices)){
- row('devices',[m.name,m.state,m.via,m.subject,id].filter(Boolean).join(' · '),id,m.state==='pending'?['approve','revoke']:m.state==='active'?['revoke']:[])}
- for(const [id,i] of Object.entries(invitations))row('invites',(i.email||i.target||id.slice(0,10))+' · expires '+new Date(i.until*1000).toLocaleString(),id,['cancel'])
+const methods = {
+  open:[t('Open access','Offener Zugang'),t('Anyone with the relay address can register.','Alle mit der Adresse können sich registrieren.')],
+  invite:[t('Invitation ticket','Einladungscode'),t('A one-use ticket from the operator. Anyone holding it can use it.','Ein Einmalcode der Verwaltung. Jeder mit dem Code kann ihn nutzen.')],
+  manual:[t('Request approval','Freigabe anfragen'),t('Each request waits for you to check the device ID.','Jede Anfrage wartet auf deine Prüfung der Geräte-ID.')],
+  trusted:[t('Contact sponsorship','Einladung durch Kontakte'),t('A member can invite a specific contact using their verified profile key.','Mitglieder laden Kontakte über deren bestätigten Profilschlüssel ein.')],
+  email:[t('Email verification','E-Mail-Bestätigung'),t('A code verifies access to an email address. Any mailbox qualifies unless a ticket is required.','Ein Code bestätigt den Zugriff auf eine beliebige Mailbox, sofern kein Ticket verlangt wird.')]
 }
-el('signin').onsubmit=e=>{e.preventDefault();token=el('secret').value;el('secret').value='';load()}
-el('lock').onclick=()=>location.reload()
-el('refresh').onclick=load
-el('invite').onsubmit=async e=>{e.preventDefault();const data=await call('invite',{email:el('email').value});if(data){el('result').textContent=data.ticket;load()}}
-el('settings').onsubmit=async e=>{e.preventDefault()
- const methods=Array.from(el('methods').querySelectorAll('input:checked'),v=>v.value)
- const policy={methods,name:el('name').value,review:el('review').checked}
- for(const k of ['members','pairs','hours'])policy[k]=Number(el(k).value)
- if(await call('policy',{policy})){await load();el('notice').textContent='Changes saved.'}
+const method = k => methods[k]?.[0] || k.replace(/^oidc-/,'')+' · OIDC'
+const verbs = {
+  approve:t('Approve','Freigeben'),deny:t('Decline','Ablehnen'),suspend:t('Suspend','Pausieren'),
+  revoke:t('Revoke','Sperren'),resume:t('Restore access','Zugang wiederherstellen'),
+  cancel:t('Cancel invitation','Einladung zurückziehen'),cleanup:t('Clean up now','Jetzt bereinigen')
 }
+const words = {
+  invite:t('Create invitation','Einladung erstellen'),lock:t('Lock','Sperren'),refresh:t('Refresh','Aktualisieren'),
+  cancel:t('Cancel','Abbrechen'),close:t('Close','Schließen'),save:t('Save changes','Änderungen speichern'),
+  review:t('Review','Prüfen'),details:t('Details','Details'),view:t('View all','Alle ansehen'),
+  label:t('Private label','Privater Name'),hour:t('hours','Stunden'),time:t('Expires','Läuft ab'),
+  inviteTicket:t('Ticket','Code'),copy:t('Copy ticket','Code kopieren'),id:t('Device ID','Geräte-ID'),device:t('Device','Gerät'),
+  enrollment:t('Admission method','Zugangsweg'),none:t('None','Keine'),pending:t('Awaiting approval','Freigabe ausstehend')
+}
+const issues = {
+  noTickets:t('Enable tickets or a verification method under Access & limits first.','Aktiviere zuerst Einladungen oder eine Verifizierung unter Zugang & Limits.'),
+  noVerification:t('Enable email or an identity provider before restricting invitations by email.','Aktiviere zuerst E-Mail oder einen Identitätsanbieter.'),
+  invalidEmail:t('Check the email address.','Prüfe die E-Mail-Adresse.'),
+  invalidLabel:t('Use a shorter plain-text label.','Wähle einen kürzeren Namen.'),
+  invalidPolicy:t('Check the relay name, limits and selected methods.','Prüfe den Namen, die Limits und die Zugangswege.'),
+  invalidInvite:t('Check the invitation label and lifetime.','Prüfe den Namen und die Gültigkeitsdauer.'),
+  deviceLimit:t('The device limit is full. Review pending devices or increase the limit before inviting anyone.','Gerätelimit erreicht. Prüfe offene Anfragen oder erhöhe das Limit vor der nächsten Einladung.'),
+  inviteLimit:t('The invitation limit was reached. Cancel an unused ticket.','Einladungslimit erreicht. Ziehe einen ungenutzten Code zurück.'),
+  inactiveSponsor:t('The sponsor is no longer active. Verify the request separately.','Der einladende Kontakt ist nicht mehr aktiv. Prüfe die Anfrage separat.'),
+  changed:t('This entry changed or expired. Close this window and refresh.','Der Eintrag hat sich geändert oder ist abgelaufen. Schließe das Fenster und aktualisiere.'),
+  policyChanged:t('Another operator changed the policy. Review the latest settings before saving.','Die Einstellungen wurden geändert. Prüfe den aktuellen Stand vor dem Speichern.'),
+  storage:t('Could not write relay data. Check free space and directory permissions.','Schreibfehler. Prüfe Speicherplatz und Zugriffsrechte.'),
+  offline:t('Cannot reach the relay. Check the service and refresh.','Relay nicht erreichbar. Prüfe den Dienst und aktualisiere.')
+}
+const paths = {
+  overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  devices:'M14 4H4a2 2 0 0 0-2 2v10h10 M1 19h11 M15 7h7v14h-7z M18 18h1',
+  invitations:'M3 5h18v14H3z M3 6l9 7 9-7',
+  access:'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z',
+  activity:'M2 12h5l3-9 4 18 3-9h5',
+  service:'M3 4h18v6H3z M3 14h18v6H3z M6 7h1 M6 17h1',
+  lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
+  refresh:'M20 9a8.5 8.5 0 1 0 0 6M20 4v5h-5',
+  close:'M6 6l12 12M18 6L6 18',menu:'M3 6h18M3 12h18M3 18h18',
+  plus:'M12 5v14M5 12h14',pending:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2',
+  queue:'M3 5h18v13H8l-5 3z M7 10h10M7 14h6',copy:'M8 8h12v13H8z M5 16H3V3h12v2',
+  export:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',check:'M4 12l5 5L20 6'
+}
+function icon(name){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path')
+  svg.setAttribute('viewBox','0 0 24 24')
+  svg.setAttribute('aria-hidden','true')
+  path.setAttribute('d',paths[name])
+  svg.append(path)
+  return svg
+}
+function el(tag,cls='',...items){
+  const n=document.createElement(tag)
+  n.className=cls
+  n.append(...items.filter(x=>x!=null))
+  return n
+}
+const div=(cls,...items)=>el('div',cls,...items)
+const text=(s,cls='')=>el('span',cls,s)
+const para=s=>el('p','',s)
+const small=s=>el('small','',s)
+const bold=s=>el('strong','',s)
+const sub=s=>text(s,'sub')
+const code=s=>el('code','',s)
+const box=(...items)=>div('box pad stack',...items)
+const stack=(...items)=>div('stack',...items)
+const warning=s=>div('warning',s)
+const hint=s=>div('hint',s)
+const buttons=(...items)=>div('buttons',...items)
+const heading=(label,action)=>div('sectionHead',el('h2','',label),action)
+const date=ts=>new Date(ts*1000).toLocaleString(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'})
+const short=id=>id.slice(0,8)+'…'+id.slice(-6)
+const badge=state=>text(labels[state],'tag dot '+state)
+const number=n=>n.toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})
+const bytes=n=>n<1024?n+' B':n<1048576?number(n/1024)+' KiB':number(n/1048576)+' MiB'
+const initials=name=>name.trim().split(/\s+/).slice(0,2).map(p=>Array.from(p)[0]).join('').toUpperCase()
+function control(n,label,glyph,hide=false){
+  n.replaceChildren(...(glyph?[icon(glyph)]:[]),...(hide?[]:[text(label)]))
+  n.setAttribute('aria-label',label)
+  if(hide)n.title=label
+}
+function btn(label,action,cls='',glyph){
+  const b=el('button',cls)
+  b.type='button'
+  control(b,label,glyph)
+  b.onclick=action
+  return b
+}
+function input(id,label,type='text',value=''){
+  const n=el('input')
+  n.id=id;n.type=type;n.value=value;n.autocomplete='off'
+  n.setAttribute('aria-label',label)
+  if(type==='text')n.maxLength=80
+  return n
+}
+function select(id,label,entries){
+  const node=el('select')
+  node.id=id;node.setAttribute('aria-label',label)
+  for(const [key,value] of entries)node.add(new Option(value,key))
+  return node
+}
+const field=(label,control,help)=>el('label','',text(label),control,help?small(help):null)
+const info=rows=>el('dl','',...rows.filter(Boolean).flatMap(([a,b])=>[el('dt','',a),el('dd','',b)]))
+function copyButton(value,label){
+  return btn(label,async ev=>{
+    const button=ev.currentTarget
+    try{
+      await navigator.clipboard.writeText(value)
+      control(button,t('Copied','Kopiert'),'check')
+    }catch{message(t('Select and copy the code manually.','Markiere und kopiere den Code manuell.'),true)}
+  },'outline','copy')
+}
+
+let token='',snapshot,section='overview',filter='all',query='',page=0,dirty=false,editingVersion=''
+let epoch=0,flight=null,idleTimer,lastActive=0,updated=0,online=false
+const gate=$('gate'),panel=$('panel'),dialog=$('dialog')
+const idleMs=10*60*1000
+function message(s,bad=false){
+  const n=dialog.open?$('modalError'):$('notice')
+  n.hidden=!s
+  n.textContent=s
+  n.classList.toggle('error',bad)
+}
+function close(){
+  dialog.close()
+  $('modalBody').replaceChildren()
+  $('modalError').hidden=true
+  $('modalError').textContent=''
+}
+function modal(title,...parts){
+  $('modalHeading').textContent=title
+  $('modalBody').replaceChildren(stack(...parts))
+  $('modalError').hidden=true
+  if(!dialog.open)dialog.showModal()
+  dialog.scrollTop=0
+  $('close').focus()
+}
+function ask(title,body,ok,action,danger=false){
+  modal(title,body,buttons(btn(words.cancel,close,'outline'),btn(ok,action,danger?'danger':'primary')))
+}
+function lock(reason=''){
+  epoch++
+  flight?.abort()
+  flight=null
+  token='';snapshot=null;dirty=false;editingVersion='';updated=0;online=false
+  filter='all';query='';page=0;section='overview'
+  clearTimeout(idleTimer)
+  close()
+  menu(false)
+  for(const id of ['body','actions','nav','notice','title','modalHeading','health'])$(id).replaceChildren()
+  panel.hidden=true;gate.hidden=false
+  $('secret').value=''
+  $('health').title=''
+  $('signinError').textContent=reason
+  $('unlock').disabled=false
+}
+function active(){
+  if(!token)return
+  if(lastActive&&Date.now()-lastActive>=idleMs){lock(t('Locked after inactivity.','Nach Inaktivität gesperrt.'));return}
+  lastActive=Date.now()
+  clearTimeout(idleTimer)
+  idleTimer=setTimeout(()=>lock(t('Locked after inactivity.','Nach Inaktivität gesperrt.')),idleMs)
+}
+function status(ok){
+  online=ok
+  $('health').className=ok?'':'offline'
+  $('health').textContent=ok?t('Connected','Verbunden'):t('Offline','Offline')
+  $('health').title=updated?t('Last update ','Letztes Update ')+date(updated):''
+}
+async function request(action,data,signal){
+  const response=await fetch('/v3/admin',{
+    method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify({action,...data}),signal,redirect:'error',cache:'no-store',credentials:'omit'
+  })
+  if(response.status===403)throw Error('unauthorized')
+  const result=await response.json().catch(()=>({}))
+  if(!response.ok)throw Error(result.error||(response.status===503?'storage':'changed'))
+  return result
+}
+async function run(action='status',data={},success,auto=false){
+  if(flight||!token)return
+  const serial=epoch,controller=new AbortController()
+  flight=controller
+  const timeout=setTimeout(()=>controller.abort(),15000)
+  $('refresh').disabled=true
+  if(action==='policy')$('settings').inert=true
+  $('unlock').disabled=true
+  let saved=false
+  try{
+    if(action!=='status'){
+      const res=await request(action,data,controller.signal)
+      if(serial!==epoch)return
+      saved=true
+      if(action==='policy'){dirty=false;editingVersion=''}
+      close()
+      if(action==='invite')ticket(res)
+    }
+    const result=await request('status',{},controller.signal)
+    if(serial!==epoch)return
+    if(!result.registry)throw Error('offline')
+    snapshot=result
+    updated=result.now
+    status(true)
+    panel.hidden=false;gate.hidden=true
+    if(!auto)message('')
+    if(!dirty&&!dialog.open)render()
+    else if(action==='invite')render()
+    if(success&&action!=='invite')message(success)
+  }catch(err){
+    if(serial!==epoch)return
+    if(err.message==='unauthorized'){lock(t('Check your operator token.','Prüfe deinen Verwaltungsschlüssel.'));return}
+    const msg=issues[err.message]||issues.offline
+    if(!snapshot){lock(msg);return}
+    if(msg===issues.offline)status(false)
+    if(saved)message(t('Change saved. Refresh to see the latest state.','Gespeichert. Aktualisiere die Ansicht.'),true)
+    else if(err.message==='policyChanged'){
+      if(dialog.open)close()
+      message(msg,true)
+    }else if(!auto)message(msg,true)
+  }finally{
+    clearTimeout(timeout)
+    if(serial===epoch){
+      flight=null
+      if($('settings'))$('settings').inert=false
+      $('refresh').disabled=false
+      $('unlock').disabled=false
+    }
+  }
+}
+function menu(show){
+  $('rail').classList.toggle('expanded',show)
+  $('menu').setAttribute('aria-expanded',String(show))
+}
+function withoutEdits(fn){
+  if(!dirty){fn();return}
+  ask(t('Discard changes?','Änderungen verwerfen?'),para(t('Your edits have not been saved.','Deine Bearbeitung ist nicht gespeichert.')),t('Discard','Verwerfen'),()=>{dirty=false;close();fn()},true)
+}
+function go(next,which='all'){
+  withoutEdits(()=>{
+    section=next;filter=which;query='';page=0
+    close();menu(false);message('')
+    render()
+    window.scrollTo(0,0)
+    $('title').focus({preventScroll:true})
+  })
+}
+const devices=()=>Object.entries(snapshot.registry.devices).map(([id,m])=>({...m,id}))
+const invites=()=>Object.entries(snapshot.registry.invitations).map(([id,i])=>({...i,id})).sort((a,b)=>a.until-b.until)
+const policy=()=>snapshot.registry.policy
+const methodsOn=()=>policy().methods||[]
+const verification=k=>k==='email'||k.startsWith('oidc-')
+const canInvite=()=>methodsOn().some(k=>k==='invite'||verification(k))
+function render(){
+  const pending=devices().filter(m=>m.state==='pending').length
+  $('nav').replaceChildren()
+  for(const [key,label] of Object.entries(pages)){
+    const b=btn(label,()=>go(key),'',key)
+    if(section===key)b.setAttribute('aria-current','page')
+    if(key==='devices'&&pending)b.append(text(pending,'count'))
+    $('nav').append(b)
+  }
+  $('title').textContent=section==='overview'?policy().name:pages[section]
+  $('actions').replaceChildren()
+  if(['overview','devices','invitations'].includes(section)){
+    $('actions').append(btn(words.invite,inviteForm,'primary','plus'))
+  }
+  if(section==='activity')$('actions').append(btn(t('Export log','Protokoll exportieren'),exportLog,'outline','export'))
+  $('body').replaceChildren()
+  ;({overview,devices:devicePage,invitations:invitePage,access:accessPage,activity:activityPage,service:servicePage})[section]()
+}
+
+function metric(symbol,label,value,caption){
+  return div('metric',div('line',icon(symbol),label),div('number',number(value)),small(caption))
+}
+function meter(label,value,max,units=number){
+  const bar=el('progress')
+  bar.max=max;bar.value=Math.min(value,max);bar.setAttribute('aria-label',label)
+  return div('meter',div('line',text(label),bold(units(value)+' / '+units(max))),bar)
+}
+function capacity(){
+  const s=snapshot,p=policy()
+  return box(heading(t('Capacity','Auslastung'),btn(t('Edit limits','Limits ändern'),()=>go('access'),'text')),
+    meter(pages.devices,devices().filter(m=>m.state!=='revoked').length,p.members),
+    meter(t('Mailboxes','Postfächer'),s.slots,s.capacity),
+    meter(t('Attachments','Anhänge'),s.media.bytes,s.mediaLimit,bytes),
+    small(t('Pending and suspended devices count toward the limit. Each connection uses two mailboxes.','Ausstehende und pausierte Geräte zählen mit. Jede Verbindung nutzt zwei Postfächer.')))
+}
+function overview(){
+  const s=snapshot,all=devices(),body=$('body'),p=policy()
+  const pending=all.filter(m=>m.state==='pending').sort((a,b)=>a.joined-b.joined)
+  const active=all.filter(m=>m.state==='active')
+  const used=all.filter(m=>m.state!=='revoked').length
+  body.append(div('box stats',
+    metric('devices',t('Active devices','Aktive Geräte'),active.length,t('With a session · ','Mit Sitzung · ')+s.sessions),
+    metric('pending',t('Pending requests','Offene Anfragen'),pending.length,pending.length?words.pending:t('All reviewed','Alle geprüft')),
+    metric('invitations',t('Invitations','Einladungen'),invites().length,t('Unused tickets','Ungenutzte Codes')),
+    metric('queue',t('Queued messages','In Zustellung'),s.queued,bytes(s.queuedBytes)+t(' encrypted',' verschlüsselt'))))
+  if(used>=p.members||s.slots>=s.capacity||s.full||s.storageError||s.mailError||s.media.bytes>=s.mediaLimit){
+    body.append(warning(t('A limit or service issue needs attention. ','Ein Limit oder Dienst erfordert Aufmerksamkeit. ')))
+    body.lastChild.append(btn(pages.service,()=>go('service'),'text'))
+  }
+  if(methodsOn().includes('open')){
+    const note=warning(p.review?
+      t('Anyone with the address can request access.','Jeder mit der Adresse kann Zugang anfragen.'):
+      t('Open access is on. Anyone with the relay address can join.','Offener Zugang ist aktiv. Jeder mit der Relay-Adresse kann beitreten.'))
+    note.append(btn(pages.access,()=>go('access'),'text'))
+    body.append(note)
+  }
+  if(!methodsOn().length)body.append(hint(t('Registration is closed. Existing devices can still connect.','Registrierung geschlossen. Aktive Geräte bleiben zugelassen.')))
+  const list=pending.length?pending:all.sort((a,b)=>b.joined-a.joined)
+  const title=pending.length?words.pending:t('Recent devices','Letzte Geräte')
+  const card=div('box',heading(title,btn(words.view,()=>go('devices',pending.length?'pending':'all'),'text')))
+  if(list.length)card.append(...deviceRows(list.slice(0,4)))
+  else card.append(div('empty',bold(t('No devices yet','Noch keine Geräte')),
+    para(t('Choose who can join, then share your relay address and an invitation if needed.','Lege den Zugang fest und teile die Relay-Adresse und bei Bedarf einen Code.')),
+    btn(pages.access,()=>go('access'),'text')))
+  body.append(card,div('split',capacity(),box(heading(pages.activity,btn(words.view,()=>go('activity'),'text')), ...eventRows(4))))
+}
+function deviceRows(items){
+  const columns=div('columns',text(words.device),text(words.enrollment),text(t('Status','Status')))
+  const rows=items.map(m=>{
+    const name=m.label||m.name
+    const heading=div('name',text(initials(name),'avatar'),div('',el('strong','ellipsis',name),code(short(m.id))))
+    heading.title=name
+    const channel=div('',method(m.via),sub(date(m.joined)))
+    const button=btn(m.state==='pending'?words.review:words.details,()=>deviceDetails(m),'outline')
+    button.title=name
+    return div('item',heading,channel,badge(m.state),button)
+  })
+  return [columns,...rows]
+}
+function paged(target,list,renderRows,empty,size=10){
+  const last=Math.max(0,Math.ceil(list.length/size)-1)
+  page=Math.min(last,page)
+  const from=page*size
+  target.replaceChildren()
+  if(!list.length){target.append(div('empty',para(empty)));return}
+  target.append(...renderRows(list.slice(from,from+size)))
+  if(!last)return
+  const to=n=>{page=n;paged(target,list,renderRows,empty,size);target.scrollIntoView({block:'start'})}
+  const prev=btn(t('Previous','Zurück'),()=>to(page-1),'outline')
+  const next=btn(t('Next','Weiter'),()=>to(page+1),'outline')
+  prev.disabled=page===0;next.disabled=page===last
+  target.append(div('pager',small((from+1)+'–'+Math.min(from+size,list.length)+' / '+list.length),buttons(prev,next)))
+}
+function devicePage(){
+  const search=input('search',t('Search names, IDs or identities','Namen, IDs oder Identitäten suchen'),'search',query)
+  search.placeholder=search.getAttribute('aria-label')
+  const options=select('filter',t('Device status','Gerätestatus'),Object.entries(labels))
+  options.value=filter
+  const rows=div('box');rows.id='devices'
+  const list=devices().sort((a,b)=>(b.state==='pending')-(a.state==='pending')||b.joined-a.joined)
+  function show(){
+    const match=m=>[m.label,m.name,m.id,m.subject,m.verifiedEmail].some(s=>s?.toLowerCase().includes(query.trim().toLowerCase()))
+    paged(rows,list.filter(m=>(filter==='all'||filter===m.state)&&match(m)),deviceRows,t('No matching devices.','Keine passenden Geräte.'))
+  }
+  search.oninput=()=>{query=search.value;page=0;show()}
+  options.onchange=()=>{filter=options.value;page=0;show()}
+  $('body').append(div('tools',search,options),rows,
+    small(t('Labels are visible only to the operator. Device names are self-reported. Verify the full ID before approval.','Private Namen sind nur für dich sichtbar. Prüfe vor Freigabe die vollständige Geräte-ID.')))
+  show()
+}
+const explanation={
+  suspend:t('Stops access immediately and signs this device out. Its mailboxes are retained under normal expiry rules. You can restore access.','Meldet das Gerät ab. Postfächer bleiben bis zum regulären Ablauf erhalten. Du kannst den Zugang wiederherstellen.'),
+  revoke:t('Permanently blocks this key and voids its unused sponsored invitations. Its paired mailboxes and queued messages will be removed. Delivered copies remain.','Sperrt den Schlüssel dauerhaft und entwertet seine offenen Einladungen. Postfächer und wartende Nachrichten werden entfernt. Zugestellte Kopien bleiben.'),
+  deny:t('This device key will be permanently blocked. The person could register with a new key if your policy allows it.','Dieser Geräteschlüssel wird dauerhaft gesperrt. Je nach Richtlinie ist eine Neuanmeldung mit neuem Schlüssel möglich.'),
+  resume:t('This device will be able to sign in again using its existing key.','Das Gerät kann sich mit seinem bisherigen Schlüssel erneut anmelden.')
+}
+function deviceDetails(m){
+  const pending=m.state==='pending'
+  const parts=[div('line',badge(m.state),small(date(m.joined))),
+    info([[t('Reported name','Gerätename'),m.name],[words.enrollment,method(m.via)],
+      m.verifiedEmail&&[t('Verified email','Geprüfte E-Mail'),m.verifiedEmail],
+      m.subject&&[m.via==='trusted'?t('Profile key hash','Profil-Prüfsumme'):t('Identity','Identität'),m.subject],
+      m.sponsor&&[t('Sponsor ID','Einladende ID'),m.sponsor],
+      [t('Connections used','Verbindungen'),(snapshot.connections[m.id]||0)+' / '+policy().pairs]])]
+  const label=input('privateLabel',words.label,'text',m.label||'')
+  label.maxLength=80
+  const edit=btn(t('Save label','Namen speichern'),()=>run('label',{id:m.id,label:label.value},t('Label saved.','Name gespeichert.')),'outline')
+  edit.disabled=true
+  label.oninput=()=>{edit.disabled=label.value===(m.label||'')}
+  parts.push(div('stack',field(words.label,label),buttons(edit)),
+    stack(bold(words.id),el('code','dialogCode',m.id),buttons(copyButton(m.id,t('Copy ID','ID kopieren')))))
+  const action=k=>{
+    if(k==='approve')return run(k,{id:m.id},t('Device approved.','Gerät freigegeben.'))
+    ask(verbs[k]+'?',stack(bold(m.label||m.name),code(short(m.id)),para(explanation[k])),verbs[k],()=>run(k,{id:m.id},t('Access updated.','Zugang aktualisiert.')),k!=='resume')
+  }
+  if(pending){
+    const confirm=input('verified',t('I verified this device','Gerät geprüft'),'checkbox')
+    const approve=btn(verbs.approve,()=>{if(confirm.checked)action('approve')},'primary')
+    approve.disabled=true
+    confirm.onchange=()=>{approve.disabled=!confirm.checked}
+    parts.push(warning(t('A name alone proves nothing. Compare the full device ID with the person over a trusted channel.','Ein Name ist kein Nachweis. Vergleiche die ganze Geräte-ID über einen vertrauten Kanal.')),
+      el('label','check',confirm,t('I verified this device','Ich habe das Gerät geprüft.')),
+      buttons(btn(verbs.deny,()=>action('deny'),'danger'),approve))
+  }else if(m.state!=='revoked'){
+    const k=m.state==='active'?'suspend':'resume'
+    parts.push(buttons(btn(verbs.revoke,()=>action('revoke'),'danger'),btn(verbs[k],()=>action(k),'outline')))
+  }
+  modal(m.label||m.name,...parts)
+}
+function inviteForm(){
+  if(devices().filter(m=>m.state!=='revoked').length>=policy().members){
+    modal(words.invite,para(issues.deviceLimit),buttons(btn(pages.access,()=>go('access'),'primary')))
+    return
+  }
+  if(!canInvite()){
+    modal(words.invite,para(issues.noTickets),buttons(btn(pages.access,()=>go('access'),'primary')))
+    return
+  }
+  const verify=methodsOn().some(verification)
+  const label=input('inviteLabel',words.label)
+  label.maxLength=80
+  const email=input('email',t('Verified email','Bestätigte E-Mail'),'email')
+  email.placeholder='name@example.org';email.maxLength=254
+  const duration=select('ttl',t('Valid for','Gültig für'),[[1,t('1 hour','1 Stunde')],[24,'24 '+words.hour],[72,t('3 days','3 Tage')],[168,t('7 days','7 Tage')]])
+  duration.value='24'
+  const form=el('form','stack')
+  form.id='invite'
+  form.append(para(t('One device can use this ticket. Share it privately with the relay address.','Der Code gilt für ein Gerät. Teile ihn privat zusammen mit der Relay-Adresse.')),
+    field(words.label,label,t('Optional. Helps identify the invitation and the device that redeems it.','Optional. Hilft, die Einladung und das spätere Gerät zu erkennen.')),
+    field(t('Valid for','Gültig für'),duration))
+  if(verify){
+    form.append(field(t('Restrict to a verified email','Auf bestätigte E-Mail beschränken'),email,
+      t('Optional. The recipient must use a verification method that returns this address.','Optional. Die Person muss diese Adresse über einen Anbieter bestätigen.')))
+    if(methodsOn().some(k=>!verification(k))||(!policy().requireTicket&&methodsOn().some(k=>verification(k)&&!snapshot.providers[k]?.requireInvite))){
+      form.append(warning(t('Other enabled methods may allow registration without this ticket.','Andere aktive Zugangswege können die Anmeldung ohne diesen Code erlauben.')))
+    }
+  }else form.append(hint(t('Anyone with this ticket can redeem it. Email restrictions require a verification provider.','Jeder mit dem Code kann ihn einlösen. Für E-Mail-Beschränkungen wird ein Anbieter benötigt.')))
+  const submit=el('button','primary',t('Generate ticket','Code erstellen'))
+  form.append(buttons(btn(words.cancel,close,'outline'),submit))
+  form.onsubmit=event=>{
+    event.preventDefault()
+    run('invite',{label:label.value,email:email.value,hours:Number(duration.value),version:snapshot.version})
+  }
+  modal(words.invite,form)
+}
+function ticket(data){
+  const out=el('output','',data.ticket)
+  out.id='result'
+  const url=snapshot.publicURL
+  const destination=url?stack(bold(t('Relay address','Relay-Adresse')),code(url)):
+    hint(t('Send the relay address separately. Never send the console address or operator token.','Teile die Relay-Adresse separat. Teile nie die Verwaltungsadresse oder den Verwaltungsschlüssel.'))
+  const details=url?copyButton(url+'\n'+words.inviteTicket+' '+data.ticket+'\n'+words.time+' '+date(data.until),t('Copy address and ticket','Adresse und Code kopieren')):null
+  modal(t('Invitation ready','Einladung bereit'),
+    para(t('Copy this ticket now. It cannot be shown again after you close this window.','Kopiere den Code jetzt. Er wird nur einmal angezeigt.')),
+    destination,out,small(words.time+' · '+date(data.until)),buttons(btn(t('Done','Fertig'),close),copyButton(data.ticket,words.copy),details))
+}
+function invitePage(){
+  const list=invites()
+  const rows=div('box')
+  rows.id='invites'
+  if(!canInvite())$('body').append(hint(issues.noTickets))
+  $('body').append(para(t('Unused tickets disappear after redemption or expiry. See Activity for past changes.','Eingelöste und abgelaufene Codes verschwinden. Änderungen findest du unter Aktivität.')),rows)
+  paged(rows,list,items=>items.map(i=>{
+    const detail=i.sponsor?t('Sponsored','Durch Kontakt'):i.email?t('Email bound','E-Mail-Bindung'):t('Single use','Einmalig')
+    const name=i.label||i.email||short(i.id)
+    const disabled=i.sponsor?(!methodsOn().includes('trusted')||snapshot.registry.devices[i.sponsor]?.state!=='active'):
+      !canInvite()||(i.email&&!methodsOn().some(verification))
+    const row=div('item',div('name',text(icon('invitations'),'avatar'),div('',bold(name),sub(disabled?t('Inactive','Inaktiv'):detail))),
+      div('',sub(words.time),date(i.until)),code(short(i.id)),
+      btn(words.details,()=>modal(words.details,info([[words.label,i.label||'—'],['Email',i.email||'—'],
+        [t('Sponsor ID','Einladende ID'),i.sponsor||'—'],[t('Profile key hash','Profil-Prüfsumme'),i.target||'—'],[words.time,date(i.until)]]),
+        buttons(btn(verbs.cancel,()=>ask(verbs.cancel+'?',stack(bold(name),para(t('This ticket will stop working immediately.','Dieser Code wird sofort ungültig.'))),
+          verbs.cancel,()=>run('cancel',{id:i.id},t('Invitation cancelled.','Einladung zurückgezogen.')),true),'danger'))),'outline'))
+    return row
+  }),t('No unused invitations.','Keine ungenutzten Einladungen.'))
+}
+
+function accessPage(){
+  const p=policy()
+  editingVersion=snapshot.version
+  const form=el('form','stack')
+  form.id='settings'
+  const name=input('name',t('Relay name','Relay-Name'),'text',p.name)
+  name.maxLength=80
+  name.required=true
+  const group=div('settingsGrid');group.id='methods'
+  for(const key of snapshot.options){
+    const provider=snapshot.providers[key]
+    const extra=provider?[
+      provider.restricted?t('Restricted subjects.','Eingeschränkter Personenkreis.'):t('All provider accounts qualify.','Alle Konten des Anbieters sind zulässig.'),
+      provider.requireInvite?t('Also requires a ticket.','Code ebenfalls erforderlich.'):''
+    ].join(' '):methods[key][1]
+    const cb=input('method-'+key,method(key),'checkbox',key)
+    cb.checked=methodsOn().includes(key)
+    group.append(el('label','check',cb,div('',method(key),small(extra))))
+  }
+  const enabled=()=>Array.from(group.querySelectorAll('input:checked'),cb=>cb.value)
+  const review=input('review',t('Review all new devices','Alle neuen Geräte prüfen'),'checkbox')
+  review.checked=p.review
+  const strict=input('strict',t('Require a verified identity and a ticket','Bestätigte Identität und Code verlangen'),'checkbox')
+  strict.checked=!!p.requireTicket
+  const risk=div('warning')
+  const template=(label,choice)=>btn(label,()=>{
+    for(const cb of group.querySelectorAll('input'))cb.checked=cb.value===choice
+    review.checked=false;strict.checked=false
+    dirty=true;update()
+  },'outline')
+  const shortcuts=el('details','',el('summary','',t('Quick setup','Schnelleinrichtung')),
+    para(t('Choose a starting point, check the methods below and save to apply.','Wähle eine Vorlage, prüfe die Zugangswege und speichere die Auswahl.')),
+    buttons(template(t('Invitation only','Nur Einladung'),'invite'),
+      template(t('Approve each request','Jede Anfrage prüfen'),'manual'),
+      template(t('Close registration','Registrierung schließen'),'')))
+  const description=div('stack',el('label','check',review,div('',t('Review all new devices','Alle neuen Geräte prüfen'),
+    small(t('New devices wait for approval regardless of how they join.','Alle neuen Geräte warten auf Freigabe.')))))
+  if(strict.checked||snapshot.options.some(verification)){
+    description.append(el('label','check',strict,div('',t('Require a verified identity and a ticket','Bestätigte Identität und Code verlangen'),
+      small(t('Only email and identity providers can be enabled with this restriction.','Nur E-Mail und Identitätsanbieter sind damit kombinierbar.')))))
+  }
+  const limits=div('limits')
+  for(const [key,label,max] of [
+    ['members',t('Device limit','Gerätelimit'),10000],['pairs',t('Connections per device','Verbindungen pro Gerät'),512],
+    ['hours',t('Retention in hours','Speicherdauer in Stunden'),720]
+  ]){
+    const node=input(key,label,'number',p[key])
+    node.min=1;node.max=max;node.required=true
+    limits.append(field(label,node))
+  }
+  const save=el('button','primary',words.save)
+  const cancel=btn(t('Reset edits','Zurücksetzen'),()=>{dirty=false;render()},'outline')
+  const conflict=()=>strict.checked&&enabled().some(k=>!verification(k))
+  function update(){
+    const choices=enabled()
+    const issues=[]
+    if(conflict())issues.push(t('Turn off all methods except email or identity providers before requiring a verified identity.','Deaktiviere alle Zugangswege außer E-Mail oder Identitätsanbietern.'))
+    else if(p.requireTicket&&!strict.checked&&choices.length)issues.push(
+      t('New devices will no longer need both an identity check and a relay ticket.','Neue Geräte brauchen nicht mehr zwingend einen Identitätsnachweis und einen Code.'))
+    else if(choices.includes('open'))issues.push(review.checked?
+      t('Anyone with the address can request access, even if other methods require an invitation.','Jeder mit der Adresse kann Zugang anfragen.'):
+      t('Anyone with the address can register without an invitation or identity check.','Jeder mit der Adresse kann sich ohne Einladung oder Identitätsprüfung anmelden.'))
+    else if(choices.some(verification)&&choices.some(k=>!verification(k)))issues.push(
+      t('Some methods bypass identity verification. For a company, use only its identity provider.','Einige Wege umgehen die Identitätsprüfung. Für Firmen nur deren Anbieter wählen.'))
+    if(!choices.length)issues.push(t('Registration will close. Current devices and pending requests are unchanged.','Registrierung wird geschlossen. Geräte und offene Anfragen bleiben unverändert.'))
+    if(choices.length===1&&choices[0]==='trusted'&&!devices().some(m=>m.state==='active'))issues.push(t('No active member can sponsor the first device.','Kein aktives Mitglied kann das erste Gerät einladen.'))
+    if(Number($('members').value)<devices().filter(m=>m.state!=='revoked').length)issues.push(t('Current devices exceed this limit. New registrations will be blocked.','Aktuelle Geräte überschreiten das Limit. Neuanmeldungen werden blockiert.'))
+    if(Number($('hours').value)<p.hours)issues.push(t('Reducing retention can permanently expire existing attachments.','Eine kürzere Speicherdauer kann vorhandene Anhänge endgültig löschen.'))
+    risk.hidden=!issues.length
+    risk.textContent=issues.join(' ')
+    save.disabled=!dirty||conflict()
+    cancel.disabled=!dirty
+  }
+  form.append(box(el('h2','',t('Registration','Registrierung')),field(t('Relay name','Relay-Name'),name),
+    para(t('Each checked method is a separate way to join. Clear all methods to close registration.','Jeder aktive Zugangsweg genügt einzeln. Entferne alle Haken, um die Registrierung zu schließen.')),
+    shortcuts,group,description,risk,
+    hint(t('Configure SMTP or company sign-in on the server to make those methods available here.','Konfiguriere SMTP oder Firmenanmeldung auf dem Server, um sie hier zu aktivieren.'))),
+    box(el('h2','',t('Capacity and retention','Kapazität und Speicherdauer')),limits,
+      small(t('Limits apply to new registrations and connections. Retention affects new envelopes and all stored attachments.','Limits gelten für neue Geräte und Verbindungen. Die Dauer betrifft neue Nachrichten und alle gespeicherten Anhänge.'))),
+    buttons(save,cancel))
+  $('body').append(form)
+  update()
+  form.oninput=()=>{dirty=true;update()}
+  form.onsubmit=event=>{
+    event.preventDefault()
+    if(!dirty||conflict())return
+    const next={name:name.value,methods:enabled(),review:review.checked,requireTicket:strict.checked}
+    for(const k of ['members','pairs','hours'])next[k]=Number($(k).value)
+    const apply=()=>run('policy',{policy:next,version:editingVersion},t('Changes saved.','Änderungen gespeichert.'))
+    if(!risk.hidden)ask(t('Confirm access changes','Zugangsänderungen bestätigen'),warning(risk.textContent),words.save,apply)
+    else apply()
+  }
+}
+
+const eventText={
+  joined:t('Device admitted','Gerät zugelassen'),requested:t('Access requested','Zugang angefragt'),
+  approve:t('Device approved','Gerät freigegeben'),deny:t('Request declined','Anfrage abgelehnt'),
+  suspend:t('Access suspended','Zugang pausiert'),resume:t('Access restored','Zugang wiederhergestellt'),
+  revoke:t('Access revoked','Zugang gesperrt'),label:t('Label updated','Name geändert'),
+  issued:t('Invitation created','Einladung erstellt'),cancel:t('Invitation cancelled','Einladung zurückgezogen'),
+  redeemed:t('Invitation used','Einladung eingelöst'),policy:t('Settings changed','Einstellungen geändert'),
+  cleanup:t('Cleanup completed','Bereinigung beendet')
+}
+const events=()=>[...(snapshot.registry.events||[])].reverse()
+function eventRows(limit,list=events()){
+  if(!list.length)return [para(t('New enrollment and operator actions will appear here.','Neue Anmeldungen und Änderungen erscheinen hier.'))]
+  return list.slice(0,limit).map(e=>{
+    const m=snapshot.registry.devices[e.ref]
+    const name=m?.label||m?.name
+    const who=e.kind==='policy'?e.detail?.split(',').map(method).join(', ')||t('Registration closed','Registrierung geschlossen'):
+      e.ref?((name?name+' · ':'')+short(e.ref)):''
+    const glyph=['issued','cancel','redeemed'].includes(e.kind)?'invitations':m?'devices':'access'
+    const when=el('time','',date(e.at));when.dateTime=new Date(e.at*1000).toISOString()
+    return div('event',text(icon(glyph),'avatar'),div('',bold(eventText[e.kind]||e.kind),text(who,'sub ellipsis')),when)
+  })
+}
+function activityPage(){
+  const list=events()
+  const rows=box()
+  $('body').append(para(t('The latest 150 access changes are saved on this relay. The log excludes messages, raw tickets and sign-in codes.','Die letzten 150 Zugangsänderungen werden gespeichert. Nachrichten, Einladungscodes und Anmeldecodes sind ausgeschlossen.')),rows)
+  paged(rows,list,items=>eventRows(15,items),t('No changes recorded.','Keine Änderungen protokolliert.'),15)
+}
+function exportLog(){
+  const blob=new Blob([JSON.stringify(events(),null,2)],{type:'application/json'})
+  const url=URL.createObjectURL(blob)
+  const link=el('a')
+  link.download='relay-activity.json';link.href=url
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(url),2000)
+}
+function servicePage(){
+  const s=snapshot
+  const admin=s.isolated?t('Separate local port','Separater lokaler Port'):t('Shared with relay','Gemeinsamer Port')
+  const check=k=>k?t('Configured','Konfiguriert'):t('Not configured','Nicht konfiguriert')
+  const limits=devices().filter(m=>m.state!=='revoked').length>=policy().members||s.slots>=s.capacity||s.media.bytes>=s.mediaLimit||s.full
+  if(limits)$('body').append(warning(t('A device, connection, queue or attachment limit is full. Check capacity below.','Ein Limit für Geräte, Verbindungen, Warteschlangen oder Anhänge ist erreicht.')))
+  if(s.storageError)$('body').append(warning(issues.storage))
+  if(s.mailError)$('body').append(warning(t('The latest verification email could not be sent. Check SMTP on the server.','Die letzte Bestätigungsmail konnte nicht versendet werden. Prüfe SMTP.')))
+  const diagnostics=box(el('h2','',t('Relay status','Relay-Status')),
+    info([s.publicURL&&[t('Relay address','Relay-Adresse'),s.publicURL],[t('Started','Gestartet'),date(s.started)],[t('Last refresh','Letzte Aktualisierung'),date(s.now)],
+      [t('Relay transport','Transport'),s.tls?'HTTPS':'HTTP'],[t('Administration','Verwaltung'),admin],
+      [t('Email delivery','E-Mail-Versand'),check(s.options.includes('email'))],
+      [t('Identity providers','Identitätsanbieter'),Object.keys(s.providers).map(method).join(', ')||words.none]]),
+    small(t('Provider and TLS credentials stay on the host. A configuration check cannot guarantee delivery.','Zugangsdaten verbleiben auf dem Server. Die Konfiguration garantiert keine Zustellung.')))
+  const clean=btn(verbs.cleanup,()=>ask(verbs.cleanup+'?',para(t('Removes expired data and permanently revoked mailboxes. Active conversations and suspended devices keep their unexpired data.','Entfernt abgelaufene Daten und gesperrte Postfächer. Gültige Daten aktiver und pausierter Geräte bleiben.')),
+    verbs.cleanup,()=>run('cleanup',{},t('Cleanup completed.','Bereinigung beendet.'))),'outline')
+  const delivery=box(heading(t('Storage and delivery','Speicher und Zustellung'),clean),
+    info([[t('Queued messages','Nachrichten in Zustellung'),s.queued+' · '+bytes(s.queuedBytes)],
+      [t('Full queues','Volle Warteschlangen'),s.full],[t('Unclaimed connections','Unbestätigte Verbindungen'),s.unclaimed],
+      [t('Stored attachments','Gespeicherte Anhänge'),s.media.count],[t('Expired records and files','Abgelaufene Einträge und Dateien'),s.expired+s.media.expired],
+      [t('Retention','Speicherdauer'),policy().hours+' '+words.hour]]),
+    small(t('Automatic cleanup runs every minute. Limits are 256 records per mailbox and 8 MiB per file.','Automatische Bereinigung jede Minute. Maximal 256 Einträge je Postfach und 8 MiB je Datei.')))
+  $('body').append(div('split',diagnostics,capacity()),delivery,
+    box(el('h2','',t('Backup and recovery','Sicherung und Wiederherstellung')),
+      para(t('Stop the relay, then back up the entire private data directory and operator token separately. Restore them together to one host before restarting. Never run two writers against the same directory.','Stoppe das Relay. Sichere Datenverzeichnis und Verwaltungsschlüssel getrennt. Stelle beides gemeinsam auf einem Host wieder her. Nur ein Prozess darf das Verzeichnis nutzen.'))))
+}
+
+$('context').textContent=t('Relay administration','Relay-Verwaltung')
+$('nav').setAttribute('aria-label',$('context').textContent)
+$('welcome').textContent=t('Manage this relay','Relay verwalten')
+$('keyLabel').textContent=t('Operator token','Verwaltungsschlüssel')
+$('unlock').textContent=t('Unlock','Entsperren')
+$('helpTitle').textContent=t('Where is my token?','Wo finde ich den Schlüssel?')
+$('helpText').textContent=t('Use the private file specified by -operator-file or the RELAY_ADMIN value on the relay host. A device invitation cannot unlock this console.','Verwende die private Datei aus -operator-file oder den Wert RELAY_ADMIN auf dem Server. Ein Einladungscode gibt keinen Zugriff.')
+$('destination').textContent=location.host
+$('host').append(icon('service'),location.host)
+$('idleText').textContent=t('Locks after 10 minutes of inactivity','Sperre nach 10 Minuten Inaktivität')
+control($('lock'),words.lock,'lock')
+control($('lockCompact'),words.lock,'lock',true)
+control($('menu'),t('Navigation','Navigation'),'menu',true)
+control($('refresh'),words.refresh,'refresh')
+control($('close'),words.close,'close',true)
+$('close').onclick=close
+dialog.oncancel=e=>{e.preventDefault();close()}
+$('menu').onclick=()=>menu(!$('rail').classList.contains('expanded'))
+document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)})
+$('signin').onsubmit=e=>{
+  e.preventDefault()
+  if(flight)return
+  $('signinError').textContent=''
+  token=$('secret').value.trim()
+  $('secret').value=''
+  if(!token)return
+  lastActive=0
+  active()
+  run()
+}
+$('lock').onclick=$('lockCompact').onclick=()=>lock()
+$('refresh').onclick=()=>withoutEdits(()=>run())
+for(const event of ['pointerdown','keydown','input'])window.addEventListener(event,active,{capture:true})
+window.addEventListener('pagehide',()=>lock())
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&token&&Date.now()-lastActive>=idleMs)lock()
+})
+window.addEventListener('beforeunload',event=>{
+  if(dirty){event.preventDefault();event.returnValue=true}
+})
+setInterval(()=>{
+  if(!document.hidden&&snapshot&&!flight&&!dialog.open&&!dirty&&section==='overview'&&!$('body').contains(document.activeElement))run('status',{},null,true)
+},30000)

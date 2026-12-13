@@ -356,6 +356,9 @@ async function start(){
     const mode=select.value
     $('proof').value=''
     $('ticketLabel').hidden=['resume','manual','open'].includes(mode)
+    const required=(service.ticketMethods||['invite']).includes(mode)
+    $('ticket').required=required
+    $('ticketText').textContent=required?t('Invitation ticket','Zugangscode'):t('Invitation ticket (optional)','Zugangscode (optional)')
     $('emailLabel').hidden=mode!=='email'
     $('proofLabel').hidden=mode!=='email'&&!mode.startsWith('oidc-')
   }

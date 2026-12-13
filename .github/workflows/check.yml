@@ -40,3 +40,4 @@ jobs:
           node scripts/ui-test.cjs
           node scripts/people.cjs
           node scripts/connected.cjs
+          node scripts/operator.cjs
