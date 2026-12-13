@@ -22,6 +22,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: python3 scripts/brand.py && git diff --exit-code
       - run: npm test && npm run build
+      - run: bash scripts/firmware-test.sh
       - working-directory: relay
         run: go vet ./... && go test -race ./... && go build -o ../build/test-relay .
       - run: bash scripts/relay-lab.sh android

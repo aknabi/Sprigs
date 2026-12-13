@@ -1,6 +1,10 @@
 # ESP32-P4 firmware target
 
-This is a separate ESP-IDF project plan. No firmware binary is included. The Go Linux ARM builds cannot run on the P4 microcontroller.
+The ESP-IDF component in `components/mailbox` implements a bounded single-slot queue index in portable C. It has no heap allocation. It stages updates before a storage callback commits them and retains acknowledged digests during the retry window. Run `bash scripts/firmware-test.sh` from the repository root. The host test covers interrupted commits, replay, restart, duplicate IDs, size and slot limits, expiration and revocation. No firmware binary is included. The Go Linux ARM builds cannot run on the P4 microcontroller.
+
+The component uses 4,144 bytes per slot on the Linux host, excluding payload storage. Measure the actual size on the board. Allocate it statically or in suitable PSRAM. Serialize access. The network adapter must verify device and mailbox permissions, validate raw message IDs, compute SHA-256 over the uploaded bytes and check the digest again before serving stored bytes. Supply trusted nondecreasing seconds. A missing or corrupt saved index must fail closed. Only initialize an empty index during explicit provisioning.
+
+A commit must persist a complete generation of the new index with its referenced bytes before returning success. Acknowledge and revoke must durably remove obsolete references. The portable test stores the index only. Physical persistence, live HTTP endpoints, key management and board integration remain unimplemented. This is the v1 queue layer and cannot operate as a standalone managed relay.
 
 Start with a board whose companion Wi-Fi chip is already connected. Check the board support package for the companion model, firmware, bus and pin assignments. Support Ethernet as a second transport on equipped boards. See [Espressif’s P4 overview](https://www.espressif.com/en/products/socs/esp32-p4) and [ESP-IDF Ethernet guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32p4/api-reference/network/esp_eth.html).
 
