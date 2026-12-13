@@ -49,4 +49,12 @@
     <string name="recording">Recording · up to 2 minutes</string>
     <string name="stop">Stop</string>
     <string name="play">Play</string>
+
+    <string name="linked_topic">Linked topic</string>
+    <string name="unlink">Disconnect browser topic</string>
+    <string name="link_browser">Link a browser topic</string>
+    <string name="browser_pair">Code on your own browser</string>
+    <string name="link_confirm">Allow reading and sending for 24 hours</string>
+    <string name="link_none">First connect to another person on this relay.</string>
+    <string name="link_warning">Only link your own browser after comparing safety codes. This device can read new text and send as you in one topic. Hiding the chat stops future sharing. Delivered copies remain.</string>
 </resources>

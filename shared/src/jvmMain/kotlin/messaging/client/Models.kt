@@ -165,6 +165,8 @@ class Member(val id: String = "", val name: String = "", var active: Boolean = f
 class Chat(val id: String = "", var name: String = "", val group: Boolean = false) {
     var hidden = false
     @Transient var safety = ""
+    @Transient var canLink = false
+    @Transient var linkedLabel = ""
     var joined = true
     var closed = false
     var host = ""
@@ -257,7 +259,12 @@ internal class Event(
     var file: Attachment? = null,
 )
 
+internal class TopicGrant(val scope: String, val chat: String, val topic: String, val until: Long)
+
 internal class Contact {
+    var offer = ""
+    var offerUntil = 0L
+    var grant: TopicGrant? = null
     val id = id()
     var setup = ""
     var origin = ""

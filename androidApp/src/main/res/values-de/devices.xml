@@ -49,4 +49,12 @@
     <string name="recording">Aufnahme · bis zu 2 Minuten</string>
     <string name="stop">Stopp</string>
     <string name="play">Abspielen</string>
+
+    <string name="linked_topic">Verknüpftes Thema</string>
+    <string name="unlink">Browserverknüpfung aufheben</string>
+    <string name="link_browser">Browser mit Thema verknüpfen</string>
+    <string name="browser_pair">Code in deinem eigenen Browser</string>
+    <string name="link_confirm">Lesen und Senden für 24 Stunden erlauben</string>
+    <string name="link_none">Verbinde dich zuerst mit einer weiteren Person auf diesem Relay.</string>
+    <string name="link_warning">Verknüpfe nur deinen eigenen Browser nach dem Codevergleich. Er kann neue Texte in einem Thema lesen und in deinem Namen senden. Ausblenden beendet die Weitergabe. Zugestellte Kopien bleiben erhalten.</string>
 </resources>

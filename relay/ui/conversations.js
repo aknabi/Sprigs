@@ -4,7 +4,7 @@ const isID=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/i.test(id)
 const text=(s,n)=>typeof s==='string'&&s.length<=n
 const frame=(type,group='',fields={})=>({type,group,id:'',topic:'',title:'',body:'',author:'',writer:'',replyTo:'',members:[],...fields})
 const fits=e=>new TextEncoder().encode(JSON.stringify(e)).length<=14000
-export function available(c){return c.group?c.joined&&!c.ended:ready(c)}
+export function available(c){return c.linked?!c.ended:c.group?c.joined&&!c.ended:ready(c)}
 export function topics(c){
   const list=new Map([['main','Main']])
   for(const item of [...c.lines,...c.drafts])if(item.topic!=='main')list.set(item.topic,item.title)
@@ -60,6 +60,8 @@ export function leave(state,g){
   state.groups=state.groups.filter(c=>c!==g)
 }
 export function detach(state,p){
+  if(p.link)p.link.ended=true
+  p.offer=null
   for(const g of state.groups){
     if(g.host===p.id)g.ended=true
     if(!g.host&&g.members.some(m=>m.id===p.id)){
@@ -86,6 +88,16 @@ function apply(c,e,author,writer,mine=false){
 }
 export function send(state,c,topic,body,file=null,action='text',id=uuid()){
   check(available(c))
+  if(c.linked){
+    const phone=contact(state,c.host)
+    check(phone?.link===c&&ready(phone)&&action==='text'&&!file&&topic==='main'&&!body.startsWith('sprigs://'))
+    const event=frame('linkSend','',{id,topic:c.scope,body})
+    check(new TextEncoder().encode(body).length<=12000&&fits(event))
+    phone.out.push(event)
+    c.lines.push({id,topic:'main',title:'',body,author:'self',mine:true,unread:false,time:Date.now(),waiting:true})
+    draft(c,'main','','')
+    return
+  }
   const e=frame(action,c.group?c.id:'',{id,topic,title:topic==='main'?'':topics(c).get(topic),body,author:c.me||'owner',writer:state.name,file})
   check(text(e.title,64)&&new TextEncoder().encode(body).length<=12000&&fits(e)&&apply(c,e,e.author,e.writer,true))
   circulate(state,c,e)
@@ -94,6 +106,25 @@ export function send(state,c,topic,body,file=null,action='text',id=uuid()){
 export function receive(state,p,e){
   if(!ready(p)||!e||!text(e.type,12)||!text(e.body,12000)||!text(e.title,64)||!text(e.writer,40)||
      !text(e.author,36)||!text(e.topic,36)||!fits(e))return
+  if(e.group===''&&e.type.startsWith('link')){
+    if(e.type==='linkStart'&&p.offer&&p.offer.expires>Date.now()&&isID(e.topic)&&e.title&&text(e.body,64)){
+      p.offer=null
+      p.link={id:uuid(),host:p.id,scope:e.topic,linked:true,name:e.title,subtitle:e.body,lines:[],drafts:[]}
+      return
+    }
+    const l=p.link
+    if(!l||l.ended||l.scope!==e.topic)return
+    if(e.type==='linkEnd'){l.ended=true;return}
+    if(!isID(e.id))return
+    const old=l.lines.find(item=>item.id===e.id)
+    if(e.type==='linkRecall'&&old)Object.assign(old,{body:'',recalled:true,unread:false})
+    if(e.type==='linkPost'&&['self','peer'].includes(e.author)&&e.body){
+      if(old){if(e.author==='self'&&old.mine)old.waiting=false;return}
+      const mine=e.author==='self'
+      l.lines.push({id:e.id,topic:'main',title:'',body:e.body,author:e.author,mine,unread:!mine,time:Date.now()})
+    }
+    return
+  }
   if(e.group===''){apply(p,e,p.id,p.name);return}
   if(!isID(e.group))return
   const g=state.groups.find(g=>g.id===e.group)
@@ -120,4 +151,17 @@ export function receive(state,p,e){
   if(e.type==='join'&&!m.active){m.active=true;roster(state,g)}
   else if(e.type==='leave'){g.members=g.members.filter(x=>x!==m);roster(state,g)}
   else if(m.active&&apply(g,e,p.id,p.name))circulate(state,g,{...e,author:p.id,writer:p.name},p.id)
+}
+
+export function offer(p,code){
+  check(ready(p)&&(!p.link||p.link.ended))
+  p.offer={code,expires:Date.now()+300000}
+  p.out.push(frame('linkOffer','',{body:code}))
+}
+export function unlink(state,c){
+  const p=contact(state,c.host)
+  check(p.link===c)
+  p.out=p.out.filter(e=>e.topic!==c.scope)
+  if(ready(p))p.out.push(frame('linkEnd','',{topic:c.scope}))
+  p.link=null
 }

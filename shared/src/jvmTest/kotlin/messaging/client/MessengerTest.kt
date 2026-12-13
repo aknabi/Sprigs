@@ -105,43 +105,57 @@ class MessengerTest {
                 }
             }
             System.getenv("SPRIGS_SWIFT_PEER")?.let { executable ->
-                val peer=ProcessBuilder(executable,"managed","http://127.0.0.1:$port").start()
+                val peer = ProcessBuilder(executable, "managed", "http://127.0.0.1:$port").start()
                 try {
-                    val read=peer.inputStream.bufferedReader()
-                    val write=peer.outputStream.bufferedWriter()
-                    fun step(action:String):List<String>{
-                        write.write(action);write.newLine();write.flush()
-                        return read.readLine().also{check(it!=null&&it!="failed")}.split("|")
+                    val read = peer.inputStream.bufferedReader()
+                    val write = peer.outputStream.bufferedWriter()
+                    fun step(action: String): List<String> {
+                        write.write(action)
+                        write.newLine()
+                        write.flush()
+                        return read
+                            .readLine()
+                            .also { check(it != null && it != "failed") }
+                            .split("|")
                     }
-                    val mobile=Messenger(Memory(),port)
+                    val mobile = Messenger(Memory(), port)
                     mobile.profile("Mina")
-                    val request=mobile.connect(read.readLine())
+                    val request = mobile.connect(read.readLine())
                     mobile.sync()
-                    val apple=step("sync")
+                    val apple = step("sync")
                     mobile.sync()
-                    assertEquals("Mina",apple[1])
-                    assertEquals(mobile.view().requests.single().fingerprint,apple[0])
+                    assertEquals("Mina", apple[1])
+                    assertEquals(mobile.view().requests.single().fingerprint, apple[0])
                     mobile.approve(request)
-                    step("approve");mobile.sync();assertEquals("yes",step("sync")[2])
-                    step("send");mobile.sync()
-                    val topic=mobile.view().chats.single().preferred()
-                    assertEquals("Drinks",topic.title)
-                    assertEquals("Thursday at seven?",topic.posts.single().text)
-                    step("restart")
-                    mobile.send(request,topic.id,"Yes, Thursday 🍹")
+                    step("approve")
                     mobile.sync()
-                    val response=step("sync")
-                    assertEquals("2",response[3])
-                    assertEquals("Yes, Thursday 🍹",response.last())
-                    assertEquals(response,step("restart"))
-                    println("PASS Swift to Kotlin managed relay, signed identity, safety code, encrypted topic, reply and two restarts")
-                } finally {peer.destroy();peer.waitFor()}
+                    assertEquals("yes", step("sync")[2])
+                    step("send")
+                    mobile.sync()
+                    val topic = mobile.view().chats.single().preferred()
+                    assertEquals("Drinks", topic.title)
+                    assertEquals("Thursday at seven?", topic.posts.single().text)
+                    step("restart")
+                    mobile.send(request, topic.id, "Yes, Thursday 🍹")
+                    mobile.sync()
+                    val response = step("sync")
+                    assertEquals("2", response[3])
+                    assertEquals("Yes, Thursday 🍹", response.last())
+                    assertEquals(response, step("restart"))
+                    println(
+                        "PASS Swift to Kotlin managed relay, signed identity, safety code, encrypted topic, reply and two restarts"
+                    )
+                } finally {
+                    peer.destroy()
+                    peer.waitFor()
+                }
             }
             val asave = Memory()
             val bsave = Memory()
             var a = Messenger(asave, port)
             var b = Messenger(bsave, port)
-            val c = Messenger(Memory(), port)
+            val csave = Memory()
+            var c = Messenger(csave, port)
             a.profile("Alex")
             b.profile("Hans")
             c.profile("Mina")
@@ -287,7 +301,134 @@ class MessengerTest {
             assertEquals("Invisible", a.view().chats.single().topic(t).posts.last().text)
             a.hide(hans, t)
             a.lock()
-            val (mina, _) = pair(c)
+            val (mina, phone) = pair(c)
+            // Treat the third installation as a browser and speak the real wire events.
+            fun fromBrowser(event: Event) {
+                val data = json.fromJson(csave.data!!.decodeToString(), Account::class.java)
+                data.contacts.first { it.id == phone }.queue.add(event)
+                csave.save(json.toJson(data).encodeToByteArray())
+                c = Messenger(csave, port)
+                c.sync()
+                a.sync()
+            }
+            fun queued() =
+                json
+                    .fromJson(asave.data!!.decodeToString(), Account::class.java)
+                    .contacts
+                    .first { it.id == mina }
+                    .queue
+            val code = "ABCD2345EFGJ"
+            fromBrowser(Event("linkOffer", body = code))
+            assertTrue(a.view().chats.first { it.id == mina }.canLink)
+            assertFails { a.linkTopic(mina, hans, t, "ABCD2345EFGK") }
+            a.linkTopic(mina, hans, t, code)
+            val start = queued().single()
+            assertEquals("linkStart", start.type)
+            assertEquals("Next week", start.body)
+            val scope = start.topic
+            a = Messenger(asave, port)
+            assertFalse(a.view().chats.first { it.id == mina }.canLink)
+            assertTrue(a.view().chats.first { it.id == mina }.linkedLabel.contains("Hans"))
+            a.send(hans, MAIN, "Private main")
+            assertEquals(1, queued().size)
+            a.send(hans, t, "Future only")
+            assertEquals("Future only", queued().last().body)
+            a.sync()
+            c.sync()
+            fromBrowser(Event("linkSend", topic = id(), id = id(), body = "Wrong scope"))
+            assertTrue(
+                a.view()
+                    .chats
+                    .first { it.id == hans }
+                    .topic(t)
+                    .posts
+                    .none { it.text == "Wrong scope" }
+            )
+            val linked = Event("linkSend", topic = scope, id = id(), body = "Browser reply")
+            fromBrowser(linked)
+            fromBrowser(linked)
+            a.sync()
+            b.sync()
+            assertEquals(
+                1,
+                b.view()
+                    .chats
+                    .first { it.id == alex }
+                    .topic(t)
+                    .posts
+                    .count { it.text == "Browser reply" },
+            )
+            a.send(hans, t, "Pending before hide")
+            a.hide(hans, t)
+            assertEquals("linkEnd", queued().single().type)
+            fromBrowser(Event("linkSend", topic = scope, id = id(), body = "After revoke"))
+            assertTrue(a.unlock("123456"))
+            assertTrue(
+                a.view()
+                    .chats
+                    .first { it.id == hans }
+                    .topic(t)
+                    .posts
+                    .none { it.text == "After revoke" }
+            )
+            a.hide(hans, t)
+            a.lock()
+            println(
+                "PASS explicit browser link, scope restriction, repeated send, hiding and revocation"
+            )
+            System.getenv("SPRIGS_LINK_TEST")?.let { script ->
+                val web =
+                    ProcessBuilder("node", script, home)
+                        .redirectError(ProcessBuilder.Redirect.INHERIT)
+                        .start()
+                try {
+                    val read = web.inputStream.bufferedReader()
+                    fun next(): String {
+                        repeat(150) {
+                            if (read.ready()) return read.readLine()
+                            check(web.isAlive) { "Browser stopped" }
+                            a.sync()
+                            Thread.sleep(200)
+                        }
+                        error("Browser timeout")
+                    }
+                    val laptop = a.connect(next())
+                    val fingerprint = next()
+                    a.sync()
+                    assertEquals(
+                        fingerprint,
+                        a.view().requests.first { it.id == laptop }.fingerprint,
+                    )
+                    a.approve(laptop)
+                    web.outputStream.write("accept\n".encodeToByteArray())
+                    web.outputStream.flush()
+                    val offer = next()
+                    a.sync()
+                    a.linkTopic(laptop, hans, t, offer)
+                    a.sync()
+                    b.send(alex, t, "Which day?")
+                    b.sync()
+                    assertEquals("replied", next())
+                    a.sync()
+                    b.sync()
+                    assertEquals(
+                        "Friday works",
+                        b.view().chats.first { it.id == alex }.topic(t).posts.last().text,
+                    )
+                    a.hide(hans, t)
+                    b.send(alex, t, "Private after hiding")
+                    b.sync()
+                    a.sync()
+                    assertEquals("ended", next())
+                    a.remove(laptop)
+                    println(
+                        "PASS Chromium linked one authorized topic, replied through Android and stopped on hide"
+                    )
+                } finally {
+                    web.destroy()
+                    web.waitFor()
+                }
+            }
             val bytes = random(160000)
             a.attach(hans, MAIN, "notes.pdf", "application/pdf", bytes)
             a.sync()

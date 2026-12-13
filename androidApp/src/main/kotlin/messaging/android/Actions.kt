@@ -73,6 +73,7 @@ internal fun Details(vm: ClientModel, state: InboxView) {
                 SafetyCode(c.safety)
             }
             if (!vm.hidden) {
+                BrowserLink(vm, state, c)
                 if (!c.closed)
                     Option(R.string.sponsor) {
                         vm.sponsorID = c.id

@@ -13,6 +13,8 @@ kotlin {
 }
 
 tasks.withType<Test>().configureEach {
+    val browser = providers.environmentVariable("SPRIGS_LINK_TEST")
+    if (browser.isPresent) environment("SPRIGS_LINK_TEST", browser.get())
     val swift = providers.environmentVariable("SPRIGS_SWIFT_PEER")
     if (swift.isPresent) environment("SPRIGS_SWIFT_PEER", swift.get())
     val relay = providers.environmentVariable("SPRIGS_GO_TEST_RELAY")

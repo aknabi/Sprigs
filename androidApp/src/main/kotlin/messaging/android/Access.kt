@@ -303,3 +303,49 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
         if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }
+
+@Composable
+internal fun BrowserLink(vm: ClientModel, state: InboxView, peer: Chat) {
+    if (peer.linkedLabel.isNotEmpty()) {
+        Section(R.string.linked_topic)
+        Text(peer.linkedLabel)
+        Option(R.string.unlink, true) { vm.runAction({ unlink(peer.id) }) }
+    } else if (peer.canLink) {
+        var show by remember(peer.id) { mutableStateOf(false) }
+        var code by remember(peer.id) { mutableStateOf("") }
+        var selected by remember(peer.id) { mutableStateOf<Pair<String, String>?>(null) }
+        Option(R.string.link_browser) { show = !show }
+        if (show) {
+            Small(stringResource(R.string.link_warning))
+            Entry(code, R.string.browser_pair) { code = it }
+            val candidates =
+                state.chats.filter {
+                    !it.group && it.id != peer.id && !it.closed && it.origin == peer.origin
+                }
+            if (candidates.isEmpty()) Small(stringResource(R.string.link_none))
+            for (c in candidates) {
+                for (t in c.topics) {
+                    val pair = c.id to t.id
+                    Row(
+                        Modifier.fillMaxWidth().clickable { selected = pair },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected == pair, { selected = pair })
+                        Text(c.name + " · " + t.label())
+                    }
+                }
+            }
+            Primary(
+                R.string.link_confirm,
+                !vm.busy && validCode(cleanCode(code)) && selected != null,
+            ) {
+                val target = selected ?: return@Primary
+                val value = cleanCode(code)
+                vm.runAction({ linkTopic(peer.id, target.first, target.second, value) }) {
+                    show = false
+                    code = ""
+                }
+            }
+        }
+    }
+}

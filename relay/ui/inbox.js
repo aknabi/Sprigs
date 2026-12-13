@@ -60,7 +60,7 @@ function select(c,k=chat.preferred(c)){
   render(true)
   if(last)document.getElementById('msg-'+last.id)?.scrollIntoView({block:'center'})
 }
-function title(c,k){return k==='main'?main:chat.topics(c).get(k)}
+function title(c,k){return c.linked?c.subtitle||main:k==='main'?main:chat.topics(c).get(k)}
 function appendContact(c){
   const name=c.name||t('Invitation','Einladung')
   const entries=[...chat.topics(c)]
@@ -90,6 +90,7 @@ function sidebar(){
   section(t('Requests','Anfragen'),items.filter(c=>!c.ended&&!chat.available(c)))
   section(t('People','Personen'),state.peers.filter(net.ready))
   section(t('Groups','Gruppen'),state.groups.filter(chat.available))
+  section(t('Linked by phone','Über das Telefon verknüpft'),state.peers.map(p=>p.link).filter(Boolean))
   section(t('Ended','Beendet'),items.filter(c=>c.ended))
   if(!items.length)$('list').append(el('p',t('Your contacts and topics will appear here.','Hier erscheinen deine Kontakte und Themen.')))
 }
@@ -98,6 +99,8 @@ function render(scroll=false){
   const h=$('history'),c=current
   const down=h.scrollHeight-h.scrollTop-h.clientHeight<80
   $('newTopic').hidden=$('composer').hidden=!c||!chat.available(c)
+  $('attach').hidden=!!c?.linked
+  if(c?.linked)$('newTopic').hidden=true
   $('info').hidden=!c
   $('heading').textContent=c?.name||(c?t('Invitation','Einladung'):'')
   h.replaceChildren()
@@ -122,7 +125,7 @@ function render(scroll=false){
       line.onkeydown=e=>{if(e.key==='Enter')line.click()}
       if(c.group&&!l.mine)line.append(el('strong',l.writer))
       line.append(l.recalled?t('Message recalled','Nachricht zurückgerufen'):(l.file?'↓ ':'')+l.body,
-        el('small',new Date(l.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})))
+        el('small',(l.waiting?t('Awaiting phone · ','Warte auf Telefon · '):'')+new Date(l.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})))
       h.append(line)
     }
     if(scroll||down)h.scrollTop=h.scrollHeight
@@ -152,6 +155,7 @@ async function refresh(){
     }catch{offline=true}
   }
   if(changed){
+    if($('sheet').open&&current?.link&&!current.offer)close()
     if(current&&!document.hidden)for(const l of current.lines)if(l.topic===branch)l.unread=false
     await save()
     render()
@@ -225,7 +229,7 @@ function messageMenu(c,l){
     a.click()
     setTimeout(()=>URL.revokeObjectURL(url),20000)
   })))
-  if(!l.recalled&&l.mine&&chat.available(c)){
+  if(!c.linked&&!l.recalled&&l.mine&&chat.available(c)){
     for(const [k] of chat.topics(c))if(k!==l.topic)$('content').append(button(t('Move to ','Verschieben nach ')+title(c,k),()=>act(()=>chat.send(state,c,k,'',null,'move',l.id))))
     $('content').append(button(t('Recall for everyone','Für alle zurückrufen'),()=>act(()=>chat.send(state,c,l.topic,'',null,'recall',l.id))))
   }
@@ -234,6 +238,12 @@ function messageMenu(c,l){
 function info(){
   const c=current
   sheet(c.name||details)
+  if(c.linked){
+    const parent=chat.contact(state,c.host)
+    $('content').append(el('p',t('Text only. Replies go through ','Nur Text. Antworten über ')+parent.name),
+      button(t('Disconnect and erase this copy','Trennen und Kopie löschen'),()=>act(()=>{chat.unlink(state,c);back()})))
+    return
+  }
   function remove(block){
     if(!confirm(t('Remove this chat and its local history?','Chat und lokalen Verlauf löschen?')))return
     act(async()=>{
@@ -252,6 +262,16 @@ function info(){
   }
   if(!c.group){
     if(c.fingerprint)$('content').append(el('code',c.fingerprint))
+    if(net.ready(c)&&(!c.link||c.link.ended)){
+      if(c.offer&&c.offer.expires>Date.now()){
+        $('content').append(el('p',t('On your own Android phone, open this contact’s details and choose Link a browser topic. Enter this code within five minutes.','Öffne auf deinem Android-Telefon die Kontaktdetails, wähle Browser mit Thema verknüpfen und gib diesen Code innerhalb von fünf Minuten ein.')),el('code',c.offer.code.match(/.{4}/g).join(' ')))
+      }else{
+        $('content').append(button(t('Link to my Android phone','Mit meinem Android-Telefon verknüpfen'),async()=>{
+          await act(()=>chat.offer(c,net.code()))
+          if(current===c&&c.offer)info()
+        }))
+      }
+    }
     if(c.identity)$('content').append(button(t('Block','Blockieren'),()=>remove(true)))
   }else{
     for(const m of c.members){

@@ -163,7 +163,21 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
                     result.topics.addAll(rows)
                     // Detach UI state from the writer even when a background poll arrives.
                     json.fromJson(json.toJson(result), Chat::class.java).also {
-                        if (!c.group) it.safety = contact(c.id).state?.fingerprint.orEmpty()
+                        if (!c.group) {
+                            val peer = contact(c.id)
+                            it.safety = peer.state?.fingerprint.orEmpty()
+                            if (access == Access.NORMAL && !c.closed) {
+                                it.canLink = peer.offerUntil > now() && peer.offer.isNotBlank()
+                                val grant = peer.grant
+                                if (grant != null && permitted(peer, grant)) {
+                                    val source = chat(grant.chat)
+                                    it.linkedLabel =
+                                        source.name +
+                                            " · " +
+                                            source.topic(grant.topic).title.ifBlank { "Main" }
+                                }
+                            }
+                        }
                     }
                 }
                 .sortedByDescending { it.newest }
@@ -271,6 +285,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
     }
 
     private fun withdraw(c: Contact) {
+        stopLinks(c.id)
         c.removed = true
         c.queue.clear()
         c.closing = c.state?.ended == false && (c.state?.secret != null || c.invite.isNotEmpty())
@@ -309,6 +324,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
     private fun reconcile(c: Contact) {
         val state = c.state ?: return
         if (state.ended) {
+            stopLinks(c.id)
             db.chats.filter { it.id == c.id || it.host == c.id }.forEach { it.closed = true }
             for (g in
                 db.chats.filter { it.owner && it.members.removeAll { m -> m.id == c.id } }) roster(
@@ -362,6 +378,13 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
      * ACK.
      */
     fun sync() {
+        for (peer in db.contacts) {
+            val g = peer.grant ?: continue
+            if (!permitted(peer, g)) {
+                endGrant(peer)
+                commit()
+            }
+        }
         var unavailable = false
         for (c in db.contacts.toList()) {
             if (c.state == null || c.state?.ended == true) continue
@@ -530,7 +553,11 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
         if (e == null || !valid(e)) return
         val direct = chat(c.id)
         if (e.group.isEmpty()) {
-            apply(direct, e, c.id, c.name, false)
+            if (e.type.startsWith("link")) {
+                receiveLinked(c, e)
+                return
+            }
+            if (apply(direct, e, c.id, c.name, false)) forward(direct, e, false)
             return
         }
         val g = db.chats.find { it.id == e.group }
@@ -761,6 +788,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
             t.replying = ""
         }
         distribute(c, event)
+        forward(c, event, true)
         markSent()
         commit()
         return event.topic
@@ -790,8 +818,142 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
                 )
             check(apply(c, e, c.me, db.name, true))
             distribute(c, e)
+            forward(c, e, true)
         }
         commit()
+    }
+
+    // A linked browser is a separately approved endpoint. Never export phone keys,
+    // message history, file keys, other topics or a capability to choose a recipient.
+    fun linkTopic(browser: String, target: String, topic: String, code: String) {
+        requireNormal()
+        val p = contact(browser)
+        check(p.offerUntil > now() && validCode(code) && p.offer == code && p.grant == null)
+        val g = TopicGrant(id(), target, topic, now() + 86400000L)
+        check(permitted(p, g))
+        val c = chat(target)
+        p.offer = ""
+        p.offerUntil = 0
+        p.grant = g
+        p.queue.add(
+            Event("linkStart", topic = g.scope, title = c.name, body = c.topic(topic).title)
+        )
+        commit()
+    }
+
+    private fun permitted(p: Contact, g: TopicGrant): Boolean {
+        val dest = db.chats.find { it.id == g.chat } ?: return false
+        return p.id != dest.id &&
+            g.until > now() &&
+            !dest.group &&
+            !dest.hidden &&
+            allowed(dest) &&
+            p.phase == Phase.CONNECTED &&
+            db.chats.any { it.id == p.id && !it.hidden } &&
+            p.origin == dest.origin &&
+            dest.topics.any { it.id == g.topic && !it.hidden }
+    }
+
+    fun unlink(browser: String) {
+        requireNormal()
+        val p = contact(browser)
+        check(!chat(browser).hidden)
+        endGrant(p)
+        commit()
+    }
+
+    private fun stopLinks(id: String, topic: String? = null) {
+        for (p in db.contacts) {
+            val g = p.grant ?: continue
+            if (
+                (p.id == id && topic == null) ||
+                    (g.chat == id && (topic == null || g.topic == topic))
+            )
+                endGrant(p)
+        }
+    }
+
+    private fun endGrant(p: Contact) {
+        val g = p.grant ?: return
+        p.grant = null
+        val pending = p.state?.pending?.text
+        // Discard any undelivered link frames, including a failed staged PUT.
+        if (
+            pending != null &&
+                p.queue.firstOrNull()?.let { it.type.startsWith("link") && it.topic == g.scope } ==
+                    true
+        )
+            p.state = p.state?.copy(pending = null)
+        p.queue.removeAll { it.type.startsWith("link") && it.topic == g.scope }
+        if (p.phase == Phase.CONNECTED) p.queue.add(Event("linkEnd", topic = g.scope))
+    }
+
+    private fun forward(c: Chat, e: Event, mine: Boolean) {
+        if (
+            c.group ||
+                c.hidden ||
+                e.file != null ||
+                e.body.startsWith("sprigs://") ||
+                e.type !in listOf("recall", "text", "move")
+        )
+            return
+        for (p in db.contacts) {
+            val g = p.grant ?: continue
+            if (g.chat != c.id || !permitted(p, g)) continue
+            if (e.type == "text" && e.topic == g.topic) {
+                p.queue.add(
+                    Event(
+                        "linkPost",
+                        id = e.id,
+                        topic = g.scope,
+                        body = e.body,
+                        author = if (mine) "self" else "peer",
+                    )
+                )
+            } else if (e.type == "recall" && e.topic == g.topic) {
+                p.queue.add(Event("linkRecall", id = e.id, topic = g.scope))
+            }
+        }
+    }
+
+    private fun receiveLinked(p: Contact, e: Event) {
+        if (chat(p.id).hidden) return
+        if (e.type == "linkOffer" && validCode(e.body) && p.grant == null) {
+            p.offer = e.body
+            p.offerUntil = now() + 300000L
+            return
+        }
+        val g = p.grant ?: return
+        if (g.scope != e.topic || !permitted(p, g)) return
+        if (e.type == "linkEnd") {
+            endGrant(p)
+            return
+        }
+        if (
+            e.type != "linkSend" ||
+                e.body.isBlank() ||
+                e.body.startsWith("sprigs://") ||
+                e.id.length != 36
+        )
+            return
+        val c = chat(g.chat)
+        val event =
+            Event(
+                "text",
+                id = e.id,
+                topic = g.topic,
+                title = c.topic(g.topic).title,
+                body = e.body.trim(),
+                author = c.me,
+                writer = db.name,
+            )
+        if (
+            json.toJson(event).encodeToByteArray().size > 14000 ||
+                !apply(c, event, c.me, db.name, true)
+        )
+            return
+        distribute(c, event)
+        forward(c, event, true)
     }
 
     fun mute(chat: String, topic: String) {
@@ -847,10 +1009,12 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
         val c = chat(chat)
         if (topic == null) {
             check(c.hidden == (access == Access.HIDDEN))
+            if (!c.hidden) stopLinks(c.id)
             c.hidden = !c.hidden
         } else {
             val t = c.topic(topic)
             check(!c.hidden && t.id != MAIN && visible(c, t))
+            if (!t.hidden) stopLinks(c.id, t.id)
             t.hidden = !t.hidden
         }
         commit()

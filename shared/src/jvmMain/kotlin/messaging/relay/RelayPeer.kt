@@ -143,7 +143,7 @@ private class Mailboxes(code: String, port: Int, origin: String, private val dev
 }
 
 // Serialized only inside the protected device vault. Never log or send a checkpoint.
-class Checkpoint(
+data class Checkpoint(
     val privateKey: ByteArray,
     val publicKey: ByteArray,
     val pending: Upload?,
@@ -155,7 +155,9 @@ class Checkpoint(
     val theirName: String?,
     val sentName: String?,
     val ended: Boolean,
-)
+) {
+    override fun toString() = "Protected checkpoint"
+}
 
 class RelayPeer(
     setupCode: String,

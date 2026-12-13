@@ -231,6 +231,9 @@ export async function disconnect(state,p){
   if(p.invitation){
     const headers={...await device(state),'X-Invitation':p.invitation,Authorization:'Bearer '+b64(await sum(bin(state.device.pub)))}
     await request('/v2/cancel','POST',headers)
+    p.ended=true
+    p.pending=[]
+    p.out=[]
   }else if(p.remote&&!p.ended){
     p.out=[];p.pending=[]
     await queue(p,bytes([4]))
