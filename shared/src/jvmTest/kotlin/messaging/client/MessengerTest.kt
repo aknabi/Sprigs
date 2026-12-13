@@ -104,6 +104,39 @@ class MessengerTest {
                     Thread.sleep(50)
                 }
             }
+            System.getenv("SPRIGS_SWIFT_PEER")?.let { executable ->
+                val peer=ProcessBuilder(executable,"managed","http://127.0.0.1:$port").start()
+                try {
+                    val read=peer.inputStream.bufferedReader()
+                    val write=peer.outputStream.bufferedWriter()
+                    fun step(action:String):List<String>{
+                        write.write(action);write.newLine();write.flush()
+                        return read.readLine().also{check(it!=null&&it!="failed")}.split("|")
+                    }
+                    val mobile=Messenger(Memory(),port)
+                    mobile.profile("Mina")
+                    val request=mobile.connect(read.readLine())
+                    mobile.sync()
+                    val apple=step("sync")
+                    mobile.sync()
+                    assertEquals("Mina",apple[1])
+                    assertEquals(mobile.view().requests.single().fingerprint,apple[0])
+                    mobile.approve(request)
+                    step("approve");mobile.sync();assertEquals("yes",step("sync")[2])
+                    step("send");mobile.sync()
+                    val topic=mobile.view().chats.single().preferred()
+                    assertEquals("Drinks",topic.title)
+                    assertEquals("Thursday at seven?",topic.posts.single().text)
+                    step("restart")
+                    mobile.send(request,topic.id,"Yes, Thursday 🍹")
+                    mobile.sync()
+                    val response=step("sync")
+                    assertEquals("2",response[3])
+                    assertEquals("Yes, Thursday 🍹",response.last())
+                    assertEquals(response,step("restart"))
+                    println("PASS Swift to Kotlin managed relay, signed identity, safety code, encrypted topic, reply and two restarts")
+                } finally {peer.destroy();peer.waitFor()}
+            }
             val asave = Memory()
             val bsave = Memory()
             var a = Messenger(asave, port)

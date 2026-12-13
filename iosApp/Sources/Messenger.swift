@@ -3,7 +3,8 @@ import MessagingCore
 
 @main
 struct Messenger: App {
-    var body: some Scene { WindowGroup { InboxScreen() } }
+    @StateObject private var connected=ConnectedModel()
+    var body: some Scene { WindowGroup { ConnectedInbox(model:connected) } }
 }
 
 @MainActor

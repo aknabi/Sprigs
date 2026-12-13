@@ -55,6 +55,9 @@ jobs:
         run: |
           npm ci --ignore-scripts
           bash scripts/relay-lab.sh check
+          export SPRIGS_GO_TEST_RELAY="$PWD/build/interop/relay"
+          export SPRIGS_SWIFT_PEER="$PWD/build/interop/swift-build/debug/ApplePeer"
+          ./gradlew :shared:jvmTest
       - name: Run common scenarios on Kotlin/Native
         if: matrix.target == 'macos'
         run: |

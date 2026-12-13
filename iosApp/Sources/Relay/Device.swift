@@ -1,0 +1,138 @@
+import Foundation
+
+#if canImport(FoundationNetworking)
+  import FoundationNetworking
+#endif
+#if canImport(CryptoKit)
+  import CryptoKit
+#else
+  import Crypto
+#endif
+
+extension Data {
+  var base64URL: String {
+    base64EncodedString().replacingOccurrences(of: "+", with: "-")
+      .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+  }
+  init?(base64URL value: String) {
+    let s = value.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+    self.init(base64Encoded: s + String(repeating: "=", count: (4 - s.count % 4) % 4))
+  }
+}
+enum DeviceError: Error { case invalid, pending, unavailable }
+struct DeviceProfile: Codable, Sendable {
+  let name: String
+  let origin: String
+  let identity: Data
+  let device: Data
+  init(name: String, origin: String) throws {
+    guard let url = URLComponents(string: origin), url.host != nil, url.user == nil,
+      url.password == nil, url.query == nil, url.fragment == nil, url.path.isEmpty,
+      url.scheme == "https" || (url.scheme == "http" && url.host == "127.0.0.1"),
+      !name.isEmpty, name.utf8.count <= 120, name.utf16.count <= 40,
+      name.rangeOfCharacter(from: .controlCharacters) == nil
+    else { throw DeviceError.invalid }
+    self.origin = origin
+    self.name = name
+    identity = P256.Signing.PrivateKey().rawRepresentation
+    device = P256.Signing.PrivateKey().rawRepresentation
+  }
+  func card(session: String, sender: String) throws -> String {
+    let signing = try P256.Signing.PrivateKey(rawRepresentation: identity)
+    let encoded = Data(name.utf8).base64URL
+    let text = "Sprigs/profile/v2/" + session + "/" + sender + "/" + encoded
+    let signature = try signing.signature(for: Data(text.utf8)).derRepresentation
+    return ["sp2", signing.publicKey.derRepresentation.base64URL, signature.base64URL, encoded]
+      .joined(separator: ".")
+  }
+  static func verify(_ card: String, session: String, sender: String) throws -> (String, String) {
+    let parts = card.components(separatedBy: ".")
+    guard parts.count == 4, parts[0] == "sp2", let pub = Data(base64URL: parts[1]),
+      let proof = Data(base64URL: parts[2]),
+      let label = Data(base64URL: parts[3]), let name = String(data: label, encoding: .utf8),
+      !name.isEmpty, name.utf16.count <= 40,
+      name.rangeOfCharacter(from: .controlCharacters) == nil
+    else { throw DeviceError.invalid }
+    let verifier = try P256.Signing.PublicKey(derRepresentation: pub)
+    let signature = try P256.Signing.ECDSASignature(derRepresentation: proof)
+    let text = "Sprigs/profile/v2/" + session + "/" + sender + "/" + parts[3]
+    guard verifier.isValidSignature(signature, for: Data(text.utf8)) else {
+      throw DeviceError.invalid
+    }
+    return (name, parts[1])
+  }
+}
+final class NoRedirect: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest,
+    completionHandler: @escaping (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+}
+actor DeviceAccess {
+  nonisolated let profile: DeviceProfile
+  private var grant = ""
+  private var expires = Date.distantPast
+  private let network = URLSession(
+    configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
+  init(_ profile: DeviceProfile) { self.profile = profile }
+  private func post(_ path: String, _ fields: [String: String]) async throws -> [String: Any] {
+    guard let url = URL(string: profile.origin + "/v3/" + path) else { throw DeviceError.invalid }
+    var request = URLRequest(url: url, timeoutInterval: 10)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONEncoder().encode(fields)
+    let (data, reply) = try await network.data(for: request)
+    guard let http = reply as? HTTPURLResponse, http.statusCode == 200,
+      let result = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { throw DeviceError.unavailable }
+    return result
+  }
+  func session(ticket: String = "") async throws -> String {
+    if expires > Date() { return grant }
+    let info = try await post("nonce", [:])
+    guard let nonce = info["nonce"] as? String, nonce.count == 43 else { throw DeviceError.invalid }
+    let key = try P256.Signing.PrivateKey(rawRepresentation: profile.device)
+    let proof = try key.signature(for: Data(("Sprigs/access/v1/" + nonce).utf8))
+    let result = try await post(
+      "session",
+      [
+        "key": key.publicKey.derRepresentation.base64URL, "nonce": nonce,
+        "signature": proof.derRepresentation.base64URL,
+        "name": "Apple device", "mode": ticket.isEmpty ? "open" : "invite", "ticket": ticket,
+      ])
+    guard let session = result["session"] as? String, session.count == 43 else {
+      throw DeviceError.pending
+    }
+    grant = session
+    expires = Date().addingTimeInterval(830)
+    return grant
+  }
+  func invalidate() { expires = .distantPast }
+  static func code() -> String {
+    let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+    return String((0..<12).map { _ in alphabet.randomElement()! })
+  }
+  func pair(_ code: String, create: Bool) async throws -> String {
+    guard code.count == 12, code.allSatisfy({ "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".contains($0) }),
+      let url = URL(string: profile.origin + (create ? "/v2/invite" : "/v2/join"))
+    else { throw DeviceError.invalid }
+    var request = URLRequest(url: url, timeoutInterval: 10)
+    request.httpMethod = "POST"
+    let key = try P256.Signing.PrivateKey(rawRepresentation: profile.device)
+    request.setValue(
+      "Bearer " + Data(SHA256.hash(data: key.publicKey.derRepresentation)).base64URL,
+      forHTTPHeaderField: "Authorization")
+    request.setValue(try await session(), forHTTPHeaderField: "X-Device")
+    request.setValue(code, forHTTPHeaderField: "X-Invitation")
+    let (data, reply) = try await network.data(for: request)
+    if (reply as? HTTPURLResponse)?.statusCode == 401 { invalidate() }
+    guard (reply as? HTTPURLResponse)?.statusCode == 200,
+      let value = String(data: data, encoding: .utf8), value.count < 200
+    else { throw DeviceError.unavailable }
+    return value
+  }
+}

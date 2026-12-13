@@ -47,3 +47,4 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.example.messaging.preview.mac
         ENABLE_APP_SANDBOX: YES
+        CODE_SIGN_ENTITLEMENTS: Mac.entitlements
