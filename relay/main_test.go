@@ -82,3 +82,68 @@ func TestSpool(t *testing.T) {
 	check(get(a["read"]), 403)
 	check(put(a["write"], payload), 403)
 }
+
+func TestSlotSeparationAndSimultaneousRetry(t *testing.T) {
+	admin := token()
+	s, err := openSpool(t.TempDir(), admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provision := func() map[string]string {
+		w := call(s, "POST", "slots", "", admin, nil)
+		var a map[string]string
+		if err := json.Unmarshal(w.Body.Bytes(), &a); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	personal, work := provision(), provision()
+	for _, method := range []string{"GET", "PUT"} {
+		path, token := "envelopes", personal["read"]
+		if method == "PUT" {
+			path += "/" + id
+			token = personal["write"]
+		}
+		if call(s, method, path, work["slot"], token, []byte{1}).Code != 403 {
+			t.Fatal("cross-slot access")
+		}
+	}
+	statuses := make(chan int, 8)
+	for range 8 {
+		go func() { statuses <- call(s, "PUT", "envelopes/"+id, work["slot"], work["write"], []byte{1}).Code }()
+	}
+	created := 0
+	for range 8 {
+		switch <-statuses {
+		case 201:
+			created++
+		case 204:
+		default:
+			t.Fatal("retry failed")
+		}
+	}
+	if created != 1 {
+		t.Fatal("not exactly one enqueue")
+	}
+	if call(s, "GET", "envelopes", personal["slot"], personal["read"], nil).Code != 204 {
+		t.Fatal("misdelivery")
+	}
+}
+func TestInvalidConfigAndQuota(t *testing.T) {
+	if _, err := openSpool(t.TempDir(), ""); err == nil {
+		t.Fatal("empty token accepted")
+	}
+	admin := token()
+	s, err := openSpool(t.TempDir(), admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 32; i++ {
+		if call(s, "POST", "slots", "", admin, nil).Code != 201 {
+			t.Fatal("provision failed")
+		}
+	}
+	if call(s, "POST", "slots", "", admin, nil).Code != 429 {
+		t.Fatal("unbounded slots")
+	}
+}

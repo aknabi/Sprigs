@@ -109,13 +109,15 @@ func (s *spool) commit(id string, change *slot) error {
 func (s *spool) purgeLocked() error {
 	now := s.now().Unix()
 	for key, v := range s.slots {
-		n := 0
-		for n < len(v.Messages) && v.Messages[n].Until <= now {
-			n++
+		live := make([]record, 0, len(v.Messages))
+		for _, e := range v.Messages {
+			if e.Until > now {
+				live = append(live, e)
+			}
 		}
-		if n > 0 {
+		if len(live) != len(v.Messages) {
 			clone := *v
-			clone.Messages = append([]record(nil), v.Messages[n:]...)
+			clone.Messages = live
 			if err := s.commit(key, &clone); err != nil {
 				return err
 			}
@@ -130,22 +132,8 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
-	// Read bounded input before holding the spool lock.
-	var body []byte
-	if r.Method == "PUT" {
-		var err error
-		body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
-		if err != nil {
-			w.WriteHeader(413)
-			return
-		}
-		if len(body) == 0 {
-			w.WriteHeader(400)
-			return
-		}
-	}
 	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || raw == "" {
+	if !ok || raw == "" || len(r.Header.Values("Authorization")) != 1 || len(r.Header.Values("X-Slot")) > 1 || r.URL.RawQuery != "" {
 		w.WriteHeader(401)
 		return
 	}
@@ -200,6 +188,27 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
+	// Validate the writer before accepting bytes. Release the lock while reading,
+	// then recheck the slot to handle concurrent revocation.
+	var body []byte
+	if r.Method == "PUT" {
+		s.mu.Unlock()
+		var err error
+		body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
+		s.mu.Lock()
+		if s.slots[slotID] == nil || !matches(s.slots[slotID].Writer) {
+			w.WriteHeader(403)
+			return
+		}
+		if err != nil {
+			w.WriteHeader(413)
+			return
+		}
+		if len(body) == 0 {
+			w.WriteHeader(400)
+			return
+		}
+	}
 	if s.purgeLocked() != nil {
 		fail()
 		return
@@ -247,7 +256,7 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 	default:
 		ack := r.Header.Get("X-Envelope-ID")
-		if !validID.MatchString(ack) {
+		if !validID.MatchString(ack) || len(r.Header.Values("X-Envelope-ID")) != 1 {
 			w.WriteHeader(400)
 			return
 		}
@@ -284,6 +293,7 @@ func main() {
 		}
 	}()
 	server := http.Server{Addr: *addr, Handler: s, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+	server.ReadHeaderTimeout = 5 * time.Second
 	fmt.Println("local development relay", *addr)
 	log.Fatal(server.ListenAndServe())
 }
