@@ -63,7 +63,7 @@ Use **All**, **Unread**, **Groups** and **Drafts** to filter the list. Search by
 
 Tap a message to see available actions. On Android and the web, choose **Reply** to quote a message in that topic. You can delete your local copy, move your own message to another visible topic, or request a recall. Recall cannot erase screenshots, saved files or a copy someone already saw. Tap a chat header to search or manage it. **Block contact** rejects future requests using that same profile key. A newly created identity can make a new request.
 
-In Android chat details, **Rename for me** changes only your label. To archive a topic, read its messages and finish or discard its draft. Open the topic list to find it again. A new message restores it automatically. **Clear this topic for me** deletes local messages and the draft after confirmation. The topic and its privacy settings remain.
+In Android or browser chat details, **Rename for me** changes only your label. To archive a topic, read its messages and finish or discard its draft. Open the topic list to find it again. A new message restores it automatically. **Clear this topic for me** deletes local messages and the draft after confirmation. The topic and its privacy settings remain.
 
 Use a short, unused topic name of up to 64 characters. Some emoji take two or more places. Main and Allgemein are reserved. You can correct an invalid name without losing the message.
 
@@ -79,7 +79,7 @@ The owner’s device forwards group messages. It needs to sync before other peop
 
 On Android tap **+** beside the message field. Select a photo or video, choose an audio file or document, take a quick camera picture, or record a voice message. Allow microphone access when prompted. Stop and review a recording before sending. Recording is limited to two minutes. Camera capture requests a full JPEG. Choose a smaller image if it exceeds 8 MiB. Photos may include location metadata.
 
-Files must be between 1 byte and 8 MiB. Downloads expire with the service’s retention period, normally seven days. The browser supports file upload and download. If the service reaches its monthly download limit, text still works. Ask your operator about availability before a file expires. Only download files you trust. Saving a copy places it outside the app’s privacy controls.
+Files must be between 1 byte and 8 MiB. Downloads expire with the service’s retention period, normally seven days. In a browser, choose **+** and select a photo or file, use the camera on supported phones, or record a voice message. Listen before sending or discard it. Switching tabs cancels an active recording. The audio format depends on your browser. If the service reaches its monthly download limit, text still works. Ask your operator about availability before a file expires. Only download files you trust. Saving a copy places it outside the app’s privacy controls.
 
 ## Privacy on Android
 
@@ -137,3 +137,13 @@ On an empty profile choose **Restore a device**, enter the key and select the fi
 - **Code rejected** — Check the delivery service, expiry and spelling. Cancel the invitation and create another if necessary. Decline an unexpected request.
 - **An older test chat stopped working** — Older unbound test mailboxes cannot authenticate against the managed service. Keep any local history you need and make a fresh connection using a new test profile. Do not clear storage as a first troubleshooting step.
 - **Apple** — The encrypted Swift client was tested on Linux. Native iOS and macOS apps require a Mac build and further testing. Use the private simulator or browser on an iPhone for now.
+
+### Move your browser profile
+
+Use **Settings → Protect against automatic cleanup** to request persistent storage. The browser may refuse this request. Clearing site data still deletes the profile.
+
+1. Complete outstanding sends and disconnect phone links. Open **Settings → Export browser profile** and download the encrypted file. Store the recovery code separately. Anyone with both can use your identity.
+2. Close the original browser profile. Use only one active copy. Restoring an old file can lose newer messages or repeat previous actions.
+3. In an empty browser profile, open the exact same trusted site. Select **Restore browser profile**, choose the file and enter the recovery code. The service must still approve the device. Check your contacts and send a test message before removing the old copy.
+
+The export includes the browser identity, contacts, conversations, drafts and saved file keys. It does not extend file retention or recover a revoked device. It cannot move your identity to a different website.

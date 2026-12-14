@@ -1,3 +1,4 @@
+import {attachmentMenu} from './capture.js'
 import {directory} from './names.js'
 import * as net from './wire.js'
 import * as chat from './conversations.js'
@@ -126,11 +127,12 @@ function select(c,k=chat.preferred(c),forceUnread=false){
   if(anchor)document.getElementById('msg-'+anchor)?.scrollIntoView({block:'center'})
   jumpState()
 }
-function title(c,k){return c.linked?c.subtitle||main:k==='main'?main:chat.topics(c).get(k)||main}
+function title(c,k){return c.linked?c.subtitle||main:k==='main'?main:chat.label(c,k)||main}
 function showTopics(c){
   if(!chat.available(c)||c.linked)return
   const rows=[...chat.topics(c)].map(([k])=>{
     const row=button(title(c,k),()=>select(c,k),'choice')
+    if(c.archived?.[k])row.append(el('small',t('Archived','Archiviert')))
     const n=c.lines.filter(l=>l.topic===k&&l.unread).length
     if(n)row.append(el('span',n,'count'))
     if(k===branch)row.setAttribute('aria-current','true')
@@ -143,7 +145,7 @@ function rowPreview(c){
   if(c.ended)return t('Connection ended','Verbindung beendet')
   if(!chat.available(c))return c.group?t('Group invitation','Gruppeneinladung'):c.identity&&!c.approved?t('Review connection','Kontakt prüfen'):wait
   const d=c.drafts.findLast(d=>d.body.trim())
-  const l=c.lines.findLast(l=>l.unread)||c.lines.at(-1)
+  const l=c.lines.findLast(l=>l.unread)||c.lines.findLast(l=>!c.archived?.[l.topic])
   const k=d?.topic||l?.topic||'main'
   const prefix=k!=='main'||c.linked?title(c,k)+' · ':''
   if(d)return draft+' · '+prefix+d.body
@@ -153,7 +155,7 @@ function rowPreview(c){
 }
 function appendContact(c,query){
   const name=c.name||invitation
-  const entries=[...chat.topics(c).keys()]
+  const entries=[...chat.topics(c).keys()].filter(k=>query||!c.archived?.[k])
   const match=name.toLocaleLowerCase().includes(query)
   const shown=entries.filter(k=>match||title(c,k).toLocaleLowerCase().includes(query))
   if(!shown.length)return false
@@ -390,7 +392,7 @@ function newTopic(){
   const c=current,input=field(t('Topic name','Themenname'),256)
   const create=button(t('Create topic','Thema erstellen'),()=>{
     const name=chat.topicTitle(input.value)
-    if(!name||[...chat.topics(c).values()].some(v=>v.toLowerCase()===name.toLowerCase())){
+    if(!name||[...chat.topics(c).keys()].some(k=>title(c,k).toLowerCase()===name.toLowerCase())||[...chat.topics(c).values()].some(v=>v.toLowerCase()===name.toLowerCase())){
       input.setCustomValidity(t('Choose an unused topic name of up to 64 characters.','Wähle einen freien Themennamen mit bis zu 64 Zeichen.'))
       input.reportValidity()
       return input.focus()
@@ -436,6 +438,37 @@ function messageMenu(c,l){
   }
   $('content').append(button(t('Delete for me','Für mich löschen'),()=>act(()=>chat.removeLine(c,l))))
 }
+function topicOptions(c,k){
+  const options=$('content')
+  const rename=t('Rename for me','Für mich umbenennen')
+  if(k!=='main'){
+    options.append(button(rename,()=>{
+      const input=field(t('Topic name','Themenname'))
+      input.value=title(c,k)
+      sheet(rename,input,el('p',t('Leave blank to restore the original name.','Leer lassen für den ursprünglichen Namen.')),
+        button(t('Save','Speichern'),()=>{
+          try{chat.renameTopic(c,k,input.value)}
+          catch{input.setCustomValidity(t('Choose a different name.','Wähle einen anderen Namen.'));input.reportValidity();return}
+          act(()=>{})
+        },'primary'))
+      input.oninput=()=>input.setCustomValidity('')
+      input.select()
+    }))
+    if(chat.mayArchive(c,k)){
+      const value=!c.archived?.[k]
+      options.append(button(value?t('Archive topic','Thema archivieren'):t('Restore topic','Thema wiederherstellen'),()=>act(()=>{
+        chat.archiveTopic(c,k,value)
+        if(value)select(c,'main')
+      })))
+    }
+  }
+  if(c.lines.some(l=>l.topic===k)||c.drafts.some(d=>d.topic===k&&d.body)){
+    options.append(button(t('Clear this topic for me','Verlauf für mich löschen'),()=>{
+      if(confirm(t('Delete all local messages and the draft in this topic? Others keep their copies.','Alle lokalen Nachrichten und den Entwurf in diesem Thema löschen? Andere behalten ihre Kopien.')))
+        act(()=>{chat.clearTopic(state,c,k);select(c,k)})
+    }))
+  }
+}
 function info(){
   const c=current
   sheet(c.name||details)
@@ -445,6 +478,7 @@ function info(){
       button(t('Disconnect and erase this copy','Trennen und Kopie löschen'),()=>act(()=>{chat.unlink(state,c);back()})))
     return
   }
+  if(chat.available(c))topicOptions(c,branch)
   function remove(block){
     if(!confirm(t('Remove this chat and its local history?','Chat und lokalen Verlauf löschen?')))return
     act(async()=>{
@@ -488,9 +522,53 @@ function info(){
   $('content').append(button(c.group?(c.host?t('Leave group','Gruppe verlassen'):t('Close group','Gruppe schließen')):t('Remove','Entfernen'),()=>remove(false)))
 }
 function back(){current=null;$('app').classList.remove('chat');render()}
+const restoreLabel=t('Restore browser profile','Browserprofil wiederherstellen')
+function restoreProfile(){
+  const file=el('input')
+  file.type='file'
+  file.accept='.sprigs'
+  const code=field(t('Recovery code','Wiederherstellungscode'))
+  code.type='password'
+  code.autocomplete='off'
+  const warning=el('p',t('Only use your own latest export from this site. Stop using the old browser first.','Verwende nur deinen letzten eigenen Export dieser Website. Schließe zuerst den alten Browser.'))
+  const restore=button(restoreLabel,async()=>{
+    restore.disabled=true
+    try{
+      net.check(!state&&file.files[0])
+      const recovered=await net.importProfile(file.files[0],code.value.trim())
+      net.check(!state)
+      state=recovered
+      await save()
+      location.reload()
+    }catch{
+      warning.textContent=t('Restore failed. Check this site, file, code and device approval.','Wiederherstellung fehlgeschlagen. Prüfe Website, Datei, Code und Gerätefreigabe.')
+      restore.disabled=false
+    }
+  },'primary')
+  sheet(restoreLabel,warning,file,code,restore)
+}
+async function exportProfile(){
+  const label=t('Export browser profile','Browserprofil exportieren')
+  try{
+    await actions
+    await writing
+    const {file,code}=await net.exportProfile(state)
+    const download=el('a',t('Download encrypted file','Verschlüsselte Datei herunterladen'))
+    download.href=URL.createObjectURL(file)
+    download.download='browser.sprigs'
+    $('sheet').addEventListener('close',()=>URL.revokeObjectURL(download.href),{once:true})
+    sheet(label,el('p',t('Save the code separately. Anyone with both can act as you. Close this browser before restoring on this same site. Never run two copies.','Code getrennt aufbewahren. Wer beides hat, kann als du handeln. Browser vor der Wiederherstellung auf derselben Website schließen. Nie zwei Kopien verwenden.')),el('code',code),download)
+  }catch{sheet(label,el('p',t('Finish sending and disconnect phone links before exporting.','Beende das Senden und trenne Telefonverknüpfungen vor dem Export.')))}
+}
 function settings(){
   sheet(state.name,el('p',location.host),el('p',t('This browser has its own identity. Clearing site data removes its keys and conversation history. Use test data only.','Dieser Browser hat eine eigene Identität. Das Löschen der Websitedaten entfernt Schlüssel und Verlauf. Nur Testdaten verwenden.')))
   $('content').append(button(handles.labels.manage,handles.manage),button(handles.labels.requests,handles.requests))
+  $('content').append(button(t('Export browser profile','Browserprofil exportieren'),exportProfile))
+  if(navigator.storage?.persist)$('content').append(button(t('Protect against automatic cleanup','Vor automatischem Löschen schützen'),async e=>{
+    e.currentTarget.disabled=true
+    const kept=await navigator.storage.persist().catch(()=>false)
+    $('content').append(el('p',kept?t('Persistent storage granted. Clearing site data still deletes this profile.','Dauerhafte Speicherung erlaubt. Löschen der Websitedaten entfernt weiterhin dieses Profil.'):t('Browser did not grant persistent storage. Export a copy.','Speichern nicht gewährt. Exportiere eine Kopie.')))
+  }))
   const credits=el('a',t('Licenses and credits','Lizenzen und Mitwirkende'))
   credits.href='legal/credits.txt'
   credits.target='_blank'
@@ -526,7 +604,7 @@ function inbox(){
   msg.oninput=()=>{
     msg.style.height='auto'
     msg.style.height=msg.scrollHeight+'px'
-    chat.draft(current,branch,title(current,branch),msg.value)
+    chat.draft(current,branch,chat.topics(current).get(branch),msg.value)
     sidebar()
     save().catch(()=>notice(storageError))
   }
@@ -541,17 +619,36 @@ function inbox(){
     act(()=>{
       try{chat.send(state,c,k,body)}
       catch(err){if(!msg.value&&current===c&&k===branch)msg.value=body;throw err}
-      if(current===c&&k===branch&&msg.value)chat.draft(c,k,title(c,k),msg.value)
+      if(current===c&&k===branch&&msg.value)chat.draft(c,k,chat.topics(c).get(k),msg.value)
     })
     msg.focus()
   }
-  $('attach').onclick=()=>$('file').click()
-  $('file').onchange=()=>{
-    const f=$('file').files[0],c=current,k=branch
-    $('file').value=''
-    if(!f)return
-    if(!f.size||f.size>8388608)return notice(t('Choose a file up to 8 MiB.','Wähle eine Datei bis 8 MiB.'))
-    act(async()=>chat.send(state,c,k,f.name,await net.upload(state,f)))
+  function sendFile(c,k,file){
+    if(!file||!chat.available(c)||c.linked)return
+    if(!file.size||file.size>8388608)return notice(t('Choose a file up to 8 MiB.','Wähle eine Datei bis 8 MiB.'))
+    act(async()=>{
+      net.check(c===current&&k===branch)
+      const name=file.name.replace(/[/\\\p{Cc}]/gu,'_').slice(0,96).trim()||'File'
+      chat.send(state,c,k,name,await net.upload(state,file))
+    })
+  }
+  let target
+  $('attach').onclick=()=>{
+    const c=current,k=branch
+    attachmentMenu({t,el,sheet,button,close,dialog:$('sheet'),send:file=>sendFile(c,k,file),choose:camera=>{
+      close()
+      target={c,k}
+      $(camera?'camera':'file').click()
+    }})
+  }
+  for(const input of [$('file'),$('camera')]){
+    input.oncancel=()=>{target=null}
+    input.onchange=()=>{
+      const f=input.files[0],{c,k}=target||{c:current,k:branch}
+      target=null
+      input.value=''
+      if(c===current&&k===branch)sendFile(c,k,f)
+    }
   }
   if(chat.expireLinks(state))save().catch(()=>notice(storageError))
   render()
@@ -568,6 +665,7 @@ async function start(){
   vault=await net.storage()
   state=vault.value
   if(state?.registered)return inbox()
+  if(!state)$('first').append(button(restoreLabel,restoreProfile))
   let service
   try{service=await net.discover()}catch{
     $('status').replaceChildren(el('span',t('Can’t reach the delivery service.','Dienst nicht erreichbar.')),

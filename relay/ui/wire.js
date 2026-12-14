@@ -89,6 +89,36 @@ export async function storage(){
     async save(state){await write('data',await seal(key,utf(JSON.stringify(state)),aad))}
   }
 }
+// A point-in-time device move is bound to the exact trusted origin.
+// Never include a phone's temporary linked history or an outstanding offer.
+const moveHeader=utf('sprigs-browser-1')
+const moveContext=()=>concat(moveHeader,utf(location.origin))
+export async function exportProfile(state){
+  check(state.registered)
+  const copy=structuredClone(state)
+  for(const p of copy.peers){
+    check(!p.pending.length&&!p.out.length&&!p.link)
+    delete p.offer
+  }
+  const secret=random(32)
+  const key=await api.importKey('raw',secret,'AES-GCM',false,['encrypt'])
+  const data=utf(JSON.stringify(copy))
+  check(data.length<=64*1024*1024)
+  const file=new Blob([moveHeader,await seal(key,data,moveContext())],{type:'application/octet-stream'})
+  return {file,code:b64(secret)}
+}
+export async function importProfile(file,code){
+  check(canonicalToken(code)&&file.size<=64*1024*1024+moveHeader.length+28)
+  const data=bytes(await file.arrayBuffer())
+  check(moveHeader.every((b,i)=>data[i]===b))
+  const key=await api.importKey('raw',bin(code),'AES-GCM',false,['decrypt'])
+  const state=JSON.parse(decode(await open(key,data.slice(moveHeader.length),moveContext())))
+  check(state.registered&&state.name&&Array.isArray(state.groups)&&Array.isArray(state.peers)&&state.peers.every(p=>!p.link&&!p.out.length&&!p.pending.length))
+  const challenge=b64(random(32))
+  for(const pair of [state.identity,state.device])await checkSignature(pair.pub,challenge,await sign(pair,challenge))
+  check((await enroll(state,{mode:'resume'})).status==='active')
+  return state
+}
 async function request(path,method='POST',headers={},body){
   const r=await fetch(path,{method,headers,body,redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)})
   if(r.status===401)expires=0

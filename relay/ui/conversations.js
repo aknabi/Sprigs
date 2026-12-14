@@ -14,6 +14,40 @@ export function topics(c){
   for(const item of [...c.lines,...c.drafts])if(item.topic!=='main')list.set(item.topic,item.title)
   return list
 }
+export function label(c,k){
+  return c.aliases?.[k]||topics(c).get(k)
+}
+export function renameTopic(c,k,raw){
+  const all=topics(c)
+  check(!c.linked&&k!=='main'&&all.has(k))
+  const value=raw.trim()?topicTitle(raw):all.get(k)
+  check(value&&![...all.keys()].some(id=>id!==k&&label(c,id).toLowerCase()===value.toLowerCase()))
+  c.aliases??={}
+  if(value===all.get(k))delete c.aliases[k]
+  else c.aliases[k]=value
+}
+export function mayArchive(c,k){
+  return k!=='main'&&!c.linked&&!c.lines.some(l=>l.topic===k&&l.unread)&&!c.drafts.some(d=>d.topic===k&&d.body.trim())
+}
+export function archiveTopic(c,k,archived){
+  check(topics(c).has(k)&&mayArchive(c,k))
+  c.archived??={}
+  if(archived)c.archived[k]=true
+  else delete c.archived[k]
+}
+export function clearTopic(state,c,k){
+  const name=topics(c).get(k)
+  check(!c.linked&&name)
+  const ids=new Set(c.lines.filter(l=>l.topic===k).map(l=>l.id))
+  check(!state.peers.some(p=>p.out.some(e=>ids.has(e.id))))
+  if(c.group&&!c.host){
+    c.removedAuthors??={}
+    for(const l of c.lines)if(ids.has(l.id))c.removedAuthors[l.id]=l.author
+  }
+  c.lines=c.lines.filter(l=>l.topic!==k)
+  reply(c,k,null)
+  draft(c,k,name,'')
+}
 export function preferred(c,unreadOnly=false){
   const draft=!unreadOnly&&c.drafts.findLast(d=>d.body.trim())
   return draft?.topic||c.lines.findLast(l=>l.unread)?.topic||'main'
@@ -135,6 +169,7 @@ function applyLocally(c,e,author,writer,line,mine=false){
     Object.assign(line,{recalled:true,body:'',file:null,unread:false})
     return true
   }
+  if(c.archived)delete c.archived[e.topic]
   if(e.type==='move'){
     if(c.replying?.[line.topic]===line.id)reply(c,line.topic,null)
     const {topic,title}=line
