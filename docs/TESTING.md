@@ -2,6 +2,14 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
+## App and traffic controls · 0.3.2 · 14 December 2026
+
+- Five JVM tests and seven Android unit and Robolectric tests passed. The connected Compose inbox at 390 × 844 dp used a synthetic view with a group, a draft and a separate unread message. Tests checked filtering, tap targets and the message ID selected by the count. The debug APK built. Lint reported zero errors and seven dependency update warnings. The Gradle release configuration generated the supplied example HTTPS address. The distributed debug APK keeps the loopback setting.
+- The full Kotlin scenario used a disposable Go process, Swift peer and Chromium. It included hiding the delegated topic, loss of browser access and reload. The SwiftUI source passed a syntax parse only. This run used Linux, without an Apple SDK or physical phones.
+- Chromium exercised direct messages, group owner invitations without a new direct chat, a draft alongside unread messages, a menu covering incoming text, moving and deleting the last post, replies, recall, and a 32,000-byte file. It simulated a download denial and verified successful retry. An isolated expiry check covered the browser queue and staged ciphertext. Layout checks covered 320, 390, 768 and 1280 CSS pixels.
+- Go vet and race-enabled tests passed. Two 512 KiB downloads used a 1 MiB test budget. Reopening the meter preserved the limit, an additional download returned 429, and an authenticated mailbox still returned a queued envelope. The next UTC month admitted a download. Corrupt meter data prevented reopening.
+- The operator scenario checked a configured 50 GiB meter. Cross-compiled Linux and macOS packages and the local Linux amd64 Docker image built. Container smoke tests passed with temporary credentials. No provider deployment, throughput benchmark or third-party security review was performed.
+
 ## Relay console review · 14 December 2026
 
 The operator checks use real local relay processes with disposable keys and synthetic identities. They run separately from the phone preview.

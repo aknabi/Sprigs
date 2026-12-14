@@ -1,4 +1,4 @@
-# Operating the managed relay · 0.3.1 alpha
+# Operating the managed relay · 0.3.2 alpha
 
 Use one process, one private data directory and synthetic users. Internet deployment, public enrollment and real company directory integration need a separate review. An operator can revoke delivery, observe metadata or withhold messages. An operator deploying the web client also controls its executable code. Keep access to the management interface on a restricted network.
 
@@ -116,9 +116,17 @@ docker run --rm -e RELAY_ADMIN -p 127.0.0.1:8787:8787 \
 
 Use `bash scripts/managed-smoke.sh` for a disposable trusted TLS check with no permanent keys. Use `IMAGE=local-messaging-relay:alpha bash scripts/container-smoke.sh` for the older mailbox probe. Neither test deploys anything externally.
 
+## Control download costs
+
+For a small invitation-only pilot, add `-monthly-media-mib 51200` to the managed command above to allow 50 GiB of encrypted attachment downloads across all devices each UTC calendar month. The flag is optional. Its default of zero disables metering. Restart with the same data directory to change the allowance. Use **Access & limits** to limit admissions and connections independently.
+
+**Overview** shows download usage when enabled. **System** warns at 90%. The relay reserves each requested file’s full encrypted size before streaming. Repeated, interrupted and group downloads each count. If a file exceeds the remaining budget, the relay returns HTTP 429. A smaller file can still fit. Uploads and text continue under their own limits. Media can expire before the next month. An unreadable meter prevents startup and a reservation that cannot be persisted fails with 503.
+
+Back up `media-transfer.json` with the rest of the state. Removing it or restoring stale data can undercount this month’s traffic. Traffic during an interval with metering disabled is outside the allowance. Keep the host clock accurate and use one writer. This limit excludes ordinary API traffic, unsolicited requests, network overhead and other hosting charges. Set provider alerts and monitor actual outbound bytes separately. See the [hosting comparison](../docs/APP-REVIEW.md).
+
 ## Recovery and capacity
 
-1. Stop the process before backing up. Securely copy the entire private data directory, including `members.json`, `spool.json` if present and `attachments/`. Preserve permissions and timestamps. Back up the operator file separately along with any TLS and provider configuration. Use protected storage.
+1. Stop the process before backing up. Securely copy the entire private data directory, including `members.json`, `spool.json` and `media-transfer.json` when present, and `attachments/`. Preserve permissions and timestamps. Back up the operator file separately along with any TLS and provider configuration. Use protected storage.
 2. Restore to a new private directory on one host. Use the same operator secret. Changing it affects the relay’s ability to reissue pairing capabilities. Never run two writers against the same directory.
 3. Start with the same options. Check the relay name, enabled methods, device and invitation lists, queue totals and recent events before allowing traffic. An old backup can undo revocations or revive redeemed tickets. Revoke lost devices and cancel outstanding invitations again as needed. Clients must authenticate again after restart.
 

@@ -1,8 +1,12 @@
-# Sprigs 0.3 · Getting started
+# Sprigs 0.3.2 · Getting started
 
-**13 December 2026 · Test build**
+**14 December 2026 · Test build**
 
 Use invented names, messages, PINs and files. The encryption protocol is experimental. It has no forward secrecy or independent security review. A person controlling the relay can see delivery metadata. A compromised web host could change the code your browser runs.
+
+## First use
+
+On Android, create a local profile with a display name. Builds can include a delivery service address. The development APK uses the local test service by default. On a separate phone, select **Use a private service** or open **Delivery services** under your initials. On an invitation-only service, enter the operator’s ticket before asking another person to connect. You can use an existing domain for your service. See the [hosting guide](APP-REVIEW.md) for build settings.
 
 ## Start with two people
 
@@ -18,9 +22,13 @@ A profile lives on a device. You can call yourself Hans even if someone else alr
 
 ## Find a conversation
 
-Tap a name to continue the most recently edited draft. With no draft, the app goes to the newest unread message, then **Main** if everything is read. In Android, tap the unread number to skip drafts. The number beside a name combines unread messages in all visible topics. Expand a person or group to pick a specific topic.
+Tap a name to continue the most recently edited draft. With no draft, the app goes to the newest unread message, then **Main** if everything is read. On Android and the web, tap the unread number to skip drafts. The number beside a name combines unread messages in all visible topics. Expand a person or group to pick a specific topic.
 
-Tap a message to see available actions. Android supports replies. You can delete your local copy, move your own message to another visible topic, or request a recall. Recall cannot erase screenshots, saved files or a copy someone already saw. Tap a chat header to search or manage it. **Block contact** rejects future requests using that same profile key. A newly created identity can make a new request.
+Use **All**, **Unread**, **Groups** and **Drafts** to filter the list. Search by person, group or topic. In the browser, select the chat header to change topics. When reading older messages, tap the down arrow to catch up.
+
+![The Android inbox with a draft and an unread message](screens/android-chats.png){width=1.95in}
+
+Tap a message to see available actions. On Android and the web, choose **Reply** to quote a message in that topic. You can delete your local copy, move your own message to another visible topic, or request a recall. Recall cannot erase screenshots, saved files or a copy someone already saw. Tap a chat header to search or manage it. **Block contact** rejects future requests using that same profile key. A newly created identity can make a new request.
 
 ### Make a group
 
@@ -32,7 +40,7 @@ The owner’s device forwards group messages. It needs to sync before other peop
 
 On Android tap **+** beside the message field. Select a photo or video, choose an audio file or document, take a quick camera picture, or record a voice message. Allow microphone access when prompted. Stop and review a recording before sending. Recording is limited to two minutes. Quick camera mode captures a small preview. Use an existing photo for full resolution.
 
-Files must be between 1 byte and 8 MiB. Downloads expire with the service’s retention period, normally seven days. The browser supports file upload and download. Only download files you trust. Saving a copy places it outside the app’s privacy controls.
+Files must be between 1 byte and 8 MiB. Downloads expire with the service’s retention period, normally seven days. The browser supports file upload and download. If the service reaches its monthly download limit, text still works. Ask your operator about availability before a file expires. Only download files you trust. Saving a copy places it outside the app’s privacy controls.
 
 ## Privacy on Android
 
@@ -62,7 +70,9 @@ Open the connected browser inbox from the private preview or the relay’s `/ui/
 2. In the browser open the phone contact → **Details → Link to my Android phone**. On Android open the Laptop contact’s details and tap **Link a browser topic**.
 3. Enter the new browser code within five minutes, select the person and topic, then grant access for 24 hours. Treat this as permission to speak as you. Never use a code someone else sends you.
 4. New text from that topic appears under **Linked by phone**. Replies travel through the phone. The phone must sync. Files, earlier history, other topics and groups stay out of this link.
-5. Revoke in the Android browser contact’s details using **Disconnect browser topic**. Hiding the linked topic or either contact also stops forwarding. The phone enforces expiration even if the browser is offline. Previously delivered or in-transit copies may remain. Use **Disconnect and erase this copy** on the browser to remove its local view.
+5. Revoke in the Android browser contact’s details using **Disconnect browser topic**. Hiding the linked topic or either contact also stops forwarding. When the browser processes a disconnect or checks an expired grant, it clears the linked view and unsent replies. The phone enforces expiry separately. A device that is offline may still display earlier messages. Copies already seen, saved or in transit can remain. Choose **Disconnect and erase this copy** to clear the browser view yourself.
+
+Full simultaneous use of one profile across phones and computers is still planned. Keep the primary device active. Never clone your profile using a transfer file.
 
 ## Move to a replacement Android device
 

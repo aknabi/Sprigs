@@ -1,4 +1,4 @@
-# Sprigs · 0.3 alpha
+# Sprigs · 0.3.2 alpha
 
 Select a person or group to resume your last draft, jump to the newest unread message or open **Main**, in that order. Each **topic** has its own history, draft and unread count. The project is organized for one Git repository with independent app, relay and firmware builds.
 
@@ -7,6 +7,8 @@ Select a person or group to resume your last draft, jump to the newest unread me
 ![The connected web client showing a test group and separate topics](docs/screens/connected.png)
 
 ## Start here
+
+- [App review, hosting choices and device linking](docs/APP-REVIEW.md) · [Hosting cost calculator](docs/Hosting.xlsx) · [Android inbox](docs/screens/android-chats.png) · [Mobile browser](docs/screens/browser-conversation.png)
 
 - [Connected app guide](docs/CONNECTED.md) · [Running a personal or company relay](relay/OPERATIONS.md) · [Device and message protocol](protocol/MANAGED.md)
 - [Android quick start and browser demo](docs/USER-GUIDE.md) · [Deutsch](docs/BENUTZERHANDBUCH.md)
