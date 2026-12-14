@@ -12,6 +12,8 @@ This is the working checklist for the 0.3.6 alpha. Use synthetic identities unti
 | Operations | Self-hostable managed Go relay, private registration, [named operator roles, encrypted offline backups](../relay/OPERATIONS.md), signed directory and mirrors | Repeat the [100-device exercise](TESTING.md#local-pilot-sizing-check) and recovery drill on the intended host. Verify provider sign-in and mail using real configuration. Verify MFA integration, durable external audit logging and root recovery. |
 | Distribution | Local builds, English and German resources, credits and papers | Test folded and wide windows, VoiceOver and TalkBack. Verify signing, dependencies and attribution before publishing. |
 
+The [31-item backlog](Backlog.xlsx) records implementation evidence and completion checks. Items 27 and 28 track the ESP32-P4 relay and LoRa bridge. Update the workbook and this checklist together when a test passes or a limitation changes.
+
 See the [setup guide](CONNECTED.md), [test record](TESTING.md), [risk register](SECURITY.md), [continuity exercise](CONTINUITY.md) and [implementation plan](PLAN.md).
 
 ## Upgrade and verification

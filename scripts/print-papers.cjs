@@ -32,7 +32,10 @@ const assert=require('node:assert/strict')
    const sizes=await p.evaluate(()=>Array.from(document.querySelectorAll('article section'),s=>Math.round(s.getBoundingClientRect().height/96*25.4)))
    assert(sizes.length===3&&sizes.every(n=>n<296),'Unexpected print overflow in '+slug)
    console.log(slug,sizes)
-   await p.pdf({path:'docs/papers/pdf/'+slug+'.pdf',preferCSSPageSize:true,printBackground:true,tagged:true,outline:true})
+   const pdf=await p.pdf({path:'docs/papers/pdf/'+slug+'.pdf',preferCSSPageSize:true,printBackground:true,tagged:true,outline:true})
+   // Chromium can split a section despite its measured CSS height. Check the actual output.
+   const pageObjects=pdf.toString('latin1').match(/(?:^|<<)\/Type \/Page\b/gm)||[]
+   assert.equal(pageObjects.length,3,slug+' printed page count')
    await p.emulateMedia({media:'screen'})
  }
  assert.deepEqual(violations,[])

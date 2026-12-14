@@ -6,14 +6,14 @@ The relay has a public-facing delivery path and a separate private management pa
 Admitting a device allows it to use the service. Only the people involved can approve a private conversation.
 
 Who is asking to join?
-A registration request claiming the name Hans proves very little. For a small circle, deliver an invitation by a trusted route and independently compare the full device ID when appropriate. For a known contact, a sponsored invitation can be bound to the profile key. A forwarded generic invitation may be redeemable by someone else.
-A company can configure identity-provider sign-in and restrict accepted issuers and subjects. Verify the provider, enrollment policy and device binding together. A valid provider response confirms the provider’s assertion. It cannot prove who is physically using the phone. Remove access at both the organization and the relay when someone leaves. Named console roles limit changes by registrars and viewers. Rehearse encrypted offline backups and restore to a fresh directory before a pilot.
+A name alone cannot identify Hans. Share the invitation privately and compare the full device ID over another channel. A sponsor can bind a ticket to a known profile key. Anyone who receives a forwarded generic invitation may be able to use it.
+A company can restrict sign-in to approved providers and accounts. Check the device binding separately. Remove departing employees from both systems. Assign console roles by responsibility. Practice restoring an encrypted backup into an empty directory.
 Admission|Practical use|Remaining check
 Invitation|Friends or a private pilot|Expiry, intended recipient and redemption
 Manual approval|A small trusted roster|Compare the full device ID independently
 Sponsorship|An already approved contact|Match the signed profile to the ticket
 Email or identity provider|A managed organization|Verified account, policy and current authorization
-A default service can spare a new user a setup decision. It should remain replaceable. Android can enroll a second service and use a separate work profile. A personal relay should never become the automatic fallback for company messages.
+A replaceable default simplifies setup. On Android, keep company traffic on a separate service. Never route work messages through a personal fallback.
 
 The operator’s first rehearsal
 Start a disposable installation on a private host. The launcher binds delivery and management to different loopback ports. Protect the operator file as a high-value secret. Use a private tunnel for remote management. Keep registration restricted and use synthetic accounts until an independent review.
