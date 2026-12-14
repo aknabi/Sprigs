@@ -147,3 +147,13 @@
 "Voice message" = "Sprachnachricht";
 "Attach" = "Anhängen";
 "Play" = "Abspielen";
+"Verify this device ID with the operator" = "Geräte-ID mit dem Betreiber vergleichen";
+"Registration" = "Registrierung";
+"Registration is closed" = "Registrierung geschlossen";
+"Email" = "E-Mail";
+"Check your email for a code" = "Prüfe deine E-Mails auf einen Code";
+"Sign in and return with the code" = "Anmelden und mit dem Code zurückkehren";
+"Verification code" = "Bestätigungscode";
+"Check approval" = "Freigabe prüfen";
+"Open enrollment" = "Offene Registrierung";
+"Request approval" = "Freigabe anfragen";

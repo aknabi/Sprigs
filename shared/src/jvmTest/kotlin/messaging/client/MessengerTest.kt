@@ -89,22 +89,27 @@ class MessengerTest {
 
     @Test
     fun appleConnectedModel() {
-        val executable = checkNotNull(System.getenv("SPRIGS_SWIFT_PEER"))
-        TestRelay().use { server ->
-            server.ready()
-            val test =
-                ProcessBuilder(executable, "journey", server.origin)
-                    .redirectErrorStream(true)
-                    .start()
-            try {
-                assertTrue(test.waitFor(60, java.util.concurrent.TimeUnit.SECONDS))
-                val output = test.inputStream.bufferedReader().readText()
-                assertEquals(0, test.exitValue(), output)
-                assertTrue(output.contains("PASS Swift connected model"), output)
-            } finally {
-                test.stopPeer()
+        fun runModel(method: String, command: String, success: String) {
+            val executable = checkNotNull(System.getenv("SPRIGS_SWIFT_PEER"))
+            TestRelay(method).use { server ->
+                server.ready()
+                val test =
+                    ProcessBuilder(executable, command, server.origin)
+                        .redirectErrorStream(true)
+                        .start()
+                try {
+                    assertTrue(test.waitFor(60, java.util.concurrent.TimeUnit.SECONDS))
+                    val output = test.inputStream.bufferedReader().readText()
+                    assertEquals(0, test.exitValue(), output)
+                    assertTrue(output.contains(success), output)
+                    println(output.trim())
+                } finally {
+                    test.stopPeer()
+                }
             }
         }
+        runModel("open", "journey", "PASS Swift connected model")
+        runModel("manual", "pending", "PASS Swift registration preserves pending key")
     }
 
     @Test

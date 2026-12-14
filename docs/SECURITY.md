@@ -1,6 +1,14 @@
-# Sprigs security review · 0.3.5 alpha
+# Sprigs security review · 0.3.6 alpha
 
 **Release decision — sample data only.** No production use, confidential conversations, public relay deployment or claims of production security. The current work is an engineering prototype. The separate design describes intended protections.
+
+## 0.3.6 review and release risks
+
+A direct Android reconnection compares the original signed public key before allowing replacement. The new session still needs both approvals. An unrelated key failed the live recovery test. Never resume a service after a suspected takeover without verifying its operator independently. Messages still queued at the former service can be lost. Manual renewal does not fix the absence of a reviewed forward-secret protocol.
+
+The managed wait endpoint authenticates the device, limits simultaneous waits, rechecks revocation and sends an opaque revision. It cannot provide message content or a read capability. Browser alerts are opt-in. A tab with alerts enabled may contact its service in the background. System alerts disclose the existence of messages. Browser permission and suspension behavior vary. Never use a linked view as a secure erasure mechanism.
+
+A named operator has one of three server-enforced roles. Revoking a credential requires changing the file and restarting. A stolen bearer token has the same authority as its owner until then. Registry history is bounded and can be rolled back. An encrypted offline backup can restore stale permissions. Test offboarding again after every restore. Private backup keys must stay separate from the backup and service secret.
 
 ## Follow-up to the code review · 0.3.5
 

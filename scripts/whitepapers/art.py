@@ -151,7 +151,7 @@ def diagram(slug, caption):
             text(582,y+29,label,16,paper if i==2 else dim,'end',500)
     elif slug=='hosting':
         text(26,35,'Monthly mailbox reads',18,ink,'start')
-        for i,(n,num,width) in enumerate([('25','6.14 million',1),('100','24.55 million',4),('10,000','2.45 billion',364)]):
+        for i,(n,num,width) in enumerate([('25','1.35 million',1),('100','5.40 million',4),('10,000','540 million',364)]):
             y=77+i*55
             text(93,y+6,n,17,ink,'end')
             rect(120,y-13,width,26,orange,orange,0)

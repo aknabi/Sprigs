@@ -7,12 +7,19 @@ This is the working checklist for the 0.3.6 alpha. Use synthetic identities unti
 | Identity and encryption | Mutual consent, signed profiles, public handle introductions, encrypted mobile and browser transport | Reviewed protocol with forward secrecy and safe session renewal. Independent assessment. Xcode and physical cross-platform tests. |
 | Privacy | Android hidden inbox, separate encrypted history, additional PINs, silence, biometric UI gate | Check real keyboards, backgrounding, notification history, caches, timing, work profiles and key release. Protect any remaining queued plaintext. |
 | Messaging | Topics, drafts, search, local message management and owner-mediated groups | Complete platform parity. Deliver group messages independently of the owner with authenticated membership changes. Never give members direct contact privileges. |
-| Delivery | Android periodic generic alerts, open-app polling | Test timely delivery and badges using device-side filtering. A hidden message must never trigger any alert. |
+| Delivery | Android periodic generic alerts, open-browser relay wake-ups, mute and badges | Test timely delivery and badges using device-side filtering. A hidden message must never trigger any alert. |
 | Recovery | Android manual direct reconnection and encrypted device moves, same-site browser restore, limited live browser link, independent service selection | Test separate per-device keys, revocation, offline sync and approved secondary routes after permanently disabling the original host. Never sync hidden history. |
-| Operations | Self-hostable managed Go relay, private registration, [named operator roles, encrypted offline backups](../relay/OPERATIONS.md), signed directory and mirrors | Prove restores and capacity on the intended host. Verify provider sign-in and mail using real configuration. Verify MFA integration, durable external audit logging and root recovery. |
+| Operations | Self-hostable managed Go relay, private registration, [named operator roles, encrypted offline backups](../relay/OPERATIONS.md), signed directory and mirrors | Repeat the [100-device exercise](TESTING.md#local-pilot-sizing-check) and recovery drill on the intended host. Verify provider sign-in and mail using real configuration. Verify MFA integration, durable external audit logging and root recovery. |
 | Distribution | Local builds, English and German resources, credits and papers | Test folded and wide windows, VoiceOver and TalkBack. Verify signing, dependencies and attribution before publishing. |
 
 See the [setup guide](CONNECTED.md), [test record](TESTING.md), [risk register](SECURITY.md), [continuity exercise](CONTINUITY.md) and [implementation plan](PLAN.md).
+
+## Upgrade and verification
+
+1. Stop the relay and [create an encrypted backup](../relay/OPERATIONS.md#encrypted-offline-backup). Restore a test copy separately. Preserve the original pairing secret and TLS configuration.
+2. Upgrade the Go relay and its embedded browser together. Named operators are optional. Older clients may keep polling normally. Reload browser tabs before using new features. Save a browser export before moving profiles.
+3. Install the Android update with the same signing key. Unlock existing hidden history with the primary PIN once to migrate it. Prior exports retain their former security properties. If replacing a lost service, read the [manual recovery limits](CONTINUITY.md) first.
+4. Build the iOS and Mac targets on a Mac. Check biometric prompts, activation, real camera and microphone, connectivity loss, idle delivery, links and assistive technologies with sample users before release.
 
 ## Hardware work retained after the MVP
 

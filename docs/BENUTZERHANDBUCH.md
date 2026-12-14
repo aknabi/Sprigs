@@ -91,3 +91,11 @@ Die separaten Android- und Apple-Testansichten verwenden das Testpostfach von Al
 1. Wähle **Privat** oder **Arbeit**. Klappe die Themen mit dem Pfeil auf oder suche nach **August picks**.
 2. Beginne in **Drinks next week** einen Entwurf. Wähle unter Android **Neues Thema** oder auf Apple-Geräten das Stiftsymbol. Prüfe den Empfänger. Gib einen Namen und eine erste Nachricht ein und tippe auf **Senden**. In einer Gruppe sehen alle Mitglieder das Thema.
 3. Mit der Glocke schaltest du das Gespräch stumm. Der Name führt zum letzten Entwurf, die Zahl daneben zur neuesten ungelesenen Nachricht.
+
+## Verbundene App 0.3.6
+
+Verwende nur erfundene Daten. Unter Android und im Browser kannst du in den Details ein Thema für dich umbenennen, archivieren oder seinen lokalen Verlauf löschen. Eine neue Nachricht holt das Thema aus dem Archiv. Unter Android schützt die echte PIN jetzt auch den gespeicherten verborgenen Verlauf. Öffne diesen nach dem Update einmal mit der echten PIN. Metadaten und noch nicht gesendete Nachrichten können im äußeren Gerätespeicher verbleiben. Es gibt keine Garantie gegen eine Untersuchung des Geräts.
+
+Ist ein Dienst ausgefallen, pausiere ihn. Für geeignete direkte Kontakte wählen beide Android-Nutzer denselben neuen Dienst und in den Kontaktdetails **Sicher neu verbinden**. Einer erstellt einen Code, der andere gibt ihn ein. Vergleicht alle acht Gruppen des Sicherheitscodes und bestätigt beide. Offene Sendungen, aktive Gruppenverbindungen oder Browserfreigaben verhindern den Wechsel.
+
+Im Browser bietet **+** Fotos, Dateien und Sprachnachrichten mit Vorschau. Hinweise und Zähler lassen sich in den Einstellungen einschalten. Der Tab muss geöffnet bleiben. Exportiere dein Browserprofil verschlüsselt und bewahre den Code getrennt auf. Schließe das alte Profil vor der Wiederherstellung auf derselben Website. Benutze nie beide Kopien gleichzeitig.

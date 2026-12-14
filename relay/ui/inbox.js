@@ -4,6 +4,7 @@ import * as net from './wire.js'
 import * as chat from './conversations.js'
 
 const $=id=>document.getElementById(id)
+const product=document.title
 const de=navigator.language.startsWith('de')
 const t=(en,other)=>de?other:en
 const main=t('Main','Allgemein'),request=t('Request connection','Kontakt anfragen')
@@ -15,7 +16,7 @@ const storageError=t('Cannot open encrypted storage. Keep your browser data and 
 const failed=t('Could not complete that. Check your connection and try again.','Vorgang fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.')
 const again=t('Delivery interrupted. Retrying…','Zustellung unterbrochen. Neuer Versuch …')
 const welcome=t('Start a conversation','Gespräch beginnen')
-let state,vault,current,branch='main',busy=false,writing=Promise.resolve(),timer
+let state,vault,current,branch='main',writing=Promise.resolve(),timer
 function el(tag,text='',cls=''){
   const n=document.createElement(tag)
   n.textContent=text
@@ -200,7 +201,24 @@ function appendContact(c,query){
   }
   return true
 }
+let lastCount,desktopAlert
+function updateBadge(){
+  const count=state.alerts?chat.alertCount(state):0
+  if(count===lastCount)return
+  document.title=count?'('+count+') '+product:product
+  if(count)navigator.setAppBadge?.(count).catch(()=>{})
+  else navigator.clearAppBadge?.().catch(()=>{})
+  if(!count)desktopAlert?.close()
+  if(count>lastCount&&document.hidden&&window.Notification?.permission==='granted'){
+    try{
+      desktopAlert=new Notification(product,{body:t('New messages','Neue Nachrichten'),tag:'inbox'})
+      desktopAlert.onclick=()=>{window.focus();desktopAlert.close()}
+    }catch{/* Mobile browsers can require a service worker. Keep the badge. */}
+  }
+  lastCount=count
+}
 function sidebar(){
+  updateBadge()
   const list=$('list'),query=$('search').value.toLocaleLowerCase().trim()
   const items=[...state.peers,...state.groups]
   const focus=list.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null
@@ -213,7 +231,7 @@ function sidebar(){
     const label=el('h3',name)
     if(name)list.append(label)
     let added=0
-    for(const c of rows.filter(accepts).sort((a,b)=>chat.activity(b)-chat.activity(a)))
+    for(const c of rows.filter(accepts).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||chat.activity(b)-chat.activity(a)))
       if(appendContact(c,query))added++
     if(!added)label.remove()
   }
@@ -338,12 +356,11 @@ async function refresh(){
     if(current&&$('sheet').open&&$('sheet').dataset.topics===current.id)showTopics(current)
   }
   if(offline)notice(again)
-  void handles.poll()
+  if(!document.hidden)void handles.poll()
 }
 let actions=Promise.resolve()
 function act(fn){
   actions=actions.then(async()=>{
-    busy=true
     try{
       await fn()
       close()
@@ -351,7 +368,6 @@ function act(fn){
       render(true)
       await refresh()
     }catch{if($('sheet').open)$('content').append(el('p',failed));else notice(failed)}
-    finally{busy=false}
   })
   return actions
 }
@@ -440,6 +456,11 @@ function messageMenu(c,l){
 }
 function topicOptions(c,k){
   const options=$('content')
+  options.append(button(c.muted?.[k]?t('Unmute topic','Thema aktivieren'):t('Mute topic','Thema stummschalten'),()=>act(()=>{
+    c.muted??={}
+    c.muted[k]=!c.muted[k]
+  })))
+  options.append(button(c.pinned?t('Unpin chat','Chat lösen'):t('Pin chat','Chat anheften'),()=>act(()=>{c.pinned=!c.pinned})))
   const rename=t('Rename for me','Für mich umbenennen')
   if(k!=='main'){
     options.append(button(rename,()=>{
@@ -563,6 +584,15 @@ async function exportProfile(){
 function settings(){
   sheet(state.name,el('p',location.host),el('p',t('This browser has its own identity. Clearing site data removes its keys and conversation history. Use test data only.','Dieser Browser hat eine eigene Identität. Das Löschen der Websitedaten entfernt Schlüssel und Verlauf. Nur Testdaten verwenden.')))
   $('content').append(button(handles.labels.manage,handles.manage),button(handles.labels.requests,handles.requests))
+  const notifications=state.alerts?t('Turn off alerts and badges','Hinweise und Zähler ausschalten'):t('Turn on alerts and badges','Hinweise und Zähler einschalten')
+  $('content').append(button(notifications,async()=>{
+    const enabled=!state.alerts
+    if(enabled&&window.Notification?.permission==='default'){
+      await Notification.requestPermission().catch(()=>{})
+    }
+    await act(()=>{state.alerts=enabled})
+    if(enabled)notice(t('Keep this tab open. Background alerts depend on your browser.','Tab geöffnet lassen. Hintergrundhinweise hängen vom Browser ab.'))
+  }))
   $('content').append(button(t('Export browser profile','Browserprofil exportieren'),exportProfile))
   if(navigator.storage?.persist)$('content').append(button(t('Protect against automatic cleanup','Vor automatischem Löschen schützen'),async e=>{
     e.currentTarget.disabled=true
@@ -652,14 +682,38 @@ function inbox(){
   }
   if(chat.expireLinks(state))save().catch(()=>notice(storageError))
   render()
-  const tick=()=>{if(!busy&&!document.hidden)actPoll()}
-  function actPoll(){
-    busy=true
-    actions=actions.then(refresh).catch(()=>notice(storageError)).finally(()=>busy=false)
+  let polling=false
+  async function checkMail(){
+    if(polling)return
+    polling=true
+    try{
+      actions=actions.then(refresh).catch(()=>notice(storageError))
+      await actions
+    }finally{polling=false}
   }
-  document.addEventListener('visibilitychange',()=>{markVisible();tick()})
-  setInterval(tick,2200)
-  tick()
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden){desktopAlert?.close();markVisible();void checkMail()}
+  })
+  // Wait off the writer queue so sending and reading remain responsive.
+  async function listen(){
+    let revision=''
+    for(;;){
+      const background=document.hidden
+      if(background&&!state.alerts){
+        await new Promise(resolve=>document.addEventListener('visibilitychange',resolve,{once:true}))
+        continue
+      }
+      try{
+        const next=await net.waitForChange(state,revision)
+        if(!document.hidden||state.alerts)await checkMail()
+        revision=next
+      }catch{
+        await new Promise(resolve=>setTimeout(resolve,3000))
+        if(!document.hidden||state.alerts)await checkMail()
+      }
+    }
+  }
+  void listen()
 }
 async function start(){
   vault=await net.storage()

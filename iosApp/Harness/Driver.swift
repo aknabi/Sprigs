@@ -4,6 +4,13 @@ import Foundation
 @main
 struct Driver {
   static func main() async {
+    if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "pending" {
+      do { try await pendingJourney(CommandLine.arguments[2]) } catch {
+        print("Pending failed", error)
+        exit(1)
+      }
+      return
+    }
     if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "journey" {
       do { try await modelJourney(CommandLine.arguments[2]) } catch {
         print("Journey failed", error)

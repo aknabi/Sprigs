@@ -42,6 +42,7 @@ type slot struct {
 	Messages              []record
 }
 type spool struct {
+	signals                                  map[string]*wakeSignal
 	operators                                []operator
 	names                                    *nameDirectory
 	budget                                   *mediaBudget
@@ -200,6 +201,10 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				dest += "admin.html"
 			}
 			http.Redirect(w, r, dest, 303)
+			return
+		}
+		if r.URL.Path == "/v3/wait" {
+			s.waitForChange(w, r)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/v3/media/") {
@@ -383,6 +388,7 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail()
 			return
 		}
+		s.signal(clone.ReadID)
 		w.WriteHeader(201)
 	case r.Method == "GET":
 		for _, e := range messages {

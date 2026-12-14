@@ -64,6 +64,9 @@ private struct AccountIndex: Codable {
     do {
       let store = try store()
       files = store
+      if let saved = try store.read("setup") {
+        incomplete = try JSONDecoder().decode(DeviceProfile.self, from: saved)
+      }
       if let bytes = try store.read("index") {
         index = try JSONDecoder().decode(AccountIndex.self, from: bytes)
         guard let profile = index.profile else { throw DeviceError.invalid }
@@ -121,7 +124,12 @@ private struct AccountIndex: Codable {
       } catch { failed = true }
     }
   }
-  func create(_ name: String, _ origin: String, _ ticket: String) async throws {
+  @Published var registration: Registration?
+  @Published private(set) var incomplete: DeviceProfile?
+  func create(
+    _ name: String, _ origin: String, _ ticket: String, mode: String = "", email: String = "",
+    code: String = ""
+  ) async throws {
     let profile = try DeviceProfile(
       name: name.trimmingCharacters(in: .whitespacesAndNewlines), origin: origin)
     // Store the signing key before consuming any single-use ticket.
@@ -133,7 +141,9 @@ private struct AccountIndex: Codable {
       (pending?.origin == origin && pending?.name == profile.name) ? (pending ?? profile) : profile
     let service = DeviceAccess(chosen)
     try files?.write(JSONEncoder().encode(chosen), id: "setup")
-    if !ticket.isEmpty { _ = try await service.session(ticket: ticket) }
+    let outcome = try await service.register(mode: mode, ticket: ticket, email: email, code: code)
+    registration = outcome
+    if outcome.status != "active" { return }
     index.profile = chosen
     try persist()
     try? files?.remove("setup")

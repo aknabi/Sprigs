@@ -72,6 +72,13 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
     completionHandler(nil)
   }
 }
+struct Registration: Sendable {
+  let status: String
+  var methods: [String] = []
+  var tickets: [String] = []
+  var id: String = ""
+  var link: URL?
+}
 actor DeviceAccess {
   nonisolated let profile: DeviceProfile
   private var grant = ""
@@ -86,15 +93,33 @@ actor DeviceAccess {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = try JSONEncoder().encode(fields)
     let (data, reply) = try await network.data(for: request)
-    guard let http = reply as? HTTPURLResponse, http.statusCode == 200,
+    guard let http = reply as? HTTPURLResponse, [200, 202].contains(http.statusCode),
       let result = try JSONSerialization.jsonObject(with: data) as? [String: Any]
     else { throw DeviceError.unavailable }
     return result
   }
-  func session(ticket: String = "") async throws -> String {
-    if expires > Date() { return grant }
+  func register(mode: String = "", ticket: String = "", email: String = "", code: String = "")
+    async throws -> Registration
+  {
     let info = try await post("nonce", [:])
     guard let nonce = info["nonce"] as? String, nonce.count == 43 else { throw DeviceError.invalid }
+    let methods = (info["methods"] as? [String] ?? []).filter {
+      ["open", "manual", "invite", "email"].contains($0) || $0.hasPrefix("oidc-")
+    }
+    let tickets = info["ticketMethods"] as? [String] ?? []
+    var choice = mode
+    if choice.isEmpty {
+      if !ticket.isEmpty && methods.contains("invite") {
+        choice = "invite"
+      } else if methods == ["open"] {
+        choice = "open"
+      } else {
+        return Registration(status: "choose", methods: methods, tickets: tickets)
+      }
+    }
+    guard methods.contains(choice) || choice == "open" || choice == "resume" else {
+      throw DeviceError.invalid
+    }
     let key = try P256.Signing.PrivateKey(rawRepresentation: profile.device)
     let proof = try key.signature(for: Data(("Sprigs/access/v1/" + nonce).utf8))
     let result = try await post(
@@ -102,13 +127,38 @@ actor DeviceAccess {
       [
         "key": key.publicKey.derRepresentation.base64URL, "nonce": nonce,
         "signature": proof.derRepresentation.base64URL,
-        "name": "Apple device", "mode": ticket.isEmpty ? "open" : "invite", "ticket": ticket,
+        "name": "Apple device", "mode": choice, "ticket": ticket, "email": email, "code": code,
       ])
-    guard let session = result["session"] as? String, session.count == 43 else {
-      throw DeviceError.pending
+    guard let status = result["status"] as? String else { throw DeviceError.invalid }
+    var response = Registration(
+      status: status, methods: methods, tickets: tickets, id: result["id"] as? String ?? "")
+    switch status {
+    case "active":
+      guard let session = result["session"] as? String, session.count == 43 else {
+        throw DeviceError.invalid
+      }
+      grant = session
+      expires = Date().addingTimeInterval(830)
+    case "pending":
+      guard response.id == MediaDescriptor.digest(key.publicKey.derRepresentation) else {
+        throw DeviceError.invalid
+      }
+    case "email": guard choice == "email" else { throw DeviceError.invalid }
+    case "signin":
+      guard choice.hasPrefix("oidc-"), let raw = result["url"] as? String,
+        profile.origin.hasPrefix("https://"), raw.hasPrefix(profile.origin + "/v3/signin?start="),
+        let url = URL(string: raw)
+      else { throw DeviceError.invalid }
+      response.link = url
+    default: throw DeviceError.invalid
     }
-    grant = session
-    expires = Date().addingTimeInterval(830)
+    return response
+  }
+  func session(ticket: String = "") async throws -> String {
+    if expires > Date() { return grant }
+    let result = try await register(
+      mode: ticket.isEmpty ? (grant.isEmpty ? "open" : "resume") : "invite", ticket: ticket)
+    guard result.status == "active" else { throw DeviceError.pending }
     return grant
   }
   func directoryRequest(_ payload: Data) async throws -> Data {

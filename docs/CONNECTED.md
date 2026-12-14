@@ -79,7 +79,7 @@ The owner’s device forwards group messages. It needs to sync before other peop
 
 ### On iPhone, iPad and Mac
 
-These controls are in the SwiftUI source and still require an Xcode build and device checks. Under your profile choose **Turn on app lock**. Authenticate with Face ID, Touch ID or your system credential. When the app returns from the background, choose **Unlock your inbox**. App lock covers this installation. The Android hidden inbox and alternate PIN feature are unavailable here.
+These controls are in the SwiftUI source and still require an Xcode build and device checks. Choose your delivery address and create a profile. If your service offers multiple registration options, select one. Use the operator ticket or an offered sign-in method. Return from sign-in with the verification code. For manual enrollment, compare the full device ID with the operator outside the app and choose **Check approval**. Under your profile choose **Turn on app lock**. Authenticate with Face ID, Touch ID or your system credential. When the app returns from the background, choose **Unlock your inbox**. App lock covers this installation. The Android hidden inbox and alternate PIN feature are unavailable here.
 
 Use **+ → New group** to choose existing contacts. Each invited person chooses **Join group** for themselves. Open **Members** to invite or remove someone as owner. You can leave a group without adding any of its members as direct contacts. The owner needs to sync to deliver messages.
 
@@ -92,6 +92,10 @@ Use **+** beside the message field for photos, files and voice. On iPhone, camer
 On Android tap **+** beside the message field. Select a photo or video, choose an audio file or document, take a quick camera picture, or record a voice message. Allow microphone access when prompted. Stop and review a recording before sending. Recording is limited to two minutes. Camera capture requests a full JPEG. Choose a smaller image if it exceeds 8 MiB. Photos may include location metadata.
 
 Files must be between 1 byte and 8 MiB. Downloads expire with the service’s retention period, normally seven days. In a browser, choose **+** and select a photo or file, use the camera on supported phones, or record a voice message. Listen before sending or discard it. Switching tabs cancels an active recording. The audio format depends on your browser. If the service reaches its monthly download limit, text still works. Ask your operator about availability before a file expires. Only download files you trust. Saving a copy places it outside the app’s privacy controls.
+
+## Alerts in an open browser
+
+In **Settings**, choose **Turn on alerts and badges**. Allow notifications if your browser offers them. The tab title and supported app badges show unread, unmuted messages. A background alert says only that there are new messages. Keep the tab open. Your browser may suspend it, and some mobile browsers cannot display these alerts. Contact requests, linked phone topics and muted topics stay out of the system count. Mute a topic or pin a chat in its details. Muted topics still show unread counts in the inbox.
 
 ## Privacy on Android
 

@@ -147,3 +147,13 @@
 "Voice message" = "Voice message";
 "Attach" = "Attach";
 "Play" = "Play";
+"Verify this device ID with the operator" = "Verify this device ID with the operator";
+"Registration" = "Registration";
+"Registration is closed" = "Registration is closed";
+"Email" = "Email";
+"Check your email for a code" = "Check your email for a code";
+"Sign in and return with the code" = "Sign in and return with the code";
+"Verification code" = "Verification code";
+"Check approval" = "Check approval";
+"Open enrollment" = "Open enrollment";
+"Request approval" = "Request approval";

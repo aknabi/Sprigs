@@ -211,6 +211,8 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cmd.Action == "revoke" || cmd.Action == "suspend" || cmd.Action == "deny" {
+		s.signal(cmd.ID)
+		delete(s.signals, cmd.ID)
 		for k, v := range a.sessions {
 			if v.ID == cmd.ID {
 				delete(a.sessions, k)

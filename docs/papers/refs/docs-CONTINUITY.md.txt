@@ -1,12 +1,12 @@
 # Sprigs without a permanent operator
 
-**0.3.3 alpha · 14 December 2026**
+**0.3.6 alpha · 14 December 2026**
 
 A friend, company or community should be able to run Sprigs even after the original operator disappears. A fork must be able to start with a clean installation, no connection to a project website and no permission from an existing relay. Losing a domain is more dangerous than a temporary outage because a new owner may obtain a valid HTTPS certificate.
 
 ## What works today
 
-The app can use an independently operated Go relay. There is no mandatory Sprigs domain, global username allocation service or project account. Android allows separate delivery services. Each existing connection still uses one service. A chat that has lost its only route keeps its local history, but delivery waits. Changing the default affects future connections. The connected web client is tied to its own origin.
+The app can use an independently operated Go relay. There is no mandatory Sprigs domain, global username allocation service or project account. Android allows separate delivery services. Each existing connection still uses one service. A chat that has lost its only route keeps its local history, but delivery waits. Changing the default affects future connections. Android can explicitly replace an eligible direct route after fresh approval on both devices. The connected web client is tied to its own origin.
 
 The [optional directory](../protocol/DIRECTORY.md) already supports shared names, signed policies, independent mirrors and a custodian-approved writer change. It routes encrypted introductions and one reply between participating services. A recovered directory can find a surviving mailbox. It cannot restore a lost mailbox or move an existing private chat.
 
@@ -16,8 +16,10 @@ Android now retries unavailable services less often and polls working services f
 
 1. If there is a risk of domain takeover, first take the device offline. In Android, tap your initials → **Delivery services** → **Pause delivery** for that address. Repeat for each profile and device. Closing a screen does not pause delivery.
 2. Keep the profile and local history. Pause forgets the local relay session and ends local browser sharing on that service. It cannot retract data already delivered, cancel a request already in flight or erase a remote copy. Pending messages stay on the device.
-3. Choose an independent trusted service, complete its enrollment and make it the default for new invitations. Existing conversations already on that service can continue. The alpha rejects a duplicate active contact with the same identity. To keep the old history and start over on a lost route, use a fresh, separate profile and arrange a new connection through a trusted channel. Compare safety codes again. Removing a contact deletes the local chat. There is no automatic migration or merging of conversations.
+3. Choose an independent trusted service, complete its enrollment and make it the default for new invitations. Existing conversations already on that service can continue. On two Android devices, open the existing person’s details and choose **Reconnect securely**. Agree on the new service independently. One person generates a temporary invitation and the other enters it in that same dialog. Compare all eight safety-code groups and approve on both devices. A different profile key cannot take over the old conversation. Removing a contact deletes its local chat.
 4. Only use **Resume delivery** after independently verifying the original operator. Resuming can release pending messages. A valid certificate or familiar logo alone cannot prove continuity. Never enter an old operator token, invitation or sign-in code on a replacement website.
+
+**Limits of manual replacement.** Both people must still have their original signing identities. The old session stops polling during setup. Cancel the request to resume the old route if it is trustworthy. Finish pending sends and disconnect browser grants before starting. Active group routes that depend on this contact prevent replacement. If messages are stranded or waiting at the lost server, they cannot be recovered through a replacement. No files or history are forwarded. Earlier attachment downloads stay bound to the old origin and pause with it. An old mailbox can retain ciphertext until expiry. This also allows manual session renewal on the same service before the ledger fills. It does not provide an automatic ratchet or guarantee forward secrecy.
 
 ![Android delivery services with a paused address](screens/independent-services.png){width=2.1in}
 

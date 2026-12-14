@@ -3,15 +3,15 @@ Capacity model
 Start on a spare server with invitations and a hard limit on membership. Measure what one active person costs before offering a network to ten thousand.
 A relay’s bill depends on how often clients ask for work, how many mailboxes they check and how many recipients download each file. Registered users alone predict very little. A quiet community and a busy photo-sharing group can have the same headcount and radically different costs.
 Potential mailbox reads grow with active devices and visible time. These examples use ten mailboxes per device and thirty active minutes per day.
-One hundred active devices can generate about 24.5 million potential mailbox reads a month at the current browser cadence. Ten thousand can generate about 2.45 billion.
+One hundred active devices can generate about 5.4 million mailbox reads a month in a quiet browser scenario. Ten thousand can generate about 540 million.
 
 Estimate demand before price
-The planning model uses a visible browser check every 2.2 seconds. Multiply daily active devices by daily visible seconds, mailboxes and 30 days, then divide by the interval. This is potential demand. Clients can skip busy cycles. Enrollment, uploads, receipts, failed requests and retries add different traffic.
+An open browser waits up to ten seconds for a change before checking mailboxes. Multiply daily active devices by daily visible seconds, mailboxes and 30 days, then divide by the interval. This quiet baseline excludes the wait requests themselves. New arrivals wake a device early. Background alerts, retries and mobile clients change demand.
 Suppose each daily device uploads one 2 MiB photo and each photo has three downloads. Seven days of retained uploads divided by 1,024 gives GiB stored. Thirty days of downloads gives GiB transferred. The model omits overhead, replicas and failed transfers. It assumes every device is active every day.
 Daily devices|Reads per month|7-day storage|Monthly downloads
-25|6.14 million|0.34 GiB|4.4 GiB
-100|24.55 million|1.37 GiB|17.6 GiB
-10,000|2.45 billion|136.72 GiB|1,757.8 GiB
+25|1.35 million|0.34 GiB|4.4 GiB
+100|5.40 million|1.37 GiB|17.6 GiB
+10,000|540 million|136.72 GiB|1,757.8 GiB
 The current 512 MiB attachment store can fill at well under a hundred active senders. A monthly download allowance covers a different resource. At its limit, media can return HTTP 429 while text still works. Neither limit caps total network costs or provider charges.
 
 Which host fits the next stage?

@@ -23,7 +23,7 @@ const assert=require('node:assert/strict')
    }
    if(slug==='index')continue
    if(slug==='hosting'||slug==='lora'){
-     assert((await p.locator('output').innerText()).includes(slug==='hosting'?'24,545,455':'0.47'))
+     assert((await p.locator('output').innerText()).includes(slug==='hosting'?'5,400,000':'0.47'))
      if(slug==='lora'){await p.selectOption('#sf','12');assert((await p.locator('output').innerText()).includes('10.99'))}
    }
    await p.locator('.visual').screenshot({path:shots+'/fig-'+slug+'.png'})

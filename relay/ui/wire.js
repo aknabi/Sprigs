@@ -117,6 +117,7 @@ export async function importProfile(file,code){
   const challenge=b64(random(32))
   for(const pair of [state.identity,state.device])await checkSignature(pair.pub,challenge,await sign(pair,challenge))
   check((await enroll(state,{mode:'resume'})).status==='active')
+  delete state.alerts
   return state
 }
 async function request(path,method='POST',headers={},body){
@@ -145,6 +146,13 @@ export async function enroll(state,fields={}){
 async function device(state){
   if(Date.now()>=expires)check((await enroll(state,{mode:'resume'})).status==='active')
   return {'X-Device':grant}
+}
+export async function waitForChange(state,revision){
+  const headers={...await device(state),'X-Revision':revision}
+  const response=await request('/v3/wait','GET',headers)
+  const next=response.headers.get('X-Revision')
+  check(/^[A-Za-z0-9_-]{43}$/.test(next))
+  return next
 }
 export const code=()=>Array.from(random(12),i=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[i%32]).join('')
 const idPattern=/^[\da-f]{32}$/

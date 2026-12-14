@@ -134,6 +134,9 @@ struct AppleFiles: ProfileStorage {
   }()
   @State private var query = ""
   @State private var ticket = ""
+  @State private var method = ""
+  @State private var address = ""
+  @State private var proof = ""
   @State private var handlePage: HandlePage?
   @State private var findAfterDismiss = false
   @State private var add = false
@@ -147,21 +150,83 @@ struct AppleFiles: ProfileStorage {
       if model.unavailable {
         Text("Unable to open encrypted storage")
       } else if model.display.isEmpty {
-        VStack(alignment: .leading, spacing: 22) {
-          Text(
-            Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Sprigs"
-          ).font(.system(.largeTitle, design: .serif))
-          Text("One chat for each person. A topic for each conversation.").font(.title2)
-          TextField("Your name", text: $name).textFieldStyle(.roundedBorder)
-          DisclosureGroup("Delivery service") {
-            TextField("Address", text: $relay).textFieldStyle(.roundedBorder)
-            SecureField("Invitation ticket", text: $ticket).textFieldStyle(.roundedBorder)
+        ScrollView {
+          VStack(alignment: .leading, spacing: 22) {
+            Text(
+              Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Sprigs"
+            ).font(.system(.largeTitle, design: .serif))
+            Text("One chat for each person. A topic for each conversation.").font(.title2)
+            TextField("Your name", text: $name).textFieldStyle(.roundedBorder)
+            DisclosureGroup("Delivery service") {
+              TextField("Address", text: $relay).textFieldStyle(.roundedBorder)
+            }
+            if let info = model.registration {
+              if info.status == "pending" {
+                Text("Verify this device ID with the operator")
+                Text(info.id).font(.caption.monospaced()).textSelection(.enabled)
+              } else if info.methods.isEmpty {
+                Text("Registration is closed")
+              } else {
+                Picker("Registration", selection: $method) {
+                  ForEach(info.methods, id: \.self) { mode in
+                    Text(registrationLabel(mode)).tag(mode)
+                  }
+                }.onChange(of: method) { _, _ in
+                  proof = ""
+                  ticket = ""
+                }
+                if info.tickets.contains(method) || method == "email" || method.hasPrefix("oidc-") {
+                  SecureField("Invitation ticket", text: $ticket).textFieldStyle(.roundedBorder)
+                }
+                if method == "email" {
+                  TextField("Email", text: $address).textFieldStyle(.roundedBorder)
+                }
+                if method == "email" || method.hasPrefix("oidc-") {
+                  if info.status == "email" { Text("Check your email for a code") }
+                  if let url = info.link, method.hasPrefix("oidc-") {
+                    Link("Sign in and return with the code", destination: url)
+                  }
+                  SecureField("Verification code", text: $proof).textFieldStyle(.roundedBorder)
+                }
+              }
+            }
+            Button(model.registration?.status == "pending" ? "Check approval" : "Create profile") {
+              let choice = model.registration?.status == "pending" ? "resume" : method
+              model.action {
+                try await model.create(
+                  name, relay, ticket, mode: choice, email: address, code: proof)
+                if method.isEmpty { method = model.registration?.methods.first ?? "" }
+              }
+            }.buttonStyle(.borderedProminent).disabled(name.isEmpty || model.busy)
+            if model.incomplete?.origin == relay && model.incomplete?.name == name
+              && model.registration == nil
+            {
+              Button("Check approval") {
+                model.action { try await model.create(name, relay, "", mode: "resume") }
+              }
+            }
+            Text("Sample data only").font(.footnote)
+            if model.failed { Text("Check the service and try again.") }
+          }.padding(28).frame(maxWidth: 510)
+        }.onAppear {
+          if let profile = model.incomplete {
+            name = profile.name
+            relay = profile.origin
           }
-          Button("Create profile") { model.action { try await model.create(name, relay, ticket) } }
-            .buttonStyle(.borderedProminent).disabled(name.isEmpty || model.busy)
-          Text("Sample data only").font(.footnote)
-          if model.failed { Text("Check the service and try again.") }
-        }.padding(28).frame(maxWidth: 510)
+        }
+        .onChange(of: relay) { _, _ in
+          model.registration = nil
+          ticket = ""
+          method = ""
+          proof = ""
+          address = ""
+        }
+        .onChange(of: name) { _, _ in
+          model.registration = nil
+          ticket = ""
+          method = ""
+          proof = ""
+        }
       } else {
         NavigationSplitView {
           List(selection: $model.selected) {
@@ -881,3 +946,13 @@ private struct AppleDocument: FileDocument {
     }
   }
 #endif
+
+private func registrationLabel(_ value: String) -> String {
+  switch value {
+  case "open": return String(localized: "Open enrollment")
+  case "manual": return String(localized: "Request approval")
+  case "invite": return String(localized: "Invitation ticket")
+  case "email": return String(localized: "Email")
+  default: return String(value.dropFirst(5)).capitalized
+  }
+}

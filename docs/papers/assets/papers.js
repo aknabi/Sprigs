@@ -23,8 +23,8 @@ for(const form of document.querySelectorAll('.calc')){
       return
     }
     if(get('users')){
-      const reads=get('users').value*get('minutes').value*60*10*30/2.2
-      output.textContent=format(Math.round(reads))+' potential reads per month at 10 mailboxes and a 2.2 second interval.'
+      const reads=get('users').value*get('minutes').value*60*10*30/10
+      output.textContent=format(Math.round(reads))+' idle mailbox reads per month with 10 mailboxes and 10-second waits. Wake requests and active use add traffic.'
     }else{
       const bytes=Number(get('bytes').value), sf=Number(get('sf').value)
       const symbol=2**sf/125000

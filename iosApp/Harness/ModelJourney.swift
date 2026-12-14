@@ -91,3 +91,24 @@ private struct TestStore: ProfileStorage {
     "PASS Swift connected model, three identities, group consent, topic reply, restart, archive, recall, removal and block"
   )
 }
+
+@MainActor func pendingJourney(_ origin: String) async throws {
+  let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: path) }
+  let start = ConnectedModel { try TestStore(path) }
+  try await start.create("Mina", origin, "")
+  guard start.registration?.methods == ["manual"], start.display.isEmpty else {
+    throw DeviceError.invalid
+  }
+  try await start.create("Mina", origin, "", mode: "manual")
+  guard let device = start.registration?.id, device.count == 64,
+    start.registration?.status == "pending"
+  else { throw DeviceError.invalid }
+  let restart = ConnectedModel { try TestStore(path) }
+  guard restart.incomplete?.name == "Mina" else { throw DeviceError.invalid }
+  try await restart.create("Mina", origin, "", mode: "resume")
+  guard restart.registration?.id == device, restart.display.isEmpty else {
+    throw DeviceError.invalid
+  }
+  print("PASS Swift registration preserves pending key")
+}

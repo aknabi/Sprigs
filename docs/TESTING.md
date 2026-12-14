@@ -2,6 +2,10 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
+## First-user verification · 0.3.6
+
+The Linux regression run passed the Swift host model and conversation rules, managed Kotlin/Swift media and group replies, Android debug assembly, lint and dependency checks, the two Android screen clients, Chromium browser profiles, operator access controls, directory recovery, Go vet and race tests. Docker checks covered an isolated TLS container and invitation-only startup. Android lint reported two dependency update warnings. Physical iOS, Android and macOS verification, external identity providers, remote uptime and an independent audit are still outstanding. See the [new test cases](#036-first-user-regression-cases).
+
 ## Refactor verification · 0.3.5 · 14 December 2026
 
 Linux x86-64 ran 25 JVM tests and 11 Android tests with zero failures or skips. The 15 live integration cases are included in the JVM total. Swift Crypto, Kotlin, the linked browser and browser handles were enabled. The debug APK signature and embedded credits passed verification. Android lint reported seven dependency-update warnings and zero errors. The dependency review still matched 100 entries and 66 archives for debug and release.
@@ -231,3 +235,9 @@ The Swift host harness now compiles the connected model, event projection, media
 For a managed relay binary set `TEST_RELAY` to its absolute path and run `python3 scripts/recovery-test.py`. The disposable relay refuses backup while running. The drill restores a live ticket and attachment timestamp, refuses overwrites and rejects a wrong key and a truncated archive. Go permission tests reject duplicate hashes, missing owners and denied commands. `node scripts/operator.cjs` opens separate owner, registrar and viewer sessions and checks available controls.
 
 Two Android-engine journeys renew a direct session. One stays on the same service and tests an outstanding send. The other stops the original relay completely, rejects another profile, tests one-sided approval and restart, checks new safety codes, keeps a hidden draft and original messages, receives a new hidden message silently and refuses a prior file download through a paused origin.
+
+The Swift registration journey starts a manual enrollment, restarts before approval and proves the same public device ID is presented and the inbox remains unavailable. Live external sign-in, mail and provider callback testing remain deployment checks.
+
+### Local pilot sizing check
+
+With a standalone Go binary, run `TEST_RELAY=/absolute/path/to/relay node scripts/pilot-load.cjs`. The test starts its own invitation-only service on an ephemeral loopback port. It signs 100 registrations, pairs 50 sets of two, checks the device cap, then sends one random 1 KiB envelope from each device concurrently, verifies the bytes and acknowledges each. A local Linux run finished the transfer phase in 186 ms. Median upload through acknowledgment took 153 ms and the 95th percentile took 176 ms. No envelopes remained queued. This short synthetic burst excludes registration time, TLS, wide-area latency, large media, long histories and sustained churn. Repeat it on the target disk and host. It cannot predict monthly spend or support a 10,000-user capacity claim.

@@ -48,6 +48,11 @@ export function clearTopic(state,c,k){
   reply(c,k,null)
   draft(c,k,name,'')
 }
+// Never include requests, delegated phone topics, ended peers or muted topics.
+export function alertCount(state){
+  return [...state.peers,...state.groups].filter(c=>!c.linked&&available(c))
+    .reduce((n,c)=>n+c.lines.filter(l=>l.unread&&!l.recalled&&!c.muted?.[l.topic]).length,0)
+}
 export function preferred(c,unreadOnly=false){
   const draft=!unreadOnly&&c.drafts.findLast(d=>d.body.trim())
   return draft?.topic||c.lines.findLast(l=>l.unread)?.topic||'main'
