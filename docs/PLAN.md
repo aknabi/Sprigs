@@ -1,5 +1,7 @@
 # Implementation plan
 
+Track first-user features and the separate ESP32-P4 and LoRa milestones in the [MVP checklist](MVP.md).
+
 The first product milestone is an encrypted two-person exchange across an iPhone and Android phone. The separate [relay test](../protocol/PAIR.md) has passed Android simulations and a Kotlin-to-Swift exchange on Linux. The Android launcher uses a [persistent connected inbox](../protocol/MOBILE.md). The Swift transport and connected browser exchange encrypted messages. Native Apple screens still need a Mac. See [current evidence](TESTING.md). Each stage below ends with an observable result. No calendar estimates are assumed.
 
 | Order | Work and ownership | Completion gate |

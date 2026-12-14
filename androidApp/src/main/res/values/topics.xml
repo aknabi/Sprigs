@@ -1,0 +1,9 @@
+<resources>
+    <string name="rename_topic">Rename for me</string>
+    <string name="rename_hint">Leave blank to restore the original name. Other people keep their own titles.</string>
+    <string name="archive_topic">Archive topic</string>
+    <string name="restore_topic">Restore topic</string>
+    <string name="archived_topic">Archived</string>
+    <string name="clear_history">Clear this topic for me</string>
+    <string name="clear_hint">Remove all messages and the draft on this device? Other people keep their copies. This cannot be undone.</string>
+</resources>

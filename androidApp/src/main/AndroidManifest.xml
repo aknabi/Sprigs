@@ -13,6 +13,11 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="@string/product_name"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.camera"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/camera_paths"/>
+        </provider>
         <service android:name=".DeliveryJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <activity android:name=".MainActivity" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize" android:exported="true">
             <intent-filter>

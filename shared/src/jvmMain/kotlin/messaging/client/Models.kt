@@ -141,9 +141,13 @@ class Post(
     val mine: Boolean = false,
     val replyTo: String = "",
     var file: Attachment? = null,
+    internal var sealedBody: String? = null,
 )
 
 class Topic(val id: String = MAIN, var title: String = "") {
+    internal var sealedTitle: String? = null
+    internal var alias = ""
+    var archived = false
     var draft = ""
     var replying = ""
 
@@ -318,6 +322,7 @@ internal class Account {
     val claimant = encode(random(32))
     var name = ""
     var deviceLock = false
+    var protection: HiddenHistory? = null
     val pins = Pins()
     val contacts = mutableListOf<Contact>()
     val chats = mutableListOf<Chat>()

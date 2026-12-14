@@ -1,7 +1,6 @@
 package messaging.android
 
 import android.Manifest
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.*
 import android.net.Uri
@@ -18,10 +17,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.*
 import messaging.client.*
@@ -147,7 +146,7 @@ internal fun Attach(vm: ClientModel, c: Chat, t: Topic) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf(false) }
-    var draft by remember { mutableStateOf<Selection?>(null) }
+    var draft by remember(c.id, t.id) { mutableStateOf<Selection?>(null) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var path by remember { mutableStateOf<File?>(null) }
     val life = LocalLifecycleOwner.current.lifecycle
@@ -205,12 +204,27 @@ internal fun Attach(vm: ClientModel, c: Chat, t: Topic) {
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
             if (it) start() else vm.error = R.string.media_error
         }
+    var capture by remember(c.id, t.id) { mutableStateOf<File?>(null) }
+    DisposableEffect(c.id, t.id) { onDispose { capture?.delete() } }
     val camera =
-        rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-            bitmap?.let {
-                val bytes = ByteArrayOutputStream()
-                it.compress(Bitmap.CompressFormat.JPEG, 90, bytes)
-                draft = Selection(bytes.toByteArray(), "Photo.jpg", "image/jpeg")
+        rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+            val file = capture
+            capture = null
+            if (file != null) {
+                try {
+                    if (success && !vm.hidden) {
+                        require(file.length() in 1..LIMIT.toLong())
+                        val data = file.inputStream().use { it.bounded() }
+                        require(
+                            data.size >= 3 && data[0] == (-1).toByte() && data[1] == (-40).toByte()
+                        )
+                        draft = Selection(data, "Photo.jpg", "image/jpeg")
+                    }
+                } catch (_: Exception) {
+                    vm.error = R.string.media_error
+                } finally {
+                    file.delete()
+                }
             }
         }
     val picker =
@@ -260,8 +274,23 @@ internal fun Attach(vm: ClientModel, c: Chat, t: Topic) {
                     if (!vm.hidden)
                         Option(R.string.take_photo) {
                             picking = false
-                            runCatching { camera.launch(null) }
-                                .onFailure { vm.error = R.string.media_error }
+                            runCatching {
+                                    val dir = File(ctx.cacheDir, "camera").apply { mkdirs() }
+                                    val file = File.createTempFile("photo-", ".jpg", dir)
+                                    capture = file
+                                    camera.launch(
+                                        FileProvider.getUriForFile(
+                                            ctx,
+                                            ctx.packageName + ".camera",
+                                            file,
+                                        )
+                                    )
+                                }
+                                .onFailure {
+                                    capture?.delete()
+                                    capture = null
+                                    vm.error = R.string.media_error
+                                }
                         }
                     Option(R.string.pick_file) {
                         picking = false

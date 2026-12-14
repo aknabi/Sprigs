@@ -144,6 +144,14 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
             try {
                 state =
                     withContext(worker) {
+                        // Remove temporary captures left by a process death.
+                        java.io.File(application.cacheDir, "camera").listFiles()?.forEach {
+                            it.delete()
+                        }
+                        application.cacheDir
+                            .listFiles()
+                            ?.filter { it.name.startsWith("voice-") && it.name.endsWith(".m4a") }
+                            ?.forEach { it.delete() }
                         engine = Delivery.get(application, work)
                         engine.view()
                     }

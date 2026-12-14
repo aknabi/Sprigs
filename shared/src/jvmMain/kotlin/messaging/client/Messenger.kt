@@ -128,7 +128,7 @@ class Messenger(
         check(db.name.isNotBlank())
         // Hidden history requires a second, explicit authorization.
         check(!view().hasPin)
-        return Archive.seal(db)
+        return Archive.seal(snapshot())
     }
 
     fun exportProtectedDevice(pin: String): Transfer {
@@ -136,7 +136,7 @@ class Messenger(
         check(db.name.isNotBlank() && unlock(pin))
         try {
             check(access == Access.HIDDEN)
-            return Archive.seal(db)
+            return Archive.seal(snapshot())
         } finally {
             lock()
         }
@@ -159,9 +159,17 @@ class Messenger(
     private var unavailable = emptySet<String>()
     private var access = Access.NORMAL
 
+    private fun copyAccount() = json.fromJson(json.toJson(db), Account::class.java)
+
+    private fun snapshot(): Account {
+        val target = if (access == Access.HIDDEN) copyAccount() else db
+        target.protection?.seal(target)
+        return target
+    }
+
     private fun commit() {
         try {
-            vault.save(json.toJson(db).encodeToByteArray())
+            vault.save(json.toJson(snapshot()).encodeToByteArray())
             revision++
         } catch (e: Exception) {
             throw VaultFailure(e)
@@ -203,6 +211,9 @@ class Messenger(
                     result.topics.addAll(rows)
                     // Detach UI state from the writer even when a background poll arrives.
                     json.fromJson(json.toJson(result), Chat::class.java).also {
+                        it.topics.forEach { topic ->
+                            if (topic.alias.isNotBlank()) topic.title = topic.alias
+                        }
                         it.deliveryPaused = db.relays.any { r -> r.paused && r.origin == c.origin }
                         it.deliveryOffline = c.origin in unavailable
                         if (!c.group) {
@@ -750,7 +761,12 @@ class Messenger(
         check(visible(c, t))
         val name = if (newTitle == null) t.title else requireNotNull(topicTitle(newTitle))
         if (newTitle != null) {
-            require(c.topics.none { visible(c, it) && it.title.equals(name, true) })
+            check(access == Access.NORMAL || c.hidden)
+            require(
+                c.topics.none {
+                    visible(c, it) && (it.title.equals(name, true) || it.alias.equals(name, true))
+                }
+            )
         }
         val event =
             Event(
@@ -952,6 +968,42 @@ class Messenger(
         forward(c, event, true)
     }
 
+    private fun editableTopic(chat: String, topic: String): Topic {
+        val c = chat(chat)
+        return c.topic(topic).also { check(it.id != MAIN && visible(c, it)) }
+    }
+
+    fun renameTopic(chat: String, topic: String, title: String) {
+        val t = editableTopic(chat, topic)
+        val label = if (title.isBlank()) t.title else requireNotNull(topicTitle(title))
+        val c = chat(chat)
+        require(
+            c.topics.none {
+                it != t && visible(c, it) && it.alias.ifBlank { it.title }.equals(label, true)
+            }
+        )
+        t.alias = if (label == t.title) "" else label
+        commit()
+    }
+
+    fun archiveTopic(chat: String, topic: String, value: Boolean) {
+        val t = editableTopic(chat, topic)
+        check(!value || (t.draft.isBlank() && t.unread == 0))
+        t.archived = value
+        commit()
+    }
+
+    fun clearTopic(chat: String, topic: String) {
+        val c = chat(chat)
+        val t = c.topic(topic)
+        check(visible(c, t) && t.posts.none { it.pending })
+        t.posts.toList().forEach { messages.delete(c, t, it) }
+        t.draft = ""
+        t.replying = ""
+        t.edited = 0
+        commit()
+    }
+
     fun mute(chat: String, topic: String) {
         val c = chat(chat)
         val t = c.topic(topic)
@@ -962,7 +1014,9 @@ class Messenger(
 
     fun setPin(pin: String) {
         check(db.pins.primary.isEmpty())
-        db.pins.primary = db.pins.digest(pin)
+        val hash = db.pins.digest(pin)
+        db.protection = HiddenHistory.create(db, pin)
+        db.pins.primary = hash
         commit()
     }
 
@@ -988,14 +1042,31 @@ class Messenger(
             commit()
             return false
         }
-        p.attempts = 0
-        p.nextTry = 0
+        if (main) {
+            val protection = db.protection
+            if (protection == null) {
+                // Older profiles are migrated only with the real PIN.
+                db.protection = HiddenHistory.create(db, pin)
+            } else {
+                val opened = copyAccount()
+                protection.open(opened, pin)
+                db = opened
+            }
+        }
+        db.pins.attempts = 0
+        db.pins.nextTry = 0
         access = if (main) Access.HIDDEN else Access.EMPTY
-        commit()
+        try {
+            commit()
+        } catch (e: Exception) {
+            lock()
+            throw e
+        }
         return true
     }
 
     fun lock() {
+        if (access == Access.HIDDEN) db.protection?.seal(db)
         access = Access.NORMAL
         revision++
     }

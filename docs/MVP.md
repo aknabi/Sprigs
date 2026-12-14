@@ -1,0 +1,24 @@
+# First-user release checklist
+
+This is the working checklist for the 0.3.6 alpha. Use synthetic identities until the security and device gates pass. Each feature change should include a user instruction, its security limits and a repeatable check in the same commit.
+
+| Area | In this tree | Required before a real pilot |
+| --- | --- | --- |
+| Identity and encryption | Mutual consent, signed profiles, public handle introductions, encrypted mobile and browser transport | Reviewed protocol with forward secrecy and safe session renewal. Independent assessment. Xcode and physical cross-platform tests. |
+| Privacy | Android hidden inbox, separate encrypted history, additional PINs, silence, biometric UI gate | Check real keyboards, backgrounding, notification history, caches, timing, work profiles and key release. Protect any remaining queued plaintext. |
+| Messaging | Topics, drafts, search, local message management and owner-mediated groups | Complete platform parity. Deliver group messages independently of the owner with authenticated membership changes. Never give members direct contact privileges. |
+| Delivery | Android periodic generic alerts, open-app polling | Test timely delivery and badges using device-side filtering. A hidden message must never trigger any alert. |
+| Recovery | Android encrypted device move, limited live browser link, independent service selection | Test separate per-device keys, revocation, offline sync and approved secondary routes after permanently disabling the original host. Never sync hidden history. |
+| Operations | Self-hostable managed Go relay, private registration, administration UI, signed directory and mirrors | Prove restores and capacity on the intended host. Verify provider sign-in and mail using real configuration. Establish operator roles, audit trail and root recovery. |
+| Distribution | Local builds, English and German resources, credits and papers | Test folded and wide windows, VoiceOver and TalkBack. Verify signing, dependencies and attribution before publishing. |
+
+See the [setup guide](CONNECTED.md), [test record](TESTING.md), [risk register](SECURITY.md), [continuity exercise](CONTINUITY.md) and [implementation plan](PLAN.md).
+
+## Hardware work retained after the MVP
+
+| Project | Existing work to keep passing | Next acceptance test |
+| --- | --- | --- |
+| [ESP32-P4 relay](papers/esp32.html) | [Portable mailbox index and board plan](../firmware/esp32p4/README.md). Run `bash scripts/firmware-test.sh` after mailbox contract changes. | Record board and companion Wi-Fi chip, bring up TLS and trusted time, then interrupt power during writes, acknowledgements and revocation. Verify bounded storage, restart and flash wear on hardware. |
+| [LoRa private delivery and optional Wi-Fi bridge](papers/lora.html) | Keep the packet budget, routing policy and retry assumptions in the technical paper aligned with transport changes. | Measure packet loss, airtime and power under local radio limits. Demonstrate duplicate rejection and expiry across a restart. Disconnect Wi-Fi and verify local-only messages never leave the radio network when it returns. |
+
+Board networking, physical persistence and the radio bridge need hardware validation. Neither project is on the critical path for mobile delivery. Keep optional direct peer transport, native Windows and Linux builds, and a Cloudflare-specific deployment as separate follow-up workstreams.

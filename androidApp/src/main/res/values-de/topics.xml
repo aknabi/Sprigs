@@ -1,0 +1,9 @@
+<resources>
+    <string name="rename_topic">Für mich umbenennen</string>
+    <string name="rename_hint">Leer lassen, um den ursprünglichen Namen zu verwenden. Andere behalten ihre eigenen Namen.</string>
+    <string name="archive_topic">Thema archivieren</string>
+    <string name="restore_topic">Thema wiederherstellen</string>
+    <string name="archived_topic">Archiviert</string>
+    <string name="clear_history">Verlauf für mich löschen</string>
+    <string name="clear_hint">Alle Nachrichten und den Entwurf auf diesem Gerät löschen? Andere behalten ihre Kopien. Dies lässt sich nicht rückgängig machen.</string>
+</resources>

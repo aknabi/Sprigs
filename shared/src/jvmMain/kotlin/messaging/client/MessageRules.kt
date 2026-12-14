@@ -76,15 +76,18 @@ internal class MessageRules(private val now: () -> Long) {
                     post.text = ""
                     post.recalled = true
                     post.file = null
+                    post.sealedBody = null
                     post.unread = false
                     return true
                 }
                 val dest = target()
+                dest.archived = false
                 source.posts.remove(post)
                 dest.posts.add(post)
                 return true
             }
             val t = target()
+            t.archived = false
             t.posts.add(
                 Post(
                     e.id,

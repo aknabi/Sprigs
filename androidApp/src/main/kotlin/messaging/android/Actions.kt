@@ -33,6 +33,7 @@ internal fun Details(vm: ClientModel, state: InboxView) {
         }
         HorizontalDivider()
         Text(t.label(), fontWeight = FontWeight.Bold)
+        TopicOptions(vm, c, t)
         Option(if (t.muted) R.string.unmute else R.string.mute) { vm.perform { mute(c.id, t.id) } }
         if (!c.hidden && t.id != MAIN) {
             Option(if (vm.hidden) R.string.unhide_topic else R.string.hide_topic) { vm.hide(true) }
@@ -206,7 +207,10 @@ internal fun PopupScreen(vm: ClientModel, state: InboxView) {
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    topic.label(),
+                                    topic.label() +
+                                        if (topic.archived)
+                                            " · " + stringResource(R.string.archived_topic)
+                                        else "",
                                     Modifier.weight(1f),
                                     color =
                                         if (topic.id == t.id) MaterialTheme.colorScheme.primary
@@ -327,5 +331,70 @@ internal fun PopupScreen(vm: ClientModel, state: InboxView) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TopicOptions(vm: ClientModel, c: Chat, t: Topic) {
+    var rename by remember(c.id, t.id) { mutableStateOf(false) }
+    var clear by remember(c.id, t.id) { mutableStateOf(false) }
+    if (t.id != MAIN) {
+        Option(R.string.rename_topic) { rename = true }
+        if (t.archived || (t.draft.isBlank() && t.unread == 0)) {
+            Option(if (t.archived) R.string.restore_topic else R.string.archive_topic) {
+                vm.runAction({ archiveTopic(c.id, t.id, !t.archived) }) { vm.home() }
+            }
+        }
+    }
+    if ((t.posts.isNotEmpty() || t.draft.isNotEmpty()) && t.posts.none { it.pending }) {
+        Option(R.string.clear_history, true) { clear = true }
+    }
+    if (rename) {
+        var label by remember { mutableStateOf(t.title) }
+        AlertDialog(
+            onDismissRequest = { rename = false },
+            title = { Text(stringResource(R.string.rename_topic)) },
+            text = {
+                Column {
+                    OutlinedTextField(label, { label = it.take(64) }, singleLine = true)
+                    Small(stringResource(R.string.rename_hint))
+                    ErrorLine(vm)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    { vm.runAction({ renameTopic(c.id, t.id, label) }) { rename = false } },
+                    enabled = !vm.busy && (label.isBlank() || topicTitle(label) != null),
+                ) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = {
+                TextButton({ rename = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+    if (clear) {
+        AlertDialog(
+            onDismissRequest = { clear = false },
+            title = { Text(stringResource(R.string.clear_history)) },
+            text = { Text(stringResource(R.string.clear_hint)) },
+            confirmButton = {
+                TextButton(
+                    {
+                        vm.runAction({ clearTopic(c.id, t.id) }) {
+                            vm.draft = ""
+                            clear = false
+                        }
+                    },
+                    enabled = !vm.busy,
+                ) {
+                    Text(stringResource(R.string.delete))
+                }
+            },
+            dismissButton = {
+                TextButton({ clear = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 }

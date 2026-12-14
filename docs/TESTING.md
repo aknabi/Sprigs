@@ -219,3 +219,7 @@ node scripts/people.cjs
 ```
 
 Use a trusted local build only. The test scripts use a privileged demo adapter. Override TEST_RELAY_PORT if 18787 is occupied. See the [relay guide](../relay/README.md) for the disposable Docker check. CI is provided as a starting point and has not run on GitHub.
+
+## 0.3.6 first-user regression cases
+
+Run `./gradlew -Pandroid :shared:jvmTest --tests messaging.client.JourneyTest` with the Go test relay enabled. The sealed-inbox case checks saved bytes before Android Keystore wrapping, receives while locked, checks alternate access, processes a recall, restores an archive and rejects a substituted encrypted row. The topic case checks local names, archive constraints, clearing and restoration by incoming messages. Repeat on Android with a physical camera, failed capture, an oversized image, a second profile, a locked screen and actual launcher badges.

@@ -63,6 +63,8 @@ Use **All**, **Unread**, **Groups** and **Drafts** to filter the list. Search by
 
 Tap a message to see available actions. On Android and the web, choose **Reply** to quote a message in that topic. You can delete your local copy, move your own message to another visible topic, or request a recall. Recall cannot erase screenshots, saved files or a copy someone already saw. Tap a chat header to search or manage it. **Block contact** rejects future requests using that same profile key. A newly created identity can make a new request.
 
+In Android chat details, **Rename for me** changes only your label. To archive a topic, read its messages and finish or discard its draft. Open the topic list to find it again. A new message restores it automatically. **Clear this topic for me** deletes local messages and the draft after confirmation. The topic and its privacy settings remain.
+
 Use a short, unused topic name of up to 64 characters. Some emoji take two or more places. Main and Allgemein are reserved. You can correct an invalid name without losing the message.
 
 ### Make a group
@@ -75,7 +77,7 @@ The owner’s device forwards group messages. It needs to sync before other peop
 
 ### Send photos, files and voice messages
 
-On Android tap **+** beside the message field. Select a photo or video, choose an audio file or document, take a quick camera picture, or record a voice message. Allow microphone access when prompted. Stop and review a recording before sending. Recording is limited to two minutes. Quick camera mode captures a small preview. Use an existing photo for full resolution.
+On Android tap **+** beside the message field. Select a photo or video, choose an audio file or document, take a quick camera picture, or record a voice message. Allow microphone access when prompted. Stop and review a recording before sending. Recording is limited to two minutes. Camera capture requests a full JPEG. Choose a smaller image if it exceeds 8 MiB. Photos may include location metadata.
 
 Files must be between 1 byte and 8 MiB. Downloads expire with the service’s retention period, normally seven days. The browser supports file upload and download. If the service reaches its monthly download limit, text still works. Ask your operator about availability before a file expires. Only download files you trust. Saving a copy places it outside the app’s privacy controls.
 
@@ -83,7 +85,7 @@ Files must be between 1 byte and 8 MiB. Downloads expire with the service’s re
 
 - **Lock when I leave** uses Android biometrics or the device screen lock. Turn it on under your initials. It gates the screen. The running app can still use its keys.
 - **Hide topic** hides a named topic. **Hide conversation** hides the entire person or group. Open **Hidden chats** under your initials to see hidden items with your separate 6–12 digit PIN. Leaving the hidden inbox or switching apps closes it.
-- An additional PIN opens an empty hidden inbox. You can add further PINs without seeing a list or setup indicator. There is no forgotten-PIN reset. This controls the display. It cannot guarantee concealment during an inspection of the device, a backup or another participant’s screen.
+- An additional PIN opens an empty hidden inbox. You can add further PINs without seeing a list or setup indicator. There is no forgotten-PIN reset. On Android, the real PIN also unlocks the encrypted hidden history. After upgrading an older profile, enter it once to enable that protection. Use a long, unique PIN. It cannot guarantee concealment during an inspection of the device, a backup or another participant’s screen.
 - Hidden chats contribute no alert, visible search result, ordinary unread count or notification badge. Muted topics still count in the inbox. Under your initials, **Background notifications** enables periodic checks for the selected profile. Android schedules them roughly every 15 minutes or later. A generic notification carries the unmuted count. Launcher badge behavior depends on the device. Instant push is unavailable.
 
 ## Personal and work delivery

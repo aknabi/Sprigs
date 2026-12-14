@@ -216,7 +216,7 @@ private fun Person(vm: ClientModel, c: Chat) {
     val preferred = c.preferred()
     val recent =
         if (c.unread > 0 || preferred.draft.isNotBlank()) preferred
-        else c.topics.maxByOrNull { it.recent } ?: preferred
+        else c.topics.filterNot { it.archived }.maxByOrNull { it.recent } ?: preferred
     val message =
         if (recent.unread > 0) recent.posts.last { it.unread } else recent.posts.lastOrNull()
     val prefix = if (recent.id == MAIN) "" else recent.title + " · "
@@ -307,6 +307,7 @@ private fun Person(vm: ClientModel, c: Chat) {
         }
         if (expand && c.joined && c.topics.size > 1)
             for (topic in c.topics) {
+                if (topic.archived && vm.inboxQuery.isBlank()) continue
                 if (
                     vm.inboxQuery.isNotBlank() &&
                         !c.name.contains(vm.inboxQuery, true) &&

@@ -254,4 +254,87 @@ class JourneyTest {
         assertTrue(validCode(invitation))
         assertFailsWith<InvalidInvitation> { alex.connect(invitation) }
     }
+
+    @Test
+    fun sealedInboxCanReceiveRecallAndRestoreWhileLocked() = scenario {
+        val (id, remote) = pair(owner, hans)
+        val topic = hans.send(remote, MAIN, "first-secret", "sealed-branch")
+        syncAll()
+        owner.renameTopic(id, topic, "private-alias")
+        owner.draft(id, topic, "unsent-secret")
+        owner.setPin("389901")
+        owner.hide(id, topic)
+        assertTrue(owner.unlock("389901"))
+        owner.addAlternate("577197")
+        owner.lock()
+        reopen()
+        val before = owner.view()
+        hans.send(remote, topic, "second-secret")
+        syncAll()
+        assertNull(owner.view().newAlertSince(before, "", ""))
+        fun sealed() {
+            val raw = store.load()!!.decodeToString()
+            for (token in
+                listOf(
+                    "sealed-branch",
+                    "first-secret",
+                    "second-secret",
+                    "unsent-secret",
+                    "private-alias",
+                )) assertFalse(raw.contains(token), token)
+        }
+        sealed()
+        assertTrue(owner.unlock("577197"))
+        assertTrue(owner.view().chats.isEmpty())
+        owner.addAlternate("577197")
+        owner.lock()
+        val message = hans.groupView(remote).topic(topic).posts.first().id
+        hans.manage(remote, topic, message, "recall")
+        syncAll()
+        val transfer = owner.exportProtectedDevice("389901")
+        sealed()
+        val restored = Messenger(Store(), server.port)
+        restored.restoreDevice(transfer.file, transfer.recovery)
+        for (device in listOf(owner, restored)) {
+            assertTrue(device.unlock("389901"))
+            val t = device.groupView(id).topic(topic)
+            assertEquals("private-alias", t.title)
+            assertEquals("unsent-secret", t.draft)
+            assertTrue(t.posts.first().recalled)
+            assertEquals("", t.posts.first().text)
+            assertEquals("second-secret", t.posts.last().text)
+            device.lock()
+        }
+        val tampered = json.fromJson(store.load()!!.decodeToString(), Account::class.java)
+        val target = tampered.chats.single().topic(topic)
+        target.posts.last().sealedBody = target.sealedTitle
+        store.save(json.toJson(tampered).encodeToByteArray())
+        reopen()
+        assertFails { owner.unlock("389901") }
+        assertEquals(Access.NORMAL, owner.view().access)
+    }
+
+    @Test
+    fun topicSettingsStayLocalAndIncomingPostsRestoreTheBranch() = scenario {
+        val (a, h) = pair(owner, hans)
+        val t = owner.send(a, MAIN, "Hello", "Travel")
+        owner.renameTopic(a, t, "My local name")
+        assertFails { owner.clearTopic(a, t) }
+        syncAll()
+        owner.send(a, t, "Hi")
+        syncAll()
+        assertEquals("Travel", hans.groupView(h).topic(t).title)
+        owner.clearTopic(a, t)
+        owner.archiveTopic(a, t, true)
+        reopen()
+        assertTrue(owner.groupView(a).topic(t).archived)
+        hans.send(h, t, "Bye")
+        syncAll()
+        val latest = owner.groupView(a).topic(t)
+        assertFalse(latest.archived)
+        assertEquals("My local name", latest.title)
+        assertEquals("Bye", latest.posts.single().text)
+        assertFails { owner.archiveTopic(a, t, true) }
+        assertFails { owner.archiveTopic(a, MAIN, true) }
+    }
 }
