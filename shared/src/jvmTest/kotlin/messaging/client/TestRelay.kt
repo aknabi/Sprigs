@@ -1,14 +1,18 @@
 package messaging.client
 
 import com.google.gson.JsonParser
+import java.io.BufferedReader
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Files
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.test.*
 
-internal class TestRelay : AutoCloseable {
+internal class TestRelay(registration: String = "open") : AutoCloseable {
     private val path = Files.createTempDirectory("independent-relay").toFile()
     val port = ServerSocket(0).use { it.localPort }
     val origin = "http://127.0.0.1:$port"
@@ -17,7 +21,7 @@ internal class TestRelay : AutoCloseable {
                 System.getenv("SPRIGS_GO_TEST_RELAY") ?: error("Missing test binary"),
                 "-managed",
                 "-registration",
-                "open",
+                registration,
                 "-listen",
                 "127.0.0.1:$port",
                 "-data",
@@ -26,9 +30,11 @@ internal class TestRelay : AutoCloseable {
             .apply { environment()["RELAY_ADMIN"] = UUID.randomUUID().toString() }
     private var process = launcher.start()
 
+    fun spool() = path.resolve("spool.json").readText()
+
     // Only inspect the queued ciphertext in this disposable local test relay.
     fun queuedEnvelope(): ByteArray {
-        val slots = JsonParser.parseString(path.resolve("spool.json").readText()).asJsonObject
+        val slots = JsonParser.parseString(spool()).asJsonObject
         val encoded =
             slots.entrySet().flatMap { (_, slot) ->
                 val messages = slot.asJsonObject.get("Messages")
@@ -57,8 +63,7 @@ internal class TestRelay : AutoCloseable {
     }
 
     fun stop() {
-        process.destroy()
-        process.waitFor()
+        process.stopPeer()
     }
 
     override fun close() {
@@ -84,4 +89,24 @@ internal fun pair(a: Messenger, b: Messenger): Pair<String, String> {
     }
     assertTrue(a.view().chats.any { it.id == x })
     return x to y
+}
+
+// A readiness check alone cannot bound the wait for the rest of a partial line.
+internal fun BufferedReader.peerLine(step: String, timeoutMillis: Long = 30_000): String {
+    val task = FutureTask<String?> { readLine() }
+    kotlin.concurrent.thread(isDaemon = true, name = "peer-response") { task.run() }
+    return try {
+        task.get(timeoutMillis, TimeUnit.MILLISECONDS) ?: error("Peer closed during $step")
+    } catch (_: TimeoutException) {
+        task.cancel(true)
+        error("Timed out waiting for $step")
+    }
+}
+
+internal fun Process.stopPeer() {
+    destroy()
+    if (!waitFor(5, TimeUnit.SECONDS)) {
+        destroyForcibly()
+        check(waitFor(5, TimeUnit.SECONDS)) { "Peer failed to stop" }
+    }
 }

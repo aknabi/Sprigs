@@ -1,9 +1,9 @@
 name: Native clients
 on:
   push:
-    paths: ['LICENSES/**', 'androidApp/**', 'iosApp/**', 'shared/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', 'relay/**', 'scripts/interop/**', 'scripts/relay-lab.sh', 'scripts/mobile-relay.sh', 'scripts/native-handles.cjs', '.github/workflows/native.yml']
+    paths: ['LICENSES/**', 'androidApp/**', 'iosApp/**', 'shared/**', 'protocol/fixtures/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', 'relay/**', 'scripts/interop/**', 'scripts/relay-lab.sh', 'scripts/mobile-relay.sh', 'scripts/native-handles.cjs', '.github/workflows/native.yml']
   pull_request:
-    paths: ['LICENSES/**', 'androidApp/**', 'iosApp/**', 'shared/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', 'relay/**', 'scripts/interop/**', 'scripts/relay-lab.sh', 'scripts/mobile-relay.sh', 'scripts/native-handles.cjs', '.github/workflows/native.yml']
+    paths: ['LICENSES/**', 'androidApp/**', 'iosApp/**', 'shared/**', 'protocol/fixtures/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', 'relay/**', 'scripts/interop/**', 'scripts/relay-lab.sh', 'scripts/mobile-relay.sh', 'scripts/native-handles.cjs', '.github/workflows/native.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,6 +32,7 @@ jobs:
           mkdir -p build/interop
           (cd relay && go build -o ../build/interop/mobile-relay .)
           export SPRIGS_GO_TEST_RELAY="$PWD/build/interop/mobile-relay"
+          export SPRIGS_LINK_TEST="$PWD/scripts/linked.cjs"
           export SPRIGS_HANDLE_BROWSER="$PWD/scripts/native-handles.cjs"
           export CHROMIUM="$(node -p "require('playwright').chromium.executablePath()")"
           ./gradlew -Pandroid :androidApp:verifyRuntimeLicenses :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
@@ -63,6 +64,7 @@ jobs:
           bash scripts/relay-lab.sh check
           export SPRIGS_GO_TEST_RELAY="$PWD/build/interop/relay"
           export SPRIGS_SWIFT_PEER="$PWD/build/interop/swift-build/debug/ApplePeer"
+          "$SPRIGS_SWIFT_PEER" rules protocol/fixtures/titles.json
           ./gradlew :shared:jvmTest
       - name: Run common scenarios on Kotlin/Native
         if: matrix.target == 'macos'

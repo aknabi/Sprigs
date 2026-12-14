@@ -13,22 +13,39 @@ kotlin {
     }
 }
 
+val relayTests = listOf(
+    "JourneyTest", "MessengerTest.threeInstallations", "MessengerTest.managedSwift",
+    "IndependenceTest.communitySurvivesShutdown", "IndependenceTest.nativeHandles",
+    "IndependenceTest.radioPayloadEstimate"
+).map { "messaging.client.$it" }
+
+val peers = mapOf(
+    "Go relay" to "SPRIGS_GO_TEST_RELAY",
+    "Swift" to "SPRIGS_SWIFT_PEER",
+    "Browser handles" to "SPRIGS_HANDLE_BROWSER",
+    "Linked browser" to "SPRIGS_LINK_TEST"
+)
+val relay = providers.environmentVariable("SPRIGS_GO_TEST_RELAY")
 tasks.withType<Test>().configureEach {
-    val browser = providers.environmentVariable("SPRIGS_LINK_TEST")
-    if (browser.isPresent) environment("SPRIGS_LINK_TEST", browser.get())
-    val handles = providers.environmentVariable("SPRIGS_HANDLE_BROWSER")
-    if (handles.isPresent) environment("SPRIGS_HANDLE_BROWSER", handles.get())
-    val swift = providers.environmentVariable("SPRIGS_SWIFT_PEER")
-    if (swift.isPresent) environment("SPRIGS_SWIFT_PEER", swift.get())
-    val relay = providers.environmentVariable("SPRIGS_GO_TEST_RELAY")
-    if (relay.isPresent) {
-        environment("SPRIGS_GO_TEST_RELAY", relay.get())
-        outputs.upToDateWhen { false }
-    } else {
-        filter.excludeTestsMatching("messaging.client.JourneyTest")
-        filter.excludeTestsMatching("messaging.client.MessengerTest.threeInstallations")
-        filter.excludeTestsMatching("messaging.client.IndependenceTest.communitySurvivesShutdown")
-        filter.excludeTestsMatching("messaging.client.IndependenceTest.nativeHandles")
-        filter.excludeTestsMatching("messaging.client.IndependenceTest.radioPayloadEstimate")
+    for (key in peers.values) providers.environmentVariable(key).orNull?.let { environment(key, it) }
+    if (relay.isPresent) outputs.upToDateWhen { false }
+    else if (name == "jvmTest") relayTests.forEach { filter.excludeTestsMatching(it) }
+    if (!providers.environmentVariable("SPRIGS_SWIFT_PEER").isPresent)
+        filter.excludeTestsMatching("messaging.client.MessengerTest.managedSwift")
+    doFirst {
+        for ((peer, key) in peers) {
+            val enabled = relay.isPresent && System.getenv(key) != null
+            logger.lifecycle("$peer ${if (enabled) "enabled" else "skipped"} ($key)")
+        }
     }
+}
+
+tasks.register<Test>("integrationTest") {
+    group = "verification"
+    description = "Run connected client journeys against a disposable Go relay."
+    val jvm = tasks.named<Test>("jvmTest").get()
+    testClassesDirs = jvm.testClassesDirs
+    classpath = jvm.classpath
+    relayTests.forEach { filter.includeTestsMatching(it) }
+    doFirst { check(relay.isPresent) { "Set SPRIGS_GO_TEST_RELAY to the test relay executable" } }
 }

@@ -5,8 +5,13 @@ import Foundation
 struct Driver {
   static func main() async {
     if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "rules" {
-      do { try checkRules(CommandLine.arguments[2]); print("PASS Swift conversation rules") }
-      catch { print("Swift rules failed", error); exit(1) }
+      do {
+        try checkRules(CommandLine.arguments[2])
+        print("PASS Swift conversation rules")
+      } catch {
+        print("Swift rules failed", error)
+        exit(1)
+      }
       return
     }
     if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "handles" {
@@ -95,7 +100,7 @@ struct Driver {
           guard let item = inbox.notes.first, item.verified, item.text == "See you at seven?" else {
             throw DeviceError.invalid
           }
-          try await directory.send(reply: item, text: "Bis später 👋")
+          try await directory.answer(item, .message("Bis später 👋"))
         case "send":
           let alex = try await directory.find("@Alex")
           try await directory.send(to: alex, text: "Which café?")
@@ -105,6 +110,15 @@ struct Driver {
             item.text == "Café Central", item.isReply
           else { throw DeviceError.invalid }
           try await directory.dismiss(item)
+        case "stale":
+          guard let note = try await directory.inbox().notes.first else {
+            throw DeviceError.invalid
+          }
+          try await directory.dismiss(note)
+          do {
+            try await directory.answer(note, .invite) { _, _ in throw DeviceError.invalid }
+            throw DeviceError.invalid
+          } catch HandleIssue.missing {}
         case "block":
           guard let note = try await directory.inbox().notes.first, note.verified else {
             throw DeviceError.invalid
@@ -139,6 +153,12 @@ struct Driver {
       case "restart":
         peer = try RelayPeer(
           setupCode: setup, access: access, stored: Data(contentsOf: file), persist: save)
+      case "invalid-topics":
+        for title in ["  ", String(repeating: "A", count: 65), String(repeating: "👋", count: 33)] {
+          let event = ChatEvent(
+            topic: UUID().uuidString.lowercased(), title: title, body: "invalid")
+          guard (try? event.encoded()) == nil else { throw DeviceError.invalid }
+        }
       case "send":
         let event = ChatEvent(
           topic: UUID().uuidString.lowercased(), title: "Drinks", body: "Thursday at seven?",

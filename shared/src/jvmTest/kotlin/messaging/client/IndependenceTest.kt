@@ -3,7 +3,6 @@ package messaging.client
 import com.google.gson.JsonParser
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
-import java.net.Socket
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.*
 
@@ -156,12 +155,16 @@ class IndependenceTest {
                             commands.write(cmd + "\n")
                             commands.flush()
                         }
-                        assertEquals("ok", output.readLine(), "Native interop step " + cmd)
+                        assertEquals(
+                            "ok",
+                            output.peerLine(cmd.ifEmpty { "startup" }),
+                            "Native interop step " + cmd,
+                        )
                     }
                 } finally {
-                    commands.close()
-                    if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS))
-                        process.destroyForcibly()
+                    runCatching { commands.close() }
+                    if (!process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS))
+                        process.stopPeer()
                 }
             }
             System.getenv("SPRIGS_SWIFT_PEER")?.let { swift ->
@@ -206,6 +209,9 @@ class IndependenceTest {
                     println(
                         "PASS Kotlin invitation to Swift, independent safety code and both approvals"
                     )
+                    alex.introduce(mina, "This request will be dismissed")
+                    step("stale")
+                    assertTrue(alex.handleInbox().notes.isEmpty())
                     alex.introduce(mina, "A final greeting")
                     step("block")
                     step("reload")

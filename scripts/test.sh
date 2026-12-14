@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+node scripts/chat-rules.mjs
 compiler="$PWD/node_modules/kotlin-compiler"
 sources=(shared/src/commonMain/kotlin shared/src/commonTest/kotlin/Suite.kt scripts/RunScenarios.kt)
 mkdir -p build

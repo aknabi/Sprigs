@@ -5,13 +5,14 @@ import kotlin.test.*
 class MessageRulesTest {
     private val messages = MessageRules { 42L }
 
+    private fun examples(name: String) =
+        javaClass.getResourceAsStream("/$name.json")!!.bufferedReader().use {
+            json.fromJson(it, com.google.gson.JsonArray::class.java)
+        }
+
     @Test
     fun topicTitlesFollowSharedContract() {
-        val examples =
-            javaClass.getResourceAsStream("/titles.json")!!.bufferedReader().use {
-                json.fromJson(it, com.google.gson.JsonArray::class.java)
-            }
-        for (row in examples) {
+        for (row in examples("titles")) {
             val item = row.asJsonObject
             val input = item["input"].asString
             assertEquals(item["expected"].asString, topicTitle(input).orEmpty(), input)
@@ -28,12 +29,12 @@ class MessageRulesTest {
         val disk = json.toJson(group)
         assertFalse(disk.contains("Secret"))
         val restored = json.fromJson(disk, Chat::class.java)
-        assertNull(messages.authorize(restored, text, "alex"))
-        for (type in listOf("move", "recall")) {
-            val edit = Event(type, group.id, text.id, topic = id(), title = "New")
-            assertNull(messages.authorize(restored, edit, "hans"))
-            val change = assertNotNull(messages.authorize(restored, edit, "alex"))
-            assertFalse(change.applyLocally("Alex", false))
+        for (row in examples("deleted-group-post")) {
+            val item = row.asJsonObject
+            val edit = text.copy(type = item["type"].asString, topic = id(), title = "New")
+            val change = messages.authorize(restored, edit, item["sender"].asString)
+            assertEquals(item["forward"].asBoolean, change != null, item.toString())
+            if (change != null) assertFalse(change.applyLocally("Alex", false))
             assertTrue(restored.topics.single().posts.isEmpty())
         }
     }
@@ -50,7 +51,8 @@ class MessageRulesTest {
                 """{"type":"invite","group":"$group","author":"${id()}","title":"Picnic"}""",
                 Event::class.java,
             )
-        assertEquals(0L, legacy.generation)
+        assertEquals(0L, legacy.membership)
+        assertFalse(json.toJson(legacy).contains("generation"))
         groups.receive(host, legacy, false)
         groups.leave(db.chats.single())
         groups.receive(host, legacy, false)
@@ -65,5 +67,38 @@ class MessageRulesTest {
         groups.receive(host, legacy.copy(type = "close"), false)
         groups.receive(Contact(), fresh.copy(generation = 2), false)
         assertTrue(chat.joined && !chat.closed && chat.hidden)
+    }
+
+    @Test
+    fun delayedJoinsCannotActivateARenewedInvitation() {
+        val db = Account()
+        val group = Chat(id(), "Picnic", true)
+        val sender = Contact()
+        group.members.add(Member(sender.id, "Hans"))
+        group.generations[sender.id] = 1
+        db.contacts.add(sender)
+        db.chats.add(group)
+        val groups = GroupDelivery(db, messages)
+        val join = Event("join", group.id)
+        groups.receive(sender, join, false)
+        assertFalse(group.members.single().active)
+        groups.receive(sender, join.copy(generation = 1), false)
+        assertTrue(group.members.single().active)
+        groups.receive(sender, join.copy(type = "leave"), false)
+        assertTrue(group.members.single().active)
+        assertEquals(1L, sender.queue.single().generation)
+    }
+
+    @Test
+    fun aPartialLineCannotHoldThePeerHarnessOpen() {
+        val reader = java.io.PipedReader()
+        java.io.PipedWriter(reader).use { writer ->
+            writer.write("unterminated")
+            val error =
+                assertFailsWith<IllegalStateException> {
+                    reader.buffered().peerLine("partial response", 100)
+                }
+            assertTrue(error.message!!.contains("partial response"))
+        }
     }
 }

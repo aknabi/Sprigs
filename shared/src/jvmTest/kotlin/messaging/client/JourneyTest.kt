@@ -5,10 +5,12 @@ import kotlin.test.*
 class JourneyTest {
     private class Store : Vault {
         private var value: ByteArray? = null
+        var beforeSave: ((Account) -> Unit)? = null
 
         override fun load() = value
 
         override fun save(bytes: ByteArray) {
+            beforeSave?.invoke(json.fromJson(bytes.decodeToString(), Account::class.java))
             value = bytes
         }
     }
@@ -170,5 +172,86 @@ class JourneyTest {
         assertTrue(owner.handleInbox().notes.isEmpty())
         alex.introduce(current, "After review")
         assertEquals("After review", owner.handleInbox().notes.single().text)
+    }
+
+    @Test
+    fun lostReplyReceiptReusesExactInvitationAfterRestart() = scenario {
+        owner.claimHandle("pat", "requests")
+        alex.introduce(alex.findHandle("pat"))
+        val item = owner.handleInbox().notes.single()
+        store.beforeSave = { account ->
+            if (
+                account.relays.single().directory?.replies?.get(item.id)?.stage ==
+                    ReplyStage.CLEANUP
+            )
+                error("App closed after delivery")
+        }
+        assertFailsWith<VaultFailure> { owner.inviteFromRequest(item) }
+        val delivered = alex.handleInbox().notes.single()
+        store.beforeSave = null
+        reopen()
+        val retry = owner.handleInbox().notes.single()
+        assertEquals(ReplyStage.DELIVERY, retry.pending)
+        assertFailsWith<ReplyPending> { owner.replyToRequest(retry, "different reply") }
+        val id = owner.retryResponse(retry)
+        assertEquals(id, owner.view().requests.single().id)
+        assertTrue(owner.handleInbox().notes.isEmpty())
+        assertEquals(delivered.id, alex.handleInbox().notes.single().id)
+        alex.acceptInvitation(delivered)
+        syncAll()
+        assertNotNull(owner.view().requests.single().fingerprint)
+    }
+
+    @Test
+    fun sentReplyOnlyRetriesDismissal() = scenario {
+        owner.claimHandle("pat", "requests")
+        alex.introduce(alex.findHandle("pat"))
+        val item = owner.handleInbox().notes.single()
+        store.beforeSave = { account ->
+            if (
+                account.relays.single().directory?.replies?.get(item.id)?.stage ==
+                    ReplyStage.CLEANUP
+            )
+                server.stop()
+        }
+        assertEquals(
+            ReplyStage.CLEANUP,
+            assertFailsWith<ReplyPending> { owner.replyToRequest(item, "Hello") }.stage,
+        )
+        store.beforeSave = null
+        server.restart()
+        reopen()
+        val answer = alex.handleInbox().notes.single()
+        assertEquals("Hello", answer.text)
+        alex.dismissRequest(answer)
+        val pending = owner.handleInbox().notes.single()
+        assertEquals(ReplyStage.CLEANUP, pending.pending)
+        owner.retryResponse(pending)
+        assertTrue(owner.handleInbox().notes.isEmpty())
+        assertTrue(alex.handleInbox().notes.isEmpty())
+    }
+
+    @Test
+    fun refusedAfterProvisioningCancelsUnclaimedCode() = scenario {
+        owner.claimHandle("pat", "requests")
+        alex.introduce(alex.findHandle("pat"))
+        val item = owner.handleInbox().notes.single()
+        var invitation = ""
+        store.beforeSave = { account ->
+            val saved = account.relays.single().directory?.replies?.get(item.id)
+            if (saved != null && saved.setup.isNotEmpty()) {
+                store.beforeSave = null
+                invitation = saved.code
+                Messenger(store, server.port).dismissRequest(item)
+            }
+        }
+        assertEquals(
+            403,
+            assertFailsWith<DirectoryFailure> { owner.inviteFromRequest(item) }.status,
+        )
+        reopen()
+        assertTrue(owner.view().requests.isEmpty())
+        assertTrue(validCode(invitation))
+        assertFailsWith<InvalidInvitation> { alex.connect(invitation) }
     }
 }

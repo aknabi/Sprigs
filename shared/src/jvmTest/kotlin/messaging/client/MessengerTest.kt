@@ -1,9 +1,5 @@
 package messaging.client
 
-import java.net.ServerSocket
-import java.net.Socket
-import java.nio.file.Files
-import java.util.UUID
 import kotlin.test.*
 
 class MessengerTest {
@@ -92,78 +88,60 @@ class MessengerTest {
     }
 
     @Test
-    fun threeInstallations() {
-        val executable = System.getenv("SPRIGS_GO_TEST_RELAY") ?: error("Set SPRIGS_GO_TEST_RELAY")
-        val directory = Files.createTempDirectory("sprigs-native").toFile()
-        val port = ServerSocket(0).use { it.localPort }
-        val server =
-            ProcessBuilder(
-                    executable,
-                    "-managed",
-                    "-registration",
-                    "open,trusted",
-                    "-listen",
-                    "127.0.0.1:$port",
-                    "-data",
-                    directory.path,
+    fun managedSwift() {
+        val executable = checkNotNull(System.getenv("SPRIGS_SWIFT_PEER"))
+        TestRelay().use { server ->
+            server.ready()
+            val port = server.port
+            val peer = ProcessBuilder(executable, "managed", "http://127.0.0.1:$port").start()
+            try {
+                val read = peer.inputStream.bufferedReader()
+                val write = peer.outputStream.bufferedWriter()
+                fun step(action: String): List<String> {
+                    write.write(action)
+                    write.newLine()
+                    write.flush()
+                    return read.peerLine(action).also { check(it != "failed") }.split("|")
+                }
+                val mobile = Messenger(Memory(), port)
+                mobile.profile("Mina")
+                val request = mobile.connect(read.peerLine("invitation"))
+                mobile.sync()
+                val apple = step("sync")
+                mobile.sync()
+                assertEquals("Mina", apple[1])
+                assertEquals(mobile.view().requests.single().fingerprint, apple[0])
+                mobile.approve(request)
+                step("approve")
+                mobile.sync()
+                assertEquals("yes", step("sync")[2])
+                assertEquals("0", step("invalid-topics")[3])
+                step("send")
+                mobile.sync()
+                val topic = mobile.view().chats.single().preferred()
+                assertEquals("Drinks", topic.title)
+                assertEquals("Thursday at seven?", topic.posts.single().text)
+                step("restart")
+                mobile.send(request, topic.id, "Yes, Thursday 🍹")
+                mobile.sync()
+                val response = step("sync")
+                assertEquals("2", response[3])
+                assertEquals("Yes, Thursday 🍹", response.last())
+                assertEquals(response, step("restart"))
+                println(
+                    "PASS Swift to Kotlin managed relay, signed identity, safety code, encrypted topic, reply and two restarts"
                 )
-                .apply { environment()["RELAY_ADMIN"] = UUID.randomUUID().toString() }
-                .start()
-        try {
-            for (i in 0..50) {
-                try {
-                    Socket("127.0.0.1", port).close()
-                    break
-                } catch (_: Exception) {
-                    Thread.sleep(50)
-                }
+            } finally {
+                peer.stopPeer()
             }
-            System.getenv("SPRIGS_SWIFT_PEER")?.let { executable ->
-                val peer = ProcessBuilder(executable, "managed", "http://127.0.0.1:$port").start()
-                try {
-                    val read = peer.inputStream.bufferedReader()
-                    val write = peer.outputStream.bufferedWriter()
-                    fun step(action: String): List<String> {
-                        write.write(action)
-                        write.newLine()
-                        write.flush()
-                        return read
-                            .readLine()
-                            .also { check(it != null && it != "failed") }
-                            .split("|")
-                    }
-                    val mobile = Messenger(Memory(), port)
-                    mobile.profile("Mina")
-                    val request = mobile.connect(read.readLine())
-                    mobile.sync()
-                    val apple = step("sync")
-                    mobile.sync()
-                    assertEquals("Mina", apple[1])
-                    assertEquals(mobile.view().requests.single().fingerprint, apple[0])
-                    mobile.approve(request)
-                    step("approve")
-                    mobile.sync()
-                    assertEquals("yes", step("sync")[2])
-                    step("send")
-                    mobile.sync()
-                    val topic = mobile.view().chats.single().preferred()
-                    assertEquals("Drinks", topic.title)
-                    assertEquals("Thursday at seven?", topic.posts.single().text)
-                    step("restart")
-                    mobile.send(request, topic.id, "Yes, Thursday 🍹")
-                    mobile.sync()
-                    val response = step("sync")
-                    assertEquals("2", response[3])
-                    assertEquals("Yes, Thursday 🍹", response.last())
-                    assertEquals(response, step("restart"))
-                    println(
-                        "PASS Swift to Kotlin managed relay, signed identity, safety code, encrypted topic, reply and two restarts"
-                    )
-                } finally {
-                    peer.destroy()
-                    peer.waitFor()
-                }
-            }
+        }
+    }
+
+    @Test
+    fun threeInstallations() {
+        TestRelay("open,trusted").use { server ->
+            server.ready()
+            val port = server.port
             val asave = Memory()
             val bsave = Memory()
             var a = Messenger(asave, port)
@@ -205,31 +183,10 @@ class MessengerTest {
                 return x to y
             }
             val (hans, alex) = pair(b)
-            val secondPort = ServerSocket(0).use { it.localPort }
-            val second =
-                ProcessBuilder(
-                        executable,
-                        "-managed",
-                        "-registration",
-                        "open,trusted",
-                        "-listen",
-                        "127.0.0.1:$secondPort",
-                        "-data",
-                        directory.resolve("private").path,
-                    )
-                    .apply { environment()["RELAY_ADMIN"] = UUID.randomUUID().toString() }
-                    .start()
-            val home = "http://127.0.0.1:$port"
-            val secondOrigin = "http://127.0.0.1:$secondPort"
-            try {
-                for (i in 0..50) {
-                    try {
-                        Socket("127.0.0.1", secondPort).close()
-                        break
-                    } catch (_: Exception) {
-                        Thread.sleep(50)
-                    }
-                }
+            val home = server.origin
+            TestRelay("open,trusted").use { second ->
+                second.ready()
+                val secondOrigin = second.origin
                 assertEquals("active", a.enroll(secondOrigin, "open").status)
                 a.sponsor(hans, secondOrigin)
                 a.sync()
@@ -248,9 +205,6 @@ class MessengerTest {
                 assertFails { c.connect(privateCode) }
                 a.remove(invited)
                 a.sync()
-            } finally {
-                second.destroy()
-                second.waitFor()
             }
             // Stopping the new default does not interrupt an existing connection on the original
             // relay.
@@ -402,7 +356,7 @@ class MessengerTest {
                     val read = web.inputStream.bufferedReader()
                     fun next(): String {
                         repeat(150) {
-                            if (read.ready()) return read.readLine()
+                            if (read.ready()) return read.peerLine("linked browser")
                             check(web.isAlive) { "Browser stopped" }
                             a.sync()
                             Thread.sleep(200)
@@ -442,8 +396,7 @@ class MessengerTest {
                         "PASS Chromium linked one authorized topic, replied through Android and stopped on hide"
                     )
                 } finally {
-                    web.destroy()
-                    web.waitFor()
+                    web.stopPeer()
                 }
             }
             val bytes = random(160000)
@@ -497,17 +450,13 @@ class MessengerTest {
             assertFails { a.approve(rejected) }
             a.unblock(hans)
             assertTrue(a.view().requests.none { it.id == hans })
-            val spool = directory.resolve("spool.json").readText()
+            val spool = server.spool()
             for (text in listOf("Hans", "Invisible", "A group message", "Next week")) assertFalse(
                 spool.contains(text)
             )
             println(
                 "PASS three installations, consent, restart, failed commit, topics, groups, hidden messages and block"
             )
-        } finally {
-            server.destroy()
-            server.waitFor()
-            directory.deleteRecursively()
         }
     }
 }

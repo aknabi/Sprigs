@@ -1,0 +1,7 @@
+[
+  {"type":"text",   "sender":"alex", "forward":false},
+  {"type":"move",   "sender":"hans", "forward":false},
+  {"type":"recall", "sender":"hans", "forward":false},
+  {"type":"move",   "sender":"alex", "forward":true},
+  {"type":"recall", "sender":"alex", "forward":true}
+]

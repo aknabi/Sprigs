@@ -3,6 +3,9 @@ import * as chat from '../relay/ui/conversations.js'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
+function examples(name){
+  return JSON.parse(readFileSync(new URL('../protocol/fixtures/'+name+'.json',import.meta.url)))
+}
 function person(name) {return {name,peers:[],groups:[]}}
 function endpoint(state,other){
   const peer={id:crypto.randomUUID(), name:other.name, identity:'fixture',approved:true,confirmed:true,out:[]}
@@ -10,22 +13,22 @@ function endpoint(state,other){
   return peer
 }
 function groupFixture(){
-const owner=person('Owner'), alex=person('Alex'), hans=person('Hans')
-const a=endpoint(owner,alex), h=endpoint(owner,hans), o1=endpoint(alex,owner), o2=endpoint(hans,owner)
-const edges=[[a,alex,o1],[h,hans,o2],[o1,owner,a],[o2,owner,h]]
-function sync(){
-  for(let i=0;i<5;i++){
-    for(const [sender,target,receiver] of edges)while(sender.out.length)
-      chat.receive(target,receiver,structuredClone(sender.out.shift()))
+  const owner=person('Owner'), alex=person('Alex'), hans=person('Hans')
+  const a=endpoint(owner,alex), h=endpoint(owner,hans), o1=endpoint(alex,owner), o2=endpoint(hans,owner)
+  const edges=[[a,alex,o1],[h,hans,o2],[o1,owner,a],[o2,owner,h]]
+  function sync(){
+    for(let i=0;i<5;i++){
+      for(const [sender,target,receiver] of edges)while(sender.out.length)
+        chat.receive(target,receiver,structuredClone(sender.out.shift()))
+    }
   }
-}
-const group=chat.group(owner,"Picnic",[a,h])
-sync()
-chat.join(alex,alex.groups[0])
-chat.join(hans,hans.groups[0])
-sync()
-assert(group.members.every(m=>m.active))
-return {owner,alex,hans,group,h,a,sync,o2}
+  const group=chat.group(owner,"Picnic",[a,h])
+  sync()
+  chat.join(alex,alex.groups[0])
+  chat.join(hans,hans.groups[0])
+  sync()
+  assert(group.members.every(m=>m.active))
+  return {owner,alex,hans,group,h,a,sync,o2}
 }
 
 test('deleting a local copy keeps author recall working',()=>{
@@ -42,24 +45,23 @@ test('deleting a local copy keeps author recall working',()=>{
 })
 test('a later invitation requires consent and skips intervening history',()=>{
   const {owner,hans,group,h,sync,o2}=groupFixture()
-chat.expel(owner,group,group.members.find(m=>m.id===h.id))
-sync()
-assert(hans.groups[0].ended)
-chat.invite(owner,group,h)
-sync()
-const fresh=hans.groups[0]
-assert(!fresh.ended && !fresh.joined)
-chat.send(owner,group,'main','before consent')
-sync()
-chat.join(hans,fresh)
-sync()
-chat.send(owner,group,'main','after consent')
-sync()
-assert.deepEqual(fresh.lines.map(m=>m.body),['after consent'])
+  chat.expel(owner,group,group.members.find(m=>m.id===h.id))
+  sync()
+  assert(hans.groups[0].ended)
+  chat.invite(owner,group,h)
+  sync()
+  const fresh=hans.groups[0]
+  assert(!fresh.ended && !fresh.joined)
+  chat.send(owner,group,'main','before consent')
+  sync()
+  chat.join(hans,fresh)
+  sync()
+  chat.send(owner,group,'main','after consent')
+  sync()
+  assert.deepEqual(fresh.lines.map(m=>m.body),['after consent'])
 })
 test('topic titles follow the cross-platform contract',()=>{
-  const examples=JSON.parse(readFileSync(new URL('../protocol/fixtures/titles.json',import.meta.url)))
-  for(const {input,expected} of examples)assert.equal(chat.topicTitle(input),expected,input)
+  for(const {input,expected} of examples('titles'))assert.equal(chat.topicTitle(input),expected,input)
 })
 
 test('deleted text cannot be replayed or edited by a different member',()=>{
@@ -68,13 +70,12 @@ test('deleted text cannot be replayed or edited by a different member',()=>{
   sync()
   const msg=group.lines.at(-1)
   chat.removeLine(group,msg)
-  const frame={...msg,group:group.id,type:'recall'}
-  chat.receive(owner,h,frame)
-  chat.receive(owner,a,{...frame,type:'text'})
-  assert.equal(group.lines.length+a.out.length+h.out.length,0)
-  chat.receive(owner,a,{...frame,type:'move',topic:crypto.randomUUID(),title:'Moved'})
-  assert.equal(h.out.pop().type,'move')
-  assert.equal(group.lines.length,0)
+  for(const {type,sender,forward} of examples('deleted-group-post')){
+    const frame={...msg,type,group:group.id,topic:crypto.randomUUID(),title:'Moved'}
+    chat.receive(owner,sender==='alex'?a:h,frame)
+    assert.equal(h.out.pop()?.type,forward?type:undefined)
+    assert.equal(group.lines.length+a.out.length+h.out.length,0)
+  }
 })
 test('old joins, invites and closures do not change a newer membership',()=>{
   const {owner,hans,group,h,sync,o2}=groupFixture()
