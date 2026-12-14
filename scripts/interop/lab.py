@@ -43,8 +43,8 @@ class Relay:
     def start(self):
         self.process = subprocess.Popen(
             [str(BUILD / "relay"), "-data", str(self.path), "-listen", "127.0.0.1:" + str(self.port)],
-            env={"RELAY_ADMIN": self.admin}, stdout=subprocess.PIPE)
-        require(self.process.stdout.readline().startswith(b"local development relay"), "Relay startup failed")
+            env={"RELAY_ADMIN": self.admin}, stdout=subprocess.DEVNULL)
+        # Readiness is an HTTP contract. Startup prose can change independently.
         for _ in range(80):
             require(self.process.poll() is None, "Relay exited, check the loopback port")
             try:
@@ -59,7 +59,6 @@ class Relay:
         if self.process is not None:
             self.process.terminate()
             self.process.wait(timeout=5)
-            self.process.stdout.close()
             self.process = None
 
     def pair(self):
@@ -111,6 +110,21 @@ def encode(text):
     return base64.b64encode(text.encode()).decode() or "-"
 
 
+def peer_response(stream, verb, timeout=20):
+    # Each command yields one line. Keep the same deadline across partial reads.
+    deadline = time.monotonic() + timeout
+    data = bytearray()
+    while not data.endswith(b"\n"):
+        remaining = deadline - time.monotonic()
+        require(remaining > 0 and select.select([stream], [], [], remaining)[0],
+                "Timed out waiting for " + verb)
+        chunk = os.read(stream.fileno(), 4096)
+        require(chunk, "Peer exited during " + verb)
+        data.extend(chunk)
+        require(len(data) <= 32768, "Oversize peer response")
+    return data.decode().rstrip("\n").split("|")
+
+
 @contextmanager
 def device(command, code, port):
     # The only secrets passed to a device are its own mailbox capabilities over stdin.
@@ -124,8 +138,7 @@ def device(command, code, port):
             line = verb if verb != "send" else f"send {encode(topic)} {encode(text)}"
             proc.stdin.write(line + "\n")
             proc.stdin.flush()
-            require(select.select([proc.stdout], [], [], 20)[0], "Timed out waiting for " + verb)
-            fields = proc.stdout.readline().rstrip("\n").split("|")
+            fields = peer_response(proc.stdout, verb)
             require(len(fields) == 8, "Peer exited during " + verb)
             status, fp, approved, confirmed, pending, n, name, body = fields
             require(status == ("ok" if ok else "error"), "Unexpected result for " + verb)
