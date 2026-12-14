@@ -1,6 +1,6 @@
 # Handles and public message requests
 
-**Sprigs 0.3.4 · Go, Android, SwiftUI and connected browser**
+**Sprigs 0.3.5 · Go, Android, SwiftUI and connected browser**
 
 An ordinary user creates a display name as before. No lookup is needed to chat by invitation. Each managed relay has a private namespace by default. A group of operators can explicitly join a shared namespace. One string such as @hans is unique inside it. There is no assumption that unrelated private services agree on that string. A shared namespace can span multiple servers and survive the loss of the founding domain.
 
@@ -9,6 +9,14 @@ An ordinary user creates a display name as before. No lookup is needed to chat b
 The connected Android and Apple clients use the same authenticated POST endpoint as the browser. They check the audience and current policy again before publishing. Lookups strip one optional leading @, reject non-ASCII input before folding case, and send an exact name. The UI distinguishes a self-reported display name from an answer tied to the previously resolved handle. An unverifiable envelope has no reply or invitation control. Each active profile polls for requests in the foreground after claiming or sending. Android excludes paused services and both hidden views. These introductions never create a chat, a system notification or an unread-chat badge.
 
 The Android controls live in `androidApp/src/main/kotlin/messaging/android/Handles.kt` with protocol code in `shared/src/jvmMain/kotlin/messaging/client/Handles.kt`. The Apple interface is in `iosApp/Sources/HandleScreens.swift`. The shared Swift transport is in `iosApp/Sources/Relay/Handles.swift`. The [test record](../docs/TESTING.md) separates transport checks from native UI validation.
+
+### Interrupted requests
+
+A 403 when sending to a selected handle invalidates the displayed result. It can reflect a changed revision or another refusal. A new lookup must verify the binding and show the audience again. The client never resends the draft merely because a lookup succeeds. An unexpected key or service change remains a separate verification failure.
+
+To reply, re-read status, match the request ID and proof, check its lifetime, then verify and decrypt it. Save the exact signed envelope, any invitation code and the prepared route in encrypted client storage. A same-service invitation becomes visible as a private request only after the send succeeds. A definite refusal triggers cancellation when the code is unclaimed. An ambiguous response leaves the original answer available for an explicit retry. Once delivery is confirmed, finish installation and dismissal without sending again. Retry while the original request is live. A deleted or expired request cannot authorize a new reply.
+
+A local send stages the note, replay marker and reply route in one snapshot under the directory lock. A refusal discards that staged change. For remote delivery the initiating service commits the return route before forwarding. There is no cross-service transaction. Recipient and local-card indexes are derived from persisted state at startup and after commits. The file format is unchanged.
 
 ## Trust boundaries
 

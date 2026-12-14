@@ -1,4 +1,4 @@
-# Sprigs · 0.3.4 alpha
+# Sprigs · 0.3.5 alpha
 
 Select a person or group to resume your last draft, jump to the newest unread message or open **Main**, in that order. Each **topic** has its own history, draft and unread count. The project is organized for one Git repository with independent app, relay and firmware builds.
 
@@ -7,6 +7,8 @@ Select a person or group to resume your last draft, jump to the newest unread me
 ![The connected web client showing a test group and separate topics](docs/screens/connected.png)
 
 ## Start here
+
+- [What changed in 0.3.5 and how to upgrade](docs/REFACTORING.md) · Upgrade the Go relay before the clients. The owner and returning member both need current group support for a new invitation.
 
 **[Read the illustrated white papers](docs/index.html)** · Product, privacy, networks and operations. Each paper has a printable PDF.
 

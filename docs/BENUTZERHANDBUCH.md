@@ -4,7 +4,7 @@
 
 Verwende nur Testnamen und erfundene Nachrichten. Beide Geräte müssen denselben [lokalen Testserver](ENGINEERING.md#android) erreichen. Im privaten Simulator ist er schon eingerichtet. Wähle **Phone A** oder **Phone B**, tippe auf ein Feld, schreibe unten und tippe auf **Insert**. Jedes Gerät hat eine eigene Zwischenablage.
 
-1. Wähle auf beiden Geräten einen Anzeigenamen und tippe auf **Profil erstellen**. Namen sind nicht eindeutig. Es gibt kein öffentliches Verzeichnis.
+1. Wähle auf beiden Geräten einen Anzeigenamen und tippe auf **Profil erstellen**. Anzeigenamen sind nicht eindeutig. Ein Nutzername im Verzeichnis ist freiwillig.
 2. Tippe auf dem ersten Gerät auf **Jemanden einladen**. Teile den Link vertraulich oder notiere den zwölfstelligen Code. Eine einzige andere Installation kann ihn innerhalb von 15 Minuten verwenden.
 3. Wähle auf dem zweiten Gerät **Code eingeben** und dann **Anfrage senden**. Beide Namen sind jetzt sichtbar. Vergleicht alle acht Blöcke des längeren Sicherheitscodes persönlich oder über einen vertrauten Anruf. Bei Abweichung abbrechen. Beide müssen zustimmen.
 4. Schreibe unter **Allgemein** oder erstelle mit **Neues Thema** und der ersten Nachricht ein Thema. Der Name öffnet den neuesten Entwurf, danach die neueste ungelesene Nachricht, sonst **Allgemein**. Die Zahl überspringt Entwürfe. Der Pfeil zeigt die Themen.
@@ -17,6 +17,14 @@ Verwende nur Testnamen und erfundene Nachrichten. Beide Geräte müssen denselbe
 Unter deinen Initialen findest du die Gerätesperre und **Verborgene Chats**. Die separate PIN hat 6 bis 12 Ziffern. Zusätzliche, andere PINs öffnen ein leeres Postfach. Es gibt keine PIN-Liste und keine Wiederherstellung. Diese Funktion steuert die Anzeige. Sie bietet keinen verlässlichen Schutz vor Zwang oder einer Untersuchung des Geräts. Verborgene Nachrichten bleiben in der normalen Ansicht ohne Vorschau, Treffer, Zähler und Hinweis.
 
 Die App speichert verschlüsselte Testdaten auf diesem Gerät und synchronisiert im Vordergrund. Stummgeschaltete Themen zählen weiter als ungelesen. Aktiviere unter deinen Initialen **Benachrichtigungen im Hintergrund** für regelmäßige Prüfungen des gewählten Profils. Android bestimmt den Zeitpunkt. Verborgene Nachrichten bleiben stumm und erhöhen keinen Zähler. Bei unterstützten Geräten zeigt die Benachrichtigung die Anzahl der nicht stummgeschalteten ungelesenen Nachrichten.
+
+## Unterbrochene Anfragen und neue Einladungen
+
+Ein Code verschwindet nach 15 Minuten. Hat die andere Person ihn rechtzeitig eingelöst, könnt ihr den Sicherheitscode später vergleichen. Setze einen pausierten Dienst dafür fort.
+
+Ändert jemand die Einstellungen zur Kontaktaufnahme, suche den Nutzernamen erneut und prüfe die Auswahl vor dem Senden. Bei unklarer Zustellung öffne die Anfragen erneut und wähle **Gespeicherte Antwort erneut senden**. **Anfrage fertig entfernen** schließt einen bereits erfolgreichen Versand ab.
+
+Nach dem Ausschluss aus einer Gruppe kannst du eine neue Einladung annehmen. Dein bisheriger Verlauf bleibt erhalten, wenn du ihn behalten hast. Nachrichten aus der Zeit deiner Abwesenheit erhältst du nicht. Beide Seiten sollten vorher die App aktualisieren.
 
 ## Medien und Gerätewechsel
 

@@ -2,6 +2,30 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
+## Refactor verification · 0.3.5 · 14 December 2026
+
+Linux x86-64 ran 25 JVM tests and 11 Android tests with zero failures or skips. The 15 live integration cases are included in the JVM total. Swift Crypto, Kotlin, the linked browser and browser handles were enabled. The debug APK signature and embedded credits passed verification. Android lint reported seven dependency-update warnings and zero errors. The dependency review still matched 100 entries and 66 archives for debug and release.
+
+A separate Robolectric API 35 screen test completed the pairing flow with two simulated Android peers. The transport lab ran Kotlin to Kotlin and Kotlin to Swift. It exercised replaced keys, two approvals, Unicode, relay restart, a lost acknowledgement, offline retry, altered ciphertext and envelope IDs, and boundary sizes. It now waits for the relay health endpoint and bounds the complete peer response.
+
+The [journey tests](../shared/src/jvmTest/kotlin/messaging/client/JourneyTest.kt) cover app and relay restarts, retained history, late claims, failed cleanup, stale request actions and policy changes. The test clock advances independently of the relay. The Go test advances server time for unclaimed expiry. The [browser checks](../scripts/chat-rules.mjs) and Kotlin tests consume shared author and title examples. Swift reads the same title examples and tests replay, author-only edits and restoration. Peer reads and shutdown have deadlines.
+
+Go module verification, vet and the race suite passed. The local queue test verifies refusal, restart and failed publication of a new index on a write error. Chromium covered the operator, groups, cross-service requests, lost responses and explicit review of a new policy. The five portable Go builds and the Linux amd64 Docker image were rebuilt. The loopback container tests covered TLS, invitation-only enrollment, both interfaces, retries and revocation. The host firmware test and 19 common scenarios on JVM and JS also passed.
+
+With an optimized Linux Swift executable and 8,000 unique synthetic events, the median of three reads of the existing conversation projection fell from 194 ms to below the 1 ms timer resolution. Fixture construction, cold replay, disk, layout and device rendering are excluded. This is a measurement of a warm read. SwiftUI was syntax-checked only. Apple build and hardware checks remain outstanding.
+
+After building the Go relay and Swift host peer as described below, run from the project root. Optional peers are printed as enabled or skipped. The dedicated task requires a relay. The ordinary JVM task also runs these cases when the relay is configured.
+
+```sh
+export SPRIGS_GO_TEST_RELAY="$PWD/build/interop/relay"
+export SPRIGS_SWIFT_PEER="$PWD/build/interop/swift-build/debug/ApplePeer"
+export SPRIGS_HANDLE_BROWSER="$PWD/scripts/native-handles.cjs"
+export SPRIGS_LINK_TEST="$PWD/scripts/linked.cjs"
+"$SPRIGS_SWIFT_PEER" rules protocol/fixtures/titles.json
+node scripts/chat-rules.mjs
+./gradlew :shared:integrationTest
+```
+
 ## Native handles and security checks · 0.3.4 · 14 December 2026
 
 The Linux run passed nine JVM and eleven Android tests with no skips. The Android debug APK built against API 36. Its signature and embedded credits were verified. Lint showed no errors and seven dependency update warnings. The runtime license check matched 100 reviewed entries and 66 archives in both debug and release. No new runtime dependency was introduced.

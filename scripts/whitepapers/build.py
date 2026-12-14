@@ -88,7 +88,7 @@ def make(i):
 <section id="practice">{page(num,3)}<div class="kicker">In practice</div>
 <h2>{esc(close[0])}</h2><p>{esc(close[1])}</p><ol class="steps">{steps}</ol>
 <p class="limit">{esc(close[-1])}</p><div id="sources">{sources(refs)}</div>
-<div class="fine">Sprigs 0.3.4 alpha · 14 December 2026 · Use synthetic test data only.<br>© 2026 Sprigs contributors · CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/</div></section>
+<div class="fine">Sprigs 0.3.5 alpha · 14 December 2026 · Use synthetic test data only.<br>© 2026 Sprigs contributors · CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/</div></section>
 <a href="{s}.html" class="next"><b>Next &nbsp; / &nbsp; {n}</b>{esc(f[0])} →</a></article></main>'''+foot()
     (OUT/(slug+'.html')).write_text(html)
 

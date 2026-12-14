@@ -1,6 +1,14 @@
-# Sprigs security review · 0.3.4 alpha
+# Sprigs security review · 0.3.5 alpha
 
 **Release decision — sample data only.** No production use, confidential conversations, public relay deployment or claims of production security. The current work is an engineering prototype. The separate design describes intended protections.
+
+## Follow-up to the code review · 0.3.5
+
+The [refactor notes](REFACTORING.md) document the six reviewed journeys. Group edits use the authenticated sender and current membership even after an owner deletes a local copy. The owner retains message and author IDs until the local group is removed. Leaving a group retains its ID, host ID and last membership counter. These records are metadata in the encrypted profile. The counter relies on the owner and offers no independent proof of group authorship.
+
+The invitation status query identifies a code to the same relay that provisioned it. A saved reply can include a live invitation and mailbox setup. Keep the profile protected. A pending reply expires with its request. A refusal must never turn into an automatic resend under a new contact policy. A directory restart, refused send and failed dismissal are covered by synthetic tests.
+
+This work preserves the existing acceptance ledger and its limit of 16,384 envelopes per connection. Never discard replay data to extend a session. A reviewed rollover protocol, independent security audit and Apple device checks are still required before a production release.
 
 ## Native handles and first contact · 14 December 2026
 

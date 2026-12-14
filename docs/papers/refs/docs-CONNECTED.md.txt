@@ -1,4 +1,4 @@
-# Sprigs 0.3.4 · Getting started
+# Sprigs 0.3.5 · Getting started
 
 **14 December 2026 · Test build**
 
@@ -19,6 +19,8 @@ A profile lives on a device. You can call yourself Hans even if someone else alr
 5. Send “Still on for Thursday?” in **Main**. Try **+ New topic** for “Jobs” and send a first message. Go back to the inbox on B and tap Alex to find the newest unread message.
 
 ![A real exchange between Android and the browser](screens/android-connected.png){width=1.95in}
+
+On Android, the code disappears after 15 minutes. If the other person used it in time, reconnect to finish the safety check. A paused service has to be resumed first.
 
 ## Handles and message requests
 
@@ -41,7 +43,11 @@ The Apple interface still needs testing with Xcode. On Android the empty inbox a
 
 ![Choosing Requests only on Android](screens/android-handles.png){width=2.2in}
 
+If a handle changes its contact settings while you are writing, look it up again. Review what the person allows before sending. A connection request carries your display name without a message.
+
 **Receiving a request.** A display name is supplied by the sender. Anyone can call themselves Hans. Each request expires within 24 hours. Reply once, dismiss it, or block further requests from this profile. A reply expires separately. Blocking requests has no undo control in this build. Manage existing conversations separately. Someone with another profile can contact you again.
+
+**If a reply is interrupted.** Refresh or reopen **Message requests**. Choose **Retry saved reply** to try the same reply and invitation again. If you see **Finish removing request**, the reply was sent. That button only finishes the remaining steps. Do this before the request expires.
 
 **Moving to a private chat.** On the same service choose **Invite to private chat** instead of replying. The other person opens **Review invitation** within 15 minutes. Compare the full safety codes outside Sprigs. Both people must approve. Across participating services you can exchange a request and reply. A full private chat still needs a common service.
 
@@ -57,9 +63,13 @@ Use **All**, **Unread**, **Groups** and **Drafts** to filter the list. Search by
 
 Tap a message to see available actions. On Android and the web, choose **Reply** to quote a message in that topic. You can delete your local copy, move your own message to another visible topic, or request a recall. Recall cannot erase screenshots, saved files or a copy someone already saw. Tap a chat header to search or manage it. **Block contact** rejects future requests using that same profile key. A newly created identity can make a new request.
 
+Use a short, unused topic name of up to 64 characters. Some emoji take two or more places. Main and Allgemein are reserved. You can correct an invalid name without losing the message.
+
 ### Make a group
 
 Use **+ → New group** on Android or **Connect → New group** in the browser. Choose approved contacts on the same delivery service. The owner invites people and each invited person decides whether to join. Existing members do not vote. New members get future messages. No one gains a private conversation by joining.
+
+If the owner removes you and invites you back, accept the new invitation to rejoin. History kept on your device stays available. You receive new group messages after acceptance and skip messages sent while away. Both you and the owner need the updated app. Choosing **Delete for me** as owner still lets the original author move or recall the message for other members.
 
 The owner’s device forwards group messages. It needs to sync before other people will see them. The owner is a trusted participant. Blocking someone directly does not exclude them from groups owned by somebody else.
 
