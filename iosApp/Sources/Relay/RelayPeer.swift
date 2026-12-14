@@ -30,7 +30,8 @@ struct PeerView: Codable, Sendable {
     case history = "messages"
   }
   var messages: [PeerText] { history.messages }
-  var direct: [Line] { history.lines }
+  var groupLines: [Line]?
+  var direct: [Line] { groupLines ?? history.lines }
   mutating func record(_ message: PeerText) { history.record(message) }
   var ready: Bool { approved && confirmed && !ended }
 }

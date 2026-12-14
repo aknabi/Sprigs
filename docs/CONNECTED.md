@@ -75,6 +75,16 @@ If the owner removes you and invites you back, accept the new invitation to rejo
 
 The owner’s device forwards group messages. It needs to sync before other people will see them. The owner is a trusted participant. Blocking someone directly does not exclude them from groups owned by somebody else.
 
+### On iPhone, iPad and Mac
+
+These controls are in the SwiftUI source and still require an Xcode build and device checks. Under your profile choose **Turn on app lock**. Authenticate with Face ID, Touch ID or your system credential. When the app returns from the background, choose **Unlock your inbox**. App lock covers this installation. The Android hidden inbox and alternate PIN feature are unavailable here.
+
+Use **+ → New group** to choose existing contacts. Each invited person chooses **Join group** for themselves. Open **Members** to invite or remove someone as owner. You can leave a group without adding any of its members as direct contacts. The owner needs to sync to deliver messages.
+
+Use the topic menu to switch topics, rename a topic locally or archive it. Open a message’s context menu to reply, delete your local copy, move your own message or request recall. Use the trash menu to block a direct contact and the profile menu to unblock. Unblocking requires a new invitation to resume chatting. Deleting a local copy hides that message in your inbox. The encrypted event log may still retain the original.
+
+Use **+** beside the message field for photos, files and voice. On iPhone, camera capture is available when supported. Review the attachment before sending and tap a received file to save a copy. Saved files leave the encrypted app.
+
 ### Send photos, files and voice messages
 
 On Android tap **+** beside the message field. Select a photo or video, choose an audio file or document, take a quick camera picture, or record a voice message. Allow microphone access when prompted. Stop and review a recording before sending. Recording is limited to two minutes. Camera capture requests a full JPEG. Choose a smaller image if it exceeds 8 MiB. Photos may include location metadata.

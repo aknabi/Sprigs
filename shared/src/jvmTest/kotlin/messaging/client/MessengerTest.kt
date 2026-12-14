@@ -88,6 +88,26 @@ class MessengerTest {
     }
 
     @Test
+    fun appleConnectedModel() {
+        val executable = checkNotNull(System.getenv("SPRIGS_SWIFT_PEER"))
+        TestRelay().use { server ->
+            server.ready()
+            val test =
+                ProcessBuilder(executable, "journey", server.origin)
+                    .redirectErrorStream(true)
+                    .start()
+            try {
+                assertTrue(test.waitFor(60, java.util.concurrent.TimeUnit.SECONDS))
+                val output = test.inputStream.bufferedReader().readText()
+                assertEquals(0, test.exitValue(), output)
+                assertTrue(output.contains("PASS Swift connected model"), output)
+            } finally {
+                test.stopPeer()
+            }
+        }
+    }
+
+    @Test
     fun managedSwift() {
         val executable = checkNotNull(System.getenv("SPRIGS_SWIFT_PEER"))
         TestRelay().use { server ->
@@ -128,6 +148,40 @@ class MessengerTest {
                 assertEquals("2", response[3])
                 assertEquals("Yes, Thursday 🍹", response.last())
                 assertEquals(response, step("restart"))
+                mobile.attach(
+                    request,
+                    topic.id,
+                    "android.bin",
+                    "application/octet-stream",
+                    "From Android".encodeToByteArray(),
+                )
+                mobile.sync()
+                assertEquals("android.bin", step("sync").last())
+                assertEquals("android.bin", step("restart").last())
+                assertEquals("apple.bin", step("media").last())
+                mobile.sync()
+                val posts = mobile.view().chats.single().topic(topic.id).posts
+                assertEquals(posts[2].id, posts.last().replyTo)
+                assertEquals(
+                    "From Apple",
+                    mobile.download(request, topic.id, posts.last().id).decodeToString(),
+                )
+                mobile.manage(request, topic.id, posts[2].id, "recall")
+                mobile.sync()
+                step("sync")
+                val picnic = mobile.createGroup("Picnic", setOf(request))
+                mobile.sync()
+                step("sync")
+                step("join-group")
+                mobile.sync()
+                val food = mobile.send(picnic, MAIN, "See you on Sunday?", "Food")
+                mobile.sync()
+                step("sync")
+                step("group-reply")
+                mobile.sync()
+                val discussion = mobile.view().chats.single { it.id == picnic }.topic(food).posts
+                assertEquals("Yes!", discussion.last().text)
+                assertEquals(discussion.first().id, discussion.last().replyTo)
                 println(
                     "PASS Swift to Kotlin managed relay, signed identity, safety code, encrypted topic, reply and two restarts"
                 )

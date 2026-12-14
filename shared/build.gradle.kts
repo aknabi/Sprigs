@@ -14,7 +14,7 @@ kotlin {
 }
 
 val relayTests = listOf(
-    "JourneyTest", "MessengerTest.threeInstallations", "MessengerTest.managedSwift",
+    "JourneyTest", "MessengerTest.threeInstallations", "MessengerTest.managedSwift", "MessengerTest.appleConnectedModel",
     "IndependenceTest.communitySurvivesShutdown", "IndependenceTest.nativeHandles",
     "IndependenceTest.radioPayloadEstimate"
 ).map { "messaging.client.$it" }
@@ -30,8 +30,10 @@ tasks.withType<Test>().configureEach {
     for (key in peers.values) providers.environmentVariable(key).orNull?.let { environment(key, it) }
     if (relay.isPresent) outputs.upToDateWhen { false }
     else if (name == "jvmTest") relayTests.forEach { filter.excludeTestsMatching(it) }
-    if (!providers.environmentVariable("SPRIGS_SWIFT_PEER").isPresent)
+    if (!providers.environmentVariable("SPRIGS_SWIFT_PEER").isPresent) {
+        filter.excludeTestsMatching("messaging.client.MessengerTest.appleConnectedModel")
         filter.excludeTestsMatching("messaging.client.MessengerTest.managedSwift")
+    }
     doFirst {
         for ((peer, key) in peers) {
             val enabled = relay.isPresent && System.getenv(key) != null

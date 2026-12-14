@@ -3,8 +3,13 @@ import MessagingCore
 
 @main
 struct Messenger: App {
-    @StateObject private var connected=ConnectedModel()
-    var body: some Scene { WindowGroup { ConnectedInbox(model:connected) } }
+    var body: some Scene {
+        #if os(macOS)
+        Window(Text(Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Sprigs"),id:"inbox"){PrivateInbox()}
+        #else
+        WindowGroup {PrivateInbox()}
+        #endif
+    }
 }
 
 @MainActor

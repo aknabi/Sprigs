@@ -4,6 +4,13 @@ import Foundation
 @main
 struct Driver {
   static func main() async {
+    if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "journey" {
+      do { try await modelJourney(CommandLine.arguments[2]) } catch {
+        print("Journey failed", error)
+        exit(1)
+      }
+      return
+    }
     if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "rules" {
       do {
         try checkRules(CommandLine.arguments[2])
@@ -153,6 +160,47 @@ struct Driver {
       case "restart":
         peer = try RelayPeer(
           setupCode: setup, access: access, stored: Data(contentsOf: file), persist: save)
+      case "join-group":
+        var book = GroupBook()
+        let view = await peer.view()
+        book.consume(view, from: "mobile", display: p.name)
+        guard var group = book.groups.values.first, !group.joined else { throw DeviceError.invalid }
+        try group.join()
+        for packet in group.outbox { try await peer.send(topic: "", body: packet.event.encoded()) }
+      case "group-reply":
+        let v = await peer.view()
+        let messages = try v.messages.map {
+          try JSONDecoder().decode(ChatEvent.self, from: Data($0.body.utf8))
+        }
+        guard let invite = messages.first(where: { $0.type == "invite" }) else {
+          throw DeviceError.invalid
+        }
+        var group = AppleGroup(
+          id: invite.group, name: invite.title, owner: "mobile", me: invite.author, joined: true)
+        for event in messages where event.group == invite.group && event.type != "invite" {
+          group.receive(event, from: "mobile", name: "Mina", display: p.name)
+        }
+        guard let line = group.lines.last, line.body == "See you on Sunday?" else {
+          throw DeviceError.invalid
+        }
+        try group.send(
+          ChatEvent(topic: line.topic, title: line.title, body: "Yes!", replyTo: line.id),
+          display: p.name)
+        for packet in group.outbox { try await peer.send(topic: "", body: packet.event.encoded()) }
+      case "media":
+        let v = await peer.view()
+        guard let incoming = v.direct.last, let file = incoming.file,
+          try await access.download(file) == Data("From Android".utf8)
+        else { throw DeviceError.invalid }
+        let wrong = MediaDescriptor(
+          hash: file.hash, key: file.key, type: "audio/mp4", size: file.size)
+        guard (try? await access.download(wrong)) == nil else { throw DeviceError.invalid }
+        let outgoing = try await access.upload(
+          Data("From Apple".utf8), type: "application/octet-stream")
+        let attachment = ChatEvent(
+          topic: incoming.topic, title: incoming.title, body: "apple.bin", writer: p.name,
+          replyTo: incoming.id, file: outgoing)
+        try await peer.send(topic: "", body: attachment.encoded())
       case "invalid-topics":
         for title in ["  ", String(repeating: "A", count: 65), String(repeating: "👋", count: 33)] {
           let event = ChatEvent(

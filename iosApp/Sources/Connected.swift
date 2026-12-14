@@ -1,9 +1,13 @@
+import AVFoundation
 import CryptoKit
+import LocalAuthentication
+import PhotosUI
 import Security
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Per-installation file key. Losing it never replaces the existing vault.
-private struct AppleFiles: Sendable {
+struct AppleFiles: ProfileStorage {
   private let folder: URL
   private let key: SymmetricKey
 
@@ -61,205 +65,66 @@ private struct AppleFiles: Sendable {
     try encrypted.write(to: folder.appendingPathComponent(id), options: .atomic)
   }
 }
-private struct AccountIndex: Codable {
-  var profile: DeviceProfile?
-  var contacts = [Entry]()
-  struct Entry: Codable, Identifiable {
-    var id = UUID().uuidString
-    let route: String
-    var invitation: String?
-    // Optional for profiles written by earlier releases. Saved only in the sealed index.
-    var drafts: [String: String]?
-    var draftOrder: [String]?
-  }
-}
-
-@MainActor final class ConnectedModel: ObservableObject {
-  private var files: AppleFiles?
-  @Published private var index = AccountIndex()
-  private var access: DeviceAccess?
-  private var peers = [String: RelayPeer]()
-  @Published private(set) var views = [String: PeerView]()
-  @Published private(set) var ids = [String]()
-  @Published var display = ""
-  @Published var selected: String?
-  @Published var failed = false
-  @Published var unavailable = false
-  @Published var busy = false
-  private var polling = false
-  private(set) var directory: HandleDirectory?
-  private(set) var serviceOrigin = ""
-  @Published var firstContacts = 0
-  private var nextCount = Date.distantPast
-  var viewingHandles = false
-
-  private func useService(_ service: DeviceAccess) throws {
-    guard let files else { throw DeviceError.unavailable }
-    access = service
-    serviceOrigin = service.profile.origin
-    directory = try HandleDirectory(access: service, stored: files.read("handles")) {
-      try files.write($0, id: "handles")
-    }
-  }
-
-  init() {
-    do {
-      let store = try AppleFiles()
-      files = store
-      if let bytes = try store.read("index") {
-        index = try JSONDecoder().decode(AccountIndex.self, from: bytes)
-        guard let profile = index.profile else { throw DeviceError.invalid }
-        try useService(DeviceAccess(profile))
-        display = profile.name
-        for entry in index.contacts { try load(entry) }
-      }
-    } catch { unavailable = true }
-  }
-  private func load(_ entry: AccountIndex.Entry) throws {
-    guard let files, let access else { throw DeviceError.invalid }
-    let id = entry.id
-    peers[id] = try RelayPeer(
-      setupCode: entry.route, access: access, stored: files.read(id),
-      persist: { try files.write($0, id: id) })
-    ids.append(id)
-  }
-  private func persist() throws {
-    guard let files else { throw DeviceError.unavailable }
-    try files.write(JSONEncoder().encode(index), id: "index")
-  }
-  func draft(_ id: String, _ topic: String) -> String {
-    index.contacts.first { $0.id == id }?.drafts?[topic] ?? ""
-  }
-  func draftTopic(_ id: String) -> String? {
-    index.contacts.first { $0.id == id }?.draftOrder?.last
-  }
-  func edit(_ id: String, _ topic: String, _ body: String) {
-    guard let i = index.contacts.firstIndex(where: { $0.id == id }) else { return }
-    var entry = index.contacts[i]
-    var drafts = entry.drafts ?? [:]
-    var order = entry.draftOrder ?? []
-    order.removeAll { $0 == topic }
-    if body.isEmpty {
-      drafts.removeValue(forKey: topic)
-    } else {
-      drafts[topic] = body
-      if !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { order.append(topic) }
-    }
-    entry.drafts = drafts
-    entry.draftOrder = order
-    index.contacts[i] = entry
-    do { try persist() } catch { failed = true }
-  }
-  func invitation(_ id: String) -> String? { index.contacts.first { $0.id == id }?.invitation }
-  func action(_ work: @escaping @MainActor () async throws -> Void) {
-    guard !busy, !unavailable else { return }
-    busy = true
+@MainActor struct PrivateInbox: View {
+  @Environment(\.scenePhase) private var phase
+  @AppStorage("appLock") private var enabled = false
+  @State private var authorized = false
+  @State private var model: ConnectedModel?
+  @State private var prompt: LAContext?
+  @State private var denied = false
+  private func authenticate(change: Bool = false) {
+    guard prompt == nil else { return }
+    let context = LAContext()
+    prompt = context
     Task {
-      defer { busy = false }
-      do {
-        try await work()
-        failed = false
-      } catch { failed = true }
+      let success =
+        (try? await context.evaluatePolicy(
+          .deviceOwnerAuthentication, localizedReason: String(localized: "Unlock your inbox")))
+        == true
+      guard prompt === context else { return }
+      prompt = nil
+      denied = !success
+      if success {
+        if change { enabled.toggle() }
+        authorized = true
+        if model == nil { model = ConnectedModel { try AppleFiles() } }
+      }
     }
   }
-  func create(_ name: String, _ origin: String, _ ticket: String) async throws {
-    let profile = try DeviceProfile(
-      name: name.trimmingCharacters(in: .whitespacesAndNewlines), origin: origin)
-    // Store the signing key before consuming any single-use ticket.
-    var pending: DeviceProfile?
-    if let bytes = try files?.read("setup") {
-      pending = try JSONDecoder().decode(DeviceProfile.self, from: bytes)
+  var body: some View {
+    Group {
+      if let model, !enabled || authorized {
+        ConnectedInbox(
+          lockEnabled: enabled, changeLock: { authenticate(change: true) }, model: model
+        )
+        .privacySensitive()
+      } else {
+        VStack {
+          Image(systemName: "lock.fill")
+          Button("Unlock your inbox") { authenticate() }.disabled(prompt != nil)
+        }
+      }
+    }.overlay {
+      if phase != .active {
+        Rectangle().fill(.background).ignoresSafeArea().overlay(Image(systemName: "lock.fill"))
+      }
     }
-    let chosen =
-      (pending?.origin == origin && pending?.name == profile.name) ? (pending ?? profile) : profile
-    let service = DeviceAccess(chosen)
-    try files?.write(JSONEncoder().encode(chosen), id: "setup")
-    if !ticket.isEmpty { _ = try await service.session(ticket: ticket) }
-    index.profile = chosen
-    try persist()
-    try? files?.remove("setup")
-    try useService(service)
-    display = profile.name
-  }
-  func pair(_ text: String?) async throws {
-    guard let access else { throw DeviceError.invalid }
-    let code =
-      text?.components(separatedBy: "/").last?.uppercased().filter { !$0.isWhitespace && $0 != "-" }
-      ?? DeviceAccess.code()
-    let setup = try await access.pair(code, create: text == nil)
-    try await install(setup,invitation:text==nil ? code:nil)
-  }
-  func answer(_ request:HandleRequest,_ choice:HandleAnswer)async throws {
-    guard let directory else {throw DeviceError.invalid}
-    try await directory.answer(request,choice) { setup,code in
-      try await self.install(setup,invitation:code)
+    .onChange(of: phase, initial: true) { _, value in
+      if value == .background {
+        prompt?.invalidate()
+        prompt = nil
+        authorized = false
+        model?.selected = nil
+      } else if value == .active && !enabled && model == nil {
+        model = ConnectedModel { try AppleFiles() }
+      }
     }
-  }
-  private func install(_ setup:String,invitation:String?) async throws {
-    if let existing=index.contacts.first(where: {$0.route==setup}) {
-      try persist()
-      if peers[existing.id]==nil {try load(existing)}
-      selected=existing.id
-      return
-    }
-    let item = AccountIndex.Entry(route: setup, invitation: invitation)
-    index.contacts.append(item)
-    try persist()
-    try load(item)
-    selected = item.id
-    try await refresh(item.id)
-  }
-  func poll() async {
-    guard !busy, !unavailable, !polling else { return }
-    polling = true
-    defer { polling = false }
-    if !viewingHandles, let directory, Date() >= nextCount, !Task.isCancelled {
-      nextCount = Date().addingTimeInterval(15)
-      if let count = try? await directory.count(), !Task.isCancelled { firstContacts = count }
-    }
-    for id in ids {
-      if busy || Task.isCancelled { return }
-      do { try await refresh(id) } catch { failed = true }
-    }
-  }
-  private func refresh(_ id: String) async throws {
-    guard let peer = peers[id] else { return }
-    views[id] = await peer.view()
-    if views[id]?.ended == true { return }
-    try await peer.sync()
-    guard peers[id] === peer else { return }
-    views[id] = await peer.view()
-    if views[id]?.name != nil, let i = index.contacts.firstIndex(where: { $0.id == id }),
-      index.contacts[i].invitation != nil
-    {
-      index.contacts[i].invitation = nil
-      try persist()
-    }
-  }
-  func approve(_ id: String) async throws {
-    guard let peer = peers[id] else { throw DeviceError.invalid }
-    try await peer.approve()
-    views[id] = await peer.view()
-  }
-  func send(_ id: String, _ topic: String, _ title: String, _ body: String) async throws {
-    guard let peer = peers[id] else { throw DeviceError.invalid }
-    let event = ChatEvent(topic: topic, title: title, body: body, writer: display)
-    try await peer.send(topic: "", body: event.encoded())
-    views[id] = await peer.view()
-  }
-  func remove(_ id: String) throws {
-    guard !polling else { throw DeviceError.unavailable }
-    index.contacts.removeAll { $0.id == id }
-    try persist()
-    peers.removeValue(forKey: id)
-    views.removeValue(forKey: id)
-    ids.removeAll { $0 == id }
-    selected = nil
-    try files?.remove(id)
+    .alert("Authentication failed", isPresented: $denied) { Button("Done") {} }
   }
 }
-
-struct ConnectedInbox: View {
+@MainActor struct ConnectedInbox: View {
+  let lockEnabled: Bool
+  let changeLock: () -> Void
   @ObservedObject var model: ConnectedModel
   @Environment(\.scenePhase) private var phase
   @State private var name = ""
@@ -272,6 +137,9 @@ struct ConnectedInbox: View {
   @State private var handlePage: HandlePage?
   @State private var findAfterDismiss = false
   @State private var add = false
+  @State private var makingGroup = false
+  @State private var groupTitle = ""
+  @State private var participants = Set<String>()
   @State private var credits = false
   @State private var code = ""
   var body: some View {
@@ -298,15 +166,21 @@ struct ConnectedInbox: View {
         NavigationSplitView {
           List(selection: $model.selected) {
             if model.firstContacts > 0 {
-              Button { handlePage = .requests } label: {
+              Button {
+                handlePage = .requests
+              } label: {
                 Label("first_contacts", systemImage: "tray")
               }.badge(model.firstContacts)
             }
-            ForEach(model.ids.filter { id in
-              let view = model.views[id]
-              return query.isEmpty || (view?.name ?? "").localizedCaseInsensitiveContains(query)
-                || view?.direct.contains(where: { $0.title.localizedCaseInsensitiveContains(query) }) == true
-            }, id: \.self) { id in
+            ForEach(
+              model.ids.filter { id in
+                let view = model.views[id]
+                return query.isEmpty || (view?.name ?? "").localizedCaseInsensitiveContains(query)
+                  || model.lines(id).contains(where: {
+                    model.label(id, $0.topic, $0.title).localizedCaseInsensitiveContains(query)
+                  })
+              }, id: \.self
+            ) { id in
               let view = model.views[id]
               NavigationLink(value: id) {
                 HStack {
@@ -319,33 +193,58 @@ struct ConnectedInbox: View {
                     if let k = model.draftTopic(id) {
                       Text(String(localized: "Draft") + " · " + model.draft(id, k))
                         .font(.subheadline).foregroundStyle(Color.accentColor).lineLimit(1)
-                    } else if let last = view?.direct.last {
-                      let caption = last.body.isEmpty ? String(localized: "Message recalled") : last.body
-                      let preview = caption.hasPrefix("sprigs://relay/") ? String(localized: "Invitation") : caption
-                      Text((last.topic == "main" ? "" : last.title + " · ") + preview)
-                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    } else if let last = model.lines(id).last(where: {
+                      !model.archived(id, $0.topic)
+                    }) {
+                      let caption =
+                        last.body.isEmpty ? String(localized: "Message recalled") : last.body
+                      let preview =
+                        caption.hasPrefix("sprigs://relay/")
+                        ? String(localized: "Invitation") : caption
+                      Text(
+                        (last.topic == "main"
+                          ? "" : model.label(id, last.topic, last.title) + " · ") + preview
+                      )
+                      .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                  }
+                  if model.group(id) != nil { Image(systemName: "person.2") }
+                }
+              }.badge(model.unread(id).count)
+            }
+          }.navigationTitle("Inbox")
+            .searchable(text: $query, prompt: "Search chats and topics")
+            .toolbar {
+              Menu {
+                Button("my_handle") { handlePage = .manage }
+                Button("first_contacts") { handlePage = .requests }
+                if lockEnabled {
+                  Button("Turn off app lock", action: changeLock)
+                } else {
+                  Button("Turn on app lock", action: changeLock)
+                }
+                if !model.blocked.isEmpty {
+                  Menu("Unblock contact") {
+                    ForEach(model.blocked.keys.sorted(), id: \.self) { key in
+                      Button(model.blocked[key] ?? "") { model.action { try model.unblock(key) } }
                     }
                   }
                 }
+                Button("Licenses and credits") { credits = true }
+              } label: {
+                Label("my_handle", systemImage: "person.crop.circle")
+              }
+              Button {
+                add = true
+              } label: {
+                Image(systemName: "plus")
               }
             }
-          }.navigationTitle("Inbox")
-          .searchable(text: $query, prompt: "Search chats and topics")
-          .toolbar {
-            Menu {
-              Button("my_handle") { handlePage = .manage }
-              Button("first_contacts") { handlePage = .requests }
-              Button("Licenses and credits") { credits = true }
-            } label: {
-              Label("my_handle", systemImage: "person.crop.circle")
+            .overlay {
+              if model.ids.isEmpty && model.firstContacts == 0 {
+                Button("Connect with someone") { add = true }
+              }
             }
-            Button {
-              add = true
-            } label: {
-              Image(systemName: "plus")
-            }
-          }
-          .overlay { if model.ids.isEmpty && model.firstContacts == 0 { Button("Connect with someone") { add = true } } }
         } detail: {
           if let id = model.selected {
             AppleConversation(model: model, id: id).id(id)
@@ -362,7 +261,8 @@ struct ConnectedInbox: View {
             }
             ScrollView {
               if let url = Bundle.main.url(forResource: "credits", withExtension: "txt"),
-                let text = try? String(contentsOf: url, encoding: .utf8) {
+                let text = try? String(contentsOf: url, encoding: .utf8)
+              {
                 Text(text).font(.footnote).textSelection(.enabled)
               } else {
                 Text("Credits unavailable")
@@ -377,28 +277,67 @@ struct ConnectedInbox: View {
             Text("handle_unavailable").padding()
           }
         }
-        .sheet(isPresented: $add, onDismiss: {
-          if findAfterDismiss { findAfterDismiss = false; handlePage = .find }
-        }) {
-          VStack(spacing: 18) {
-            Button("find_handle") { findAfterDismiss = true; add = false }
-            Button("Invite someone") {
-              model.action {
-                try await model.pair(nil)
+        .sheet(
+          isPresented: $add,
+          onDismiss: {
+            if findAfterDismiss {
+              findAfterDismiss = false
+              handlePage = .find
+            }
+          }
+        ) {
+          ScrollView {
+            VStack(spacing: 18) {
+              if makingGroup {
+                TextField("Group name", text: $groupTitle).textFieldStyle(.roundedBorder)
+                ForEach(model.contacts, id: \.self) { person in
+                  Toggle(
+                    model.views[person]?.name ?? "",
+                    isOn: Binding(
+                      get: { participants.contains(person) },
+                      set: {
+                        if $0 { participants.insert(person) } else { participants.remove(person) }
+                      }))
+                }
+                Button("Create group") {
+                  model.action {
+                    try model.createGroup(groupTitle, participants)
+                    groupTitle = ""
+                    participants = []
+                    makingGroup = false
+                    add = false
+                  }
+                }.disabled(
+                  participants.isEmpty || participants.count > 20 || groupTitle.isEmpty
+                    || groupTitle.utf16.count > 48)
+              } else {
+                if !model.contacts.isEmpty { Button("New group") { makingGroup = true } }
+                Button("find_handle") {
+                  findAfterDismiss = true
+                  add = false
+                }
+                Button("Invite someone") {
+                  model.action {
+                    try await model.pair(nil)
+                    add = false
+                  }
+                }.buttonStyle(.borderedProminent)
+                TextField("Invitation code or link", text: $code).textFieldStyle(.roundedBorder)
+                Button("Request connection") {
+                  model.action {
+                    try await model.pair(code)
+                    code = ""
+                    add = false
+                  }
+                }.disabled(code.isEmpty)
+              }
+              if model.failed { Text("Check the service and try again.") }
+              Button("Cancel") {
+                makingGroup = false
                 add = false
               }
-            }.buttonStyle(.borderedProminent)
-            TextField("Invitation code or link", text: $code).textFieldStyle(.roundedBorder)
-            Button("Request connection") {
-              model.action {
-                try await model.pair(code)
-                code = ""
-                add = false
-              }
-            }.disabled(code.isEmpty)
-            if model.failed { Text("Check the service and try again.") }
-            Button("Cancel") { add = false }
-          }.padding(28).frame(minWidth: 300)
+            }.padding(28).frame(minWidth: 300)
+          }.frame(minHeight: 310)
         }
         .safeAreaInset(edge: .bottom) {
           if model.failed {
@@ -420,82 +359,245 @@ struct ConnectedInbox: View {
   }
 }
 
-private struct AppleConversation: View {
+@MainActor private struct AppleConversation: View {
   @ObservedObject var model: ConnectedModel
   let id: String
+  @Environment(\.scenePhase) private var phase
   @State private var topic = "main"
-  @State private var newTitle = ""
   @State private var adding = false
+  @State private var newTitle = ""
+  @State private var rename = false
+  @State private var localTitle = ""
   @State private var remove = false
+  @State private var reply = ""
+  @State private var exported: AppleDocument?
+  @State private var exporting = false
+  @State private var filename = ""
   private var view: PeerView { model.views[id] ?? PeerView() }
+  private var group: AppleGroup? { model.group(id) }
   private var topics: [String: String] {
     var list = ["main": String(localized: "Main")]
     for line in view.direct where line.topic != "main" { list[line.topic] = line.title }
     return list
   }
+  private func title(_ key: String) -> String { model.label(id, key, topics[key] ?? "") }
   private var availableTitle: Bool {
-    guard let title = ChatEvent.topicTitle(newTitle) else { return false }
-    return !topics.values.contains { $0.lowercased() == title.lowercased() }
+    guard let label = ChatEvent.topicTitle(newTitle) else { return false }
+    return !topics.keys.contains { title($0).lowercased() == label.lowercased() }
+  }
+  private var lines: [Line] { model.lines(id).filter { $0.topic == topic } }
+  private func quoted(_ post: String) -> Line? {
+    post.isEmpty ? nil : lines.first { $0.id == post && !$0.body.isEmpty }
+  }
+  @ViewBuilder private var topicMenu: some View {
+    HStack {
+      Menu {
+        ForEach(topics.keys.sorted(), id: \.self) { k in
+          Button {
+            adding = false
+            reply = ""
+            topic = k
+          } label: {
+            Label(
+              title(k),
+              systemImage: model.archived(id, k)
+                ? "archivebox" : (topic == k ? "checkmark" : "bubble.left"))
+          }
+        }
+        if topic != "main" {
+          Divider()
+          Button("Rename for me") {
+            localTitle = title(topic)
+            rename = true
+          }
+          if model.draft(id, topic).isEmpty
+            && !model.unread(id).contains(where: { $0.topic == topic })
+          {
+            Button(model.archived(id, topic) ? "Restore topic" : "Archive topic") {
+              model.archive(id, topic)
+              if model.archived(id, topic) {
+                topic = "main"
+                reply = ""
+              }
+            }
+          }
+        }
+      } label: {
+        Label(title(topic), systemImage: "chevron.down")
+      }
+      Spacer()
+      if adding {
+        Button("Cancel") { adding = false }
+      } else {
+        Button("New topic") {
+          reply = ""
+          adding = true
+        }
+      }
+    }
+    if adding {
+      TextField("Topic name", text: $newTitle).textFieldStyle(.roundedBorder)
+      if !newTitle.isEmpty && !availableTitle {
+        Text("Choose a shorter, unused topic name (up to 64 characters).").font(.caption)
+      }
+    }
+  }
+
+  @ViewBuilder private func bubble(_ line: Line) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      if !line.writer.isEmpty && !line.outgoing { Text(line.writer).font(.caption.bold()) }
+      if !line.body.isEmpty, let quote = quoted(line.replyTo) {
+        Text(quote.body).font(.caption).lineLimit(2).foregroundStyle(.secondary)
+      }
+      if let file = line.file {
+        Button {
+          model.action {
+            exported = AppleDocument(bytes: try await model.download(file))
+            filename = String(line.body.prefix(96)).components(
+              separatedBy: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)
+            ).joined(separator: "_")
+            exporting = true
+          }
+        } label: {
+          Label(line.body, systemImage: "arrow.down.circle")
+        }
+      } else {
+        Text(line.body.isEmpty ? String(localized: "Message recalled") : line.body)
+      }
+    }.padding(12)
+      .background(
+        line.outgoing ? Color.orange.opacity(0.22) : Color.secondary.opacity(0.14),
+        in: RoundedRectangle(cornerRadius: 16)
+      )
+      .contextMenu {
+        if !line.body.isEmpty {
+          Button("Reply") {
+            adding = false
+            reply = line.id
+          }
+          if line.outgoing {
+            if topics.count > 1 {
+              Menu("Move") {
+                ForEach(topics.keys.sorted().filter { $0 != topic }, id: \.self) { key in
+                  Button(title(key)) {
+                    model.action {
+                      try await model.change(
+                        id, line, to: key, title: key == "main" ? "" : topics[key] ?? "")
+                    }
+                  }
+                }
+              }
+            }
+            Button("Recall for everyone", role: .destructive) {
+              model.action { try await model.change(id, line) }
+            }
+          }
+        }
+        Button("Delete for me", role: .destructive) { model.erase(id, line) }
+      }.frame(maxWidth: .infinity, alignment: line.outgoing ? .trailing : .leading).id(line.id)
+  }
+
+  private var history: some View {
+    ScrollViewReader { scroll in
+      ScrollView {
+        LazyVStack(spacing: 10) { ForEach(lines) { line in bubble(line) } }
+      }.onChange(of: lines.last?.id, initial: true) { _, _ in
+        if let last = lines.last { scroll.scrollTo(last.id, anchor: .bottom) }
+      }
+      .task(id: lines.last?.id) {
+        if phase == .active, let last = lines.last { model.read(id, topic, through: last.id) }
+      }
+      .onChange(of: phase) { _, value in
+        if value == .active, let last = lines.last { model.read(id, topic, through: last.id) }
+      }
+    }
+  }
+  @ViewBuilder private var composer: some View {
+    let draft = adding ? "new" : topic
+    if let source = quoted(reply), !adding {
+      HStack {
+        Text(source.body).font(.caption).lineLimit(2)
+        Spacer()
+        Button("Cancel") { reply = "" }
+      }
+    }
+    HStack {
+      if !adding {
+        AppleAttachment(
+          model: model, id: id, topic: topic, title: topic == "main" ? "" : topics[topic] ?? ""
+        ).id(topic)
+      }
+      TextField(
+        "Message",
+        text: Binding(get: { model.draft(id, draft) }, set: { model.edit(id, draft, $0) }),
+        axis: .vertical
+      )
+      .textFieldStyle(.roundedBorder).lineLimit(1...5)
+      Button("Send") {
+        let body = model.draft(id, draft)
+        let key = adding ? UUID().uuidString.lowercased() : topic
+        let original = adding ? newTitle : (topic == "main" ? "" : topics[topic] ?? "")
+        let reference = quoted(reply)?.id ?? ""
+        model.action {
+          try await model.send(id, key, original, body, reply: reference)
+          if model.draft(id, draft) == body { model.edit(id, draft, "") }
+          adding = false
+          newTitle = ""
+          topic = key
+          reply = ""
+        }
+      }.disabled(
+        model.busy || model.draft(id, draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+          || (adding && !availableTitle))
+    }
+  }
+
+  @ViewBuilder private func members(_ g: AppleGroup) -> some View {
+    Menu {
+      ForEach(g.members, id: \.id) { member in
+        if g.owner == nil && !g.closed {
+          Menu(member.name) {
+            Button("Remove", role: .destructive) {
+              model.action { try model.modify(id) { $0.expel(member.id, display: model.display) } }
+            }
+          }
+        } else {
+          Text(member.name)
+        }
+      }
+      if g.owner == nil && !g.closed {
+        Menu("Invite someone") {
+          ForEach(
+            model.contacts.filter { person in !g.members.contains(where: { $0.id == person }) },
+            id: \.self
+          ) { person in
+            Button(model.views[person]?.name ?? "") {
+              model.action {
+                try model.modify(id) {
+                  try $0.invite(person, name: model.views[person]?.name ?? "")
+                }
+              }
+            }
+          }
+        }
+      }
+    } label: {
+      Label("Members", systemImage: "person.2")
+    }
   }
   var body: some View {
-    VStack(spacing: 16) {
+    VStack(spacing: 14) {
       if view.ended {
         Text("Connection ended")
       } else if view.ready {
-        HStack {
-          Picker("Topic", selection: $topic) {
-            ForEach(topics.keys.sorted(), id: \.self) { k in Text(topics[k] ?? "").tag(k) }
-          }
-          Spacer()
-          Button("New topic") { adding.toggle() }
-        }
-        if adding {
-          TextField("Topic name", text: $newTitle).textFieldStyle(.roundedBorder)
-          if !newTitle.isEmpty && !availableTitle {
-            Text("Choose a shorter, unused topic name (up to 64 characters).").font(.caption)
-          }
-        }
-        ScrollViewReader { scroll in
-          ScrollView {
-            LazyVStack(spacing: 10) {
-              ForEach(view.direct.filter { $0.topic == topic }) { line in
-                Text(line.body.isEmpty ? String(localized: "Message recalled") : line.body)
-                  .padding(12).background(
-                    line.outgoing ? Color.orange.opacity(0.22) : Color.secondary.opacity(0.14),
-                    in: RoundedRectangle(cornerRadius: 16)
-                  )
-                  .frame(maxWidth: .infinity, alignment: line.outgoing ? .trailing : .leading).id(
-                    line.id)
-              }
-            }
-          }.onChange(of: view.direct.last(where: { $0.topic == topic })?.id, initial: true) { _, _ in
-            if let last = view.direct.last(where: { $0.topic == topic }) {
-              scroll.scrollTo(last.id, anchor: .bottom)
-            }
-          }
-        }
-        HStack {
-          let draft = adding ? "new" : topic
-          TextField(
-            "Message", text: Binding(get: { model.draft(id, draft) }, set: { model.edit(id, draft, $0) }),
-            axis: .vertical
-          ).textFieldStyle(.roundedBorder)
-          Button("Send") {
-            let body = model.draft(id, draft)
-            let key = adding ? UUID().uuidString.lowercased() : topic
-            let title = adding ? newTitle : (topic == "main" ? "" : topics[topic] ?? "")
-            model.action {
-              try await model.send(id, key, title, body)
-              if model.draft(id, draft) == body { model.edit(id, draft, "") }
-              adding = false
-              newTitle = ""
-              topic = key
-            }
-          }.disabled(
-            model.busy
-              || model.draft(id, draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-              || (adding && !availableTitle))
-        }
+        topicMenu
+        history
+        composer
+      } else if let group {
+        Text(group.name).font(.title2)
+        Text(group.members.first?.name ?? "")
+        Button("Join group") { model.action { try model.modify(id) { try $0.join() } } }
+          .buttonStyle(.borderedProminent)
       } else if let code = view.fingerprint, view.name != nil {
         Text("Compare all eight groups over a trusted channel. Stop if they differ.")
         Text(code).font(.system(.title3, design: .monospaced))
@@ -513,20 +615,269 @@ private struct AppleConversation: View {
       }
     }.padding().navigationTitle(view.name ?? String(localized: "Invitation"))
       .onChange(of: view.ready, initial: true) { _, ready in
-        if ready, let k = model.draftTopic(id) {
-          if k == "new" { adding = true }
-          else if topics[k] != nil { topic = k }
+        if ready {
+          if let k = model.draftTopic(id) {
+            if k == "new" { adding = true } else if topics[k] != nil { topic = k }
+          } else {
+            topic = model.unread(id).last?.topic ?? "main"
+          }
         }
       }
       .toolbar {
-        Button {
-          remove = true
-        } label: {
-          Image(systemName: "trash")
+        if let group { members(group) }
+        if group?.closed != true {
+          Button {
+            remove = true
+          } label: {
+            Label("Remove", systemImage: "trash")
+          }
         }
       }
-      .confirmationDialog("Remove locally?", isPresented: $remove) {
-        Button("Remove", role: .destructive) { model.action { try model.remove(id) } }
+      .confirmationDialog("Remove", isPresented: $remove) {
+        if let group {
+          Button(group.owner == nil ? "Close group" : "Leave group", role: .destructive) {
+            model.action {
+              try model.modify(id) { $0.close() }
+              model.selected = nil
+            }
+          }
+        } else {
+          if view.identity != nil {
+            Button("Block contact", role: .destructive) {
+              model.action { try model.remove(id, block: true) }
+            }
+          }
+          Button("Remove locally?", role: .destructive) { model.action { try model.remove(id) } }
+        }
+      }
+      .alert("Rename for me", isPresented: $rename) {
+        TextField("Topic name", text: $localTitle)
+        Button("Save") { model.rename(id, topic, localTitle) }.disabled(
+          !localTitle.isEmpty && ChatEvent.topicTitle(localTitle) == nil)
+        Button("Cancel", role: .cancel) {}
+      }
+      .fileExporter(
+        isPresented: $exporting, document: exported, contentType: .data, defaultFilename: filename
+      ) { result in
+        if case .failure = result { model.failed = true }
+        exported = nil
       }
   }
 }
+
+private struct AppleDocument: FileDocument {
+  static let readableContentTypes: [UTType] = [.data]
+  let bytes: Data
+  init(bytes: Data) { self.bytes = bytes }
+  init(configuration: ReadConfiguration) throws {
+    guard let data = configuration.file.regularFileContents else { throw DeviceError.invalid }
+    bytes = data
+  }
+  func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+    FileWrapper(regularFileWithContents: bytes)
+  }
+}
+
+@MainActor private struct AppleAttachment: View {
+  @ObservedObject var model: ConnectedModel
+  let id: String
+  let topic: String
+  let title: String
+  @Environment(\.scenePhase) private var phase
+  @State private var importing = false
+  @State private var capturing = false
+  @State private var photo: PhotosPickerItem?
+  @State private var staged: Data?
+  @State private var label = ""
+  @State private var mime = ""
+  @State private var review = false
+  @State private var recorder: AVAudioRecorder?
+  @State private var playback: AVAudioPlayer?
+  @State private var deadline: Task<Void, Never>?
+  @State private var permission: Task<Void, Never>?
+  private func stage(_ data: Data?, name: String, type: String) {
+    guard let data, (1...MediaDescriptor.limit).contains(data.count) else {
+      model.failed = true
+      return
+    }
+    staged = data
+    label = String(name.prefix(96))
+    mime = type
+    review = true
+  }
+  private func stop(_ keep: Bool) {
+    deadline?.cancel()
+    deadline = nil
+    guard let audio = recorder else { return }
+    audio.stop()
+    recorder = nil
+    defer { try? FileManager.default.removeItem(at: audio.url) }
+    #if os(iOS)
+      try? AVAudioSession.sharedInstance().setActive(false)
+    #endif
+    if keep { stage(try? Data(contentsOf: audio.url), name: "Voice.m4a", type: "audio/mp4") }
+  }
+  private func begin() {
+    permission?.cancel()
+    permission = Task {
+      let allowed = await AVCaptureDevice.requestAccess(for: .audio)
+      guard !Task.isCancelled else { return }
+      guard allowed, phase != .background else {
+        model.failed = true
+        return
+      }
+      let url = FileManager.default.temporaryDirectory.appendingPathComponent(
+        UUID().uuidString + ".m4a")
+      do {
+        #if os(iOS)
+          try AVAudioSession.sharedInstance().setCategory(
+            .playAndRecord, mode: .default, options: .defaultToSpeaker)
+          try AVAudioSession.sharedInstance().setActive(true)
+        #endif
+        let audio = try AVAudioRecorder(
+          url: url,
+          settings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 64000,
+          ])
+        recorder = audio
+        guard audio.record(forDuration: 120) else { throw DeviceError.unavailable }
+        deadline = Task {
+          do {
+            try await Task.sleep(for: .seconds(120))
+            stop(true)
+          } catch {}
+        }
+      } catch {
+        stop(false)
+        try? FileManager.default.removeItem(at: url)
+        model.failed = true
+      }
+    }
+  }
+  private func cancel() {
+    permission?.cancel()
+    stop(false)
+    playback?.stop()
+    playback = nil
+    staged = nil
+    review = false
+  }
+  var body: some View {
+    Group {
+      if recorder != nil {
+        Button("Stop") { stop(true) }
+        Button("Discard") { stop(false) }
+      } else {
+        Menu {
+          PhotosPicker(selection: $photo, matching: .images) {
+            Label("Photos", systemImage: "photo")
+          }
+          #if os(iOS)
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+              Button("Take photo") { capturing = true }
+            }
+          #endif
+          Button("Choose file") { importing = true }
+          Button("Voice message") { begin() }
+        } label: {
+          Label("Attach", systemImage: "plus.circle").labelStyle(.iconOnly)
+        }
+      }
+    }
+    .onChange(of: photo) { _, item in
+      guard let item else { return }
+      Task {
+        let data = try? await item.loadTransferable(type: Data.self)
+        let format = item.supportedContentTypes.first ?? .image
+        stage(
+          data, name: "Photo." + (format.preferredFilenameExtension ?? "jpg"),
+          type: format.preferredMIMEType ?? "application/octet-stream")
+        photo = nil
+      }
+    }
+    #if os(iOS)
+      .fullScreenCover(isPresented: $capturing) {
+        StillCamera { data in
+          capturing = false
+          if let data { stage(data, name: "Photo.jpg", type: "image/jpeg") }
+        }.ignoresSafeArea()
+      }
+    #endif
+    .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
+      do {
+        let url = try result.get()
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: MediaDescriptor.limit + 1)
+        stage(
+          data, name: url.lastPathComponent,
+          type: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
+            ?? "application/octet-stream")
+      } catch { model.failed = true }
+    }
+    .sheet(isPresented: $review, onDismiss: cancel) {
+      VStack(spacing: 16) {
+        Text(label)
+        if let staged {
+          Text(ByteCountFormatter.string(fromByteCount: Int64(staged.count), countStyle: .file))
+          if mime.hasPrefix("image/") {
+            #if os(iOS)
+              if let image = UIImage(data: staged) {
+                Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 200)
+              }
+            #else
+              if let image = NSImage(data: staged) {
+                Image(nsImage: image).resizable().scaledToFit().frame(maxHeight: 200)
+              }
+            #endif
+          }
+          if mime.hasPrefix("audio/") {
+            Button("Play") {
+              playback = try? AVAudioPlayer(data: staged)
+              playback?.play()
+            }
+          }
+          Button("Send") {
+            model.action {
+              try await model.attach(id, topic, title, label, mime, staged)
+              review = false
+            }
+          }.disabled(model.busy).buttonStyle(.borderedProminent)
+          if model.failed { Text("Check the service and try again.") }
+        }
+        Button("Discard") { review = false }
+      }.padding().frame(minWidth: 300, minHeight: 260)
+    }
+    .onChange(of: phase) { _, value in if value == .background { cancel() } }
+    .onDisappear { cancel() }
+  }
+}
+#if os(iOS)
+  private struct StillCamera: UIViewControllerRepresentable {
+    let finish: (Data?) -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(finish) }
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+      let picker = UIImagePickerController()
+      picker.sourceType = .camera
+      picker.delegate = context.coordinator
+      return picker
+    }
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate,
+      UINavigationControllerDelegate
+    {
+      let finish: (Data?) -> Void
+      init(_ finish: @escaping (Data?) -> Void) { self.finish = finish }
+      func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { finish(nil) }
+      func imagePickerController(
+        _ picker: UIImagePickerController,
+        didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+      ) {
+        finish((info[.originalImage] as? UIImage)?.jpegData(compressionQuality: 0.87))
+      }
+    }
+  }
+#endif

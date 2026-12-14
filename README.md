@@ -1,4 +1,4 @@
-# Sprigs · 0.3.5 alpha
+# Sprigs · 0.3.6 alpha
 
 Select a person or group to resume your last draft, jump to the newest unread message or open **Main**, in that order. Each **topic** has its own history, draft and unread count. The project is organized for one Git repository with independent app, relay and firmware builds.
 
@@ -7,6 +7,8 @@ Select a person or group to resume your last draft, jump to the newest unread me
 ![The connected web client showing a test group and separate topics](docs/screens/connected.png)
 
 ## Start here
+
+- [First-user checklist and hardware roadmap](docs/MVP.md) · [Updated user guide](docs/CONNECTED.md) · [Verification](docs/TESTING.md)
 
 - [What changed in 0.3.5 and how to upgrade](docs/REFACTORING.md) · Upgrade the Go relay before the clients. The owner and returning member both need current group support for a new invitation.
 
@@ -74,7 +76,7 @@ With the prerequisites above, run `bash scripts/relay-lab.sh android` for two in
 | Shared Kotlin | Same scenarios verified on the JVM and Kotlin/JS |
 | Browser | Web Crypto inbox, independent profiles, groups, topics, attachments and one optional Android topic link. A separate offline Kotlin demo remains |
 | Android | Keystore-backed profiles, multiple services, topics, owner-forwarded groups, media, transfer, silent hidden chats and optional periodic alerts. Hardware checks pending |
-| iOS and macOS | Connected SwiftUI direct chats and topics. Swift transport tested against Kotlin and Chromium on Linux. Xcode builds and Apple platform tests pending |
+| iOS and macOS | SwiftUI direct chats, groups, media and app lock. Swift model and transport tested on Linux. Xcode builds and Apple platform tests pending |
 | Windows and Linux | Use the connected browser. Native desktop clients deferred |
 | Go relay | Managed enrollment, sponsorship, operator UI, optional OIDC, SMTP, TLS and opaque file storage. Linux container tested, cross-builds produced |
 | ESP32-P4 | ESP-IDF queue component tested on Linux. Firmware, storage and radio integration pending |

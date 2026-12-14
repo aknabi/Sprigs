@@ -108,3 +108,7 @@ The table includes risks from earlier sample and diagnostic clients. The managed
 - The offline demo uses escaped user strings, self-hosted scripts, a restrictive content security policy, blocked script network connections and no message persistence. Browser tests treat user markup as text. Avoid putting private content in the demo under any circumstances.
 
 **Before a pilot** record responsible reviewers for each blocker, preserve evidence and rerun the suite on the exact candidate build. Commission outside review before allowing private inboxes.
+
+## Apple application changes in 0.3.6
+
+The optional app lock uses LocalAuthentication device-owner policy, including the system credential fallback. On cold start with app lock enabled, the UI asks for authentication before creating the model. Backgrounding closes the UI session. The preference is in UserDefaults, the running model can retain keys in memory and the Keychain file key remains accessible while the device is unlocked. This is a UI gate, without per-operation biometric key release. Apple local deletion hides an item from the projection. Earlier encrypted event-log entries can retain bodies and file keys. A group owner authenticates and forwards member events using existing approved connections. Members trust that owner to relay names, roster and text faithfully. Apple group events never create direct contacts.

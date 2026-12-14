@@ -1,6 +1,7 @@
 import Foundation
 
 func checkRules(_ path: String) throws {
+  try checkGroups()
   struct Example: Decodable { let input, expected: String }
   let examples = try JSONDecoder().decode(
     [Example].self, from: Data(contentsOf: URL(fileURLWithPath: path)))
@@ -37,3 +38,40 @@ func checkRules(_ path: String) throws {
     throw DeviceError.invalid
   }
 }
+
+func checkGroups() throws {
+  var group = AppleGroup(
+    id: UUID().uuidString.lowercased(), name: "Book club", owner: nil, me: "owner", joined: true)
+  let alex = UUID().uuidString
+  let hans = UUID().uuidString
+  try group.invite(alex, name: "Alex")
+  try group.invite(hans, name: "Hans")
+  func receive(_ event: ChatEvent, _ sender: String) {
+    group.receive(event, from: sender, name: sender == alex ? "Alex" : "Hans", display: "Pat")
+  }
+  var event = ChatEvent(group: group.id, body: "test", author: hans)
+  receive(event, alex)
+  guard group.lines.isEmpty else { throw DeviceError.invalid }
+  for id in [alex, hans] { receive(ChatEvent(type: "join", group: group.id), id) }
+  receive(event, alex)
+  guard group.lines.first?.author == alex, group.outbox.last?.to == hans else {
+    throw DeviceError.invalid
+  }
+  event.type = "recall"
+  receive(event, hans)
+  guard group.lines.first?.body == "test" else { throw DeviceError.invalid }
+  receive(event, alex)
+  guard group.lines.first?.body == "" else { throw DeviceError.invalid }
+  group.expel(alex, display: "Pat")
+  try group.invite(alex, name: "Alex")
+  receive(ChatEvent(type: "join", group: group.id), alex)
+  guard group.members.last?.active == false else { throw DeviceError.invalid }
+  receive(ChatEvent(type: "join", group: group.id, generation: 1), alex)
+  guard group.members.last?.active == true else { throw DeviceError.invalid }
+}
+
+#if !canImport(Combine)
+  // The host executable runs the model without a UI or an observation runtime.
+  protocol ObservableObject: AnyObject {}
+  @propertyWrapper struct Published<Value> { var wrappedValue: Value }
+#endif

@@ -11,6 +11,8 @@ struct ChatEvent: Codable, Sendable {
   var writer = ""
   var replyTo = ""
   var members = [Participant]()
+  var file: MediaDescriptor?
+  var generation: Int?
   struct Participant: Codable, Sendable {
     var id: String
     var name: String
@@ -33,16 +35,22 @@ struct ChatEvent: Codable, Sendable {
       event.title = label
     }
     let data = try JSONEncoder().encode(event)
-    guard data.count <= 14000, body.utf8.count <= 12000 else { throw DeviceError.invalid }
+    guard file?.valid != false, data.count <= 14000, body.utf8.count <= 12000 else {
+      throw DeviceError.invalid
+    }
     return String(decoding: data, as: UTF8.self)
   }
 }
-struct Line: Identifiable, Sendable {
+struct Line: Identifiable, Sendable, Codable {
   let id: String
   var topic: String
   var title: String
   var body: String
   let outgoing: Bool
+  var file: MediaDescriptor?
+  var replyTo = ""
+  var author = ""
+  var writer = ""
 }
 // Persist the original array only. Replay once when opening a profile and
 // incrementally update the projection as each envelope is recorded.
@@ -65,11 +73,12 @@ struct DirectHistory: Codable, Sendable {
 
   private mutating func project(_ message: PeerText) {
     guard let e = try? JSONDecoder().decode(ChatEvent.self, from: Data(message.body.utf8)),
-      e.group.isEmpty, UUID(uuidString: e.id) != nil
+      e.group.isEmpty, e.file?.valid != false, UUID(uuidString: e.id) != nil
     else { return }
     if e.type == "recall" {
       guard let i = positions[e.id], lines[i].outgoing == message.outgoing else { return }
       lines[i].body = ""
+      lines[i].file = nil
       return
     }
     let title: String
@@ -92,7 +101,9 @@ struct DirectHistory: Codable, Sendable {
     {
       positions[e.id] = lines.count
       lines.append(
-        Line(id: e.id, topic: e.topic, title: title, body: e.body, outgoing: message.outgoing))
+        Line(
+          id: e.id, topic: e.topic, title: title, body: e.body, outgoing: message.outgoing,
+          file: e.file, replyTo: e.replyTo))
     }
   }
 }

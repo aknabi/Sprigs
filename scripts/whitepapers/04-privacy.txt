@@ -16,7 +16,7 @@ Notification or badge|Excluded|Excluded
 Periodic Android checks can run roughly every fifteen minutes or later for the selected profile. Android schedules the work and launcher behavior varies. A generic count is still a disclosure if its value changes because of a hidden event. Do not rely on an immediate push or a specific badge layout.
 
 The limits of an empty screen
-An alternate PIN changes what the interface displays. It cannot guarantee concealment under coercion or forensic inspection. A relay can observe activity. Another participant can keep copies. A downloaded file, device backup or earlier alert can exist beyond the current app view.
+Android encrypts hidden history with a separate PIN-protected key. Older profiles migrate on first real unlock. Metadata and unsent events remain in the outer vault. An alternate PIN opens an empty view. It cannot guarantee concealment under coercion or forensic inspection. A relay can observe activity. Another participant can keep copies. A downloaded file, device backup or earlier alert can exist beyond the current app view.
 Check ordinary use|Create a visible draft, then receive a hidden message. Compare the inbox, unread total, search, most recent destination, task switcher and notification history with an unchanged control profile.
 Check a linked browser|Hide the linked topic or a participating contact. Stop forwarding and clear pending linked events. Treat copies already delivered or visible on an offline device as potentially retained.
 Check recovery|A deliberate Android transfer currently includes hidden history. Keep its file and recovery key separate. General device synchronization should exclude hidden material by default and require an independent review.

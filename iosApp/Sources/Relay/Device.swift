@@ -187,3 +187,70 @@ actor DeviceAccess {
     return value
   }
 }
+
+struct MediaDescriptor: Codable, Sendable {
+  static let limit = 8 * 1024 * 1024
+  let hash: String
+  let key: String
+  let type: String
+  let size: Int
+  var valid: Bool {
+    (1...Self.limit).contains(size) && hash.utf8.count == 64
+      && hash.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+      && key.utf8.count == 43 && Data(base64URL: key)?.base64URL == key && type.utf8.count <= 120
+      && type.wholeMatch(of: try! Regex("[A-Za-z0-9._+-]+/[A-Za-z0-9._+-]+")) != nil
+  }
+  static func digest(_ data: Data) -> String {
+    SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+  }
+}
+
+extension DeviceAccess {
+  private func media(_ descriptor: MediaDescriptor, uploading: Data? = nil) async throws -> Data {
+    guard descriptor.valid, let url = URL(string: profile.origin + "/v3/media/" + descriptor.hash)
+    else { throw DeviceError.invalid }
+    var request = URLRequest(url: url, timeoutInterval: 25)
+    request.httpMethod = uploading == nil ? "GET" : "PUT"
+    request.setValue(try await session(), forHTTPHeaderField: "X-Device")
+    request.httpBody = uploading
+    let limit = uploading == nil ? descriptor.size + 28 : 1024
+    #if os(Linux)
+      let (data, reply) = try await network.data(for: request)
+    #else
+      let (stream, reply) = try await network.bytes(for: request)
+      var data = Data()
+      for try await byte in stream {
+        guard data.count < limit else { throw DeviceError.invalid }
+        data.append(byte)
+      }
+    #endif
+    guard let status = (reply as? HTTPURLResponse)?.statusCode, data.count <= limit else {
+      throw DeviceError.invalid
+    }
+    if status == 401 { invalidate() }
+    guard (200...204).contains(status) else { throw DeviceError.unavailable }
+    return data
+  }
+
+  func upload(_ bytes: Data, type: String) async throws -> MediaDescriptor {
+    let key = SymmetricKey(size: .bits256)
+    guard (1...MediaDescriptor.limit).contains(bytes.count),
+      let data = try AES.GCM.seal(bytes, using: key, authenticating: Data(type.utf8)).combined
+    else { throw DeviceError.invalid }
+    let descriptor = MediaDescriptor(
+      hash: MediaDescriptor.digest(data), key: key.withUnsafeBytes { Data($0).base64URL },
+      type: type, size: bytes.count)
+    _ = try await media(descriptor, uploading: data)
+    return descriptor
+  }
+
+  func download(_ descriptor: MediaDescriptor) async throws -> Data {
+    let data = try await media(descriptor)
+    guard data.count == descriptor.size + 28, MediaDescriptor.digest(data) == descriptor.hash,
+      let secret = Data(base64URL: descriptor.key), secret.count == 32
+    else { throw DeviceError.invalid }
+    return try AES.GCM.open(
+      AES.GCM.SealedBox(combined: data), using: SymmetricKey(data: secret),
+      authenticating: Data(descriptor.type.utf8))
+  }
+}
