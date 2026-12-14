@@ -1,4 +1,4 @@
-# Sprigs 0.3.5 · Getting started
+# Sprigs 0.3.6 · Getting started
 
 **14 December 2026 · Test build**
 
@@ -7,6 +7,8 @@ Use invented names, messages, PINs and files. The encryption protocol is experim
 ## First use
 
 On Android, create a local profile with a display name. Builds can include a delivery service address. The development APK uses the local test service by default. On a separate phone, select **Use a private service** or open **Delivery services** under your initials. On an invitation-only service, enter the operator’s ticket before asking another person to connect. You can use an existing domain for your service. See the [hosting guide](APP-REVIEW.md) for build settings.
+
+On two Android devices, use **Reconnect securely** in an existing contact’s details to renew an eligible connection on the selected service. Both people must enter through that control and compare fresh safety codes. The [continuity guide](CONTINUITY.md) explains how to change services when the old one is gone, including restrictions for active groups and pending messages.
 
 ## Start with two people
 

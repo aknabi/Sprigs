@@ -290,6 +290,7 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
             }
         }
     if (chat.closed) Small(stringResource(R.string.closed), Modifier.padding(12.dp))
+    else if (chat.replacing) Small(stringResource(R.string.renew_wait), Modifier.padding(12.dp))
     else if (chat.deliveryPaused)
         Small(stringResource(R.string.service_paused), Modifier.padding(12.dp))
     else

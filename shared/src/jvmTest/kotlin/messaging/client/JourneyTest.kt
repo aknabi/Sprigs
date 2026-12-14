@@ -337,4 +337,81 @@ class JourneyTest {
         assertFails { owner.archiveTopic(a, t, true) }
         assertFails { owner.archiveTopic(a, MAIN, true) }
     }
+
+    @Test
+    fun replaceSessionAfterShutdownPreservesHistoryAndRejectsADifferentKey() = scenario {
+        val (a, h) = pair(owner, hans)
+        val oldSafety = owner.groupView(a).safety
+        val topic = owner.send(a, MAIN, "History", "Travel")
+        syncAll()
+        owner.attach(a, topic, "prior.bin", "application/octet-stream", random(16))
+        syncAll()
+        val file = owner.groupView(a).topic(topic).posts.last().id
+        owner.draft(a, topic, "Continue here")
+        owner.setPin("803293")
+        owner.hide(a, topic)
+        TestRelay().use { next ->
+            next.ready()
+            server.stop()
+            for (client in listOf(owner, hans, alex)) {
+                client.pauseRelay(server.origin, true)
+                client.enroll(next.origin, "open")
+                client.selectRelay(next.origin)
+            }
+            owner.reconnect(a)
+            alex.connect(owner.view().requests.single().invite!!)
+            syncAll()
+            assertTrue(owner.view().requests.isEmpty())
+            assertFalse(owner.groupView(a).replacing)
+            assertEquals(oldSafety, owner.groupView(a).safety)
+            val x = owner.reconnect(a)
+            val y = hans.reconnect(h, owner.view().requests.single().invite!!)
+            syncAll()
+            assertEquals(
+                owner.view().requests.single().fingerprint,
+                hans.view().requests.single().fingerprint,
+            )
+            assertTrue(owner.groupView(a).replacing)
+            assertFails { owner.send(a, MAIN, "Too early") }
+            owner.approve(x)
+            syncAll()
+            assertEquals(server.origin, owner.groupView(a).origin)
+            reopen()
+            hans.approve(y)
+            syncAll()
+            assertNotEquals(oldSafety, owner.groupView(a).safety)
+            assertEquals(next.origin, owner.groupView(a).origin)
+            assertEquals(owner.groupView(a).safety, hans.groupView(h).safety)
+            hans.send(h, topic, "We are back")
+            syncAll()
+            assertEquals(0, owner.groupView(a).unread)
+            assertTrue(owner.unlock("803293"))
+            val t = owner.groupView(a).topic(topic)
+            assertEquals("Continue here", t.draft)
+            assertEquals(listOf("History", "prior.bin", "We are back"), t.posts.map { it.text })
+            assertFailsWith<RelayPaused> { owner.download(a, topic, file) }
+            owner.lock()
+            assertFalse(next.spool().contains("History"))
+        }
+    }
+
+    @Test
+    fun sameServiceRenewalChangesTheSessionWithoutReplacingThePerson() = scenario {
+        val (a, h) = pair(owner, hans)
+        val old = owner.groupView(a).safety
+        owner.send(a, MAIN, "Queued")
+        assertFails { owner.reconnect(a) }
+        syncAll()
+        val x = owner.reconnect(a)
+        val y = hans.reconnect(h, owner.view().requests.single().invite!!)
+        syncAll()
+        owner.approve(x)
+        hans.approve(y)
+        syncAll()
+        assertNotEquals(old, owner.groupView(a).safety)
+        assertEquals("Queued", hans.posts(h).single().text)
+        owner.send(a, MAIN, "Fresh")
+        syncAll()
+        assertEquals("Fresh", hans.posts(h).last().text)
+    }
 }

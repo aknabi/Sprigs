@@ -1,7 +1,7 @@
 If the original relay disappears
 Failure test and proposal
 A service can go dark, or its domain can come back under a different owner. A resilient messenger must handle both events without giving the new owner a trusted role.
-Alex uses an original service for one conversation and a community service for another. When the original stops, the community still has its own keys, mailboxes and operator. This is independence between services. Continuing the very same conversation across a failure requires a second authorized route before the outage.
+Alex uses an original service for one conversation and a community service for another. When the original stops, the community still has its own keys, mailboxes and operator. This is independence between services. Android can manually reconnect eligible direct conversations with fresh mutual approval. Automatic failover still needs an authorized second route.
 The solid route through the community service survived the test. The dashed alternate for the original conversation illustrates the next protocol step.
 A second hostname on the same backend is a weak backup. Check the operator, DNS, authentication, power, storage and network behind each route.
 

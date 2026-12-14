@@ -142,6 +142,7 @@ class Post(
     val replyTo: String = "",
     var file: Attachment? = null,
     internal var sealedBody: String? = null,
+    internal var originalRelay: String? = null,
 )
 
 class Topic(val id: String = MAIN, var title: String = "") {
@@ -172,6 +173,8 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
     @Transient var deliveryOffline = false
     @Transient var safety = ""
     @Transient var canLink = false
+    @Transient var replacing = false
+    @Transient var renewalDue = false
     @Transient var linkedLabel = ""
     var joined = true
     var closed = false
@@ -216,6 +219,8 @@ class Request(
     val expires: Long,
     val deliveryPaused: Boolean = false,
     val deliveryOffline: Boolean = false,
+    val replaces: String? = null,
+    val route: String = "",
 )
 
 class InboxView(
@@ -283,7 +288,8 @@ internal class Contact {
     var offer = ""
     var offerUntil = 0L
     var grant: TopicGrant? = null
-    val id = id()
+    var replaces: String? = null
+    var id = id()
     var setup = ""
     var origin = ""
     var state: Checkpoint? = null

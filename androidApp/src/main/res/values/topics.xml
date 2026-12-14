@@ -6,4 +6,9 @@
     <string name="archived_topic">Archived</string>
     <string name="clear_history">Clear this topic for me</string>
     <string name="clear_hint">Remove all messages and the draft on this device? Other people keep their copies. This cannot be undone.</string>
+    <string name="renew_connection">Reconnect securely</string>
+    <string name="renew_hint">Both people must select this service and use Reconnect securely. Leave the field blank to invite or enter their new code. Compare the new safety codes. History stays on this device. Finish pending sends and disconnect browser links first. Shared group routes cannot be replaced yet.</string>
+    <string name="renew_code">New invitation code</string>
+    <string name="renew_wait">Reconnection in progress. Open details to review or cancel.</string>
+    <string name="session_limit">This session is nearing its message limit. Reconnect soon.</string>
 </resources>

@@ -43,3 +43,7 @@ An owner invites approved contacts and records their individual acceptance, up t
 ## Release boundary
 
 Android supports multiple delivery services and a separate Work profile. Each established conversation stays on its original service. There is no hosted public fallback, global account or automatic cross-relay migration. The offline device archive and background delivery checks are experimental. See [security review](../docs/SECURITY.md) and [test instructions](../docs/ENGINEERING.md#android).
+
+## Manual direct renewal in Android 0.3.6
+
+At 15,000 accepted packets the details screen warns of the 16,384 limit. Both parties explicitly start a new invitation on the selected route. A staged connection references the existing contact and suspends the old channel. Check the signed profile against the previous public key before allowing approval. Only after both approvals can the new setup, key agreement and replay ledger replace the old transport. Preserve the local chat ID, topic IDs, hidden state, drafts and history. Earlier files retain their original source service. Reject pending sends, active browser links and dependencies on group delivery. Cancellation discards staging. This cannot retrieve unread packets from a lost service, recover a lost identity or guarantee simultaneous cutover during a network failure.

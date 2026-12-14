@@ -127,6 +127,10 @@ internal fun RequestScreen(vm: ClientModel, state: InboxView) {
         return
     }
     ScrollForm {
+        if (req.replaces != null) {
+            Small(stringResource(R.string.renew_connection))
+            Small(req.route)
+        }
         if (req.name.isNotBlank()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -202,7 +206,12 @@ internal fun RequestScreen(vm: ClientModel, state: InboxView) {
             else -> Small(stringResource(R.string.waiting_invite))
         }
         if (req.deliveryOffline) Small(stringResource(R.string.offline))
-        if (!req.deliveryPaused && req.name.isNotEmpty() && req.phase != Phase.CLOSED)
+        if (
+            req.replaces == null &&
+                !req.deliveryPaused &&
+                req.name.isNotEmpty() &&
+                req.phase != Phase.CLOSED
+        )
             TextButton(onClick = { vm.popup = Popup.BLOCK }) {
                 Text(stringResource(R.string.block), color = MaterialTheme.colorScheme.error)
             }

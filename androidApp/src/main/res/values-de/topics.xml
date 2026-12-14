@@ -6,4 +6,9 @@
     <string name="archived_topic">Archiviert</string>
     <string name="clear_history">Verlauf für mich löschen</string>
     <string name="clear_hint">Alle Nachrichten und den Entwurf auf diesem Gerät löschen? Andere behalten ihre Kopien. Dies lässt sich nicht rückgängig machen.</string>
+    <string name="renew_connection">Sicher neu verbinden</string>
+    <string name="renew_hint">Beide wählen diesen Dienst und „Sicher neu verbinden“. Für eine Einladung leer lassen oder den neuen Code eingeben. Sicherheitscodes vergleichen. Der Verlauf bleibt auf dem Gerät. Senden abschließen und Browser trennen. Gemeinsame Gruppen werden noch nicht unterstützt.</string>
+    <string name="renew_code">Neuer Einladungscode</string>
+    <string name="renew_wait">Neue Verbindung in Arbeit. In den Details prüfen oder abbrechen.</string>
+    <string name="session_limit">Diese Verbindung erreicht bald das Nachrichtenlimit. Bitte neu verbinden.</string>
 </resources>

@@ -257,6 +257,17 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
         ) {
             notice = next.newAlertSince(previous, selection, branch) ?: notice
         }
+        val renewal = previous?.requests?.find { it.id == selection }?.replaces
+        if (page == Page.REQUEST && renewal != null && next.requests.none { it.id == selection }) {
+            val chat = next.chats.firstOrNull { it.id == renewal }
+            if (
+                chat != null &&
+                    previous.requests.first { it.id == selection }.fingerprint == chat.safety
+            )
+                open(chat)
+            else home()
+            return
+        }
         if (page == Page.REQUEST && next.chats.any { it.id == selection && !it.closed })
             open(current!!)
     }

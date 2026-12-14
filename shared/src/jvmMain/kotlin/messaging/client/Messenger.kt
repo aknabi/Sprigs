@@ -189,7 +189,8 @@ class Messenger(
         c.joined &&
             !c.closed &&
             (if (!c.group) contact(c.id).phase == Phase.CONNECTED
-            else c.owner || contact(c.host).phase == Phase.CONNECTED)
+            else c.owner || contact(c.host).phase == Phase.CONNECTED) &&
+            (c.group || replacement(c.id) == null)
 
     private fun requireNormal() = check(access == Access.NORMAL)
 
@@ -219,6 +220,8 @@ class Messenger(
                         if (!c.group) {
                             val peer = contact(c.id)
                             it.safety = peer.state?.fingerprint.orEmpty()
+                            it.replacing = replacement(c.id) != null
+                            it.renewalDue = (peer.state?.accepted?.size ?: 0) >= 15000
                             if (access == Access.NORMAL && !c.closed) {
                                 it.canLink = peer.offerUntil > now() && peer.offer.isNotBlank()
                                 val grant = peer.grant
@@ -255,6 +258,8 @@ class Messenger(
                             c.expires,
                             route(c.origin).paused,
                             c.origin in unavailable,
+                            c.replaces,
+                            c.origin,
                         )
                     }
         return InboxView(
@@ -389,12 +394,59 @@ class Messenger(
 
     fun connect(code: String): String = add(cleanCode(code), false)
 
-    private fun add(code: String, creating: Boolean): String {
+    private fun replacement(id: String) =
+        db.contacts.firstOrNull { !it.removed && it.replaces == id && it.phase != Phase.CLOSED }
+
+    private fun canReplace(old: Contact): Boolean {
+        if (
+            old.phase != Phase.CONNECTED ||
+                old.identityKey.isBlank() ||
+                old.state?.pending != null ||
+                old.queue.isNotEmpty()
+        )
+            return false
+        if (db.chats.none { it.id == old.id && !it.hidden && !it.closed }) return false
+        if (db.contacts.any { it.grant?.chat == old.id || (it.id == old.id && it.grant != null) })
+            return false
+        return db.chats.none {
+            it.group && !it.closed && (it.host == old.id || it.members.any { m -> m.id == old.id })
+        }
+    }
+
+    /** Explicitly replace one direct session. The old service need not respond or even exist. */
+    fun reconnect(id: String, code: String? = null): String {
+        requireNormal()
+        check(canReplace(contact(id)) && replacement(id) == null)
+        val invitation = if (code == null) inviteCode() else cleanCode(code)
+        return add(invitation, code == null, id)
+    }
+
+    private fun activateReplacement(fresh: Contact, old: Contact) {
+        val history = chat(old.id)
+        if (old.origin != fresh.origin) {
+            // A historical attachment must never send a hash or a device credential to a new host.
+            for (topic in history.topics) for (post in topic.posts) {
+                if (post.originalRelay == null) post.originalRelay = old.origin
+            }
+        }
+        val stagedId = fresh.id
+        fresh.id = old.id
+        fresh.replaces = null
+        old.id = stagedId
+        old.removed = true
+        forget(old)
+        old.setup = ""
+        old.person = ""
+        old.identityKey = ""
+    }
+
+    private fun add(code: String, creating: Boolean, replaces: String? = null): String {
         requireNormal()
         check(db.name.isNotBlank())
         val relay = route(db.primaryRelay)
         val setup = relay.pair(db, code, if (creating) "invite" else "join")
         val id = install(setup, if (creating) code else "", now() + 15 * 60 * 1000)
+        contact(id).replaces = replaces
         commit()
         return id
     }
@@ -418,11 +470,16 @@ class Messenger(
         val c = contact(id)
         route(c.origin).requireEnabled()
         check(c.phase == Phase.VERIFY && c.state?.fingerprint != null)
+        c.replaces?.let { target ->
+            val old = contact(target)
+            check(canReplace(old) && old.identityKey == c.identityKey)
+        }
         c.approving = true
         commit()
     }
 
     private fun withdraw(c: Contact) {
+        replacement(c.id)?.let { withdraw(it) }
         stopLinks(c.id)
         c.removed = true
         c.queue.clear()
@@ -481,11 +538,18 @@ class Messenger(
         }
         val (key, label) = checked
         val who = digest(decode(key))
+        val old = c.replaces?.let { target -> contact(target) }
+        if (old != null && (!canReplace(old) || old.identityKey != key)) {
+            withdraw(c)
+            return
+        }
         if (
             who == identity ||
                 (c.identityKey.isNotEmpty() && c.identityKey != key) ||
                 db.contacts.any {
                     it !== c &&
+                        it !== old &&
+                        it.replaces != c.id &&
                         it.person == who &&
                         (it.blocked || (!it.removed && it.phase != Phase.CLOSED))
                 }
@@ -498,6 +562,7 @@ class Messenger(
         c.person = who
         c.name = label
         if (c.phase == Phase.CONNECTED) {
+            if (old != null) activateReplacement(c, old)
             val chat =
                 db.chats.find { it.id == c.id } ?: Chat(c.id, label).also { db.chats.add(it) }
             chat.name = label
@@ -520,7 +585,7 @@ class Messenger(
         val failed = mutableSetOf<String>()
         // Give working services a turn before retrying previously unreachable ones.
         for (c in db.contacts.sortedBy { it.origin in unavailable }) {
-            if (c.state == null || c.state?.ended == true) continue
+            if (c.state == null || c.state?.ended == true || replacement(c.id) != null) continue
             val relay = route(c.origin)
             if (relay.paused) continue
             if (relay.deferred()) {
@@ -631,7 +696,11 @@ class Messenger(
         val people = recipients.map { contact(it) }
         g.origin = people.map { it.origin }.distinct().single()
         route(g.origin).requireEnabled()
-        check(people.all { it.phase == Phase.CONNECTED && !chat(it.id).hidden })
+        check(
+            people.all {
+                it.phase == Phase.CONNECTED && !chat(it.id).hidden && replacement(it.id) == null
+            }
+        )
         db.chats.add(g)
         people.forEach { groups.invite(g, it) }
         commit()
@@ -642,6 +711,7 @@ class Messenger(
         requireNormal()
         check(!chat(group).hidden && !chat(person).hidden)
         route(chat(group).origin).requireEnabled()
+        check(replacement(person) == null)
         groups.invite(chat(group), contact(person))
         commit()
     }
@@ -740,8 +810,10 @@ class Messenger(
         val c = chat(chat)
         val t = c.topic(topic)
         check(visible(c, t))
-        val relay = route(c.origin)
-        return t.posts.first { it.id == id && !it.recalled }.file!!.download(relay, relay.token(db))
+        val post = t.posts.first { it.id == id && !it.recalled }
+        val relay = route(post.originalRelay ?: c.origin)
+        relay.requireEnabled()
+        return post.file!!.download(relay, relay.token(db))
     }
 
     fun send(chat: String, topic: String, body: String, newTitle: String? = null): String =
@@ -832,6 +904,7 @@ class Messenger(
     // message history, file keys, other topics or a capability to choose a recipient.
     fun linkTopic(browser: String, target: String, topic: String, code: String) {
         requireNormal()
+        check(replacement(browser) == null && replacement(target) == null)
         val p = contact(browser)
         route(p.origin).requireEnabled()
         check(p.offerUntil > now() && validCode(code) && p.offer == code && p.grant == null)
@@ -1076,7 +1149,10 @@ class Messenger(
         val c = chat(chat)
         if (topic == null) {
             check(c.hidden == (access == Access.HIDDEN))
-            if (!c.hidden) stopLinks(c.id)
+            if (!c.hidden) {
+                replacement(c.id)?.let { withdraw(it) }
+                stopLinks(c.id)
+            }
             c.hidden = !c.hidden
         } else {
             val t = c.topic(topic)

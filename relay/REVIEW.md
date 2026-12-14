@@ -20,7 +20,7 @@ The browser checks used the actual embedded UI and a disposable Go process. They
 
 ## What still needs work
 
-1. **Before company use**, add individual operator accounts, scoped permissions, MFA, secret rotation and an external audit trail. The current credential grants all operator rights. Removing a user at an identity provider does not expire their admitted devices. Revoke each affected key in Sprigs.
+1. **Before company use**, verify the new named owner, registrar and viewer credentials behind MFA. Test secret rotation and integrate an external audit trail. The default single-operator credential grants all operator rights. Removing a user at an identity provider does not expire their admitted devices. Revoke each affected key in Sprigs.
 2. **Before depending on it for delivery**, add monitored backups, storage alerts, transactional persistence, per-member abuse controls and a way to reclaim disconnected pairs between still-active keys. The current system uses one writer. The System page cannot report host free disk space or prove that a recipient saw a message.
 3. **Before public deployment**, validate each live identity provider and mail route, review the security of the client and protocol independently, and test the operator workflows on physical mobile browsers. The mail tests used local substitutes. The Mac and ARM binaries were cross-built on Linux.
 

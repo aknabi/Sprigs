@@ -75,6 +75,7 @@ internal fun Details(vm: ClientModel, state: InboxView) {
                 SafetyCode(c.safety)
             }
             if (!vm.hidden) {
+                if (!c.closed) Renewal(vm, state, c)
                 BrowserLink(vm, state, c)
                 if (!c.closed && !c.deliveryPaused)
                     Option(R.string.sponsor) {
@@ -397,4 +398,60 @@ private fun TopicOptions(vm: ClientModel, c: Chat, t: Topic) {
             },
         )
     }
+}
+
+@Composable
+private fun Renewal(vm: ClientModel, state: InboxView, c: Chat) {
+    val relay = state.relays.firstOrNull { it.selected } ?: return
+    var show by remember(c.id) { mutableStateOf(false) }
+    var code by remember(c.id) { mutableStateOf("") }
+    val pending = state.requests.firstOrNull { it.replaces == c.id }
+    if (c.renewalDue) Small(stringResource(R.string.session_limit))
+    Option(R.string.renew_connection) {
+        if (pending != null) {
+            vm.selection = pending.id
+            vm.page(Page.REQUEST)
+        } else show = true
+    }
+    fun begin(input: String?) {
+        var next = ""
+        vm.runAction({ next = reconnect(c.id, input) }) {
+            vm.selection = next
+            vm.page(Page.REQUEST)
+        }
+    }
+    if (show)
+        AlertDialog(
+            onDismissRequest = { show = false },
+            title = { Text(stringResource(R.string.renew_connection)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(relay.origin)
+                    Small(stringResource(R.string.renew_hint))
+                    OutlinedTextField(
+                        code,
+                        { code = it.take(256) },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.renew_code)) },
+                    )
+                    ErrorLine(vm)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    { begin(code.takeIf { it.isNotBlank() }) },
+                    enabled =
+                        !vm.busy && !relay.paused && (code.isBlank() || validCode(cleanCode(code))),
+                ) {
+                    Text(
+                        stringResource(
+                            if (code.isBlank()) R.string.invite else R.string.renew_connection
+                        )
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton({ show = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
 }
