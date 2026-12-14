@@ -234,6 +234,9 @@ func TestSingleReplySurvivesRetryAndRestart(t *testing.T) {
 	if d.prepare(first, first.Account) != 409 {
 		t.Fatal("reopened spent reply")
 	}
+	if code, _ := d.action(nil, nameRequest{Action: "send", Note: first}, first.Account); code != 409 {
+		t.Fatal("local retry accepted after the route was consumed")
+	}
 	if d.receive(reply) != 200 || len(d.inbox.Notes) != 1 {
 		t.Fatal("dismissed reply returned")
 	}

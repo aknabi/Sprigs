@@ -138,8 +138,11 @@ func (d *nameDirectory) receive(n introduction) int {
 func (d *nameDirectory) deliver(n introduction, local bool) int {
 	key := n.Sender + "/" + n.ID
 	if d.inbox.Seen[key] > d.now() {
-		if local && n.Kind != "reply" && d.inbox.Replies[n.ID].Digest != hash([]byte(n.message())) {
-			return 409
+		if local && n.Kind != "reply" {
+			prior := d.inbox.Replies[n.ID]
+			if prior.Consumed || prior.Digest != hash([]byte(n.message())) {
+				return 409
+			}
 		}
 		return 200
 	}
