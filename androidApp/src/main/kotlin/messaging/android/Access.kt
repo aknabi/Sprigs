@@ -1,7 +1,7 @@
 package messaging.android
 
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -181,21 +181,26 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                     }) {
                         Text(stringResource(R.string.invite))
                     }
-                } else if (r.selected) Small(stringResource(R.string.default_relay))
-                else if (r.status == "active" || r.origin == "http://127.0.0.1:8789")
-                    TextButton({ vm.runAction({ selectRelay(r.origin) }) }) {
-                        Text(stringResource(R.string.use_relay))
-                    }
-                else
-                    TextButton({
-                        origin = r.origin
-                        adding = true
-                        mode = ""
-                        info = null
-                        result = null
-                    }) {
-                        Text(stringResource(R.string.check_relay))
-                    }
+                } else {
+                    if (r.selected) Small(stringResource(R.string.default_relay))
+                    if (!r.selected && r.status == "active")
+                        TextButton({ vm.runAction({ selectRelay(r.origin) }) }) {
+                            Text(stringResource(R.string.use_relay))
+                        }
+                    else if (r.status != "active")
+                        TextButton({
+                            origin = r.origin
+                            ticket = ""
+                            email = ""
+                            code = ""
+                            adding = true
+                            mode = ""
+                            info = null
+                            result = null
+                        }) {
+                            Text(stringResource(R.string.check_relay))
+                        }
+                }
             }
         }
         if (!sponsor) {
@@ -224,7 +229,9 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                     for (method in
                         relay.methods.orEmpty() +
                             listOf("resume").filter {
-                                state.relays.any { r -> r.origin == origin }
+                                state.relays.any { r ->
+                                    r.origin == origin.trimEnd('/') && r.status != "new"
+                                }
                             }) {
                         val label =
                             when (method) {
@@ -267,8 +274,15 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                         Entry(code, R.string.mail_code) { code = it }
                     }
                     if (mode.startsWith("oidc-")) Entry(code, R.string.provider_code) { code = it }
+                    val ticketRequired =
+                        mode in (relay.ticketMethods ?: listOf("invite", "trusted"))
+                    if (ticketRequired && ticket.isBlank())
+                        Small(stringResource(R.string.ticket_required))
                     if (mode.isNotEmpty())
-                        Primary(R.string.enroll, !vm.busy) {
+                        Primary(
+                            R.string.enroll,
+                            !vm.busy && (!ticketRequired || ticket.isNotBlank()),
+                        ) {
                             val args =
                                 listOf(
                                     origin,
@@ -288,7 +302,7 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                                 }
                                 if (received?.status == "signin")
                                     ctx.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(received!!.url))
+                                        Intent(Intent.ACTION_VIEW, received!!.url.toUri())
                                     )
                             }
                         }

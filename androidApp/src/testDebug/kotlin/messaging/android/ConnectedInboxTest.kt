@@ -1,0 +1,73 @@
+package messaging.android
+
+import android.graphics.Bitmap
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.core.view.drawToBitmap
+import androidx.lifecycle.ViewModelProvider
+import java.io.File
+import messaging.client.*
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "en-w390dp-h844dp-port")
+class ConnectedInboxTest {
+    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun filtersAndUnreadShortcutUseTheConnectedInbox() {
+        val now = System.currentTimeMillis()
+        val hans = Chat("h", "Hans Weber")
+        hans.topic(MAIN).posts.add(Post("m", text = "Hello!", time = now, unread = true))
+        hans.topics.add(Topic("jobs", "Jobs").apply {
+            draft = "Any news?"
+            edited = now
+        })
+        val club = Chat("c", "Book club", group = true)
+        club.topic(MAIN).posts.add(Post("p", writer = "Sam", text = "Chapter four", time = now))
+        val view = InboxView("Alex", listOf(hans, club), emptyList(), false, false, Access.NORMAL, false, 1)
+        val vm = ui.runOnIdle {
+            val model = ViewModelProvider(ui.activity)[ClientModel::class.java]
+            ui.activity.setContent {
+                MaterialTheme(colorScheme = paperColors) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.padding(horizontal = 16.dp)) { Inbox(model, view) }
+                    }
+                }
+            }
+            model
+        }
+        ui.onNodeWithText("Sam · Chapter four").assertIsDisplayed()
+        ui.onNodeWithText("Any news?", substring = true).assertIsDisplayed()
+        val image = ui.runOnIdle { ui.activity.window.decorView.drawToBitmap() }
+        File("build/connected-inbox.png").outputStream().use {
+            image.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        ui.onNodeWithText("Groups").performClick()
+        ui.onNodeWithText("Hans Weber").assertDoesNotExist()
+        ui.onNodeWithText("Book club").assertIsDisplayed()
+        ui.onNodeWithText("Drafts").performClick()
+        ui.onNodeWithText("Book club").assertDoesNotExist()
+        ui.onNodeWithText("Hans Weber").performClick()
+        ui.runOnIdle { assertEquals("jobs", vm.branch) }
+        ui.onNodeWithText("Unread").performClick()
+        ui.onNodeWithContentDescription("Newest unread message").performClick()
+        ui.runOnIdle {
+            assertEquals(MAIN, vm.branch)
+            assertEquals("m", vm.reveal)
+        }
+    }
+}

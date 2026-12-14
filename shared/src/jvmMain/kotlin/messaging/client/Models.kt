@@ -257,6 +257,7 @@ internal class Event(
     val members: List<Member> = emptyList(),
     val replyTo: String = "",
     var file: Attachment? = null,
+    val linkUntil: Long? = null,
 )
 
 internal class TopicGrant(val scope: String, val chat: String, val topic: String, val until: Long)

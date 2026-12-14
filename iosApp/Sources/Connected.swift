@@ -68,12 +68,15 @@ private struct AccountIndex: Codable {
     var id = UUID().uuidString
     let route: String
     var invitation: String?
+    // Optional for profiles written by earlier releases. Saved only in the sealed index.
+    var drafts: [String: String]?
+    var draftOrder: [String]?
   }
 }
 
 @MainActor final class ConnectedModel: ObservableObject {
   private var files: AppleFiles?
-  private var index = AccountIndex()
+  @Published private var index = AccountIndex()
   private var access: DeviceAccess?
   private var peers = [String: RelayPeer]()
   @Published private(set) var views = [String: PeerView]()
@@ -109,6 +112,29 @@ private struct AccountIndex: Codable {
   private func persist() throws {
     guard let files else { throw DeviceError.unavailable }
     try files.write(JSONEncoder().encode(index), id: "index")
+  }
+  func draft(_ id: String, _ topic: String) -> String {
+    index.contacts.first { $0.id == id }?.drafts?[topic] ?? ""
+  }
+  func draftTopic(_ id: String) -> String? {
+    index.contacts.first { $0.id == id }?.draftOrder?.last
+  }
+  func edit(_ id: String, _ topic: String, _ body: String) {
+    guard let i = index.contacts.firstIndex(where: { $0.id == id }) else { return }
+    var entry = index.contacts[i]
+    var drafts = entry.drafts ?? [:]
+    var order = entry.draftOrder ?? []
+    order.removeAll { $0 == topic }
+    if body.isEmpty {
+      drafts.removeValue(forKey: topic)
+    } else {
+      drafts[topic] = body
+      if !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { order.append(topic) }
+    }
+    entry.drafts = drafts
+    entry.draftOrder = order
+    index.contacts[i] = entry
+    do { try persist() } catch { failed = true }
   }
   func invitation(_ id: String) -> String? { index.contacts.first { $0.id == id }?.invitation }
   func action(_ work: @escaping @MainActor () async throws -> Void) {
@@ -205,7 +231,11 @@ struct ConnectedInbox: View {
   @ObservedObject var model: ConnectedModel
   @Environment(\.scenePhase) private var phase
   @State private var name = ""
-  @State private var relay = "http://127.0.0.1:8789"
+  @State private var relay: String = {
+    let host = Bundle.main.object(forInfoDictionaryKey: "SprigsRelayHost") as? String ?? ""
+    return host.isEmpty ? "http://127.0.0.1:8789" : "https://" + host
+  }()
+  @State private var query = ""
   @State private var ticket = ""
   @State private var add = false
   @State private var code = ""
@@ -232,7 +262,11 @@ struct ConnectedInbox: View {
       } else {
         NavigationSplitView {
           List(selection: $model.selected) {
-            ForEach(model.ids, id: \.self) { id in
+            ForEach(model.ids.filter { id in
+              let view = model.views[id]
+              return query.isEmpty || (view?.name ?? "").localizedCaseInsensitiveContains(query)
+                || view?.direct.contains(where: { $0.title.localizedCaseInsensitiveContains(query) }) == true
+            }, id: \.self) { id in
               let view = model.views[id]
               NavigationLink(value: id) {
                 HStack {
@@ -242,12 +276,22 @@ struct ConnectedInbox: View {
                     .orange, in: Circle())
                   VStack(alignment: .leading) {
                     Text(view?.name ?? String(localized: "Invitation"))
-                    Text(view?.direct.last?.body ?? "").font(.caption).lineLimit(1)
+                    if let k = model.draftTopic(id) {
+                      Text(String(localized: "Draft") + " · " + model.draft(id, k))
+                        .font(.subheadline).foregroundStyle(Color.accentColor).lineLimit(1)
+                    } else if let last = view?.direct.last {
+                      let caption = last.body.isEmpty ? String(localized: "Message recalled") : last.body
+                      let preview = caption.hasPrefix("sprigs://relay/") ? String(localized: "Invitation") : caption
+                      Text((last.topic == "main" ? "" : last.title + " · ") + preview)
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    }
                   }
                 }
               }
             }
-          }.navigationTitle("Inbox").toolbar {
+          }.navigationTitle("Inbox")
+          .searchable(text: $query, prompt: "Search chats and topics")
+          .toolbar {
             Button {
               add = true
             } label: {
@@ -306,7 +350,6 @@ private struct AppleConversation: View {
   @ObservedObject var model: ConnectedModel
   let id: String
   @State private var topic = "main"
-  @State private var drafts = [String: String]()
   @State private var newTitle = ""
   @State private var adding = false
   @State private var remove = false
@@ -342,7 +385,7 @@ private struct AppleConversation: View {
                     line.id)
               }
             }
-          }.onChange(of: view.direct.count, initial: true) { _, _ in
+          }.onChange(of: view.direct.last(where: { $0.topic == topic })?.id, initial: true) { _, _ in
             if let last = view.direct.last(where: { $0.topic == topic }) {
               scroll.scrollTo(last.id, anchor: .bottom)
             }
@@ -351,23 +394,23 @@ private struct AppleConversation: View {
         HStack {
           let draft = adding ? "new" : topic
           TextField(
-            "Message", text: Binding(get: { drafts[draft] ?? "" }, set: { drafts[draft] = $0 }),
+            "Message", text: Binding(get: { model.draft(id, draft) }, set: { model.edit(id, draft, $0) }),
             axis: .vertical
           ).textFieldStyle(.roundedBorder)
           Button("Send") {
-            let body = drafts[draft] ?? ""
+            let body = model.draft(id, draft)
             let key = adding ? UUID().uuidString.lowercased() : topic
             let title = adding ? newTitle : (topic == "main" ? "" : topics[topic] ?? "")
             model.action {
               try await model.send(id, key, title, body)
-              if drafts[draft] == body { drafts[draft] = "" }
+              if model.draft(id, draft) == body { model.edit(id, draft, "") }
               adding = false
               newTitle = ""
               topic = key
             }
           }.disabled(
             model.busy
-              || (drafts[draft] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+              || model.draft(id, draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
               || (adding && newTitle.isEmpty))
         }
       } else if let code = view.fingerprint, view.name != nil {
@@ -386,6 +429,12 @@ private struct AppleConversation: View {
         ProgressView()
       }
     }.padding().navigationTitle(view.name ?? String(localized: "Invitation"))
+      .onChange(of: view.ready, initial: true) { _, ready in
+        if ready, let k = model.draftTopic(id) {
+          if k == "new" { adding = true }
+          else if topics[k] != nil { topic = k }
+        }
+      }
       .toolbar {
         Button {
           remove = true

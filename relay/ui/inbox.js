@@ -40,6 +40,7 @@ function field(name,max=64){
   return n
 }
 function sheet(title,...nodes){
+  delete $('sheet').dataset.topics
   $('sheetTitle').textContent=title
   $('content').replaceChildren(...nodes)
   if(!$('sheet').open)$('sheet').showModal()
@@ -49,74 +50,233 @@ function save(){
   writing=writing.then(()=>vault.save(state))
   return writing
 }
-function select(c,k=chat.preferred(c)){
+let filter='all',unreadStart='',anchor=''
+const expanded=new Set()
+const filters={all:t('All','Alle'),unread:t('Unread','Ungelesen'),groups:t('Groups','Gruppen'),drafts:t('Drafts','Entwürfe')}
+const latest=t('Jump to latest','Zum Ende'),replyLabel=t('Reply','Antworten')
+const recalled=t('Message recalled','Nachricht zurückgerufen')
+const invitation=t('Invitation','Einladung')
+const you=t('You','Du')
+const day=ms=>new Date(ms).toDateString()
+const time=ms=>new Date(ms).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
+function dateLabel(ms){
+  const yesterday=new Date()
+  yesterday.setDate(yesterday.getDate()-1)
+  if(day(ms)===day(Date.now()))return t('Today','Heute')
+  if(day(ms)===day(yesterday))return t('Yesterday','Gestern')
+  return new Date(ms).toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'})
+}
+function snippet(l){
+  if(l.recalled)return recalled
+  if(l.body.startsWith('sprigs://relay/'))return t('Service invitation','Einladung zum Dienst')
+  return (l.file?'↓ ':'')+l.body
+}
+function avatar(name){
+  const initials=name.trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase()
+  return el('span',initials||'+','avatar')
+}
+function glyph(id){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  const path=document.createElementNS(svg.namespaceURI,'path')
+  svg.setAttribute('viewBox','0 0 24 24')
+  svg.setAttribute('aria-hidden','true')
+  path.setAttribute('d',{
+    open:'M6 9l6 6 6-6',right:'M9 6l6 6-6 6',back:'M19 12H5m7-7-7 7 7 7',
+    newTopic:'M4 13V5h13M8 3H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2v4l5-4h2 M18 10v10m-5-5h10',
+    send:'M3 3l18 9-18 9 3-9-3-9zm3 9h15',info:'M5 12h.2M12 12h.2M19 12h.2',
+    attach:'M12 4v16M4 12h16',close:'M5 5l14 14M19 5 5 19',
+    search:'M18 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 5 6',
+  }[id])
+  svg.append(path)
+  return svg
+}
+function iconButton(b,name,label){
+  b.replaceChildren(glyph(name))
+  b.title=label;b.setAttribute('aria-label',label)
+  b.classList.add('icon',name)
+  return b
+}
+const atEnd=()=>{const h=$('history');return h.scrollHeight-h.scrollTop-h.clientHeight<24}
+const viewing=()=>current&&chat.available(current)&&!document.hidden&&!$('sheet').open&&$('history').clientHeight>0
+function markVisible(){
+  if(!viewing()||!atEnd())return
+  const lines=current.lines.filter(l=>l.topic===branch&&l.unread)
+  // An incoming event may have arrived while another peer is still syncing.
+  // Wait for the history to include it before clearing the count.
+  if(!lines.length||!document.getElementById('msg-'+lines.at(-1).id))return
+  for(const l of lines)l.unread=false
+  sidebar()
+  save().catch(()=>notice(storageError))
+}
+function jumpState(){
+  $('latest').hidden=!current||!chat.available(current)||atEnd()
+  markVisible()
+}
+function select(c,k=chat.preferred(c),forceUnread=false){
   close()
   current=c;branch=k
   $('app').classList.add('chat')
-  const last=c.lines.findLast(l=>l.topic===k&&l.unread)
-  for(const l of c.lines)if(l.topic===k)l.unread=false
+  const pending=c.lines.filter(l=>l.topic===k&&l.unread)
+  $('message').style.height='auto'
   $('message').value=c.drafts.find(d=>d.topic===k)?.body||''
-  save().catch(()=>notice(storageError))
+  unreadStart=pending[0]?.id||''
+  anchor=forceUnread||!$('message').value.trim()?pending.at(-1)?.id:''
   render(true)
-  if(last)document.getElementById('msg-'+last.id)?.scrollIntoView({block:'center'})
+  if(anchor)document.getElementById('msg-'+anchor)?.scrollIntoView({block:'center'})
+  jumpState()
 }
-function title(c,k){return c.linked?c.subtitle||main:k==='main'?main:chat.topics(c).get(k)}
-function appendContact(c){
-  const name=c.name||t('Invitation','Einladung')
-  const entries=[...chat.topics(c)]
-  const query=$('search').value.toLowerCase().trim()
-  if(![name,...entries.map(([k])=>title(c,k))].join(' ').toLowerCase().includes(query))return
-  const badge=items=>items.length?el('span',items.length,'count'):''
-  const b=button('',()=>select(c),'row'+(c===current?' active':''))
-  const initials=name.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase()
-  b.append(el('span',initials,'avatar'),el('span',name),badge(c.lines.filter(l=>l.unread)))
-  $('list').append(b)
-  if(!chat.available(c))return
-  for(const [k] of entries){
-    const row=button('',()=>select(c,k),'row topic'+(current===c&&branch===k?' active':''))
-    const edited=c.drafts.some(d=>d.topic===k&&d.body.trim())
-    row.append(el('span',''),el('span',title(c,k)+(edited?' · '+draft:'')),badge(c.lines.filter(l=>l.topic===k&&l.unread)))
-    $('list').append(row)
+function title(c,k){return c.linked?c.subtitle||main:k==='main'?main:chat.topics(c).get(k)||main}
+function showTopics(c){
+  if(!chat.available(c)||c.linked)return
+  const rows=[...chat.topics(c)].map(([k])=>{
+    const row=button(title(c,k),()=>select(c,k),'choice')
+    const n=c.lines.filter(l=>l.topic===k&&l.unread).length
+    if(n)row.append(el('span',n,'count'))
+    if(k===branch)row.setAttribute('aria-current','true')
+    return row
+  })
+  sheet(t('Topics','Themen'),...rows,button('+ '+topic,newTopic,'primary'))
+  $('sheet').dataset.topics=c.id
+}
+function rowPreview(c){
+  if(c.ended)return t('Connection ended','Verbindung beendet')
+  if(!chat.available(c))return c.group?t('Group invitation','Gruppeneinladung'):c.identity&&!c.approved?t('Review connection','Kontakt prüfen'):wait
+  const d=c.drafts.findLast(d=>d.body.trim())
+  const l=c.lines.findLast(l=>l.unread)||c.lines.at(-1)
+  const k=d?.topic||l?.topic||'main'
+  const prefix=k!=='main'||c.linked?title(c,k)+' · ':''
+  if(d)return draft+' · '+prefix+d.body
+  if(!l)return prefix+t('Start chatting','Nachricht schreiben')
+  const author=l.mine?you+': ':c.group?l.writer+': ':''
+  return prefix+author+snippet(l)
+}
+function appendContact(c,query){
+  const name=c.name||invitation
+  const entries=[...chat.topics(c).keys()]
+  const match=name.toLocaleLowerCase().includes(query)
+  const shown=entries.filter(k=>match||title(c,k).toLocaleLowerCase().includes(query))
+  if(!shown.length)return false
+  const chosen=c===current
+  const item=el('div','','contact'+(chosen?' active':''))
+  const row=button('',()=>select(c),'row')
+  const middle=el('span','','summary')
+  const heading=el('span','','rowHeading')
+  heading.append(el('strong',name,'clip'))
+  const stamp=chat.activity(c)
+  if(stamp)heading.append(el('time',day(stamp)===day(Date.now())?time(stamp):dateLabel(stamp)))
+  const preview=el('span',rowPreview(c),'clip preview')
+  if(c.drafts.some(d=>d.body.trim()))preview.classList.add('editing')
+  middle.append(heading,preview)
+  row.append(avatar(name),middle)
+  row.setAttribute('aria-label',name+', '+preview.textContent)
+  item.append(row)
+  const count=c.lines.filter(l=>l.unread).length
+  if(count&&chat.available(c)){
+    const badge=button('',()=>select(c,chat.preferred(c,true),true),'jumpUnread')
+    badge.append(el('span',count,'count'))
+    badge.setAttribute('aria-label',name+', '+count+', '+t('Newest unread message','Neueste ungelesene Nachricht'))
+    item.append(badge)
   }
+  const multiple=entries.length>1&&chat.available(c)&&!c.linked
+  const open=expanded.has(c.id)||!!query
+  if(multiple&&!query){
+    const toggle=button('',()=>{if(open)expanded.delete(c.id);else expanded.add(c.id);sidebar()})
+    const label=(open?t('Hide topics','Themen ausblenden'):t('Show topics','Themen anzeigen'))+' · '+name
+    iconButton(toggle,open?'open':'right',label)
+    toggle.setAttribute('aria-expanded',String(open))
+    item.append(toggle)
+  }
+  $('list').append(item)
+  if(multiple&&open)for(const k of shown){
+    const sub=button('',()=>select(c,k),'row topic'+(chosen&&branch===k?' active':''))
+    sub.append(el('span',title(c,k),'clip'))
+    if(c.drafts.some(d=>d.topic===k&&d.body.trim()))sub.append(el('small',draft))
+    const n=c.lines.filter(l=>l.topic===k&&l.unread).length
+    if(n)sub.append(el('span',n,'count'))
+    $('list').append(sub)
+  }
+  return true
 }
 function sidebar(){
-  $('list').replaceChildren()
+  const list=$('list'),query=$('search').value.toLocaleLowerCase().trim()
   const items=[...state.peers,...state.groups]
-  const section=(name,list)=>{
-    if(!list.length)return
-    $('list').append(el('h3',name))
-    list.forEach(appendContact)
+  const focus=list.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null
+  list.replaceChildren()
+  for(const b of $('filters').children)b.setAttribute('aria-pressed',String(filter===b.dataset.filter))
+  $('filters').hidden=$('searchBox').hidden=!items.length
+  const accepts=c=>filter==='all'||(filter==='groups'&&c.group)||
+    (filter==='unread'&&c.lines.some(l=>l.unread))||(filter==='drafts'&&c.drafts.some(d=>d.body.trim()))
+  const section=(name,rows)=>{
+    const label=el('h3',name)
+    if(name)list.append(label)
+    let added=0
+    for(const c of rows.filter(accepts).sort((a,b)=>chat.activity(b)-chat.activity(a)))
+      if(appendContact(c,query))added++
+    if(!added)label.remove()
   }
   section(t('Requests','Anfragen'),items.filter(c=>!c.ended&&!chat.available(c)))
-  section(t('People','Personen'),state.peers.filter(net.ready))
-  section(t('Groups','Gruppen'),state.groups.filter(chat.available))
+  section('',items.filter(chat.available))
   section(t('Linked by phone','Über das Telefon verknüpft'),state.peers.map(p=>p.link).filter(Boolean))
-  section(t('Ended','Beendet'),items.filter(c=>c.ended))
-  if(!items.length)$('list').append(el('p',t('Your contacts and topics will appear here.','Hier erscheinen deine Kontakte und Themen.')))
+  if(filter==='all')section(t('Ended','Beendet'),items.filter(c=>c.ended))
+  if(!items.length){
+    const empty=el('section','','firstChat')
+    empty.append(el('h2',t('Who’s first?','Mit wem geht es los?')),el('p',t('Invite someone or enter their code. You both approve before chatting.','Lade jemanden ein oder nutze einen Code. Ihr bestätigt beide den Kontakt.')),
+      button(invite,()=>createInvitation(),'primary'),button(t('Enter a code','Code eingeben'),openConnect))
+    list.append(empty)
+  }else if(!list.children.length)list.append(el('p',query?t('No matches','Keine Treffer'):filter==='unread'?t('You’re all caught up.','Alles gelesen.'):t('No chats in this filter.','Keine passenden Chats.'),'noMatch'))
+  if(focus)[...list.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===focus)?.focus({preventScroll:true})
+}
+function showReply(){
+  const block=$('reply')
+  block.replaceChildren()
+  const l=current&&chat.available(current)&&chat.replying(current,branch)
+  block.hidden=!l
+  if(!l)return
+  const text=el('div','','clip')
+  text.append(el('strong',l.mine?you:l.writer),el('span',snippet(l),'clip'))
+  block.append(text,iconButton(button('',()=>{chat.reply(current,branch,null);showReply();save().catch(()=>notice(storageError))}),'close',t('Cancel reply','Antwort verwerfen')))
 }
 function render(scroll=false){
   sidebar()
   const h=$('history'),c=current
-  const down=h.scrollHeight-h.scrollTop-h.clientHeight<80
+  const down=atEnd(),top=h.scrollTop
+  const old=c&&c.lines.find(l=>l.topic===branch&&l.unread)
+  showReply()
   $('newTopic').hidden=$('composer').hidden=!c||!chat.available(c)
   $('attach').hidden=!!c?.linked
   if(c?.linked)$('newTopic').hidden=true
-  $('info').hidden=!c
-  $('heading').textContent=c?.name||(c?t('Invitation','Einladung'):'')
+  $('info').hidden=!c||(c.linked&&c.ended)
+  const name=c?.name||(c&&!c.ended?invitation:'')
+  $('heading').replaceChildren()
+  $('heading').disabled=!c||(c.linked&&c.ended)
+  $('heading').onclick=()=>chat.available(c)&&!c.linked?showTopics(c):info()
+  if(name)$('heading').append(avatar(name),el('span',name,'clip'))
   h.replaceChildren()
   const box=el('section','','empty')
   h.append(box)
   if(!c){
     const icon=el('img')
     icon.src='mark.svg';icon.alt=''
-    box.append(icon,el('h2',welcome),el('p',t('Invite someone or use a code they shared with you.','Lade jemanden ein oder nutze einen erhaltenen Code.')),button(connect,openConnect,'primary'))
+    if(state.peers.length||state.groups.length){
+      box.append(icon,el('h2',t('Choose a chat','Chat auswählen')),el('p',t('Select a name to continue or an unread count to catch up.','Wähle einen Namen oder die Zahl der ungelesenen Nachrichten.')))
+    }else box.append(icon,el('h2',welcome),el('p',t('Invite someone or use a code they shared with you.','Lade jemanden ein oder nutze einen erhaltenen Code.')),button(connect,openConnect,'primary'))
   }else if(c.ended)box.append(el('h2',t('Connection ended','Verbindung beendet')))
   else if(chat.available(c)){
-    $('heading').append(el('small',title(c,branch)))
+    const subtitle=el('small',title(c,branch),'clip')
+    if(!c.linked)subtitle.append(glyph('open'))
+    $('heading').lastChild.append(subtitle)
     const lines=c.lines.filter(l=>l.topic===branch)
     if(!lines.length)box.append(el('h2',title(c,branch)),el('p',t('Write the first message below.','Schreibe unten die erste Nachricht.')))
     else box.remove()
+    let previousDay=''
+    const byId=new Map(lines.map(l=>[l.id,l]))
+    if(!down&&old&&!unreadStart)unreadStart=old.id
     for(const l of lines){
+      if(day(l.time)!==previousDay){
+        h.append(el('div',dateLabel(l.time),'date'))
+        previousDay=day(l.time)
+      }
+      if(l.id===unreadStart)h.append(el('div',t('Unread messages','Ungelesene Nachrichten'),'unreadMark'))
       const line=el('div','','line'+(l.mine?' mine':''))
       line.id='msg-'+l.id
       line.tabIndex=0
@@ -124,11 +284,17 @@ function render(scroll=false){
       line.onclick=()=>messageMenu(c,l)
       line.onkeydown=e=>{if(e.key==='Enter')line.click()}
       if(c.group&&!l.mine)line.append(el('strong',l.writer))
-      line.append(l.recalled?t('Message recalled','Nachricht zurückgerufen'):(l.file?'↓ ':'')+l.body,
-        el('small',(l.waiting?t('Awaiting phone · ','Warte auf Telefon · '):'')+new Date(l.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})))
+      const source=byId.get(l.replyTo)
+      if(!l.recalled&&source&&!source.recalled){
+        const quote=el('div','','quote')
+        quote.append(el('strong',source.mine?you:source.writer),el('span',snippet(source),'clip'))
+        line.append(quote)
+      }
+      line.append(snippet(l),
+        el('small',(l.waiting?t('Awaiting phone · ','Warte auf Telefon · '):'')+time(l.time)))
       h.append(line)
     }
-    if(scroll||down)h.scrollTop=h.scrollHeight
+    h.scrollTop=scroll||down?h.scrollHeight:top
   }else if(c.group){
     box.append(el('h2',c.name),el('p',chat.contact(state,c.host).name),button(t('Join group','Gruppe beitreten'),()=>act(()=>chat.join(state,c)),'primary'))
   }else if(c.identity){
@@ -141,9 +307,10 @@ function render(scroll=false){
         try{await navigator.clipboard.writeText('sprigs://connect/'+c.invitation);notice(t('Copied','Kopiert'))}catch{notice(failed)}
       },'primary'))
   }else box.append(el('p',t('Waiting for the other device…','Warte auf das andere Gerät …')))
+  jumpState()
 }
 async function refresh(){
-  let offline=false,changed=false
+  let offline=false,changed=chat.expireLinks(state)
   for(const p of state.peers){
     const previous=Object.keys(p.accepted).length
     try{
@@ -156,9 +323,15 @@ async function refresh(){
   }
   if(changed){
     if($('sheet').open&&current?.link&&!current.offer)close()
-    if(current&&!document.hidden)for(const l of current.lines)if(l.topic===branch)l.unread=false
+    if(current?.linked&&current.ended){
+      close()
+      $('content').replaceChildren()
+      $('sheetTitle').textContent=''
+      $('message').value=''
+    }
     await save()
     render()
+    if(current&&$('sheet').open&&$('sheet').dataset.topics===current.id)showTopics(current)
   }
   if(offline)notice(again)
 }
@@ -177,6 +350,9 @@ function act(fn){
   })
   return actions
 }
+function createInvitation(){
+  act(async()=>{await net.pair(state,net.code(),true);select(state.peers.at(-1))})
+}
 function openConnect(){
   const input=field(t('Invitation code or link','Einladungscode oder Link'),160)
   const add=async code=>{
@@ -189,7 +365,7 @@ function openConnect(){
     else input.focus()
   })
   input.onkeydown=e=>{if(e.key==='Enter')join.click()}
-  sheet(connect,button(invite,()=>act(()=>add()),'primary'),input,join)
+  sheet(connect,button(invite,createInvitation,'primary'),input,join)
   if(state.peers.some(net.ready))$('content').append(button(group,makeGroup))
 }
 function makeGroup(){
@@ -213,6 +389,7 @@ function newTopic(){
     const k=crypto.randomUUID()
     chat.draft(c,k,name,'')
     select(c,k)
+    save().catch(()=>notice(storageError))
     $('message').focus()
   },'primary')
   sheet(topic,input,create)
@@ -220,9 +397,23 @@ function newTopic(){
   input.focus()
 }
 function messageMenu(c,l){
-  sheet(t('Message','Nachricht'),el('p',l.body.slice(0,150)))
+  sheet(t('Message','Nachricht'),el('p',snippet(l).slice(0,150)))
+  if(!c.linked&&!l.recalled&&chat.available(c)){
+    $('content').append(button(replyLabel,()=>{
+      chat.reply(c,l.topic,l.id)
+      close();showReply()
+      save().catch(()=>notice(storageError))
+      $('message').focus()
+    }))
+  }
   if(l.file)$('content').append(button(t('Download','Herunterladen'),()=>act(async()=>{
-    const url=URL.createObjectURL(await net.download(state,l.file))
+    let blob
+    try{blob=await net.download(state,l.file)}catch(e){
+      if(e.message!=='429')throw e
+      notice(t('Download limit reached for this file. Text messages still work.','Downloadlimit für diese Datei erreicht. Textnachrichten sind weiter möglich.'))
+      return
+    }
+    const url=URL.createObjectURL(blob)
     const a=el('a')
     a.href=url
     a.download=l.body.replace(/[/\\\p{Cc}]/gu,'_').slice(0,180)
@@ -233,7 +424,7 @@ function messageMenu(c,l){
     for(const [k] of chat.topics(c))if(k!==l.topic)$('content').append(button(t('Move to ','Verschieben nach ')+title(c,k),()=>act(()=>chat.send(state,c,k,'',null,'move',l.id))))
     $('content').append(button(t('Recall for everyone','Für alle zurückrufen'),()=>act(()=>chat.send(state,c,l.topic,'',null,'recall',l.id))))
   }
-  $('content').append(button(t('Delete for me','Für mich löschen'),()=>act(()=>{c.lines=c.lines.filter(x=>x!==l);if(!chat.topics(c).has(branch))select(c)})))
+  $('content').append(button(t('Delete for me','Für mich löschen'),()=>act(()=>chat.removeLine(c,l))))
 }
 function info(){
   const c=current
@@ -296,7 +487,20 @@ function inbox(){
   $('app').hidden=false
   $('self').textContent=state.name
   $('settings').onclick=settings
-  $('search').oninput=sidebar
+  $('searchBox').prepend(glyph('search'))
+  $('filters').setAttribute('aria-label',t('Chat filters','Chatfilter'))
+  for(const [key,name] of Object.entries(filters)){
+    const b=button(name,()=>{filter=key;sidebar();$('list').scrollTop=0})
+    b.dataset.filter=key
+    $('filters').append(b)
+  }
+  $('search').oninput=()=>{sidebar();$('list').scrollTop=0}
+  $('history').onscroll=jumpState
+  $('sheet').onclose=()=>{if(!$('sheet').open){$('content').replaceChildren();markVisible()}}
+  $('latest').onclick=()=>{$('history').scrollTop=$('history').scrollHeight;jumpState()}
+  for(const [id,label,icon] of [['newTopic',topic,'newTopic'],['back',t('Back','Zurück'),'back'],
+    ['info',details,'info'],['send',t('Send','Senden'),'send'],['attach',t('Attach file','Datei anhängen'),'attach'],
+    ['close',t('Close','Schließen'),'close'],['latest',latest,'open']])iconButton($(id),icon,label)
   $('connect').onclick=openConnect
   $('newTopic').onclick=newTopic
   $('info').onclick=info
@@ -304,6 +508,8 @@ function inbox(){
   $('close').onclick=close
   const msg=$('message')
   msg.oninput=()=>{
+    msg.style.height='auto'
+    msg.style.height=msg.scrollHeight+'px'
     chat.draft(current,branch,title(current,branch),msg.value)
     sidebar()
     save().catch(()=>notice(storageError))
@@ -314,6 +520,8 @@ function inbox(){
     if(!msg.value.trim())return
     const c=current,k=branch,body=msg.value.trim()
     msg.value=''
+    msg.style.height='auto'
+    unreadStart=''
     act(()=>{
       try{chat.send(state,c,k,body)}
       catch(err){if(!msg.value&&current===c&&k===branch)msg.value=body;throw err}
@@ -329,13 +537,14 @@ function inbox(){
     if(!f.size||f.size>8388608)return notice(t('Choose a file up to 8 MiB.','Wähle eine Datei bis 8 MiB.'))
     act(async()=>chat.send(state,c,k,f.name,await net.upload(state,f)))
   }
+  if(chat.expireLinks(state))save().catch(()=>notice(storageError))
   render()
   const tick=()=>{if(!busy&&!document.hidden)actPoll()}
   function actPoll(){
     busy=true
     actions=actions.then(refresh).catch(()=>notice(storageError)).finally(()=>busy=false)
   }
-  document.addEventListener('visibilitychange',tick)
+  document.addEventListener('visibilitychange',()=>{markVisible();tick()})
   setInterval(tick,2200)
   tick()
 }
@@ -343,7 +552,12 @@ async function start(){
   vault=await net.storage()
   state=vault.value
   if(state?.registered)return inbox()
-  const service=await net.discover()
+  let service
+  try{service=await net.discover()}catch{
+    $('status').replaceChildren(el('span',t('Can’t reach the delivery service.','Dienst nicht erreichbar.')),
+      button(t('Try again','Erneut versuchen'),()=>location.reload()))
+    return
+  }
   $('device').textContent=t('Your keys and history stay in this browser. Use sample data only.','Schlüssel und Verlauf bleiben in diesem Browser. Nur Testdaten verwenden.')
   const select=$('method')
   const methods=(service.methods||[]).filter(m=>m!=='trusted')
@@ -354,6 +568,7 @@ async function start(){
   if(!methods.length){$('status').textContent=t('Registration is closed.','Registrierung geschlossen.');return}
   select.onchange=()=>{
     const mode=select.value
+    $('create').textContent=mode==='resume'?names.resume:t('Continue','Weiter')
     $('proof').value=''
     $('ticketLabel').hidden=['resume','manual','open'].includes(mode)
     const required=(service.ticketMethods||['invite']).includes(mode)
@@ -380,7 +595,12 @@ async function start(){
         state.registered=true
         await save()
         inbox()
-      }else if(result.status==='pending')status.replaceChildren(wait,el('code',result.id))
+      }else if(result.status==='pending'){
+        status.replaceChildren(wait,el('code',result.id))
+        if(!select.querySelector('[value=resume]'))select.add(new Option(names.resume,'resume'))
+        select.value='resume';select.onchange()
+        $('create').textContent=names.resume
+      }
       else if(result.status==='email')status.textContent=t('Check your email for a code.','Prüfe deine E-Mails.')
       else if(result.status==='signin'){
         const url=new URL(result.url)

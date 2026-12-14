@@ -5,7 +5,11 @@ import messaging.relay.RelayPeer
 /**
  * One serialized worker per installation. The public view never contains mailbox or device secrets.
  */
-class Messenger(private val vault: Vault, private val port: Int = 8789) {
+class Messenger(
+    private val vault: Vault,
+    private val port: Int = 8789,
+    defaultRelay: String = "http://127.0.0.1:$port",
+) {
     private var db =
         try {
             vault.load()?.let {
@@ -16,7 +20,7 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
         } catch (e: Exception) {
             throw VaultFailure(e)
         }
-    private val initialOrigin = "http://127.0.0.1:$port"
+    private val initialOrigin = relayOrigin(defaultRelay)
 
     init {
         prepareRoutes()
@@ -28,9 +32,16 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
     }
 
     private fun prepareRoutes() {
-        if (db.primaryRelay.isEmpty()) db.primaryRelay = initialOrigin
-        db.contacts.filter { it.origin.isEmpty() }.forEach { it.origin = initialOrigin }
-        if (db.relays.isEmpty()) db.relays.add(Relay(initialOrigin))
+        // A build-time default only seeds a new profile. Never migrate legacy mailboxes
+        // to an unrelated service when installing an update or restoring a backup.
+        val legacy = "http://127.0.0.1:$port"
+        if (db.primaryRelay.isEmpty())
+            db.primaryRelay =
+                if (db.contacts.isEmpty() && db.name.isEmpty()) initialOrigin else legacy
+        db.contacts.filter { it.origin.isEmpty() }.forEach { it.origin = legacy }
+        for (origin in db.contacts.map { it.origin }.toSet() + db.primaryRelay) {
+            if (db.relays.none { it.origin == origin }) db.relays.add(Relay(relayOrigin(origin)))
+        }
     }
 
     private fun route(origin: String) = db.relays.first { it.origin == origin }
@@ -692,11 +703,17 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
         return Topic(e.topic, e.title).also { c.topics.add(it) }
     }
 
-    fun read(chat: String, topic: String) {
+    fun read(chat: String, topic: String, through: String? = null) {
         val c = chat(chat)
         val t = c.topic(topic)
         if (!visible(c, t) || t.unread == 0) return
-        t.posts.forEach { it.unread = false }
+        // A queued UI action must not read messages that arrived after its snapshot.
+        val last =
+            if (through == null) t.posts.lastIndex else t.posts.indexOfFirst { it.id == through }
+        if (last < 0) return
+        val shown = t.posts.subList(0, last + 1)
+        if (shown.none { it.unread }) return
+        shown.forEach { it.unread = false }
         commit()
     }
 
@@ -836,7 +853,13 @@ class Messenger(private val vault: Vault, private val port: Int = 8789) {
         p.offerUntil = 0
         p.grant = g
         p.queue.add(
-            Event("linkStart", topic = g.scope, title = c.name, body = c.topic(topic).title)
+            Event(
+                "linkStart",
+                topic = g.scope,
+                title = c.name,
+                body = c.topic(topic).title,
+                linkUntil = g.until,
+            )
         )
         commit()
     }

@@ -21,6 +21,21 @@ import java.text.DateFormat
 import java.util.Date
 import messaging.client.*
 
+internal enum class ChatFilter(val label: Int) {
+    ALL(R.string.filter_all),
+    UNREAD(R.string.filter_unread),
+    GROUPS(R.string.groups),
+    DRAFTS(R.string.filter_drafts);
+
+    fun includes(chat: Chat) =
+        when (this) {
+            ALL -> true
+            UNREAD -> chat.unread > 0
+            GROUPS -> chat.group
+            DRAFTS -> chat.topics.any { it.draft.isNotBlank() }
+        }
+}
+
 @Composable
 internal fun Inbox(vm: ClientModel, state: InboxView) {
     val privateMode = state.access != Access.NORMAL
@@ -62,6 +77,13 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
                 Spacer(Modifier.height(6.dp))
                 Primary(R.string.invite, !vm.busy) { vm.connect(null) }
                 Secondary(R.string.redeem, !vm.busy) { vm.page(Page.ENTER) }
+                if (state.relays.any { it.selected && it.status != "active" })
+                    TextButton({
+                        vm.sponsorID = ""
+                        vm.page(Page.RELAYS)
+                    }) {
+                        Text(stringResource(R.string.private_service))
+                    }
                 if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             return
@@ -71,8 +93,9 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
     val main = stringResource(R.string.main)
     val filtered =
         state.chats.filter { c ->
-            c.name.contains(query, true) ||
-                c.topics.any { (if (it.id == MAIN) main else it.title).contains(query, true) }
+            vm.chatFilter.includes(c) &&
+                (c.name.contains(query, true) ||
+                    c.topics.any { (if (it.id == MAIN) main else it.title).contains(query, true) })
         }
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 32.dp)) {
         if (!empty)
@@ -91,11 +114,25 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
                         },
                 )
             }
+        if (state.chats.isNotEmpty())
+            item {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    for (filter in ChatFilter.entries) FilterChip(
+                        selected = vm.chatFilter == filter,
+                        onClick = { vm.chatFilter = filter },
+                        label = { Text(stringResource(filter.label)) },
+                        shape = CircleShape,
+                    )
+                }
+            }
         if (empty && privateMode)
             item {
                 Small(stringResource(R.string.private_empty), Modifier.padding(vertical = 26.dp))
             }
-        if (requests.isNotEmpty() && query.isEmpty()) {
+        if (requests.isNotEmpty() && query.isEmpty() && vm.chatFilter == ChatFilter.ALL) {
             item { Section(R.string.requests) }
             items(requests, key = { it.id }) { request ->
                 Row(
@@ -137,15 +174,22 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
                 }
             }
         }
-        for (isGroup in listOf(false, true)) {
-            val rows = filtered.filter { it.group == isGroup }
-            if (rows.isNotEmpty()) {
-                item { Section(if (isGroup) R.string.groups else R.string.people) }
-                items(rows, key = { it.id }) { chat -> Person(vm, chat) }
+        items(filtered, key = { it.id }) { chat -> Person(vm, chat) }
+        if (filtered.isEmpty() && (query.isNotEmpty() || vm.chatFilter != ChatFilter.ALL))
+            item {
+                Small(
+                    stringResource(
+                        if (query.isNotEmpty()) R.string.empty_search
+                        else
+                            when (vm.chatFilter) {
+                                ChatFilter.UNREAD -> R.string.caught_up
+                                ChatFilter.DRAFTS -> R.string.no_drafts
+                                else -> R.string.no_groups
+                            }
+                    ),
+                    Modifier.padding(top = 22.dp),
+                )
             }
-        }
-        if (filtered.isEmpty() && query.isNotEmpty())
-            item { Small(stringResource(R.string.empty_search), Modifier.padding(top = 22.dp)) }
         if (privateMode)
             item {
                 Spacer(Modifier.height(36.dp))
@@ -161,17 +205,23 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
 private fun Person(vm: ClientModel, c: Chat) {
     val expand = c.id in vm.expanded || vm.inboxQuery.isNotBlank()
     val preferred = c.preferred()
-    val recent = c.topics.maxByOrNull { it.recent } ?: preferred
-    val message = recent.posts.lastOrNull()
+    val recent =
+        if (c.unread > 0 || preferred.draft.isNotBlank()) preferred
+        else c.topics.maxByOrNull { it.recent } ?: preferred
+    val message =
+        if (recent.unread > 0) recent.posts.last { it.unread } else recent.posts.lastOrNull()
+    val prefix = if (recent.id == MAIN) "" else recent.title + " · "
     val preview =
         when {
             c.closed -> stringResource(R.string.closed)
             !c.joined -> stringResource(R.string.group_invite)
-            preferred.draft.isNotBlank() -> stringResource(R.string.draft) + " · " + preferred.draft
+            preferred.draft.isNotBlank() ->
+                stringResource(R.string.draft) + " · " + prefix + preferred.draft
             message == null -> stringResource(R.string.start_chat)
             message.text.startsWith("sprigs://relay/") -> stringResource(R.string.relay_request)
             else ->
-                (if (recent.id == MAIN) "" else recent.title + " · ") +
+                prefix +
+                    (if (c.group && !message.mine) message.writer + " · " else "") +
                     (if (message.recalled) stringResource(R.string.recalled) else message.text)
         }
     Column {
@@ -195,9 +245,14 @@ private fun Person(vm: ClientModel, c: Chat) {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (c.newest > 0)
+                        if (recent.recent > 0)
                             Text(
-                                DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(c.newest)),
+                                if (android.text.format.DateUtils.isToday(recent.recent))
+                                    DateFormat.getTimeInstance(DateFormat.SHORT)
+                                        .format(Date(recent.recent))
+                                else
+                                    DateFormat.getDateInstance(DateFormat.SHORT)
+                                        .format(Date(recent.recent)),
                                 fontSize = 11.sp,
                                 color = LocalContentColor.current.copy(alpha = .65f),
                             )
@@ -229,10 +284,10 @@ private fun Person(vm: ClientModel, c: Chat) {
                     }
                 }
             }
-            if (c.joined)
+            if (c.joined && c.topics.size > 1 && vm.inboxQuery.isBlank())
                 IconButton(
                     { vm.expanded = if (expand) vm.expanded - c.id else vm.expanded + c.id },
-                    Modifier.width(38.dp),
+                    Modifier.size(48.dp),
                 ) {
                     Icon(
                         painterResource(if (expand) R.drawable.expand else R.drawable.arrow),
@@ -241,7 +296,7 @@ private fun Person(vm: ClientModel, c: Chat) {
                     )
                 }
         }
-        if (expand && c.joined)
+        if (expand && c.joined && c.topics.size > 1)
             for (topic in c.topics) {
                 if (
                     vm.inboxQuery.isNotBlank() &&

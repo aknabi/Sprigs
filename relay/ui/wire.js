@@ -128,7 +128,7 @@ export async function pair(state,invitation,create){
   check(!state.peers.some(p=>p.mine===mine))
   const key=await generate(true)
   state.peers.push({id:crypto.randomUUID(),key,mine,theirs,reader,writer,invitation:create?invitation:'',
-    accepted:{},out:[],lines:[],drafts:[],pending:[{id:hex(random(16)),wire:b64(concat([1],bin(key.pub)))}]})
+    created:Date.now(),accepted:{},out:[],lines:[],drafts:[],pending:[{id:hex(random(16)),wire:b64(concat([1],bin(key.pub)))}]})
 }
 async function material(p,id,sending){
   const key=await api.importKey('pkcs8',bin(p.key.secret),dh,false,['deriveBits'])
@@ -140,10 +140,10 @@ async function material(p,id,sending){
   const aes=await api.deriveKey({name:'HKDF',hash:sha,salt:bin(p.salt),info:aad},hkdf,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
   return {aes,aad}
 }
-async function queue(p,body){
+async function queue(p,body,linkScope){
   const id=hex(random(16)),{aes,aad}=await material(p,id,true)
   const wire=b64(concat([2],await seal(aes,body,aad)))
-  p.pending.push({id,wire})
+  p.pending.push({id,wire,linkScope})
 }
 async function introduce(state,p,other){
   check(!p.remote&&other.length===65&&other[0]===4&&p.key.pub!==b64(other))
@@ -197,7 +197,7 @@ export async function sync(state,p,save,onEvent){
       check(ready(p))
       const data=utf(JSON.stringify(p.out[0]))
       check(data.length<=16384)
-      await queue(p,concat([2,0],data))
+      await queue(p,concat([2,0],data),p.out[0].type==='linkSend'?p.out[0].topic:undefined)
       p.out.shift()
     }
     if(!p.pending.length)return

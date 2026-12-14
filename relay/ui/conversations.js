@@ -10,12 +10,27 @@ export function topics(c){
   for(const item of [...c.lines,...c.drafts])if(item.topic!=='main')list.set(item.topic,item.title)
   return list
 }
-export function preferred(c){
-  return c.drafts.filter(d=>d.body.trim()).at(-1)?.topic||c.lines.findLast(l=>l.unread)?.topic||'main'
+export function preferred(c,unreadOnly=false){
+  const draft=!unreadOnly&&c.drafts.findLast(d=>d.body.trim())
+  return draft?.topic||c.lines.findLast(l=>l.unread)?.topic||'main'
+}
+export function activity(c){
+  return Math.max(c.lines.at(-1)?.time||0,c.drafts.findLast(d=>d.body.trim())?.edited||0,c.created||0)
+}
+export function quoted(c,topic,id){
+  return id&&c.lines.find(l=>l.id===id&&l.topic===topic&&!l.recalled)
+}
+export function replying(c,topic){
+  return quoted(c,topic,c.replying?.[topic])
+}
+export function reply(c,topic,id){
+  if(!c.replying)c.replying={}
+  if(!id)delete c.replying[topic]
+  else if(quoted(c,topic,id))c.replying[topic]=id
 }
 export function draft(c,topic,title,body){
   c.drafts=c.drafts.filter(d=>d.topic!==topic)
-  if(body||(!c.lines.some(l=>l.topic===topic)&&topic!=='main'))c.drafts.push({topic,title,body})
+  if(body||(!c.lines.some(l=>l.topic===topic)&&topic!=='main'))c.drafts.push({topic,title,body,edited:Date.now()})
 }
 export function contact(state,id){return state.peers.find(p=>p.id===id)}
 function circulate(state,c,e,except){
@@ -42,7 +57,7 @@ export function expel(state,g,member){
 }
 export function group(state,name,peers){
   check(peers.length>0&&peers.length<=20&&name.trim()&&text(name,64))
-  const g={id:uuid(),group:true,me:'owner',name,joined:true,members:[],lines:[],drafts:[]}
+  const g={id:uuid(),group:true,me:'owner',name,joined:true,created:Date.now(),members:[],lines:[],drafts:[]}
   for(const p of peers)invite(state,g,p)
   state.groups.push(g)
   return g
@@ -60,7 +75,7 @@ export function leave(state,g){
   state.groups=state.groups.filter(c=>c!==g)
 }
 export function detach(state,p){
-  if(p.link)p.link.ended=true
+  if(p.link)endLink(p)
   p.offer=null
   for(const g of state.groups){
     if(g.host===p.id)g.ended=true
@@ -70,27 +85,41 @@ export function detach(state,p){
     }
   }
 }
+// Titles normally live on messages. Keep an empty topic when its last
+// message moves or is deleted, without replacing an in-progress draft.
+function keepTopic(c,topic,title){
+  if(!topics(c).has(topic))draft(c,topic,title,'')
+}
+export function removeLine(c,line){
+  if(c.replying?.[line.topic]===line.id)reply(c,line.topic,null)
+  c.lines=c.lines.filter(l=>l!==line)
+  keepTopic(c,line.topic,line.title)
+}
 function apply(c,e,author,writer,mine=false){
   if(!isID(e.id))return false
   const line=c.lines.find(l=>l.id===e.id)
   if(e.type==='recall'&&line?.author===author&&!line.recalled){
+    if(c.replying?.[line.topic]===line.id)reply(c,line.topic,null)
     Object.assign(line,{recalled:true,body:'',file:null,unread:false})
     return true
   }
   if(e.topic!=='main'&&(!isID(e.topic)||!e.title.trim()))return false
   if(e.type==='move'&&line?.author===author&&!line.recalled){
+    if(c.replying?.[line.topic]===line.id)reply(c,line.topic,null)
+    const {topic,title}=line
     Object.assign(line,{topic:e.topic,title:e.title})
+    keepTopic(c,topic,title)
     return true
   }
   if(e.type!=='text'||line||!e.body.trim())return false
-  c.lines.push({id:e.id,topic:e.topic,title:e.title,body:e.body,file:e.file,author,writer,mine,unread:!mine,time:Date.now()})
+  c.lines.push({id:e.id,topic:e.topic,title:e.title,body:e.body,replyTo:isID(e.replyTo)?e.replyTo:"",file:e.file,author,writer,mine,unread:!mine,time:Date.now()})
   return true
 }
 export function send(state,c,topic,body,file=null,action='text',id=uuid()){
   check(available(c))
   if(c.linked){
     const phone=contact(state,c.host)
-    check(phone?.link===c&&ready(phone)&&action==='text'&&!file&&topic==='main'&&!body.startsWith('sprigs://'))
+    check(c.expires>Date.now()&&phone?.link===c&&ready(phone)&&action==='text'&&!file&&topic==='main'&&!body.startsWith('sprigs://'))
     const event=frame('linkSend','',{id,topic:c.scope,body})
     check(new TextEncoder().encode(body).length<=12000&&fits(event))
     phone.out.push(event)
@@ -98,10 +127,10 @@ export function send(state,c,topic,body,file=null,action='text',id=uuid()){
     draft(c,'main','','')
     return
   }
-  const e=frame(action,c.group?c.id:'',{id,topic,title:topic==='main'?'':topics(c).get(topic),body,author:c.me||'owner',writer:state.name,file})
+  const e=frame(action,c.group?c.id:'',{id,topic,title:topic==='main'?'':topics(c).get(topic),body,replyTo:action==='text'?replying(c,topic)?.id||'':'',author:c.me||'owner',writer:state.name,file})
   check(text(e.title,64)&&new TextEncoder().encode(body).length<=12000&&fits(e)&&apply(c,e,e.author,e.writer,true))
   circulate(state,c,e)
-  if(action==='text'&&!file)draft(c,topic,e.title,'')
+  if(action==='text'&&!file){draft(c,topic,e.title,'');reply(c,topic,null)}
 }
 export function receive(state,p,e){
   if(!ready(p)||!e||!text(e.type,12)||!text(e.body,12000)||!text(e.title,64)||!text(e.writer,40)||
@@ -109,12 +138,15 @@ export function receive(state,p,e){
   if(e.group===''&&e.type.startsWith('link')){
     if(e.type==='linkStart'&&p.offer&&p.offer.expires>Date.now()&&isID(e.topic)&&e.title&&text(e.body,64)){
       p.offer=null
-      p.link={id:uuid(),host:p.id,scope:e.topic,linked:true,name:e.title,subtitle:e.body,lines:[],drafts:[]}
+      const now=Date.now()
+      const expires=Math.min(now+86400000,Number.isSafeInteger(e.linkUntil)?e.linkUntil:now+86400000)
+      if(expires<=now||p.link)return
+      p.link={id:uuid(),host:p.id,scope:e.topic,linked:true,name:e.title,subtitle:e.body,created:now,expires,lines:[],drafts:[]}
       return
     }
     const l=p.link
     if(!l||l.ended||l.scope!==e.topic)return
-    if(e.type==='linkEnd'){l.ended=true;return}
+    if(e.type==='linkEnd'||l.expires<=Date.now()){endLink(p);return}
     if(!isID(e.id))return
     const old=l.lines.find(item=>item.id===e.id)
     if(e.type==='linkRecall'&&old)Object.assign(old,{body:'',recalled:true,unread:false})
@@ -129,7 +161,7 @@ export function receive(state,p,e){
   if(!isID(e.group))return
   const g=state.groups.find(g=>g.id===e.group)
   if(e.type==='invite'&&!g&&e.title.trim()&&isID(e.author)){
-    state.groups.push({id:e.group,group:true,me:e.author,host:p.id,name:e.title,joined:false,members:[],lines:[],drafts:[]})
+    state.groups.push({id:e.group,group:true,me:e.author,host:p.id,name:e.title,created:Date.now(),joined:false,members:[],lines:[],drafts:[]})
     return
   }
   if(!g||g.ended)return
@@ -158,10 +190,27 @@ export function offer(p,code){
   p.offer={code,expires:Date.now()+300000}
   p.out.push(frame('linkOffer','',{body:code}))
 }
+// Drop both the local projection and any queued sends for this delegation.
+// The phone independently checks scope, visibility and expiry on every send.
+function endLink(p){
+  const c=p.link
+  if(!c)return
+  p.out=p.out.filter(e=>e.topic!==c.scope)
+  p.pending=p.pending.filter(e=>e.linkScope!==c.scope)
+  Object.assign(c,{ended:true,name:'',subtitle:'',lines:[],drafts:[],replying:{}})
+  p.link=null
+}
+export function expireLinks(state){
+  let changed=false
+  for(const p of state.peers)if(p.link&&(p.link.ended||p.ended||!p.link.expires||p.link.expires<=Date.now())){
+    endLink(p)
+    changed=true
+  }
+  return changed
+}
 export function unlink(state,c){
   const p=contact(state,c.host)
   check(p.link===c)
-  p.out=p.out.filter(e=>e.topic!==c.scope)
+  endLink(p)
   if(ready(p))p.out.push(frame('linkEnd','',{topic:c.scope}))
-  p.link=null
 }

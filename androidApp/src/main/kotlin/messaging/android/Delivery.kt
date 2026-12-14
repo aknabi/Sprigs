@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.edit
 import java.util.concurrent.Executors
 import kotlinx.coroutines.*
 import messaging.client.*
@@ -22,7 +23,12 @@ internal object Delivery {
     private val managers = mutableMapOf<Boolean, Messenger>()
 
     fun get(context: Context, work: Boolean) =
-        managers.getOrPut(work) { Messenger(DeviceVault(context.applicationContext, work)) }
+        managers.getOrPut(work) {
+            Messenger(
+                DeviceVault(context.applicationContext, work),
+                defaultRelay = BuildConfig.DEFAULT_RELAY,
+            )
+        }
 
     fun prefs(context: Context) = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
 
@@ -39,7 +45,7 @@ internal object Delivery {
                     .build()
             if (scheduler.schedule(info) != JobScheduler.RESULT_SUCCESS) return
         } else scheduler.cancel(300)
-        prefs(ctx).edit().putBoolean("delivery", on).apply()
+        prefs(ctx).edit { putBoolean("delivery", on) }
         if (!on) ctx.getSystemService(NotificationManager::class.java).cancel(300)
     }
 }

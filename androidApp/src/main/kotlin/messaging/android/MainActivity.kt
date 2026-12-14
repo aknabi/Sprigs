@@ -98,7 +98,9 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
 
     private lateinit var engine: Messenger
     private var polling: Job? = null
-    private var foreground = false
+    var foreground by mutableStateOf(false)
+        private set
+
     private var generation = 0
     var state by mutableStateOf<InboxView?>(null)
         private set
@@ -115,11 +117,13 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
     var post by mutableStateOf("")
     var inputCode by mutableStateOf("")
     var query by mutableStateOf("")
+    var chatFilter by mutableStateOf(ChatFilter.ALL)
     var inboxQuery by mutableStateOf("")
     var notice by mutableStateOf<Pair<String, String>?>(null)
     var obscured by mutableStateOf(false)
     var expanded by mutableStateOf(setOf<String>())
     var draft by mutableStateOf("")
+    var scrollRequest by mutableIntStateOf(0)
     var reveal by mutableStateOf<String?>(null)
     var target by mutableStateOf("")
     var searching by mutableStateOf(false)
@@ -243,13 +247,6 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
         }
         if (page == Page.REQUEST && next.chats.any { it.id == selection && !it.closed })
             open(current!!)
-        else if (
-            page == Page.CHAT &&
-                currentTopic?.unread?.let { it > 0 } == true &&
-                !locked &&
-                foreground
-        )
-            markRead()
     }
 
     // Only the worker touches private keys, disk or the network.
@@ -284,6 +281,8 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
                 failed = true
             } catch (_: InvalidInvitation) {
                 error = R.string.expired
+            } catch (_: DownloadLimited) {
+                error = R.string.media_limited
             } catch (_: java.io.IOException) {
                 error = R.string.relay_fail
             } catch (_: Exception) {
@@ -307,6 +306,7 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
 
     fun home() {
         page(Page.HOME)
+        chatFilter = ChatFilter.ALL
         selection = ""
         branch = MAIN
         draft = ""
@@ -347,20 +347,28 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
     fun open(chat: Chat, topic: Topic = chat.preferred(), unread: Boolean = false) {
         selection = chat.id
         branch = topic.id
+        scrollRequest++
         draft = topic.draft
         reveal = if (unread || draft.isBlank()) topic.posts.lastOrNull { it.unread }?.id else null
         query = ""
         inboxQuery = ""
         searching = false
-        expanded = expanded + chat.id
         page(Page.CHAT)
-        if (topic.unread > 0) markRead()
     }
 
-    private fun markRead() {
-        val id = selection
-        val t = branch
-        perform { read(id, t) }
+    fun readVisible(id: String, topic: String, through: String) {
+        if (
+            foreground &&
+                !locked &&
+                !obscured &&
+                page == Page.CHAT &&
+                selection == id &&
+                branch == topic &&
+                popup == null &&
+                !searching
+        ) {
+            perform { read(id, topic, through) }
+        }
     }
 
     fun edit(value: String) {
@@ -381,6 +389,7 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
                 else {
                     if (draft == body) draft = ""
                     reveal = null
+                    scrollRequest++
                 }
             }
         }

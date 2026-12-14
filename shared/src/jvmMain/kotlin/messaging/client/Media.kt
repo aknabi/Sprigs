@@ -11,6 +11,8 @@ import javax.crypto.spec.SecretKeySpec
 
 const val LIMIT = 8 * 1024 * 1024
 
+class DownloadLimited : java.io.IOException("Relay media download limit reached")
+
 fun InputStream.bounded(max: Int = LIMIT): ByteArray {
     val buffer = ByteArray(32768)
     val out = ByteArrayOutputStream()
@@ -66,6 +68,7 @@ class Attachment(
                 connection.setFixedLengthStreamingMode(payload.size)
                 connection.outputStream.use { it.write(payload) }
             }
+            if (payload == null && connection.responseCode == 429) throw DownloadLimited()
             if (connection.responseCode !in 200..204)
                 throw java.io.IOException("Attachment unavailable")
             return if (payload == null) connection.inputStream.use { it.bounded(LIMIT + 28) }

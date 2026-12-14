@@ -18,6 +18,8 @@ targetTemplates:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Service.plist
+        SPRIGS_RELAY_HOST: ""
         INFOPLIST_KEY_CFBundleDisplayName: $(PRODUCT_LABEL)
         FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
         OTHER_LDFLAGS: "$(inherited) -framework MessagingCore"

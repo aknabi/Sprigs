@@ -1,8 +1,18 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     kotlin("android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val starterRelay = providers.gradleProperty("sprigsRelay").orNull?.let {
+    val url = URI(it)
+    require(url.scheme == "https" && url.host != null && url.userInfo == null &&
+        url.rawQuery == null && url.rawFragment == null && url.path in listOf("", "/") &&
+        (url.port == -1 || url.port in 1..65535)) { "sprigsRelay must be an HTTPS origin" }
+    it.trimEnd('/')
+} ?: "http://127.0.0.1:8789"
+
 android {
     namespace = "messaging.android"
     compileSdk = 36
@@ -10,11 +20,15 @@ android {
         applicationId = "org.example.messaging.preview"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0-alpha"
+        versionCode = 4
+        versionName = "0.3.2-alpha"
+        buildConfigField("String", "DEFAULT_RELAY", "\"$starterRelay\"")
         if (providers.gradleProperty("isolatedTest").isPresent) applicationIdSuffix = ".qa"
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     testOptions { unitTests.isIncludeAndroidResources = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

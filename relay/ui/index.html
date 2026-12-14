@@ -20,18 +20,20 @@
       <label id="proofLabel"><span id="proofText"></span><input id="proof" inputmode="numeric" maxlength="8" autocomplete="one-time-code"></label>
       <button id="create" class="primary"></button>
     </form>
-    <p id="status"></p>
+    <p id="status" role="status"></p>
   </main>
   <main id="app" hidden>
     <aside>
       <div class="bar"><div class="brand"><img src="mark.svg" alt="" width="34" height="34">Sprigs</div><button id="connect" class="primary"></button></div>
-      <input id="search" type="search" autocomplete="off">
+      <div id="searchBox"><input id="search" type="search" autocomplete="off"></div>
+      <div id="filters" role="group"></div>
       <nav id="list"></nav>
       <footer class="bar"><strong id="self"></strong><button id="settings"></button></footer>
     </aside>
     <article>
-      <header class="bar"><button id="back">‹</button><div id="heading"></div><button id="newTopic"></button><button id="info"></button></header>
-      <div id="history"></div>
+      <header class="bar"><button id="back">‹</button><button id="heading"></button><button id="newTopic"></button><button id="info"></button></header>
+      <div class="historyFrame"><div id="history"></div><button id="latest" hidden></button></div>
+      <div id="reply" hidden></div>
       <form id="composer" hidden>
         <input id="file" type="file" hidden>
         <button id="attach" type="button">＋</button>

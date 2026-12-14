@@ -34,6 +34,7 @@ class Enrollment(
     val session: String = "",
     val ticket: String = "",
     val methods: List<String>? = null,
+    val ticketMethods: List<String>? = null,
     val name: String = "",
     val nonce: String = "",
 )

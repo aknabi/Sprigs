@@ -20,6 +20,20 @@ class MessengerTest {
     }
 
     @Test
+    fun configuredRelayOnlySeedsNewProfiles() {
+        val vault = Memory()
+        val first = Messenger(vault, defaultRelay = "https://relay.example.test/")
+        first.profile("Alex")
+        val saved = first.view().relays.single()
+        assertTrue(saved.selected)
+        assertEquals("https://relay.example.test", saved.origin)
+        val next = Messenger(vault, defaultRelay = "https://second.example.test")
+        assertEquals(saved.origin, next.view().relays.single().origin)
+        assertEquals(saved.device, next.view().relays.single().device)
+        assertFails { Messenger(Memory(), defaultRelay = "http://insecure.example.test") }
+    }
+
+    @Test
     fun signedIdentityAndRecovery() {
         val key = SigningKey.generate()
         val card = key.card("a", "slot", "Hans")
@@ -258,8 +272,11 @@ class MessengerTest {
                 "Meet by the canal?",
                 b.view().chats.single().preferred().posts.single().text,
             )
-            b.read(alex, t)
             val original = b.view().chats.single().topic(t).posts.single().id
+            b.read(alex, t, "missing")
+            assertEquals(1, b.view().chats.single().unread)
+            b.read(alex, t, original)
+            assertEquals(0, b.view().chats.single().unread)
             b.reply(alex, t, original)
             b.send(alex, t, "Thursday 🥤")
             val before = a.view()

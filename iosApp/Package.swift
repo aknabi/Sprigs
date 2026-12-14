@@ -19,7 +19,7 @@ let package = Package(
     dependencies: packages,
     targets: [.executableTarget(
         name: "ApplePeer", dependencies: modules, path: ".",
-        exclude: ["project.yml", "Mac.entitlements", "Branding.xcconfig", "Lab.plist", "Sources/RelayLab.swift", "Sources/Messenger.swift", "Sources/Connected.swift", "Sources/NewTopic.swift",
+        exclude: ["project.yml", "Mac.entitlements", "Branding.xcconfig", "Lab.plist", "Service.plist", "Sources/RelayLab.swift", "Sources/Messenger.swift", "Sources/Connected.swift", "Sources/NewTopic.swift",
                   "Sources/en.lproj", "Sources/de.lproj"],
         sources: ["Sources/Relay", "Harness"]
     )]

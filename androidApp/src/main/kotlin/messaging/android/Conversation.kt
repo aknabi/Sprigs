@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.launch
 import messaging.client.*
 
 @Composable
@@ -118,12 +119,28 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
         }
     }
     val entries = topic.posts.filter { vm.query.isBlank() || it.text.contains(vm.query, true) }
-    val scroll = key(chat.id, topic.id) { rememberLazyListState() }
-    LaunchedEffect(chat.id, topic.id, entries.size, vm.reveal, vm.query) {
-        if (entries.isNotEmpty()) {
-            val index = entries.indexOfFirst { it.id == vm.reveal }
-            scroll.scrollToItem(if (index < 0) entries.lastIndex else index)
+    val history = key(chat.id, topic.id) { rememberLazyListState() }
+    // A search result list owns its scroll position. Closing search restores the reader's place.
+    val scroll = if (vm.searching) key(vm.query) { rememberLazyListState() } else history
+    val scope = rememberCoroutineScope()
+    val newest = entries.lastOrNull()
+    val atEnd by remember(scroll) { derivedStateOf { !scroll.canScrollBackward } }
+    val lastSeen by remember(scroll) {
+        derivedStateOf { scroll.layoutInfo.visibleItemsInfo.firstOrNull()?.key }
+    }
+    val canRead = vm.foreground && vm.popup == null && !vm.searching && !vm.locked && !vm.obscured
+    // Keep an older message anchored while other people are writing. Only our own
+    // sends and an explicit navigation change should pull us away from it.
+    LaunchedEffect(history, vm.scrollRequest) {
+        if (!vm.searching && entries.isNotEmpty()) {
+            val index = entries.indexOfLast { it.id == vm.reveal }
+            if (index >= 0) scroll.scrollToItem(entries.lastIndex - index)
+            else scroll.scrollToItem(0)
         }
+    }
+    LaunchedEffect(scroll, newest?.id, lastSeen, canRead, atEnd, topic.unread) {
+        if (canRead && topic.unread > 0 && newest != null && atEnd && lastSeen == newest.id)
+            vm.readVisible(chat.id, topic.id, newest.id)
     }
     if (vm.searching)
         OutlinedTextField(
@@ -151,77 +168,98 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
             )
         }
     } else
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
-            state = scroll,
-            verticalArrangement = Arrangement.spacedBy(9.dp),
-            contentPadding = PaddingValues(vertical = 10.dp),
-        ) {
-            items(entries, key = { it.id }) { message ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start,
-                ) {
-                    val mine = message.mine
-                    Surface(
-                        Modifier.widthIn(max = 300.dp).clickable {
-                            vm.post = message.id
-                            vm.popup = Popup.ACTION
-                        },
-                        color =
-                            if (mine) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant,
-                        shape =
-                            RoundedCornerShape(
-                                16.dp,
-                                16.dp,
-                                if (mine) 4.dp else 16.dp,
-                                if (mine) 16.dp else 4.dp,
-                            ),
-                        border = if (vm.reveal == message.id) BorderStroke(1.dp, citrus) else null,
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                state = scroll,
+                reverseLayout = true,
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+                contentPadding = PaddingValues(vertical = 10.dp),
+            ) {
+                items(entries.asReversed(), key = { it.id }) { message ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement =
+                            if (message.mine) Arrangement.End else Arrangement.Start,
                     ) {
-                        Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
-                            if (chat.group && !mine)
-                                Text(
-                                    message.writer,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            if (!message.recalled)
-                                topic.quoted(message.replyTo)?.let { original ->
+                        val mine = message.mine
+                        Surface(
+                            Modifier.widthIn(max = 300.dp).clickable {
+                                vm.post = message.id
+                                vm.popup = Popup.ACTION
+                            },
+                            color =
+                                if (mine) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceVariant,
+                            shape =
+                                RoundedCornerShape(
+                                    16.dp,
+                                    16.dp,
+                                    if (mine) 4.dp else 16.dp,
+                                    if (mine) 16.dp else 4.dp,
+                                ),
+                            border =
+                                if (vm.reveal == message.id) BorderStroke(1.dp, citrus) else null,
+                        ) {
+                            Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                                if (chat.group && !mine)
                                     Text(
-                                        original.writer + " · " + original.text,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = LocalContentColor.current.copy(alpha = .78f),
+                                        message.writer,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
                                     )
-                                    HorizontalDivider(
-                                        Modifier.padding(vertical = 5.dp),
-                                        color = LocalContentColor.current.copy(alpha = .22f),
-                                    )
-                                }
-                            Text(
-                                if (message.recalled) stringResource(R.string.recalled)
-                                else if (message.file != null) "▤ " + message.text
-                                else if (message.text.startsWith("sprigs://relay/"))
-                                    stringResource(R.string.relay_request)
-                                else message.text,
-                                fontSize = 16.sp,
-                                lineHeight = 22.sp,
-                            )
-                            Text(
-                                DateFormat.getTimeInstance(DateFormat.SHORT)
-                                    .format(Date(message.time)) +
-                                    (if (message.pending)
-                                        " · " + stringResource(R.string.pending_send)
-                                    else ""),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LocalContentColor.current.copy(alpha = .78f),
-                                modifier = Modifier.align(Alignment.End),
-                            )
+                                if (!message.recalled)
+                                    topic.quoted(message.replyTo)?.let { original ->
+                                        Text(
+                                            original.writer + " · " + original.text,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = LocalContentColor.current.copy(alpha = .78f),
+                                        )
+                                        HorizontalDivider(
+                                            Modifier.padding(vertical = 5.dp),
+                                            color = LocalContentColor.current.copy(alpha = .22f),
+                                        )
+                                    }
+                                Text(
+                                    if (message.recalled) stringResource(R.string.recalled)
+                                    else if (message.file != null) "▤ " + message.text
+                                    else if (message.text.startsWith("sprigs://relay/"))
+                                        stringResource(R.string.relay_request)
+                                    else message.text,
+                                    fontSize = 16.sp,
+                                    lineHeight = 22.sp,
+                                )
+                                Text(
+                                    DateFormat.getTimeInstance(DateFormat.SHORT)
+                                        .format(Date(message.time)) +
+                                        (if (message.pending)
+                                            " · " + stringResource(R.string.pending_send)
+                                        else ""),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LocalContentColor.current.copy(alpha = .78f),
+                                    modifier = Modifier.align(Alignment.End),
+                                )
+                            }
                         }
                     }
+                }
+            }
+            if (!atEnd && !vm.searching) {
+                val latest = stringResource(R.string.latest_chat)
+                FilledTonalButton(
+                    onClick = {
+                        vm.reveal = null
+                        scope.launch { scroll.scrollToItem(0) }
+                    },
+                    modifier =
+                        Modifier.align(Alignment.BottomCenter).semantics {
+                            contentDescription = latest
+                        },
+                ) {
+                    Icon(painterResource(R.drawable.expand), null, Modifier.size(18.dp))
+                    Text(if (topic.unread > 0) "  " + topic.unread else latest)
                 }
             }
         }
