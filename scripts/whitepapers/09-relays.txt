@@ -7,7 +7,7 @@ Admitting a device allows it to use the service. Only the people involved can ap
 
 Who is asking to join?
 A registration request claiming the name Hans proves very little. For a small circle, deliver an invitation by a trusted route and independently compare the full device ID when appropriate. For a known contact, a sponsored invitation can be bound to the profile key. A forwarded generic invitation may be redeemable by someone else.
-A company can configure identity-provider sign-in and restrict accepted issuers and subjects. Verify the provider, enrollment policy and device binding together. A valid provider response confirms the provider’s assertion. It cannot prove who is physically using the phone. Remove access at both the organization and the relay when someone leaves.
+A company can configure identity-provider sign-in and restrict accepted issuers and subjects. Verify the provider, enrollment policy and device binding together. A valid provider response confirms the provider’s assertion. It cannot prove who is physically using the phone. Remove access at both the organization and the relay when someone leaves. Named console roles limit changes by registrars and viewers. Rehearse encrypted offline backups and restore to a fresh directory before a pilot.
 Admission|Practical use|Remaining check
 Invitation|Friends or a private pilot|Expiry, intended recipient and redemption
 Manual approval|A small trusted roster|Compare the full device ID independently

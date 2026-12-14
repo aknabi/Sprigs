@@ -15,3 +15,9 @@ iosApp/.build/
 iosApp/.swiftpm/
 
 __pycache__/
+
+# Offline backups and private relay credentials
+*.gpg
+*.token
+backup.key
+operators.json

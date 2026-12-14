@@ -36,7 +36,7 @@ A local address such as `127.0.0.1` always points to the device using it. For pe
 - **Suspend** signs a device out and keeps its mailboxes subject to normal expiry. Use **Restore access** to allow a fresh sign-in. **Revoke** permanently blocks the key, voids its unused sponsorships and makes both halves of each affected connection eligible for removal. A revoked device needs a new key and admission. Other previously admitted devices stay admitted. Use identity search to check all of a departing employee’s keys.
 - **Invitations** lists outstanding tickets, restrictions, sponsors and expiry. To withdraw one, open **Details** and choose **Cancel invitation**. Changing the allowed methods can make a ticket inactive. Cancel it if it must remain unusable after the method returns. Redeemed tickets disappear. To stop the recipient’s access, use **Devices**.
 - **Access & limits** offers quick setup for invitation only, individual review or closed registration. Review enabled methods and choose **Save changes**. Clearing all methods pauses new registrations. Existing keys and pending requests keep their states. A warning appears before discarding edits. If another console changes the policy, refresh and reapply your changes to the current settings.
-- **Activity** retains the last 150 membership, invitation, settings and manual cleanup events. **Export log** downloads JSON with timestamps, action types, identifiers and selected method names. It excludes names, messages, usable tickets and verification codes. Treat it as sensitive metadata. Anyone with the operator token can make changes. This history cannot establish who used it.
+- **Activity** retains the last 150 membership, invitation, settings and manual cleanup events. **Export log** downloads JSON with timestamps, action types, identifiers and selected method names. It excludes message contents, usable tickets and verification codes. Named mode records the operator identifier for successful console changes. With the shared credential the actor is always operator. This log can be overwritten or rolled back by someone with host access.
 - **System** reports relay transport, management isolation, configured sign-in methods, queue counts and attachment usage. **Clean up now** runs the same expiry rules as the minute timer. It removes expired records, stale pairings, expired attachments and permanently revoked mailboxes. It cannot retract copies already downloaded.
 
 ### Handle directory
@@ -134,6 +134,51 @@ For a small invitation-only pilot, add `-monthly-media-mib 51200` to the managed
 
 Back up `media-transfer.json` with the rest of the state. Removing it or restoring stale data can undercount this month’s traffic. Traffic during an interval with metering disabled is outside the allowance. Keep the host clock accurate and use one writer. This limit excludes ordinary API traffic, unsolicited requests, network overhead and other hosting charges. Set provider alerts and monitor actual outbound bytes separately. See the [hosting comparison](../docs/APP-REVIEW.md).
 
+## Delegating access
+
+A solo operator can keep the existing setup. To delegate, keep the original service key in place for pairing. Start with `-admin-listen 127.0.0.1:8791 -operators /private/operators.json`. The console then accepts only individual credentials. Changes to this file take effect after restart. Secure the management port through an SSH tunnel or an authentication gateway with MFA. The application token alone is a bearer credential.
+
+| Role | Authority |
+| --- | --- |
+| viewer | Inspect status, device and invitation metadata, access policy and activity. Export the log. |
+| registrar | Viewer access plus ticket creation and cancellation, manual approval and denial, and device labels. |
+| owner | All actions including policy changes, suspension, revocation and cleanup. |
+
+Create the private file in a directory restricted to the service owner. Replace the example names and roles first. Each generated token must go privately to that operator. Keep only the hashes in the JSON file. Never reuse the service key or use a human password.
+
+```sh
+umask 077
+python3 - <<'PY'
+import hashlib, json, secrets
+users = [("lee", "owner"), ("pat", "registrar"), ("kim", "viewer")]
+entries = []
+with open("operators.json", "x") as config:
+    for name, role in users:
+        key = secrets.token_urlsafe(32)
+        with open(name + ".token", "x") as output:
+            output.write(key + "\n")
+        entries.append(dict(name=name, role=role, sha256=hashlib.sha256(key.encode()).hexdigest()))
+    json.dump(entries, config)
+PY
+```
+
+Use a unique lowercase identifier of up to 48 characters per person. Keep at least one owner. Remove a compromised credential and restart before trusting the console again. The last 150 changes are a local activity history. For regulated use, an external audit sink and stronger authentication remain necessary.
+
+## Encrypted offline backup
+
+Run the following on the host from the repository root with Python 3 and GnuPG 2.4. Use a private, encrypted working volume with space for the data, a temporary tar file and the encrypted archive. Keep the key separately from the archive and the relay operator secret. Generate the backup key once.
+
+```sh
+umask 077
+python3 -c 'import secrets; f=open("backup.key","x"); print(secrets.token_hex(32),file=f); f.close()'
+python3 scripts/relay-backup.py create --data data --key backup.key --archive pilot.gpg
+python3 scripts/relay-backup.py verify --key backup.key --archive pilot.gpg
+python3 scripts/relay-backup.py restore --data recovered --key backup.key --archive pilot.gpg
+```
+
+Stop the writer before creation. The tool takes the relay lock, excludes the lock file and refuses links, special files and existing targets. It authenticates the encrypted stream, checks archive paths and validates the registry before making the restored directory available. It preserves attachment timestamps. Verification does not establish that the copy is current or that every provider is configured correctly. Run the following recovery checklist before serving traffic.
+
+
 ## Recovery and capacity
 
 1. Stop the process before backing up. Securely copy the entire private data directory, including `members.json`, `spool.json` and `media-transfer.json` when present, and `attachments/`. Preserve permissions and timestamps. Back up the operator file separately along with any TLS and provider configuration. Use protected storage.
@@ -150,4 +195,4 @@ Default limits are 100 devices, 32 connections per device, 256 records per mailb
 | Messages stop arriving | Check for a full queue, expired session, paused device or storage warning. Let recipients reconnect and acknowledge deliveries. Check directory ownership and free disk space. |
 | Someone left the company | Remove provider access and revoke all their relay keys. Check outstanding invitations and pending requests separately. |
 
-The registry holds device IDs, operator labels, reported names, verified addresses, external subjects, timestamps, admission methods, invitation hashes and recent activity. Delivery storage includes token hashes, metadata and ciphertext. Attachments expire independently. Local disconnects between active devices can leave allocated mailboxes. The single-writer snapshots, full-authority token and limited activity history are suitable for private testing. Production use needs transactional storage, broader reclamation, individual administrator authentication, independent security review and tested offboarding.
+The registry holds device IDs, operator labels, reported names, verified addresses, external subjects, timestamps, admission methods, invitation hashes and recent activity. Delivery storage includes token hashes, metadata and ciphertext. Attachments expire independently. Local disconnects between active devices can leave allocated mailboxes. The single-writer snapshots, full-authority token and limited activity history are suitable for private testing. Production use needs transactional storage, broader reclamation, multi-factor administrator authentication, independent security review and tested offboarding.
