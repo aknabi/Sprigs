@@ -2,15 +2,19 @@
 // throwaway device keys on the delivery origin without modifying a running relay.
 const {chromium}=require('playwright')
 const {spawn}=require('node:child_process')
-const {generateKeyPairSync,sign}=require('node:crypto')
+const {generateKeyPairSync,sign,randomBytes,createHash}=require('node:crypto')
 const {setTimeout:delay}=require('node:timers/promises')
 const os=require('node:os'),fs=require('node:fs'),assert=require('node:assert/strict')
 const dir=fs.mkdtempSync(os.tmpdir()+'/relay-operator-')
 const delivery='127.0.0.1:18862', admin='127.0.0.1:18863'
 const host='http://'+delivery, consoleURL='http://'+admin
+const roles=['owner','registrar','viewer'].map(role=>({role,key:randomBytes(32).toString('hex')}))
+fs.writeFileSync(dir+'/operators.json',JSON.stringify(roles.map(({role,key})=>({
+  role,name:'user-'+role,sha256:createHash('sha256').update(key).digest('hex')
+}))),{mode:0o600})
 const relay=spawn(process.env.TEST_RELAY||'build/interop/mobile-relay',[
   '-managed','-public-url','https://relay.example.test','-registration','invite,manual,trusted','-name','Cedar House','-data',dir,
-  '-monthly-media-mib','51200','-listen',delivery,'-admin-listen',admin,'-operator-file',dir+'/key'
+  '-monthly-media-mib','51200','-listen',delivery,'-admin-listen',admin,'-operator-file',dir+'/key','-operators',dir+'/operators.json'
 ],{env:{...process.env,RELAY_ADMIN:'',RELAY_PROVIDERS:'',RELAY_SMTP:'127.0.0.1:1',RELAY_FROM:'sprigs@example.test'},stdio:['ignore','ignore','inherit']})
 let browser,token
 const errors=[]
@@ -63,7 +67,7 @@ async function main(){
     if(fs.existsSync(dir+'/key')&&await fetch(consoleURL).then(r=>r.ok).catch(()=>false))break
     await delay(50)
   }
-  token=fs.readFileSync(dir+'/key','utf8').trim()
+  token=roles[0].key
   assert.equal((await fetch(host+'/admin')).status,404)
   assert.equal((await fetch(consoleURL+'/ui/')).status,404)
   for(const name of ['Maria Lind','David Ellis','Inês Rocha','Alex Chen'])await enroll(name,true)
@@ -71,6 +75,16 @@ async function main(){
   await enroll('Lucía Silva')
   await post('admin',{action:'invite',label:'Studio tablet'},201)
   browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox']})
+  for(const user of roles.slice(1)){
+    token=user.key
+    const restricted=await open(1080)
+    assert.equal(await button(restricted,'Create invitation').count(),user.role==='viewer'?0:1)
+    await click(restricted,'System')
+    assert.equal(await button(restricted,'Clean up now').count(),0)
+    await click(restricted,'Lock')
+    await restricted.close()
+  }
+  token=roles[0].key
   const p=await open(1340)
   await layout(p,'overview')
   assert.match(await p.innerText('#body'),/Media downloads · UTC month/)

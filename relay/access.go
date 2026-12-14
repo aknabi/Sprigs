@@ -409,7 +409,7 @@ func (s *spool) control(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(403)
 			return
 		}
-		a.issue(w, invitation{Target: hash(key), Sponsor: sponsor, Until: now + 86400}, now)
+		a.issue(w, invitation{Target: hash(key), Sponsor: sponsor, Until: now + 86400}, now, "")
 	default:
 		w.WriteHeader(404)
 	}

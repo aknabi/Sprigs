@@ -42,6 +42,7 @@ type slot struct {
 	Messages              []record
 }
 type spool struct {
+	operators                                []operator
 	names                                    *nameDirectory
 	budget                                   *mediaBudget
 	separateAdmin, tlsEnabled, cleanupFailed bool
@@ -449,6 +450,7 @@ func main() {
 	methods := flag.String("registration", "invite", "initial comma separated enrollment methods")
 	cert := flag.String("cert", "", "TLS certificate chain")
 	key := flag.String("key", "", "TLS private key")
+	operatorList := flag.String("operators", "", "private JSON file of named console operators, requires -admin-listen")
 	operatorFile := flag.String("operator-file", "", "private operator token file, generated for a fresh managed relay")
 	monthlyMedia := flag.Int64("monthly-media-mib", 0, "cap attachment downloads per UTC month in MiB, 0 disables")
 	publicURL := flag.String("public-url", "", "optional client-facing HTTPS origin for sharing invitations")
@@ -462,6 +464,9 @@ func main() {
 	}
 	if *publicURL != "" && (!*managed || !validPublicURL(*publicURL)) {
 		log.Fatal("use -managed and an HTTPS origin such as https://relay.example.org for -public-url")
+	}
+	if *operatorList != "" && *adminAddr == "" {
+		log.Fatal("-operators requires -admin-listen")
 	}
 	if *operatorFile != "" && !*managed {
 		log.Fatal("-operator-file requires -managed")
@@ -479,6 +484,10 @@ func main() {
 		log.Fatal(err)
 	}
 	s, err := openSpool(*dir, credential)
+	if err != nil {
+		log.Fatal(err)
+	}
+	s.operators, err = loadOperators(*operatorList, s.admin)
 	if err != nil {
 		log.Fatal(err)
 	}

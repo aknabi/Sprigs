@@ -160,6 +160,7 @@ function ask(title,body,ok,action,danger=false){
   modal(title,body,buttons(btn(words.cancel,close,'outline'),btn(ok,action,danger?'danger':'primary')))
 }
 function lock(reason=''){
+  $('context').textContent=t('Relay administration','Relay-Verwaltung')
   epoch++
   flight?.abort()
   flight=null
@@ -271,7 +272,11 @@ const policy=()=>snapshot.registry.policy
 const methodsOn=()=>policy().methods||[]
 const verification=k=>k==='email'||k.startsWith('oidc-')
 const canInvite=()=>methodsOn().some(k=>k==='invite'||verification(k))
+const owner=()=>snapshot.operator?.role==='owner'
+const registrar=()=>owner()||snapshot.operator?.role==='registrar'
 function render(){
+  const role={owner:t('Owner','Inhaber'),registrar:t('Registration','Zulassung'),viewer:t('Read only','Nur Lesen')}
+  $('context').textContent=snapshot.operator.name+' · '+role[snapshot.operator.role]
   const pending=devices().filter(m=>m.state==='pending').length
   $('nav').replaceChildren()
   for(const [key,label] of Object.entries(pages)){
@@ -282,7 +287,7 @@ function render(){
   }
   $('title').textContent=section==='overview'?policy().name:pages[section]
   $('actions').replaceChildren()
-  if(['overview','devices','invitations'].includes(section)){
+  if(registrar()&&['overview','devices','invitations'].includes(section)){
     $('actions').append(btn(words.invite,inviteForm,'primary','plus'))
   }
   if(section==='activity')$('actions').append(btn(t('Export log','Protokoll exportieren'),exportLog,'outline','export'))
@@ -396,6 +401,7 @@ function deviceDetails(m){
       m.subject&&[m.via==='trusted'?t('Profile key hash','Profil-Prüfsumme'):t('Identity','Identität'),m.subject],
       m.sponsor&&[t('Sponsor ID','Einladende ID'),m.sponsor],
       [t('Connections used','Verbindungen'),(snapshot.connections[m.id]||0)+' / '+policy().pairs]])]
+  if(!registrar())return modal(m.label||m.name,...parts,stack(bold(words.id),el('code','dialogCode',m.id)))
   const label=input('privateLabel',words.label,'text',m.label||'')
   label.maxLength=80
   const edit=btn(t('Save label','Namen speichern'),()=>run('label',{id:m.id,label:label.value},t('Label saved.','Name gespeichert.')),'outline')
@@ -415,7 +421,7 @@ function deviceDetails(m){
     parts.push(warning(t('A name alone proves nothing. Compare the full device ID with the person over a trusted channel.','Ein Name ist kein Nachweis. Vergleiche die ganze Geräte-ID über einen vertrauten Kanal.')),
       el('label','check',confirm,t('I verified this device','Ich habe das Gerät geprüft.')),
       buttons(btn(verbs.deny,()=>action('deny'),'danger'),approve))
-  }else if(m.state!=='revoked'){
+  }else if(owner()&&m.state!=='revoked'){
     const k=m.state==='active'?'suspend':'resume'
     parts.push(buttons(btn(verbs.revoke,()=>action('revoke'),'danger'),btn(verbs[k],()=>action(k),'outline')))
   }
@@ -483,7 +489,7 @@ function invitePage(){
       div('',sub(words.time),date(i.until)),code(short(i.id)),
       btn(words.details,()=>modal(words.details,info([[words.label,i.label||'—'],['Email',i.email||'—'],
         [t('Sponsor ID','Einladende ID'),i.sponsor||'—'],[t('Profile key hash','Profil-Prüfsumme'),i.target||'—'],[words.time,date(i.until)]]),
-        buttons(btn(verbs.cancel,()=>ask(verbs.cancel+'?',stack(bold(name),para(t('This ticket will stop working immediately.','Dieser Code wird sofort ungültig.'))),
+        !registrar()?null:buttons(btn(verbs.cancel,()=>ask(verbs.cancel+'?',stack(bold(name),para(t('This ticket will stop working immediately.','Dieser Code wird sofort ungültig.'))),
           verbs.cancel,()=>run('cancel',{id:i.id},t('Invitation cancelled.','Einladung zurückgezogen.')),true),'danger'))),'outline'))
     return row
   }),t('No unused invitations.','Keine ungenutzten Einladungen.'))
@@ -571,6 +577,7 @@ function accessPage(){
     buttons(save,cancel))
   $('body').append(form)
   update()
+  if(!owner()){for(const control of form.elements)control.disabled=true;return}
   form.oninput=()=>{dirty=true;update()}
   form.onsubmit=event=>{
     event.preventDefault()
@@ -602,7 +609,7 @@ function eventRows(limit,list=events()){
       e.ref?((name?name+' · ':'')+short(e.ref)):''
     const glyph=['issued','cancel','redeemed'].includes(e.kind)?'invitations':m?'devices':'access'
     const when=el('time','',date(e.at));when.dateTime=new Date(e.at*1000).toISOString()
-    return div('event',text(icon(glyph),'avatar'),div('',bold(eventText[e.kind]||e.kind),text(who,'sub ellipsis')),when)
+    return div('event',text(icon(glyph),'avatar'),div('',bold(eventText[e.kind]||e.kind),text([e.actor,who].filter(Boolean).join(' · '),'sub ellipsis')),when)
   })
 }
 function activityPage(){
@@ -640,7 +647,7 @@ function servicePage(){
     small(t('Provider and TLS credentials stay on the host. A configuration check cannot guarantee delivery.','Zugangsdaten verbleiben auf dem Server. Die Konfiguration garantiert keine Zustellung.')))
   const clean=btn(verbs.cleanup,()=>ask(verbs.cleanup+'?',para(t('Removes expired data and permanently revoked mailboxes. Active conversations and suspended devices keep their unexpired data.','Entfernt abgelaufene Daten und gesperrte Postfächer. Gültige Daten aktiver und pausierter Geräte bleiben.')),
     verbs.cleanup,()=>run('cleanup',{},t('Cleanup completed.','Bereinigung beendet.'))),'outline')
-  const delivery=box(heading(t('Storage and delivery','Speicher und Zustellung'),clean),
+  const delivery=box(heading(t('Storage and delivery','Speicher und Zustellung'),owner()?clean:null),
     info([[t('Queued messages','Nachrichten in Zustellung'),s.queued+' · '+bytes(s.queuedBytes)],
       [t('Monthly media budget','Monatliches Downloadlimit'),s.mediaTransferLimit?bytes(s.mediaTransferLimit):t('No limit','Kein Limit')],
       [t('Full queues','Volle Warteschlangen'),s.full],[t('Unclaimed connections','Unbestätigte Verbindungen'),s.unclaimed],
@@ -663,7 +670,7 @@ $('welcome').textContent=t('Manage this relay','Relay verwalten')
 $('keyLabel').textContent=t('Operator token','Verwaltungsschlüssel')
 $('unlock').textContent=t('Unlock','Entsperren')
 $('helpTitle').textContent=t('Where is my token?','Wo finde ich den Schlüssel?')
-$('helpText').textContent=t('Use the private file specified by -operator-file or the RELAY_ADMIN value on the relay host. A device invitation cannot unlock this console.','Verwende die private Datei aus -operator-file oder den Wert RELAY_ADMIN auf dem Server. Ein Einladungscode gibt keinen Zugriff.')
+$('helpText').textContent=t('Use your individual token when named operators are enabled. Otherwise use the private -operator-file or RELAY_ADMIN token. A device invitation cannot unlock this console.','Verwende deinen persönlichen Schlüssel oder bei Einzelverwaltung die private Datei aus -operator-file oder den Wert RELAY_ADMIN auf dem Server. Ein Einladungscode gibt keinen Zugriff.')
 $('destination').textContent=location.host
 $('host').append(icon('service'),location.host)
 $('idleText').textContent=t('Locks after 10 minutes of inactivity','Sperre nach 10 Minuten Inaktivität')

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/subtle"
 	"encoding/json"
 	"net/http"
 	"net/mail"
@@ -13,6 +12,7 @@ import (
 // A bounded registry history, committed atomically with the change. Never log
 // bearer credentials, mail codes, raw invitations or delivery activity here.
 type adminEvent struct {
+	Actor  string `json:"actor,omitempty"`
 	At     int64  `json:"at"`
 	Kind   string `json:"kind"`
 	Ref    string `json:"ref,omitempty"`
@@ -22,7 +22,10 @@ type adminEvent struct {
 const eventLimit = 150
 
 func (d *registry) record(now int64, kind, ref, detail string) {
-	d.Events = append(d.Events, adminEvent{now, kind, ref, detail})
+	d.recordBy("", now, kind, ref, detail)
+}
+func (d *registry) recordBy(actor string, now int64, kind, ref, detail string) {
+	d.Events = append(d.Events, adminEvent{Actor: actor, At: now, Kind: kind, Ref: ref, Detail: detail})
 	if len(d.Events) > eventLimit {
 		d.Events = d.Events[len(d.Events)-eventLimit:]
 	}
@@ -34,12 +37,12 @@ func validLabel(s string, max int) bool {
 	}) == -1
 }
 
-func (a *admission) issue(w http.ResponseWriter, inv invitation, now int64) {
+func (a *admission) issue(w http.ResponseWriter, inv invitation, now int64, actor string) {
 	raw := token()
 	id := hash([]byte(raw))
 	d := a.copy()
 	d.Invites[id] = inv
-	d.record(now, "issued", id, inv.Sponsor)
+	d.recordBy(actor, now, "issued", id, inv.Sponsor)
 	if a.save(d) != nil {
 		w.WriteHeader(503)
 		return
@@ -60,12 +63,17 @@ type adminCommand struct {
 
 func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || len(r.Header.Values("Authorization")) != 1 || r.URL.RawQuery != "" || subtle.ConstantTimeCompare([]byte(hash([]byte(raw))), []byte(s.admin)) != 1 {
+	op, authorized := s.authenticateOperator(raw)
+	if !ok || len(r.Header.Values("Authorization")) != 1 || r.URL.RawQuery != "" || !authorized {
 		w.WriteHeader(403)
 		return
 	}
 	var cmd adminCommand
 	if !readJSON(r, w, &cmd) {
+		return
+	}
+	if !op.allows(cmd.Action) {
+		w.WriteHeader(403)
 		return
 	}
 	s.mu.Lock()
@@ -75,6 +83,7 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 	d := a.copy()
 	if cmd.Action == "status" {
 		status := s.operatorStatus(d, now, r.TLS != nil)
+		status["operator"] = op
 		s.mu.Unlock()
 		respond(w, 200, status)
 		return
@@ -96,7 +105,7 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 			cmd.Policy.Methods = []string{}
 		}
 		d.Policy = cmd.Policy
-		d.record(now, "policy", "", strings.Join(d.Policy.Methods, ","))
+		d.recordBy(op.Name, now, "policy", "", strings.Join(d.Policy.Methods, ","))
 	case "invite":
 		if a.atCapacity() {
 			reject(409, "deviceLimit")
@@ -134,7 +143,7 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		a.issue(w, invitation{Email: cmd.Email, Label: cmd.Label, Until: now + int64(cmd.Hours)*3600}, now)
+		a.issue(w, invitation{Email: cmd.Email, Label: cmd.Label, Until: now + int64(cmd.Hours)*3600}, now, op.Name)
 		return
 	case "cancel":
 		if _, ok := d.Invites[cmd.ID]; !ok {
@@ -142,7 +151,7 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		delete(d.Invites, cmd.ID)
-		d.record(now, "cancel", cmd.ID, "")
+		d.recordBy(op.Name, now, "cancel", cmd.ID, "")
 	case "approve", "deny", "suspend", "resume", "revoke", "label":
 		m, ok := d.Devices[cmd.ID]
 		if !ok {
@@ -181,7 +190,7 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.Devices[cmd.ID] = m
-		d.record(now, cmd.Action, cmd.ID, "")
+		d.recordBy(op.Name, now, cmd.Action, cmd.ID, "")
 	case "cleanup":
 		if s.purgeLocked() != nil {
 			reject(503, "storage")
@@ -192,7 +201,7 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.cleanupFailed = false
-		d.record(now, "cleanup", "", "")
+		d.recordBy(op.Name, now, "cleanup", "", "")
 	default:
 		w.WriteHeader(400)
 		return
