@@ -28,6 +28,80 @@ class ConnectedInboxTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
     @Test
+    fun onlyTheOrdinaryInboxHasAHandleRequestShortcut() {
+        val mode = androidx.compose.runtime.mutableStateOf(Access.NORMAL)
+        val model = ui.runOnIdle { ViewModelProvider(ui.activity)[ClientModel::class.java] }
+        ui.runOnIdle {
+            ui.activity.setContent {
+                MaterialTheme(colorScheme = paperColors) {
+                    // Even if a stale count were delivered, private surfaces must ignore it.
+                    val view =
+                        InboxView(
+                            "Alex",
+                            emptyList(),
+                            emptyList(),
+                            true,
+                            false,
+                            mode.value,
+                            false,
+                            1,
+                            firstContacts = 2,
+                        )
+                    Column(Modifier.fillMaxSize()) { Inbox(model, view) }
+                }
+            }
+        }
+        ui.onNodeWithText("Message requests · 2").assertIsDisplayed().performClick()
+        ui.runOnIdle { assertEquals(Page.FIRST_CONTACTS, model.page) }
+        ui.onNodeWithText("Find by handle").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(Page.FIND_HANDLE, model.page) }
+        for (access in listOf(Access.HIDDEN, Access.EMPTY)) {
+            ui.runOnIdle { mode.value = access }
+            ui.onNodeWithText("Message requests", substring = true).assertDoesNotExist()
+            ui.onNodeWithText("Find by handle").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun handlesAreClosedByDefaultAndSharingIsExplicit() {
+        var saved = ""
+        val data = HandleInbox(true, true, null, "closed", emptyList())
+        ui.runOnIdle {
+            ui.activity.setContent {
+                MaterialTheme(colorScheme = paperColors) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.padding(horizontal = 16.dp)) {
+                            ScrollForm {
+                                HandlePreferences(data, true) { name, mode ->
+                                    saved = "$name/$mode"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        ui.onNodeWithText("Nobody").assertIsSelected()
+        ui.onNodeWithText("Other services", substring = true).assertIsDisplayed()
+        ui.onNodeWithText("Reserve handle").assertIsNotEnabled()
+        ui.onNode(hasSetTextAction()).performTextInput("@Ha")
+        ui.onNodeWithText("Reserve handle").assertIsNotEnabled()
+        ui.onNode(hasSetTextAction()).performTextInput("ns")
+        ui.onNodeWithText("Reserve handle").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals("hans/closed", saved) }
+        ui.onNodeWithText("Requests only").performClick().assertIsSelected()
+        ui.onNodeWithText("Reserve handle").performClick()
+        ui.runOnIdle { assertEquals("hans/requests", saved) }
+        val image = ui.runOnIdle { ui.activity.window.decorView.drawToBitmap() }
+        File("build/handles.png").outputStream().use {
+            image.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        ui.onNodeWithText("Anyone can send a first message").performClick().assertIsSelected()
+        ui.onNodeWithText("Reserve handle").performClick()
+        ui.runOnIdle { assertEquals("hans/public", saved) }
+    }
+
+    @Test
     fun settingsShowBundledLicenseTextWithoutAConnection() {
         val view = InboxView("Alex", emptyList(), emptyList(), false, false, Access.NORMAL, true, 1)
         ui.runOnIdle {
@@ -40,7 +114,8 @@ class ConnectedInboxTest {
         }
         ui.onNodeWithText("Licenses and credits").performScrollTo().performClick()
         ui.onNodeWithText("Sprigs contributors", substring = true).assertIsDisplayed()
-        ui.onNodeWithText("SIL OPEN FONT LICENSE", substring = true, ignoreCase = true).assertExists()
+        ui.onNodeWithText("SIL OPEN FONT LICENSE", substring = true, ignoreCase = true)
+            .assertExists()
         ui.onNodeWithText("Close").performClick()
         ui.onNodeWithText("Sprigs contributors", substring = true).assertDoesNotExist()
     }

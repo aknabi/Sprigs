@@ -4,6 +4,10 @@ import Foundation
 @main
 struct Driver {
   static func main() async {
+    if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "handles" {
+      do { try await handles(origin: CommandLine.arguments[2]) } catch { print("failed") }
+      return
+    }
     if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "managed" {
       do { try await managed(origin: CommandLine.arguments[2]) } catch { print("failed") }
       return
@@ -33,6 +37,81 @@ struct Driver {
       ]
       .joined(separator: "|")
       FileHandle.standardOutput.write(Data((line + "\n").utf8))
+    }
+  }
+
+  // Disposable local profiles only. Never log keys or packet bodies.
+  static func handles(origin: String) async throws {
+    guard origin.hasPrefix("http://127.0.0.1:") else { throw DeviceError.invalid }
+    let profile = try DeviceProfile(name: "Mina", origin: origin)
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    func reload() throws -> HandleDirectory {
+      try HandleDirectory(
+        access: DeviceAccess(profile),
+        stored: FileManager.default.fileExists(atPath: file.path) ? Data(contentsOf: file) : nil,
+        persist: { try $0.write(to: file, options: .atomic) })
+    }
+    var directory = try reload()
+    var connection: RelayPeer?
+    while let command = readLine() {
+      var result = "ok"
+      do {
+        switch command {
+        case "claim":
+          let shown = try await directory.inbox()
+          try await directory.claim("@Mina", mode: .public, expected: shown)
+          do {
+            try await directory.claim("mina", mode: .closed, expected: shown)
+            throw DeviceError.invalid
+          } catch HandleIssue.changed {}
+        case "invitation":
+          guard let item = try await directory.inbox().notes.first, item.hasInvitation else {
+            throw DeviceError.invalid
+          }
+          let access = DeviceAccess(profile)
+          let code = try await directory.invitation(item)
+          let setup = try await access.pair(code, create: false)
+          connection = try RelayPeer(setupCode: setup, access: access)
+          try await connection?.sync()
+          try await directory.dismiss(item)
+        case "sync": try await connection?.sync()
+        case let value where value.hasPrefix("compare "):
+          guard let peer = connection, let fp = await peer.view().fingerprint,
+            value == "compare " + fp, await peer.view().ready == false
+          else { throw DeviceError.invalid }
+          try await peer.approve()
+        case "ready":
+          try await connection?.sync()
+          guard await connection?.view().ready == true else { throw DeviceError.invalid }
+        case "reload": directory = try reload()
+        case "reply":
+          let inbox = try await directory.inbox()
+          guard let item = inbox.notes.first, item.verified, item.text == "See you at seven?" else {
+            throw DeviceError.invalid
+          }
+          try await directory.send(reply: item, text: "Bis später 👋")
+        case "send":
+          let alex = try await directory.find("@Alex")
+          try await directory.send(to: alex, text: "Which café?")
+        case "check":
+          let inbox = try await directory.inbox()
+          guard let item = inbox.notes.first, item.verified, item.name == "@alex",
+            item.text == "Café Central", item.isReply
+          else { throw DeviceError.invalid }
+          try await directory.dismiss(item)
+        case "block":
+          guard let note = try await directory.inbox().notes.first, note.verified else {
+            throw DeviceError.invalid
+          }
+          try await directory.dismiss(note, block: true)
+        case "empty":
+          guard try await directory.inbox().notes.isEmpty else { throw DeviceError.invalid }
+        case "close": try await directory.claim("mina", mode: .closed)
+        default: return
+        }
+      } catch { result = "error" }
+      FileHandle.standardOutput.write(Data((result + "\n").utf8))
     }
   }
 

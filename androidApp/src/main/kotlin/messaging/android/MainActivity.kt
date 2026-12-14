@@ -32,6 +32,9 @@ internal enum class Page {
     DETAILS,
     SETTINGS,
     BLOCKED,
+    MY_HANDLE,
+    FIND_HANDLE,
+    FIRST_CONTACTS,
     RELAYS,
     TRANSFER,
     ADD,
@@ -184,6 +187,7 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
                             val next =
                                 withContext(worker) {
                                     engine.sync()
+                                    engine.pollIntroductions()
                                     if (engine.revisionNumber != before) engine.view() else null
                                 }
                             if (next != null) publish(next, true)
@@ -285,6 +289,16 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
                 error = R.string.service_paused
             } catch (_: DownloadLimited) {
                 error = R.string.media_limited
+            } catch (issue: DirectoryFailure) {
+                error =
+                    when (issue.status) {
+                        400 -> R.string.handle_bad
+                        404 -> R.string.handle_missing
+                        409 -> R.string.handle_conflict
+                        412 -> R.string.handle_changed
+                        429 -> R.string.handle_limited
+                        else -> R.string.handle_unavailable
+                    }
             } catch (_: java.io.IOException) {
                 error = R.string.relay_fail
             } catch (_: Exception) {
@@ -335,6 +349,7 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
         when (page) {
             Page.DETAILS -> page(Page.CHAT)
             Page.MEMBER -> page(Page.DETAILS)
+            Page.MY_HANDLE,
             Page.BLOCKED,
             Page.TRANSFER -> page(Page.SETTINGS)
             Page.RELAYS -> if (sponsorID.isNotBlank()) page(Page.DETAILS) else page(Page.SETTINGS)
@@ -578,6 +593,9 @@ private fun Root(vm: ClientModel, auth: (() -> Unit) -> Unit) {
                                     Page.CHAT -> Conversation(vm, state)
                                     Page.DETAILS -> Details(vm, state)
                                     Page.SETTINGS -> Settings(vm, state, auth)
+                                    Page.MY_HANDLE,
+                                    Page.FIND_HANDLE,
+                                    Page.FIRST_CONTACTS -> HandleScreen(vm, state)
                                     Page.BLOCKED -> Blocked(vm, state)
                                     Page.RELAYS -> RelaysScreen(vm, state)
                                     Page.TRANSFER -> TransferScreen(vm, state)

@@ -262,7 +262,16 @@ export async function download(state,file){
 // profile or pair private key is exported to the directory.
 export async function names(state,body){
   const res=await request('/v3/names','POST',{'Content-Type':'application/json',...await device(state)},JSON.stringify(body))
-  return res.json()
+  const reader=res.body.getReader(), chunks=[]
+  let size=0
+  for(;;){
+    const {value,done}=await reader.read()
+    if(done)break
+    size+=value.length
+    if(size>(body.action==='status'?262144:4096)){await reader.cancel();throw Error('changed')}
+    chunks.push(value)
+  }
+  return JSON.parse(decode(concat(...chunks)))
 }
 export async function directoryKeys(){
   return {signer:await generate(),inbox:await generate(true),pins:{},outgoing:{}}
@@ -280,13 +289,43 @@ async function checkSignature(pub,text,proof){
   const key=await api.importKey('spki',bin(pub),curve,false,['verify'])
   check(await api.verify({name:'ECDSA',hash:sha},key,raw(proof),utf(text)))
 }
+function canonicalToken(s,size=32){
+  return typeof s==='string'&&s.length===Math.ceil(size*4/3)&&bin(s).length===size&&b64(bin(s))===s
+}
+async function pinCard(d,c){
+  if(!/^[a-z][a-z0-9_]{2,23}$/.test(c.name)||!['closed','requests','public'].includes(c.mode)||
+     !Number.isSafeInteger(c.revision)||c.revision<=0||c.network!==d.network||
+     !canonicalToken(c.account)||!canonicalToken(c.home)||!canonicalToken(c.owner,91)||!canonicalToken(c.box,65))throw Error('changed')
+  await checkSignature(c.owner,binding(c),c.proof)
+  await api.importKey('raw',bin(c.box),dh,false,[])
+  const key=c.network+'/'+c.name,old=d.pins[key],value=binding(c)
+  // Revisions change contact policy only. The prefix includes both keys and the complete route.
+  if(old){
+    if(old.binding===value)return false
+    if(c.revision<=old.revision||old.binding.split('/').slice(0,-2).join('/')!==value.split('/').slice(0,-2).join('/'))throw Error('changed')
+  }
+  d.pins[key]={owner:c.owner,revision:c.revision,binding:value}
+  return true
+}
+export async function verifyDirectory(d,info){
+  if(![info.network,info.home,info.account].every(x=>canonicalToken(x))||
+     !Array.isArray(info.notes)||info.notes.length>40||typeof info.live!=='boolean'||typeof info.shared!=='boolean')throw Error('changed')
+  if(!d){if(info.mine)throw Error('changed');return false}
+  if(d.network!==info.network||d.home&&d.home!==info.home||d.account&&d.account!==info.account)throw Error('changed')
+  let changed=!d.home||!d.account
+  const mine=info.mine
+  if(mine){
+    if(mine.home!==info.home||mine.account!==info.account||mine.owner!==d.signer.pub||mine.box!==d.inbox.pub)throw Error('changed')
+    changed=await pinCard(d,mine)||changed
+  }else if(Object.values(d.pins).some(p=>p.owner===d.signer.pub))throw Error('changed')
+  d.home=info.home
+  d.account=info.account
+  return changed
+}
 export async function lookupName(state,info,name){
   const c=await names(state,{action:'lookup',name})
   check(c.network===info.network&&c.name===name&&['public','requests'].includes(c.mode)&&c.account!==info.account)
-  await checkSignature(c.owner,binding(c),c.proof)
-  const key=c.network+'/'+name,pin=state.directory.pins[key]
-  if(pin&&(pin.owner!==c.owner||pin.revision>c.revision||pin.revision===c.revision&&pin.binding!==binding(c)))throw Error('changed')
-  state.directory.pins[key]={owner:c.owner,revision:c.revision,binding:binding(c)}
+  await pinCard(state.directory,c)
   return c
 }
 const preface=n=>['Sprigs/introduction/v1',n.network,n.id,n.kind,n.from,n.account,n.to,n.recipient,n.target,
@@ -301,6 +340,10 @@ async function introKey(local,remote,header){
 }
 export async function sendIntro(state,info,recipient,kind,text,save,invitation=''){
   const d=state.directory,reply=kind==='reply',k=await generate(true)
+  if(reply){
+    check(recipient.kind!=='reply')
+    await readIntro(state,info,recipient)
+  }else check(d.pins[info.network+'/'+recipient.name]?.binding===binding(recipient))
   const note={network:info.network,id:hex(random(16)),kind,from:info.home,account:info.account,
     to:reply?recipient.from:recipient.home,recipient:recipient.account,target:reply?recipient.id:recipient.name,
     revision:reply?0:recipient.revision,sender:d.signer.pub,key:k.pub,returnKey:d.inbox.pub,
@@ -311,20 +354,26 @@ export async function sendIntro(state,info,recipient,kind,text,save,invitation='
   note.content=b64(await seal(aes,body,utf(header)))
   note.proof=await sign(d.signer,header+'/'+note.content)
   if(!reply){
-    for(const [id,p] of Object.entries(d.outgoing))if(p.until*1000<Date.now())delete d.outgoing[id]
-    d.outgoing[note.id]={owner:recipient.owner,name:recipient.name,until:note.until}
+    for(const [id,p] of Object.entries(d.outgoing))if((p.until+86460)*1000<Date.now())delete d.outgoing[id]
+    d.outgoing[note.id]={owner:recipient.owner,name:recipient.name,account:recipient.account,home:recipient.home,until:note.until}
     await save()
   }
   await names(state,{action:'send',note})
 }
 export async function readIntro(state,info,n){
   const d=state.directory
-  check(n.network===info.network&&n.recipient===info.account&&n.to===info.home&&n.until*1000>Date.now())
+  check(n.network===info.network&&n.recipient===info.account&&n.to===info.home&&idPattern.test(n.id)&&
+    Number.isSafeInteger(n.until)&&n.until*1000>Date.now()&&n.until*1000<=Date.now()+86460000&&
+    canonicalToken(n.from)&&canonicalToken(n.account)&&canonicalToken(n.sender,91)&&
+    canonicalToken(n.returnKey,65)&&canonicalToken(n.key,65)&&typeof n.content==='string'&&n.content.length<=2048)
   const header=preface(n)
   await checkSignature(n.sender,header+'/'+n.content,n.proof)
   const reply=n.kind==='reply',sent=reply&&d.outgoing[n.target]
-  if(reply)check(sent?.owner===n.sender)
-  else check(info.mine?.name===n.target&&info.mine?.owner===d.signer.pub)
+  if(reply)check(idPattern.test(n.target)&&n.revision===0&&sent?.owner===n.sender&&n.until<=sent.until+86460&&
+    sent.home===n.from&&sent.account===n.account)
+  else check(info.mine?.name===n.target&&info.mine?.owner===d.signer.pub&&['message','request'].includes(n.kind)&&
+    Number.isSafeInteger(n.revision)&&n.revision>0&&n.revision<=info.mine.revision&&
+    (n.revision<info.mine.revision||info.mine.mode==='public'||info.mine.mode==='requests'&&n.kind==='request'))
   const aes=await introKey(d.inbox,n.key,header)
   const body=JSON.parse(decode(await open(aes,bin(n.content),utf(header))))
   check(typeof body.name==='string'&&body.name.trim()&&body.name.length<=40&&!/[\p{Cc}\p{Cf}]/u.test(body.name)&&typeof body.text==='string'&&body.text.length<=360)

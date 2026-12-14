@@ -222,6 +222,7 @@ class InboxView(
     val revision: Long,
     val relays: List<RelayView> = emptyList(),
     val identity: String = "",
+    val firstContacts: Int = 0,
 )
 
 /** Resolve an in-app alert using only public projections. Never signal a hidden or muted topic. */

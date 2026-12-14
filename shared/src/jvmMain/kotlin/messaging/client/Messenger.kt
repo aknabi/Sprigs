@@ -268,7 +268,84 @@ class Messenger(
                 }
             else emptyList(),
             identity,
+            if (access == Access.NORMAL) route(db.primaryRelay).introCount else 0,
         )
+    }
+
+    private fun directory(): HandleClient {
+        requireNormal()
+        check(db.name.isNotBlank())
+        val relay = route(db.primaryRelay)
+        relay.requireEnabled()
+        return HandleClient(relay, db, ::commit)
+    }
+
+    fun handleInbox() = directory().list().also { updateIntroCount(it.notes.size) }
+
+    fun claimHandle(name: String, mode: String, expected: HandleInbox? = null) =
+        directory().claim(name, mode, expected)
+
+    fun findHandle(name: String) = directory().lookup(name)
+
+    fun introduce(result: HandleResult, text: String = "") = directory().send(result, text)
+
+    fun replyToRequest(item: FirstContact, text: String) = directory().respond(item, text)
+
+    fun dismissRequest(item: FirstContact, block: Boolean = false) =
+        directory().dismiss(item, block)
+
+    fun acceptInvitation(item: FirstContact): String {
+        val service = directory()
+        val id = connect(service.code(item))
+        service.dismiss(item, false)
+        requestProcessed()
+        return id
+    }
+
+    fun inviteFromRequest(item: FirstContact): String {
+        val service = directory()
+        require(item.verified && item.canInvite)
+        val id = invite()
+        service.respond(item, "", contact(id).invite)
+        requestProcessed()
+        return id
+    }
+
+    private fun requestProcessed() {
+        val relay = route(db.primaryRelay)
+        relay.lastIntroPoll = 0L
+        updateIntroCount((relay.introCount - 1).coerceAtLeast(0))
+    }
+
+    private fun updateIntroCount(count: Int) {
+        val relay = route(db.primaryRelay)
+        if (relay.introCount != count) {
+            relay.introCount = count
+            revision++
+        }
+    }
+
+    // Only poll an opted-in directory while the normal inbox is active.
+    // Request counts are separate from unread messages and system notifications.
+    fun pollIntroductions() {
+        if (access != Access.NORMAL) return
+        val relay = route(db.primaryRelay)
+        val now = System.nanoTime()
+        if (
+            relay.directory?.active != true ||
+                relay.paused ||
+                relay.deferred() ||
+                (relay.lastIntroPoll != 0L && now - relay.lastIntroPoll < 15_000_000_000L)
+        )
+            return
+        relay.lastIntroPoll = now
+        try {
+            updateIntroCount(directory().count())
+        } catch (e: VaultFailure) {
+            throw e
+        } catch (_: Exception) {
+            /* A directory outage must not interrupt private messages. */
+        }
     }
 
     fun profile(name: String) {

@@ -78,8 +78,8 @@ android {
         applicationId = "org.example.messaging.preview"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.3.3-alpha"
+        versionCode = 6
+        versionName = "0.3.4-alpha"
         manifestPlaceholders["relayNetwork"] =
             if (relayPins == null) "@xml/relay_network" else "@xml/pinned_relay_network"
         buildConfigField("String", "DEFAULT_RELAY", "\"$starterRelay\"")

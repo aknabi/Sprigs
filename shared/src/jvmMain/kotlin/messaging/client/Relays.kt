@@ -52,6 +52,9 @@ class Enrollment(
 internal class Relay(val origin: String, val keys: SigningKey = SigningKey.generate()) {
     var name = origin
     var status = "new"
+    var directory: DirectoryKeys? = null
+    @Transient var introCount = 0
+    @Transient var lastIntroPoll = 0L
     var paused = false
     @Transient var session: String? = null
     @Transient var expires = 0L
@@ -64,6 +67,8 @@ internal class Relay(val origin: String, val keys: SigningKey = SigningKey.gener
 
     fun setDeliveryPaused(value: Boolean) {
         paused = value
+        introCount = 0
+        lastIntroPoll = 0L
         session = null
         expires = 0
         reached()

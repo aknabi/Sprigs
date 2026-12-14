@@ -1,4 +1,4 @@
-# Sprigs 0.3.3 · Getting started
+# Sprigs 0.3.4 · Getting started
 
 **14 December 2026 · Test build**
 
@@ -19,6 +19,33 @@ A profile lives on a device. You can call yourself Hans even if someone else alr
 5. Send “Still on for Thursday?” in **Main**. Try **+ New topic** for “Jobs” and send a first message. Go back to the inbox on B and tap Alex to find the newest unread message.
 
 ![A real exchange between Android and the browser](screens/android-connected.png){width=1.95in}
+
+## Handles and message requests
+
+You can exchange invitation codes without ever choosing a handle. To try the directory with a friend, start on the same delivery service and use invented names.
+
+| Task | Android | iPhone, iPad and Mac | Browser |
+| --- | --- | --- | --- |
+| Reserve a name or change who can write | Initials → My handle | Profile icon → My handle | Settings → My handle |
+| Look up a person | + → Find by handle | + → Find by handle | Connect → Find by handle |
+| Read introductions | Initials → Message requests | Profile icon → Message requests | Settings → Message requests |
+
+The Apple interface still needs testing with Xcode. On Android the empty inbox also has **Find by handle**. On Apple choose **Connect with someone** in the empty inbox.
+
+1. As Hans, open **My handle**. Check the service address. Android uses the current default delivery service. Changing services changes which names and pending requests you see. Switch back to see the original ones.
+2. Enter **@hans**. Use 3–24 letters from A to Z, numbers or underscores, starting with a letter. Case does not matter. Your display name can use other languages. Choose carefully. The name cannot be renamed, released or reclaimed after losing the keys. Each device account can reserve one name per directory.
+3. Check who can see it before tapping **Reserve handle**. A private directory belongs to one service. A shared directory copies the name and public keys to public mirrors even with a closed inbox.
+4. **Nobody** reserves the name and keeps it out of lookup results. **Requests only** permits an introduction with the sender’s display name. **Anyone can send a first message** also allows short text from other members of that directory. The browser calls these choices **Closed**, **Connection requests only** and **Public inbox**. You can change this setting later. Closing stops new requests and keeps earlier ones until dismissal or expiry.
+5. As Alex, open **Find by handle** and enter **@hans**. You need no handle of your own. Two independent directories can each have an @hans. Confirm the person through another trusted channel. If lookup fails, check the service and spelling, or ask Hans for a private invitation. If a key or directory changes unexpectedly, stop and check with the operator.
+6. Send a request or a short message. Your display name goes with it. Check **Message requests** for the reply. The app keeps this count separate from ordinary unread messages. Introductions produce no phone notifications.
+
+![Choosing Requests only on Android](screens/android-handles.png){width=2.2in}
+
+**Receiving a request.** A display name is supplied by the sender. Anyone can call themselves Hans. Each request expires within 24 hours. Reply once, dismiss it, or block further requests from this profile. A reply expires separately. Blocking requests has no undo control in this build. Manage existing conversations separately. Someone with another profile can contact you again.
+
+**Moving to a private chat.** On the same service choose **Invite to private chat** instead of replying. The other person opens **Review invitation** within 15 minutes. Compare the full safety codes outside Sprigs. Both people must approve. Across participating services you can exchange a request and reply. A full private chat still needs a common service.
+
+See the [directory guide](../protocol/DIRECTORY.md) for what each operator can see and the [security review](SECURITY.md) for remaining risks.
 
 ## Find a conversation
 
@@ -75,18 +102,6 @@ On Android tap your initials and scroll to **Licenses and credits**. In the brow
 Open the connected browser inbox from the private preview or the relay’s `/ui/` path. Create a test profile and use **Connect**. It has its own encryption keys. Keep a single inbox tab open. Clearing site data or closing a private browsing session can lose that identity and its history.
 
 ![The connected inbox with people, topics and a group](screens/connected.png){width=5.8in}
-
-### Choose a handle in the browser
-
-1. Open **Settings → My handle**. Enter a name such as **@hans**. Use 3–24 letters, numbers or underscores, starting with an English letter. Case does not matter. Your display name can still use your own language. Handles are optional and cannot currently be renamed, released or recovered after losing the keys.
-2. Check the audience shown on screen. Most services have a private directory. In a shared network, the registered name and public keys are visible on public mirrors even with a closed inbox.
-3. Choose **Closed** to reserve only, **Connection requests only** for introductions, or **Public inbox** to let any enrolled person in this directory send a short first message. You can close the inbox later.
-4. To contact someone, use **Connect → Find by handle**. Check the spelling and verify the person independently. Two unrelated services can each have an @hans. If you cannot find them, ask for a direct invitation.
-5. Check **Settings → Message requests**. Each request expires within 24 hours. You can reply once, dismiss it or block the sender. On the same service you can invite someone to a private chat, then compare codes and approve separately. On different services the request and its reply work without starting a full chat.
-
-![A handle and public inbox choice in the browser](screens/handle.png){width=2.1in}
-
-The Android and Apple clients still use invitation codes. The [directory guide](../protocol/DIRECTORY.md) explains who can see a registration and how independence works.
 
 ### Link one topic to your browser
 

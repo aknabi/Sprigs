@@ -1,12 +1,34 @@
-# First-party security audit · 13 December 2026
+# Sprigs security review · 0.3.4 alpha
 
 **Release decision — sample data only.** No production use, confidential conversations, public relay deployment or claims of production security. The current work is an engineering prototype. The separate design describes intended protections.
 
-## Directory and first contact · 14 December 2026
+## Native handles and first contact · 14 December 2026
 
-Private names stay on the service. Joining a shared namespace publishes handle bindings, public keys, routing references and policy, including closed names. The browser uses new signing and inbox keys for this feature. Serving code remains trusted. A public first message can expose metadata and untrusted text. Separate quotas, one reply and blocking limit exposure. A new account can evade a block. Key loss currently strands a handle. Public proof of human identity, automatic restoration, anti-squatting governance and multi-party consistency monitoring remain outstanding.
+**Decision.** A closed exercise with fictitious profiles can proceed. Keep real users and confidential material off this build. The most consequential remaining risks are false identity on first contact, disclosure of public registrations, loss of a device key, and compromise of stored messages after a key leak.
 
-Review the [directory protocol](../protocol/DIRECTORY.md) and [test evidence](TESTING.md) before deployment. An offline signing quorum authorizes network changes. Live snapshots have a single authorized writer and a finite lifetime. Operational fencing, checkpoint reconciliation and independent control of offline keys are essential. An operator can omit data or issue conflicting views. No automatic election occurs. Browser lookups trust the relay to verify the registry and also check the owner proof and locally stored pin. Independent review and load testing remain release gates.
+This first-party review covers the connected Android and SwiftUI controls, Kotlin, Swift and Web Crypto implementations, the Go name registry, mirrored policy and introduction queue. The threat model includes a mistaken or misleading display name, another registered member, delayed requests, stale state, and an operator who controls routing or browser delivery. The review used source inspection, synthetic fixtures and disposable local services. It provides no independent cryptographic assurance.
+
+### Findings addressed in this build
+
+| Priority and finding | Change and verification |
+| --- | --- |
+| High · Incomplete continuity checks | Browser status trusted too little information about the user’s own binding. A policy update could also change the receiving key. All clients verify the signed binding against the local keys and route and reject older or conflicting pins. The Go writer and mirrors require both keys to stay fixed. Kotlin tests vary the saved network, home, account, revision and both keys. Go tests check attempted key replacement in a policy change. |
+| Medium · A retry could reopen one reply | Receipt of a reply deleted its return route. An original send retry could recreate that route. The Go relay now binds the ID to the signed fields and retains the consumed decision until expiry in the same write as the queued reply. TestSingleReplySurvivesRetryAndRestart verifies identical retries, conflicting content, dismissal, restart, refusal of a second reply and eventual cleanup. |
+| Medium · Reply attribution and private invitations | The browser matched a response to a sender key without all routing checks. The clients now verify the signature, destination, expected key, originating account, home and bounded lifetime. A reply is labelled from the locally remembered handle. Unverified envelopes have no invitation action. A Kotlin invitation delivered through the Swift request inbox required matching codes and two independent approvals. |
+| Medium · Publication and identity confusion | Mobile reservation defaults to Nobody. All three interfaces recheck the selected audience and policy before posting. Android and Swift tests reject stale forms. Initial display names are marked unverified. Lookups accept ASCII before case folding. Android and browser tests cover closed, requests-only and public behavior. |
+| Medium · Untrusted input and privacy surfaces | Status responses are bounded to 256 KiB and 40 entries. Replies and introductions use separate keys from chats. Android tests cover hidden and alternate PIN access, pause and foreground counts, including a stale count supplied directly to the UI. Background delivery does not poll this queue. Native request counts stay separate from chat alerts and badges. A hidden contact could still use a separate public identity to make an unrelated request. |
+
+**Upgrade note.** Use the updated relay and clients together for a fresh test. The browser refuses older pending replies that lack the expected route in local storage. Previously consumed authorizations cannot be reconstructed if their old records were deleted. A fresh test service avoids carrying such state forward. Do not clear an existing installation merely to update the app.
+
+### Risks that remain open
+
+1. **High · Identity and confidentiality.** A first-time lookup trusts the selected service for the initial mapping. Signatures prove possession of a key. Verify the person independently, especially a public figure. Browser hosting remains trusted. Long-lived recipient keys can expose recorded introductions after compromise. Use a reviewed protocol with forward secrecy and independent review before real use.
+2. **High · Disclosure and loss.** Public mirrors retain names, public keys, account references, delivery routes and policy even when closed. Relays observe request timing and relationships. There is no handle recovery, transfer or appeal process. A complete Android recovery archive and recovery secret can duplicate the keys. Protect them separately and plan for revocation and key rotation.
+3. **High · Operator trust.** An operator can omit or delay requests, split the view of a directory or restore an old snapshot. Replay and quota checks depend on durable state and correct clocks. Offline quorum approval protects policy transitions. Witnessed consistency, rollback-resistant storage, recovery drills and external load testing remain open.
+4. **Medium · Abuse and usability.** Request blocks apply to that queue and sender profile. A fresh identity can bypass a block. Invitation codes may expire while the outer message is still visible. A send or invitation may succeed before a later cleanup or refresh fails. Recheck pending invitations and requests before retrying. Avoid reliance on successful delivery to infer identity.
+5. **High · Device assurance.** Linux exercised the real Swift transport using Swift Crypto and parsed the SwiftUI source. Xcode, CryptoKit, Keychain behavior, app switching, screenshots, keyboards, accessibility and system notifications on Apple and Android devices need test evidence before distribution. The Android PIN view remains a display filter. It offers no forensic or coercion guarantee.
+
+Read the [directory protocol](../protocol/DIRECTORY.md) and [verification record](TESTING.md) for reproduction steps. The remaining sections retain the earlier reviews of private chat, device access and operator controls.
 
 ## Loss of relay control · 14 December 2026
 
@@ -70,7 +92,7 @@ The table includes risks from earlier sample and diagnostic clients. The managed
 | High | A compromised web origin can change delivered scripts. The connected browser has device enrollment and scoped revocation. A malicious web host could bypass client-side policy. | Define trust in the hosting origin, control builds and updates, disallow third-party scripts, assess local key protection, support remote unlinking and document the residual risk. |
 | Medium | Android passed host tests and a two-emulator APK exchange. Apple builds and physical hardware tests are pending. Debug identifiers and development signing settings remain. | Test release artifacts, permissions, backup exclusions, platform unlock, background behavior, supported foldables and complete dependency inventory on supported devices. |
 
-## Changes verified during this pass
+## Earlier relay and demo checks
 
 - The relay validates the write capability before consuming the upload and checks it again after I/O. It rejects ambiguous authorization fields and URL queries. Expiry now examines each record individually. The spool stores high-entropy capability hashes instead of plaintext tokens. Test logs omit credentials.
 - Requests to a different mailbox with a valid token from another slot are denied. Parallel duplicate requests produce one stored record. An acknowledgment leaves a short-lived retry marker. Revocation invalidates later access.

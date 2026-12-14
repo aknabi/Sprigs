@@ -91,6 +91,24 @@ async function run(){
  browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox']})
  const hans=await person(1,'Hans'),alex=await person(0,'Alex',1100),local=await person(3,'Sam')
  await claim(hans,'@Hans','public')
+ // Verify local trust decisions against a synthetic directory record offline.
+ const checks=await hans.evaluate(async()=>{
+  const wire=await import('./wire.js')
+  const token=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).slice(0,43).replaceAll('+','-').replaceAll('/','_')
+  const info={network:token(),account:token(),home:token(),live:true,shared:true,notes:[]}
+  const keys={...await wire.directoryKeys(),network:info.network}
+  await wire.verifyDirectory(keys,info)
+  async function refused(test){
+    try{await wire.verifyDirectory(keys,test);return false}catch{return true}
+  }
+  const rejected=[]
+  for(const field of ['network','account','home'])rejected.push(await refused({...info,[field]:token()}))
+  rejected.push(await refused({...info,notes:Array(41).fill({})}))
+  rejected.push(await refused({...info,mine:{...info,owner:keys.signer.pub,box:keys.inbox.pub,name:'hans',mode:'public',revision:1,proof:''}}))
+  return rejected
+ })
+ assert.deepEqual(checks,[true,true,true,true,true])
+ console.log('PASS browser directory continuity, own proof and inbox limits')
  await claim(alex,'hans','requests',true)
  await claim(local,'@hans','closed')
  await claim(local,'@hans','requests')

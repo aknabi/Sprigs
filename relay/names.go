@@ -99,7 +99,7 @@ func (s nameSnapshot) follows(prev nameSnapshot) bool {
 	}
 	for k, c := range prev.Book.Cards {
 		next := s.Book.Cards[k]
-		if next.Owner != c.Owner || next.Account != c.Account || next.Home != c.Home || next.Revision < c.Revision || next.Revision == c.Revision && c != next {
+		if next.Owner != c.Owner || next.Box != c.Box || next.Account != c.Account || next.Home != c.Home || next.Revision < c.Revision || next.Revision == c.Revision && c != next {
 			return false
 		}
 	}
@@ -296,7 +296,7 @@ func (d *nameDirectory) register(c nameCard) int {
 	if exists && old == c {
 		return 200
 	}
-	if exists && (old.Owner != c.Owner || old.Home != c.Home || old.Account != c.Account) || c.Revision != old.Revision+1 {
+	if exists && (old.Owner != c.Owner || old.Box != c.Box || old.Home != c.Home || old.Account != c.Account) || c.Revision != old.Revision+1 {
 		return 409
 	}
 	if !exists && len(d.snapshot.Book.Cards) >= 20000 {

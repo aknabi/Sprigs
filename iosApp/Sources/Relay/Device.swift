@@ -111,6 +111,38 @@ actor DeviceAccess {
     expires = Date().addingTimeInterval(830)
     return grant
   }
+  func directoryRequest(_ payload: Data) async throws -> Data {
+    guard payload.count <= 8192, let url = URL(string: profile.origin + "/v3/names") else {
+      throw HandleIssue.invalid
+    }
+    var request = URLRequest(url: url, timeoutInterval: 12)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue(try await session(), forHTTPHeaderField: "X-Device")
+    request.httpBody = payload
+    #if os(Linux)
+      let (data, reply) = try await network.data(for: request)
+    #else
+      let (stream, reply) = try await network.bytes(for: request)
+      var data = Data()
+      for try await byte in stream {
+        guard data.count < 262144 else { throw HandleIssue.invalid }
+        data.append(byte)
+      }
+    #endif
+    guard data.count <= 262144, let http = reply as? HTTPURLResponse else {
+      throw HandleIssue.invalid
+    }
+    switch http.statusCode {
+    case 200: return data
+    case 400: throw HandleIssue.invalid
+    case 401: invalidate(); throw HandleIssue.unavailable
+    case 404: throw HandleIssue.missing
+    case 409: throw HandleIssue.conflict
+    case 429: throw HandleIssue.limited
+    default: throw HandleIssue.unavailable
+    }
+  }
   func invalidate() { expires = .distantPast }
   static func code() -> String {
     let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")

@@ -2,6 +2,17 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
+## Native handles and security checks · 0.3.4 · 14 December 2026
+
+The Linux run passed nine JVM and eleven Android tests with no skips. The Android debug APK built against API 36. Its signature and embedded credits were verified. Lint showed no errors and seven dependency update warnings. The runtime license check matched 100 reviewed entries and 66 archives in both debug and release. No new runtime dependency was introduced.
+
+- **Android UI.** The Compose test on a simulated 390 × 844 dp Android API 35 screen checked closed by default, disabled short names, @Hans normalization and explicit selection of requests or public messages. [See the rendered form](screens/android-handles.png). This was a Robolectric test. The screen was given a synthetic shared-directory response. A second UI test supplied a stale count of two requests. The ordinary inbox opened the request list and lookup, while both the hidden and alternate PIN views omitted the controls and count.
+- **Kotlin and Swift.** The [native scenario](../shared/src/jvmTest/kotlin/messaging/client/IndependenceTest.kt) used a real disposable Go process. It verified a closed lookup, duplicate claim, a stale policy, local pin changes, requests without text, dual approval, blocking, restart and isolation of hidden and paused states. Kotlin and Swift exchanged independently encrypted introductions and Unicode replies. Swift read a Kotlin invitation after reloading, both compared the same safety code and a single approval left the chat closed. Swift Crypto ran on Linux. SwiftUI passed syntax parsing. The Apple builds, CryptoKit and hardware security still require macOS and Xcode.
+- **Connected browser.** [The interop scenario](../scripts/native-handles.cjs) drove the browser controls to claim a handle, read and answer Kotlin, then look up Alex and send a new message. [Four local services](../scripts/directory.cjs) exercised continuity and proof checks, cross-service requests, dismissal, blocking, independent namespaces, writer replacement and mirror recovery. The operator, private conversation and group browser scenarios passed.
+- **Relay.** Module verification, vet and the full race-enabled Go suite passed. Tests covered receiving-key continuity on the writer and mirror and durable one-reply handling including retries after restart. The five portable builds and Linux amd64 container were rebuilt. Loopback container tests covered TLS, invitation-only admission, both web interfaces, delivery and revocation.
+
+To reproduce, use the commands under the directory and connected runs below. Set all four SPRIGS variables in the same shell for the combined run. The Android CI job includes the browser peer. The macOS job builds the Swift peer using CryptoKit. Neither proves behavior on a physical phone.
+
 ## Directories, independent services and distribution · 0.3.3 · 14 December 2026
 
 - Four local managed services used independent keys, three participating nodes, a separate private namespace and a two-of-three offline signing policy. The [browser run](../scripts/directory.cjs) covered a duplicate claim, independent @hans names, closed and requests-only modes, public text, one encrypted reply, dismissal, blocking and a transition to private messaging only after both people approved. After the writer stopped, the approved successor served the signed change to a mirror using its old configuration. The test delivered another request and registered a new name. This uses synthetic identities and loopback HTTP. It does not measure internet performance or DNS behavior.
@@ -71,13 +82,14 @@ bash scripts/relay-lab.sh check
 export SPRIGS_GO_TEST_RELAY="$PWD/build/interop/mobile-relay"
 export SPRIGS_SWIFT_PEER="$PWD/build/interop/swift-build/debug/ApplePeer"
 export SPRIGS_LINK_TEST="$PWD/scripts/linked.cjs"
+export SPRIGS_HANDLE_BROWSER="$PWD/scripts/native-handles.cjs"
 ./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:assembleRelease :androidApp:testDebugUnitTest :androidApp:lintDebug
 node scripts/connected.cjs
 node scripts/operator.cjs
 bash scripts/relay-lab.sh ui
 ```
 
-The JVM harness runs Swift and linked Chromium paths only when the corresponding variables are set. Without SPRIGS_GO_TEST_RELAY the multi-installation test is skipped. The Android QA run also used a real emulator and a separate app ID via `-PisolatedTest`. For manual reproduction follow the [guided test](CONNECTED.md#start-with-two-people) with the browser as one participant. Inspect [the actual exchange](screens/android-connected.png).
+The JVM harness runs Swift, linked Chromium and handle browser paths only when the corresponding variables are set. Without SPRIGS_GO_TEST_RELAY the live relay tests are skipped. A previous Android QA run also used a real emulator and a separate app ID via `-PisolatedTest`. For manual reproduction follow the [guided test](CONNECTED.md#start-with-two-people) with the browser as one participant. Inspect [the actual exchange](screens/android-connected.png).
 
 ## Earlier observed results
 

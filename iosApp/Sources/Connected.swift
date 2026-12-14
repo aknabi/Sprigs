@@ -87,6 +87,20 @@ private struct AccountIndex: Codable {
   @Published var unavailable = false
   @Published var busy = false
   private var polling = false
+  private(set) var directory: HandleDirectory?
+  private(set) var serviceOrigin = ""
+  @Published var firstContacts = 0
+  private var nextCount = Date.distantPast
+  var viewingHandles = false
+
+  private func useService(_ service: DeviceAccess) throws {
+    guard let files else { throw DeviceError.unavailable }
+    access = service
+    serviceOrigin = service.profile.origin
+    directory = try HandleDirectory(access: service, stored: files.read("handles")) {
+      try files.write($0, id: "handles")
+    }
+  }
 
   init() {
     do {
@@ -95,7 +109,7 @@ private struct AccountIndex: Codable {
       if let bytes = try store.read("index") {
         index = try JSONDecoder().decode(AccountIndex.self, from: bytes)
         guard let profile = index.profile else { throw DeviceError.invalid }
-        access = DeviceAccess(profile)
+        try useService(DeviceAccess(profile))
         display = profile.name
         for entry in index.contacts { try load(entry) }
       }
@@ -164,14 +178,14 @@ private struct AccountIndex: Codable {
     index.profile = chosen
     try persist()
     try? files?.remove("setup")
-    access = service
+    try useService(service)
     display = profile.name
   }
-  func pair(_ text: String?) async throws {
+  func pair(_ text: String?, creating: String? = nil) async throws {
     guard let access else { throw DeviceError.invalid }
     let code =
       text?.components(separatedBy: "/").last?.uppercased().filter { !$0.isWhitespace && $0 != "-" }
-      ?? DeviceAccess.code()
+      ?? creating ?? DeviceAccess.code()
     let setup = try await access.pair(code, create: text == nil)
     guard !index.contacts.contains(where: { $0.route == setup }) else { throw DeviceError.invalid }
     let item = AccountIndex.Entry(route: setup, invitation: text == nil ? code : nil)
@@ -185,6 +199,10 @@ private struct AccountIndex: Codable {
     guard !busy, !unavailable, !polling else { return }
     polling = true
     defer { polling = false }
+    if !viewingHandles, let directory, Date() >= nextCount, !Task.isCancelled {
+      nextCount = Date().addingTimeInterval(15)
+      if let count = try? await directory.count(), !Task.isCancelled { firstContacts = count }
+    }
     for id in ids {
       if busy || Task.isCancelled { return }
       do { try await refresh(id) } catch { failed = true }
@@ -237,6 +255,8 @@ struct ConnectedInbox: View {
   }()
   @State private var query = ""
   @State private var ticket = ""
+  @State private var handlePage: HandlePage?
+  @State private var findAfterDismiss = false
   @State private var add = false
   @State private var credits = false
   @State private var code = ""
@@ -263,6 +283,11 @@ struct ConnectedInbox: View {
       } else {
         NavigationSplitView {
           List(selection: $model.selected) {
+            if model.firstContacts > 0 {
+              Button { handlePage = .requests } label: {
+                Label("first_contacts", systemImage: "tray")
+              }.badge(model.firstContacts)
+            }
             ForEach(model.ids.filter { id in
               let view = model.views[id]
               return query.isEmpty || (view?.name ?? "").localizedCaseInsensitiveContains(query)
@@ -293,8 +318,12 @@ struct ConnectedInbox: View {
           }.navigationTitle("Inbox")
           .searchable(text: $query, prompt: "Search chats and topics")
           .toolbar {
-            Button { credits = true } label: {
-              Label("Licenses and credits", systemImage: "info.circle")
+            Menu {
+              Button("my_handle") { handlePage = .manage }
+              Button("first_contacts") { handlePage = .requests }
+              Button("Licenses and credits") { credits = true }
+            } label: {
+              Label("my_handle", systemImage: "person.crop.circle")
             }
             Button {
               add = true
@@ -302,7 +331,7 @@ struct ConnectedInbox: View {
               Image(systemName: "plus")
             }
           }
-          .overlay { if model.ids.isEmpty { Button("Connect with someone") { add = true } } }
+          .overlay { if model.ids.isEmpty && model.firstContacts == 0 { Button("Connect with someone") { add = true } } }
         } detail: {
           if let id = model.selected {
             AppleConversation(model: model, id: id).id(id)
@@ -327,8 +356,18 @@ struct ConnectedInbox: View {
             }
           }.padding().frame(minWidth: 300, minHeight: 340)
         }
-        .sheet(isPresented: $add) {
+        .sheet(item: $handlePage, onDismiss: { model.viewingHandles = false }) { page in
+          if let directory = model.directory {
+            HandleSheet(model: model, directory: directory, page: page)
+          } else {
+            Text("handle_unavailable").padding()
+          }
+        }
+        .sheet(isPresented: $add, onDismiss: {
+          if findAfterDismiss { findAfterDismiss = false; handlePage = .find }
+        }) {
           VStack(spacing: 18) {
+            Button("find_handle") { findAfterDismiss = true; add = false }
             Button("Invite someone") {
               model.action {
                 try await model.pair(nil)

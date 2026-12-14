@@ -1,13 +1,13 @@
 Who owns @hans?
-Connected browser and Go relay
+Native apps, browser and relay
 A famous name needs a shared answer. A private conversation needs a trusted key. A delivery service needs somewhere to put the first message.
 If Hans says “message me at @hans” on stage, a stranger has no earlier chat or QR code to rely on. Two unrelated servers can each register the name. An app cannot choose the right person from the spelling alone. The simple public handle requires one agreed naming policy.
-The relay verifies the signed directory. The browser checks the owner’s signed record and any previously pinned key before sending a request.
+The relay verifies the signed directory. Each client checks the owner’s signed record and any previously pinned key before sending a request.
 One namespace can have many independent mirrors. Mirrors remove a hosting bottleneck. They cannot decide who deserves a disputed name.
 
 What the stranger’s phone does
-The connected browser accepts a short lowercase ASCII name. Display names remain multilingual. A private service has its own namespace. Participating operators can choose a shared namespace with one writer and independent mirrors. A claim starts closed, and an owner can allow introductions or a public first message.
-When someone types @hans, the relay checks its current signed snapshot. The browser verifies the owner’s signature on the name, inbox key, home service and policy. It remembers the owner and revision. A different owner or older record stops the flow. Two unrelated services can each have an @hans. The app never tries another service after a miss.
+Sprigs accepts a short lowercase ASCII name. Display names remain multilingual. A private service has its own namespace. Participating operators can choose a shared namespace with one writer and independent mirrors. A claim starts closed, and an owner can allow introductions or a public first message.
+When someone types @hans, the relay checks its current signed snapshot. The client verifies the owner’s signature on the name, inbox key, home service and policy. It remembers the owner and revision. A different owner or older record stops the flow. Two unrelated services can each have an @hans. The app never tries another service after a miss.
 Question|Authority|Failure behavior
 Who has @hans?|Signed snapshot and owner binding|Stale snapshots and changed pins stop lookup
 Where is Hans reachable?|Hans’s signed delivery card|Use only current authorized routes
@@ -20,7 +20,7 @@ Hans can allow any admitted user in the same directory to send a short first mes
 Limit abuse|Accept short text only at first. Use a separate public identity and mailbox, sender quotas, recipient caps, no automatic previews and a queue that can close. New keys are cheap, so per-key limits alone are insufficient.
 Protect a known contact|Preserve the verified key when a handle expires or is reassigned. Require evidence from the prior key or a separately verified recovery. Warn on changes. Never retarget old chats.
 Govern the namespace|Publish reservation, renewal, recovery, appeals and anti-squatting rules. Independent custodians should sign checkpoints and monitor a public change log for conflicting views. Retain the last trusted state during outages.
-A four-service test demonstrated conflicting claims, cross-service requests, blocking and a change of directory writer. Native handle controls, independent governance, disputed-name recovery and a globally recognized public namespace are still open. No key recovery or automatic reassignment exists today.
+A four-service test demonstrated conflicting claims, cross-service requests, blocking and a change of directory writer. Kotlin, Swift and browser clients exchanged encrypted requests. Apple screens still need device tests. Governance, disputes and key recovery remain open. No global namespace has launched.
 
 protocol/DIRECTORY.md|Claim, discovery and inbox contracts
 docs/CONTINUITY.md|Route changes and permanent service loss

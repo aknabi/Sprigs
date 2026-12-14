@@ -134,6 +134,19 @@ func TestDirectoryOwnershipAndSnapshot(t *testing.T) {
 	if d.register(duplicate) != 409 {
 		t.Fatal("account registered twice")
 	}
+	rekey := first
+	rekey.Box = other.Box
+	rekey.Revision++
+	rekey.Proof = signName(t, key, rekey.message())
+	if d.register(rekey) != 409 {
+		t.Fatal("receiving key changed through a policy update")
+	}
+	changed := prev
+	changed.Book.Sequence++
+	changed.Book.Cards = map[string]nameCard{rekey.Name: rekey}
+	if changed.follows(prev) {
+		t.Fatal("mirror accepted a new receiving key")
+	}
 	change := first
 	change.Mode = "closed"
 	change.Revision++
@@ -184,6 +197,57 @@ func TestDirectoryOwnershipAndSnapshot(t *testing.T) {
 		t.Fatal("corrupt state was reset")
 	}
 }
+func TestSingleReplySurvivesRetryAndRestart(t *testing.T) {
+	path := t.TempDir()
+	d, err := openNames(path, "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipient, dest := makeNameCard(t, d, "one", "hans")
+	sender, src := makeNameCard(t, d, "two", "alex")
+	if d.register(recipient) != 200 {
+		t.Fatal("register")
+	}
+	first := introduction{Network: recipient.Network, ID: id, Kind: "request", From: d.self, Account: sender.Account, To: d.self, Recipient: recipient.Account, Target: recipient.Name, Revision: 1, Sender: sender.Owner, Key: sender.Box, ReturnKey: sender.Box, Until: d.now() + 100, Content: token()}
+	first.Proof = signName(t, src, first.message())
+	if d.prepare(first, first.Account) != 200 || d.prepare(first, first.Account) != 200 || d.receive(first) != 200 {
+		t.Fatal("request retry")
+	}
+	other := first
+	other.Content = token()
+	other.Proof = signName(t, src, other.message())
+	if d.prepare(other, other.Account) != 409 {
+		t.Fatal("ID reused for different content")
+	}
+	reply := introduction{Network: first.Network, ID: "1123456789abcdef0123456789abcdef", Kind: "reply", From: d.self, Account: first.Recipient, To: d.self, Recipient: first.Account, Target: id, Sender: recipient.Owner, Key: recipient.Box, ReturnKey: recipient.Box, Until: d.now() + 200, Content: token()}
+	reply.Proof = signName(t, dest, reply.message())
+	if d.prepare(reply, reply.Account) != 200 || d.receive(reply) != 200 || d.receive(reply) != 200 {
+		t.Fatal("reply retry")
+	}
+	if code, _ := d.action(nil, nameRequest{Action: "dismiss", ID: reply.ID}, sender.Account); code != 200 {
+		t.Fatal("dismiss")
+	}
+	d, err = openNames(path, "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.prepare(first, first.Account) != 409 {
+		t.Fatal("reopened spent reply")
+	}
+	if d.receive(reply) != 200 || len(d.inbox.Notes) != 1 {
+		t.Fatal("dismissed reply returned")
+	}
+	reply.ID = "2123456789abcdef0123456789abcdef"
+	reply.Proof = signName(t, dest, reply.message())
+	if d.receive(reply) != 403 {
+		t.Fatal("second reply accepted")
+	}
+	d.now = func() int64 { return first.Until }
+	if len(d.staged().Replies) != 0 {
+		t.Fatal("expired receipt retained")
+	}
+}
+
 func TestDirectoryMessageGuards(t *testing.T) {
 	d, e := openNames(t.TempDir(), "", "", "")
 	if e != nil {

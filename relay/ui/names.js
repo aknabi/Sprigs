@@ -33,7 +33,7 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
   async function status(){
     const state=get()
     const result=await net.names(state,{action:'status'})
-    if(state.directory?.network&&state.directory.network!==result.network)throw Error('changed')
+    if(await net.verifyDirectory(state.directory,result))await save()
     info=result
     last=Date.now()
     return info
@@ -42,15 +42,15 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
     const state=get(),data=await status()
     if(!data.live)throw Error('503')
     if(!state.directory){
-      state.directory={...await net.directoryKeys(),network:data.network}
+      state.directory={...await net.directoryKeys(),network:data.network,home:data.home,account:data.account}
       await save()
     }
     return data
   }
   const normalized=input=>{
-    const value=input.value.trim().toLowerCase().replace(/^@/,'')
-    if(!/^[a-z][a-z0-9_]{2,23}$/.test(value))throw Error('400')
-    return value
+    const value=input.value.trim().replace(/^@/,'')
+    if(!/^[A-Za-z][A-Za-z0-9_]{2,23}$/.test(value))throw Error('400')
+    return value.toLowerCase()
   }
   function scope(data){
     return txt(data.shared?t('Shared directory. Registered names and public keys are copied to public mirrors.','Gemeinsames Verzeichnis. Namen und öffentliche Schlüssel werden öffentlich gespiegelt.'):
@@ -73,7 +73,9 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
       choose.value=data.mine?.mode||'closed'
       const submit=button(data.mine?t('Save','Speichern'):t('Claim handle','Namen reservieren'),()=>run(async()=>{
         const handle=normalized(name)
-        await net.claimName(get(),data,handle,choose.value)
+        const current=await status()
+        if(current.shared!==data.shared||current.mine?.revision!==data.mine?.revision)throw Error('changed')
+        await net.claimName(get(),current,handle,choose.value)
         await status()
         close();sidebar();notice(t('Handle saved','Name gespeichert'))
       }),'primary')
@@ -151,7 +153,7 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
       await dismiss(n)
       select(peer)
     }),'primary'))
-    sheet(body.name,intro,txt(t('Verify identity before sharing personal details.','Prüfe die Identität vor dem Austausch persönlicher Daten.')),...choices,discard,block)
+    sheet(body.name,...(n.kind==='reply'?[]:[txt(t('Unverified display name','Ungeprüfter Anzeigename'))]),intro,txt(t('Verify identity before sharing personal details.','Prüfe die Identität vor dem Austausch persönlicher Daten.')),...choices,discard,block)
   }
   function requests(){
     sheet(labels.requests)

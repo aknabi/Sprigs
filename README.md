@@ -1,8 +1,8 @@
-# Sprigs · 0.3.3 alpha
+# Sprigs · 0.3.4 alpha
 
 Select a person or group to resume your last draft, jump to the newest unread message or open **Main**, in that order. Each **topic** has its own history, draft and unread count. The project is organized for one Git repository with independent app, relay and firmware builds.
 
-**Use sample data only.** Android, the connected browser and Swift transport exchange encrypted text over the Go relay. The connected browser offers optional @handles on a private service or a shared directory. First messages land in Requests. Private chats still require an invitation, a safety-code comparison and two approvals. The protocol is experimental and lacks forward secrecy. An independent audit, Apple platform validation and production infrastructure are outstanding.
+**Use sample data only.** Android, the connected browser and Swift transport exchange encrypted text over the Go relay. Android, SwiftUI and the connected browser include optional @handles for a private or shared directory. First messages land in Requests. Private chats still require an invitation, a safety-code comparison and two approvals. The protocol is experimental and lacks forward secrecy. An independent audit, Apple platform validation and production infrastructure are outstanding.
 
 ![The connected web client showing a test group and separate topics](docs/screens/connected.png)
 
@@ -23,7 +23,7 @@ Select a person or group to resume your last draft, jump to the newest unread me
 
 ## Handles and message requests
 
-For ordinary private use, start the managed relay. In the connected browser choose **Settings → My handle**, then **Connect → Find by handle**. A name starts closed. Shared directories require an explicit operator decision. The [directory manual](protocol/DIRECTORY.md) explains signed claims, cross-service requests, independent mirrors and recovery. The [white paper sources](scripts/whitepapers/README.md) include instructions for rebuilding the static collection.
+For ordinary private use, start the managed relay. On Android tap your initials, on Apple open the profile menu, or in the connected browser use Settings. Choose **My handle** to reserve a name. The default allows nobody to contact you. To find someone, choose **+ → Find by handle** on mobile or **Connect → Find by handle** in the browser. See [message requests](docs/CONNECTED.md#handles-and-message-requests). Shared directories require an explicit operator decision. The [directory manual](protocol/DIRECTORY.md) explains signed claims, cross-service requests, independent mirrors and recovery. The [white paper sources](scripts/whitepapers/README.md) include instructions for rebuilding the static collection.
 
 ## Run your own relay
 

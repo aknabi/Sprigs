@@ -87,6 +87,7 @@ internal fun Connect(vm: ClientModel) {
     } else if (!enter) {
         ScrollForm {
             Option(R.string.invite) { vm.connect(null) }
+            Option(R.string.find_handle) { vm.page(Page.FIND_HANDLE) }
             Option(R.string.redeem) { vm.page(Page.ENTER) }
             HorizontalDivider()
             Option(R.string.new_group) { vm.page(Page.GROUP) }
@@ -264,6 +265,8 @@ internal fun Settings(vm: ClientModel, state: InboxView, auth: (() -> Unit) -> U
                 val value = name
                 vm.runAction({ profile(value) })
             }
+        Option(R.string.my_handle) { vm.page(Page.MY_HANDLE) }
+        Option(R.string.first_contacts) { vm.page(Page.FIRST_CONTACTS) }
         Option(R.string.relays) {
             vm.sponsorID = ""
             vm.page(Page.RELAYS)

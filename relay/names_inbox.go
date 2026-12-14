@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -50,6 +51,8 @@ func (n introduction) valid(p delegation, now int64) bool {
 type returnRoute struct {
 	To, Recipient, Owner, Account string
 	Until                         int64
+	Digest                        string
+	Consumed                      bool
 }
 type introStore struct {
 	Notes   map[string]introduction
@@ -128,10 +131,13 @@ func (d *nameDirectory) receive(n introduction) int {
 	x := d.staged()
 	if n.Kind == "reply" {
 		r, ok := x.Replies[n.Target]
-		if !ok || r.Owner != n.Sender || r.Account != n.Recipient || r.To != n.From || r.Recipient != n.Account {
+		if !ok || r.Consumed || r.Owner != n.Sender || r.Account != n.Recipient || r.To != n.From || r.Recipient != n.Account {
 			return 403
 		}
-		delete(x.Replies, n.Target)
+		// Retain the single-use decision until the signed request expires.
+		// A sender retry (including after restart) cannot reopen the route.
+		r.Consumed = true
+		x.Replies[n.Target] = r
 	}
 	count := 0
 	for _, old := range x.Notes {
@@ -170,7 +176,10 @@ func (d *nameDirectory) prepare(n introduction, account string) int {
 	if len(x.Replies) >= 20000 {
 		return 429
 	}
-	route := returnRoute{n.To, n.Recipient, d.snapshot.Book.Cards[n.Target].Owner, account, n.Until}
+	route := returnRoute{
+		To: n.To, Recipient: n.Recipient, Owner: d.snapshot.Book.Cards[n.Target].Owner,
+		Account: account, Until: n.Until, Digest: hash([]byte(n.message())),
+	}
 	if old, ok := x.Replies[n.ID]; ok && old != route {
 		return 409
 	}
@@ -226,6 +235,13 @@ func (d *nameDirectory) action(r *http.Request, in nameRequest, account string) 
 				notes = append(notes, n)
 			}
 		}
+		// Stable ordering avoids moving a different request under a user's tap.
+		sort.Slice(notes, func(i, j int) bool {
+			if notes[i].Until == notes[j].Until {
+				return notes[i].ID < notes[j].ID
+			}
+			return notes[i].Until > notes[j].Until
+		})
 		data := map[string]any{"network": p.Network, "home": d.self, "account": account, "shared": d.shared, "live": d.live(), "mine": mine, "notes": notes}
 		d.mu.Unlock()
 		return 200, data

@@ -127,6 +127,202 @@ class IndependenceTest {
     }
 
     @Test
+    fun nativeHandles() {
+        Service().use { service ->
+            service.ready()
+            val store = Store()
+            var alex = Messenger(store, service.port).apply { profile("Alex") }
+            val jo = Messenger(Store(), service.port).apply { profile("Jo") }
+            assertFails { alex.findHandle("alice@server") }
+            assertFails { normalizedHandle("@Kelvin") }
+            alex.claimHandle("@Alex", "closed")
+            // Isolated copies simulate local pin mismatch, never a live profile.
+            for (field in listOf("network", "home", "account", "revision", "box", "owner")) {
+                val restored = JsonParser.parseString(store.load()!!.decodeToString()).asJsonObject
+                val directory =
+                    restored.getAsJsonArray("relays")[0].asJsonObject.getAsJsonObject("directory")
+                val pin = directory.getAsJsonObject("pins").getAsJsonObject("alex")
+                when (field) {
+                    "revision" -> pin.addProperty(field, 3)
+                    "box",
+                    "owner" -> pin.addProperty(field, "different")
+                    else -> directory.addProperty(field, encode(random(32)))
+                }
+                val copy = Store().apply { save(restored.toString().encodeToByteArray()) }
+                val profile = Messenger(copy, service.port)
+                assertEquals(
+                    412,
+                    assertFailsWith<DirectoryFailure> { profile.handleInbox() }.status,
+                )
+            }
+            assertEquals(404, assertFailsWith<DirectoryFailure> { jo.findHandle("alex") }.status)
+            assertEquals(
+                409,
+                assertFailsWith<DirectoryFailure> { jo.claimHandle("alex", "public") }.status,
+            )
+            val shown = alex.handleInbox()
+            alex.claimHandle("alex", "requests", shown)
+            assertEquals(
+                412,
+                assertFailsWith<DirectoryFailure> { alex.claimHandle("alex", "public", shown) }
+                    .status,
+            )
+            val result = jo.findHandle("@ALEX")
+            assertFalse(result.canWrite)
+            assertFails { jo.introduce(result, "Not allowed") }
+            jo.introduce(result)
+            alex.pollIntroductions()
+            assertEquals(1, alex.view().firstContacts)
+            val note = alex.handleInbox().notes.single()
+            assertTrue(note.verified && note.canInvite && note.text.isEmpty())
+            alex.setPin("204867")
+            assertTrue(alex.unlock("204867"))
+            assertEquals(0, alex.view().firstContacts)
+            assertFails { alex.handleInbox() }
+            assertFails { alex.inviteFromRequest(note) }
+            alex.addAlternate("482961")
+            alex.lock()
+            assertTrue(alex.unlock("482961"))
+            alex.pollIntroductions()
+            assertEquals(Access.EMPTY, alex.view().access)
+            assertEquals(0, alex.view().firstContacts)
+            assertFails { alex.handleInbox() }
+            assertFails { alex.dismissRequest(note) }
+            alex.lock()
+            val aid = alex.inviteFromRequest(note)
+            assertEquals(0, alex.view().firstContacts)
+            val invitation = jo.handleInbox().notes.single()
+            assertTrue(invitation.isReply && invitation.hasInvitation)
+            val jid = jo.acceptInvitation(invitation)
+            repeat(3) {
+                alex.sync()
+                jo.sync()
+            }
+            assertTrue(alex.view().chats.isEmpty() && jo.view().chats.isEmpty())
+            assertEquals(
+                alex.view().requests.single().fingerprint,
+                jo.view().requests.single().fingerprint,
+            )
+            alex.approve(aid)
+            alex.sync()
+            jo.sync()
+            assertTrue(jo.view().chats.isEmpty())
+            jo.approve(jid)
+            repeat(3) {
+                alex.sync()
+                jo.sync()
+            }
+            assertEquals("Jo", alex.view().chats.single().name)
+            alex.pauseRelay(service.origin, true)
+            assertFailsWith<RelayPaused> { alex.findHandle("mina") }
+            assertFailsWith<RelayPaused> { alex.handleInbox() }
+            alex.pauseRelay(service.origin, false)
+            alex.claimHandle("alex", "public")
+            assertFailsWith<DirectoryFailure> { jo.introduce(result) }
+            val target = jo.findHandle("alex")
+            jo.introduce(target, "A public hello")
+            val first = alex.handleInbox().notes.single()
+            assertEquals("A public hello", first.text)
+            alex.dismissRequest(first, block = true)
+            jo.introduce(target, "Another hello")
+            assertTrue(alex.handleInbox().notes.isEmpty())
+            println(
+                "PASS native handle claims, consent, hidden and paused isolation, invitations, stale policy and block"
+            )
+            fun exchange(process: Process, work: ((String) -> Unit) -> Unit) {
+                val commands = process.outputStream.bufferedWriter()
+                val output = process.inputStream.bufferedReader()
+                try {
+                    work { cmd ->
+                        if (cmd.isNotEmpty()) {
+                            commands.write(cmd + "\n")
+                            commands.flush()
+                        }
+                        assertEquals("ok", output.readLine(), "Native interop step " + cmd)
+                    }
+                } finally {
+                    commands.close()
+                    if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS))
+                        process.destroyForcibly()
+                }
+            }
+            System.getenv("SPRIGS_SWIFT_PEER")?.let { swift ->
+                exchange(
+                    ProcessBuilder(swift, "handles", service.origin)
+                        .redirectError(ProcessBuilder.Redirect.INHERIT)
+                        .start()
+                ) { step ->
+                    step("claim")
+                    val mina = alex.findHandle("mina")
+                    alex.introduce(mina, "See you at seven?")
+                    alex = Messenger(store, service.port)
+                    step("reload")
+                    step("reply")
+                    val reply = alex.handleInbox().notes.single()
+                    assertEquals("@mina", reply.name)
+                    assertEquals("Bis später 👋", reply.text)
+                    alex.dismissRequest(reply)
+                    step("send")
+                    val q = alex.handleInbox().notes.single()
+                    assertEquals("Which café?", q.text)
+                    alex.replyToRequest(q, "Café Central")
+                    step("reload")
+                    step("check")
+                    step("send")
+                    val request = alex.handleInbox().notes.single()
+                    val connection = alex.inviteFromRequest(request)
+                    step("reload")
+                    step("invitation")
+                    repeat(3) {
+                        alex.sync()
+                        step("sync")
+                    }
+                    val comparison = alex.view().requests.single { it.id == connection }
+                    step("compare " + assertNotNull(comparison.fingerprint))
+                    alex.sync()
+                    assertFalse(alex.view().chats.any { it.id == connection })
+                    alex.approve(connection)
+                    alex.sync()
+                    step("ready")
+                    assertEquals("Mina", alex.view().chats.single { it.id == connection }.name)
+                    println(
+                        "PASS Kotlin invitation to Swift, independent safety code and both approvals"
+                    )
+                    alex.introduce(mina, "A final greeting")
+                    step("block")
+                    step("reload")
+                    alex.introduce(mina, "Blocked")
+                    step("empty")
+                    step("close")
+                    assertFailsWith<DirectoryFailure> { alex.findHandle("mina") }
+                    println(
+                        "PASS Swift and Kotlin handle requests, encrypted replies both ways, restart, block and close"
+                    )
+                }
+            }
+            System.getenv("SPRIGS_HANDLE_BROWSER")?.let { script ->
+                exchange(
+                    ProcessBuilder("node", script, service.origin)
+                        .redirectError(ProcessBuilder.Redirect.INHERIT)
+                        .start()
+                ) { step ->
+                    step("")
+                    alex.introduce(alex.findHandle("taylor"), "Meet on Thursday?")
+                    step("reply")
+                    val received = alex.handleInbox().notes.single()
+                    assertEquals("Thursday works", received.text)
+                    alex.dismissRequest(received)
+                    step("send")
+                    assertEquals("See you Thursday", alex.handleInbox().notes.single().text)
+                    println(
+                        "PASS connected web and Kotlin encrypted introductions with independently generated keys"
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun radioPayloadEstimate() {
         // Size model only. No radio, physical channel or link-layer authentication here.
         Service().use { service ->
@@ -150,7 +346,9 @@ class IndependenceTest {
                 assertEquals(listOf(0), pieces.indices.filterNot { it in received })
                 received[0] = pieces.first()
                 assertContentEquals(packet, received.values.flatten().toByteArray())
-                println("LoRa model ${title ?: MAIN}: ${packet.size} sealed bytes, ${pieces.size} frames")
+                println(
+                    "LoRa model ${title ?: MAIN}: ${packet.size} sealed bytes, ${pieces.size} frames"
+                )
                 // Delivery still takes the existing HTTP path.
                 mina.sync()
                 assertEquals(text, mina.view().chats.single().topic(topic).posts.single().text)
