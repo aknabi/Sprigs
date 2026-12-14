@@ -4,6 +4,11 @@ import Foundation
 @main
 struct Driver {
   static func main() async {
+    if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "rules" {
+      do { try checkRules(CommandLine.arguments[2]); print("PASS Swift conversation rules") }
+      catch { print("Swift rules failed", error); exit(1) }
+      return
+    }
     if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "handles" {
       do { try await handles(origin: CommandLine.arguments[2]) } catch { print("failed") }
       return

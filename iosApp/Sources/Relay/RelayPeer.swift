@@ -24,7 +24,14 @@ struct PeerView: Codable, Sendable {
   var approved = false
   var confirmed = false
   var pending = false
-  var messages: [PeerText] = []
+  private var history = DirectHistory()
+  private enum CodingKeys: String, CodingKey {
+    case fingerprint, name, identity, ended, approved, confirmed, pending
+    case history = "messages"
+  }
+  var messages: [PeerText] { history.messages }
+  var direct: [Line] { history.lines }
+  mutating func record(_ message: PeerText) { history.record(message) }
   var ready: Bool { approved && confirmed && !ended }
 }
 
@@ -234,7 +241,7 @@ actor RelayPeer {
     try await boxes.request("PUT", "envelopes/" + packet.id, packet: packet)
     if upload.card { introduced = true }
     if upload.approval { state.approved = true }
-    if let message = upload.text { state.messages.append(message) }
+    if let message = upload.text { state.record(message) }
     pending = nil
     state.pending = false
     try checkpoint()
@@ -302,7 +309,7 @@ actor RelayPeer {
           let text = String(data: data[split...], encoding: .utf8),
           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { throw PeerError.invalid }
-        state.messages.append(PeerText(outgoing: false, topic: topic, body: text))
+        state.record(PeerText(outgoing: false, topic: topic, body: text))
       }
     default: throw PeerError.invalid
     }

@@ -1,0 +1,98 @@
+// Feed ordinary application events between the production browser reducers in memory.
+import * as chat from '../relay/ui/conversations.js'
+import {readFileSync} from 'node:fs'
+import {test} from 'node:test'
+import {strict as assert} from 'node:assert'
+function person(name) {return {name,peers:[],groups:[]}}
+function endpoint(state,other){
+  const peer={id:crypto.randomUUID(), name:other.name, identity:'fixture',approved:true,confirmed:true,out:[]}
+  state.peers.push(peer)
+  return peer
+}
+function groupFixture(){
+const owner=person('Owner'), alex=person('Alex'), hans=person('Hans')
+const a=endpoint(owner,alex), h=endpoint(owner,hans), o1=endpoint(alex,owner), o2=endpoint(hans,owner)
+const edges=[[a,alex,o1],[h,hans,o2],[o1,owner,a],[o2,owner,h]]
+function sync(){
+  for(let i=0;i<5;i++){
+    for(const [sender,target,receiver] of edges)while(sender.out.length)
+      chat.receive(target,receiver,structuredClone(sender.out.shift()))
+  }
+}
+const group=chat.group(owner,"Picnic",[a,h])
+sync()
+chat.join(alex,alex.groups[0])
+chat.join(hans,hans.groups[0])
+sync()
+assert(group.members.every(m=>m.active))
+return {owner,alex,hans,group,h,a,sync,o2}
+}
+
+test('deleting a local copy keeps author recall working',()=>{
+  const {owner,alex,hans,group,sync}=groupFixture()
+  chat.send(alex,alex.groups[0],"main","sample")
+  sync()
+  const msg=group.lines.at(-1)
+  assert.equal(msg.id,hans.groups[0].lines.at(-1).id)
+  chat.removeLine(group,msg)
+  chat.send(alex,alex.groups[0],"main","",null,"recall",msg.id)
+  sync()
+  assert(hans.groups[0].lines.at(-1).recalled)
+  assert.equal(group.lines.length,0)
+})
+test('a later invitation requires consent and skips intervening history',()=>{
+  const {owner,hans,group,h,sync,o2}=groupFixture()
+chat.expel(owner,group,group.members.find(m=>m.id===h.id))
+sync()
+assert(hans.groups[0].ended)
+chat.invite(owner,group,h)
+sync()
+const fresh=hans.groups[0]
+assert(!fresh.ended && !fresh.joined)
+chat.send(owner,group,'main','before consent')
+sync()
+chat.join(hans,fresh)
+sync()
+chat.send(owner,group,'main','after consent')
+sync()
+assert.deepEqual(fresh.lines.map(m=>m.body),['after consent'])
+})
+test('topic titles follow the cross-platform contract',()=>{
+  const examples=JSON.parse(readFileSync(new URL('../protocol/fixtures/titles.json',import.meta.url)))
+  for(const {input,expected} of examples)assert.equal(chat.topicTitle(input),expected,input)
+})
+
+test('deleted text cannot be replayed or edited by a different member',()=>{
+  const {owner,alex,group,a,h,sync}=groupFixture()
+  chat.send(alex,alex.groups[0],"main","sample")
+  sync()
+  const msg=group.lines.at(-1)
+  chat.removeLine(group,msg)
+  const frame={...msg,group:group.id,type:'recall'}
+  chat.receive(owner,h,frame)
+  chat.receive(owner,a,{...frame,type:'text'})
+  assert.equal(group.lines.length+a.out.length+h.out.length,0)
+  chat.receive(owner,a,{...frame,type:'move',topic:crypto.randomUUID(),title:'Moved'})
+  assert.equal(h.out.pop().type,'move')
+  assert.equal(group.lines.length,0)
+})
+test('old joins, invites and closures do not change a newer membership',()=>{
+  const {owner,hans,group,h,sync,o2}=groupFixture()
+  chat.expel(owner,group,group.members.find(m=>m.id===h.id))
+  const old=h.out[0]
+  delete old.generation // v1
+  sync()
+  chat.leave(hans,hans.groups[0])
+  chat.receive(hans,o2,{...old,type:'invite',title:group.name,author:h.id})
+  assert.equal(hans.groups.length,0)
+  chat.invite(owner,group,h)
+  const invite=h.out[0]
+  sync()
+  chat.receive(owner,h,{...old,type:'join'})
+  assert.equal(group.members.find(m=>m.id===h.id).active,false)
+  chat.join(hans,hans.groups[0])
+  sync()
+  chat.receive(hans,o2,old)
+  chat.receive(hans,o2,invite)
+  assert(chat.available(hans.groups[0]))
+})

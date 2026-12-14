@@ -112,3 +112,4 @@
 "handle_again" = "Anderen Namen suchen";
 "handle_reply_sent" = "Antwort gesendet";
 "handle_save" = "Speichern";
+"Choose a shorter, unused topic name (up to 64 characters)." = "Wähle einen freien, kurzen Themennamen (bis zu 64 Zeichen).";

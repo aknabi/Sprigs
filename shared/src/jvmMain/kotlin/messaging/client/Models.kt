@@ -54,7 +54,7 @@ internal fun provision(
     action: String,
 ): String {
     if (!validCode(code)) throw InvalidInvitation()
-    require(action in setOf("invite", "join", "cancel"))
+    require(action in setOf("invite", "join", "cancel", "invitation-status"))
     val conn =
         URL(relayOrigin(origin) + "/v2/$action").openConnection(Proxy.NO_PROXY) as HttpURLConnection
     try {
@@ -174,6 +174,9 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
     var host = ""
     var origin = ""
     var me = OWNER
+    internal var generation = 0L
+    internal val generations = mutableMapOf<String, Long>()
+    internal val removedAuthors = mutableMapOf<String, String>()
     val members = mutableListOf<Member>()
     val topics = mutableListOf(Topic())
     val owner
@@ -250,7 +253,7 @@ fun InboxView.newAlertSince(before: InboxView, chat: String, topic: String): Pai
         ?.let { it.first to it.second }
 }
 
-internal class Event(
+internal data class Event(
     val type: String = "",
     val group: String = "",
     val id: String = "",
@@ -263,6 +266,7 @@ internal class Event(
     val replyTo: String = "",
     var file: Attachment? = null,
     val linkUntil: Long? = null,
+    val generation: Long = 0,
 )
 
 internal class TopicGrant(val scope: String, val chat: String, val topic: String, val until: Long)
@@ -298,7 +302,10 @@ internal class Contact {
             }
 }
 
+internal class Membership(val host: String, val generation: Long)
+
 internal class Account {
+    val departed = mutableMapOf<String, Membership>()
     val version = 1
     val uid = id()
     var signing: SigningKey? = null

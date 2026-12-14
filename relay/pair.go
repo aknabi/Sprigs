@@ -47,6 +47,19 @@ func (s *spool) pair(w http.ResponseWriter, r *http.Request, raw, caller string)
 	}
 	a, b := hash([]byte(derive("a")))[:32], hash([]byte(derive("b")))[:32]
 	first, second := s.slots[a], s.slots[b]
+	if r.URL.Path == "/v2/invitation-status" {
+		// Only a creator can distinguish a live invitation from an unknown one.
+		status := "expired"
+		if first != nil && first.Pair != nil && first.Pair.Creator == caller {
+			status = "waiting"
+			if first.Pair.Claim != "" {
+				status = "claimed"
+			}
+		}
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte(status))
+		return
+	}
 	if r.URL.Path == "/v2/cancel" {
 		// Once claimed the inviter can decline through the encrypted channel.
 		// Never invalidate an established pair with an old invitation.

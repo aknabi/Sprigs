@@ -9,6 +9,7 @@ class Messenger(
     private val vault: Vault,
     private val port: Int = 8789,
     defaultRelay: String = "http://127.0.0.1:$port",
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     private var db =
         try {
@@ -171,7 +172,7 @@ class Messenger(
 
     private fun chat(id: String) = db.chats.first { it.id == id }
 
-    private fun now() = System.currentTimeMillis()
+    private val messages = MessageRules(now)
 
     private fun visible(c: Chat, t: Topic) =
         access != Access.EMPTY && (c.hidden || t.hidden) == (access == Access.HIDDEN)
@@ -239,7 +240,7 @@ class Messenger(
                             c.name,
                             c.phase,
                             c.state?.fingerprint,
-                            c.invite.takeIf { it.isNotEmpty() },
+                            c.invite.takeIf { it.isNotEmpty() && now() < c.expires },
                             c.expires,
                             route(c.origin).paused,
                             c.origin in unavailable,
@@ -414,10 +415,7 @@ class Messenger(
         c.closing = c.state?.ended == false && (c.state?.secret != null || c.invite.isNotEmpty())
         if (!c.closing) forget(c)
         db.chats.removeAll { it.id == c.id }
-        for (g in db.chats.filter { it.group && !it.closed }) {
-            if (g.host == c.id) g.closed = true
-            if (g.owner && g.members.removeAll { it.id == c.id }) roster(g)
-        }
+        groups.detach(c.id)
     }
 
     private fun forget(c: Contact) {
@@ -448,11 +446,8 @@ class Messenger(
         val state = c.state ?: return
         if (state.ended) {
             stopLinks(c.id)
-            db.chats.filter { it.id == c.id || it.host == c.id }.forEach { it.closed = true }
-            for (g in
-                db.chats.filter { it.owner && it.members.removeAll { m -> m.id == c.id } }) roster(
-                g
-            )
+            db.chats.find { it.id == c.id }?.closed = true
+            groups.detach(c.id)
             c.queue.clear()
             return
         }
@@ -512,12 +507,6 @@ class Messenger(
         // Give working services a turn before retrying previously unreachable ones.
         for (c in db.contacts.sortedBy { it.origin in unavailable }) {
             if (c.state == null || c.state?.ended == true) continue
-            if (c.invite.isNotEmpty() && c.state?.secret == null && now() >= c.expires) {
-                withdraw(c)
-                forget(c)
-                commit()
-                continue
-            }
             val relay = route(c.origin)
             if (relay.paused) continue
             if (relay.deferred()) {
@@ -528,6 +517,33 @@ class Messenger(
             try {
                 val token = relay.token(db)
                 authenticated = true
+                if (
+                    !c.closing &&
+                        c.invite.isNotEmpty() &&
+                        c.state?.secret == null &&
+                        now() >= c.expires
+                ) {
+                    // Local time hides the code. Only an explicit relay answer can retire the keys.
+                    val status =
+                        try {
+                            provision(
+                                c.origin,
+                                token,
+                                c.invite,
+                                relay.keys.id.take(43),
+                                "invitation-status",
+                            )
+                        } catch (_: InvalidInvitation) {
+                            // Older relays have no status endpoint. Still poll for the handshake.
+                            "unknown"
+                        }
+                    if (status == "expired") {
+                        withdraw(c)
+                        forget(c)
+                        commit()
+                        continue
+                    }
+                }
                 val peer =
                     RelayPeer(
                         c.setup,
@@ -606,19 +622,11 @@ class Messenger(
         }
     }
 
-    // Group members communicate through the owner. Each edge has its own approved ECDH session.
-    private fun distribute(c: Chat, event: Event, except: String = "") {
-        if (!c.group) contact(c.id).queue.add(event)
-        else if (!c.owner) contact(c.host).queue.add(event)
-        else
-            for (member in c.members.filter { it.active && it.id != except }) contact(member.id)
-                .queue
-                .add(event)
-    }
+    private val groups
+        get() = GroupDelivery(db, messages)
 
-    private fun roster(g: Chat) {
-        val people = listOf(Member(OWNER, db.name, true)) + g.members.filter { it.active }
-        distribute(g, Event("roster", g.id, members = people))
+    private fun distribute(c: Chat, event: Event) {
+        if (c.group) groups.distribute(c, event) else contact(c.id).queue.add(event)
     }
 
     fun createGroup(name: String, recipients: Set<String>): String {
@@ -630,37 +638,22 @@ class Messenger(
         route(g.origin).requireEnabled()
         check(people.all { it.phase == Phase.CONNECTED && !chat(it.id).hidden })
         db.chats.add(g)
-        people.forEach { inviteMember(g, it) }
+        people.forEach { groups.invite(g, it) }
         commit()
         return g.id
-    }
-
-    private fun inviteMember(g: Chat, c: Contact) {
-        check(
-            g.owner &&
-                !g.closed &&
-                c.phase == Phase.CONNECTED &&
-                g.members.none { it.id == c.id } &&
-                g.origin == c.origin &&
-                g.members.size < 20
-        )
-        g.members.add(Member(c.id, c.name))
-        c.queue.add(Event("invite", g.id, title = g.name, author = c.id))
     }
 
     fun inviteMember(group: String, person: String) {
         requireNormal()
         check(!chat(group).hidden && !chat(person).hidden)
         route(chat(group).origin).requireEnabled()
-        inviteMember(chat(group), contact(person))
+        groups.invite(chat(group), contact(person))
         commit()
     }
 
     fun expel(group: String, person: String) {
         val g = chat(group)
-        check(g.owner && !g.closed && g.members.removeAll { it.id == person })
-        contact(person).queue.add(Event("close", group))
-        roster(g)
+        groups.remove(g, person, notify = true)
         commit()
     }
 
@@ -668,19 +661,14 @@ class Messenger(
         val g = chat(group)
         check(g.group && !g.joined && !g.closed && !g.owner)
         route(g.origin).requireEnabled()
-        contact(g.host).queue.add(Event("join", g.id))
+        groups.distribute(g, Event("join", g.id))
         g.joined = true
         commit()
     }
 
     fun leave(group: String) {
         val g = chat(group)
-        check(g.group)
-        if (!g.closed) {
-            if (g.owner) for (m in g.members) contact(m.id).queue.add(Event("close", group))
-            else contact(g.host).queue.add(Event("leave", group))
-        }
-        db.chats.remove(g)
+        groups.leave(g)
         commit()
     }
 
@@ -701,139 +689,10 @@ class Messenger(
                 receiveLinked(c, e)
                 return
             }
-            if (apply(direct, e, c.id, c.name, false)) forward(direct, e, false)
+            if (messages.apply(direct, e, c.id, c.name, false)) forward(direct, e, false)
             return
         }
-        val g = db.chats.find { it.id == e.group }
-        if (e.type == "invite") {
-            if (g != null || e.title.isBlank() || e.author.isBlank() || e.author == OWNER) return
-            val invitation = Chat(e.group, e.title, true)
-            invitation.host = c.id
-            invitation.origin = c.origin
-            invitation.me = e.author
-            invitation.joined = false
-            invitation.hidden = direct.hidden
-            invitation.members.add(Member(OWNER, c.name, true))
-            db.chats.add(invitation)
-            return
-        }
-        if (g == null || !g.group || g.closed) return
-        if (g.owner) {
-            val m = g.members.firstOrNull { it.id == c.id } ?: return
-            when (e.type) {
-                "join" ->
-                    if (!m.active) {
-                        m.active = true
-                        roster(g)
-                    }
-                "leave" -> {
-                    g.members.remove(m)
-                    roster(g)
-                }
-                else ->
-                    if (m.active && apply(g, e, c.id, c.name, false)) {
-                        distribute(
-                            g,
-                            Event(
-                                e.type,
-                                g.id,
-                                e.id,
-                                e.topic,
-                                e.title,
-                                e.body,
-                                c.id,
-                                c.name,
-                                replyTo = e.replyTo,
-                                file = e.file,
-                            ),
-                            c.id,
-                        )
-                    }
-            }
-        } else if (g.host == c.id) {
-            when {
-                e.type == "close" -> g.closed = true
-                !g.joined -> return
-                e.type == "roster" -> {
-                    if (e.members.none { it.id == g.me } || e.members.none { it.id == OWNER })
-                        return
-                    g.members.clear()
-                    g.members.addAll(e.members)
-                }
-                e.author != g.me && g.members.any { it.id == e.author && it.active } ->
-                    apply(g, e, e.author, e.writer, false)
-            }
-        }
-    }
-
-    private fun valid(e: Event) =
-        try {
-            (e.file?.valid() != false) &&
-                e.type.length in 1..12 &&
-                e.id.length <= 36 &&
-                e.group.length in listOf(0, 36) &&
-                e.replyTo.length in listOf(0, 36) &&
-                e.topic.length <= 36 &&
-                e.author.length <= 36 &&
-                e.writer.length <= 40 &&
-                e.body.encodeToByteArray().size <= 12000 &&
-                e.title.length <= 64 &&
-                e.members.size <= 21 &&
-                e.members.all { it.id.length <= 36 && it.name.length <= 40 }
-        } catch (_: Exception) {
-            false
-        }
-
-    private fun apply(c: Chat, e: Event, author: String, name: String, mine: Boolean): Boolean {
-        if (e.id.length != 36) return false
-        val source = c.topics.firstOrNull { t -> t.posts.any { it.id == e.id } }
-        if (e.type == "recall" || e.type == "move") {
-            val post =
-                source?.posts?.firstOrNull { it.id == e.id && it.author == author && !it.recalled }
-                    ?: return false
-            if (source.replying == post.id) source.replying = ""
-            if (e.type == "recall") {
-                post.text = ""
-                post.recalled = true
-                post.file = null
-                post.unread = false
-                return true
-            }
-            // A remote move must never surface a previously hidden message.
-            if (!mine && source.hidden && c.topics.none { it.id == e.topic && it.hidden })
-                return false
-            val dest = target(c, e) ?: return false
-            source.posts.remove(post)
-            dest.posts.add(post)
-            return true
-        }
-        if (e.type != "text" || source != null || e.body.isBlank()) return false
-        val t = target(c, e) ?: return false
-        t.posts.add(
-            Post(
-                e.id,
-                author,
-                name,
-                e.body,
-                now(),
-                unread = !mine,
-                pending = mine,
-                mine = mine,
-                replyTo = e.replyTo,
-                file = e.file,
-            )
-        )
-        return true
-    }
-
-    private fun target(c: Chat, e: Event): Topic? {
-        c.topics
-            .find { it.id == e.topic }
-            ?.let {
-                return it
-            }
-        if (e.topic.length != 36 || e.title.isBlank() || e.title.length > 64) return null
-        return Topic(e.topic, e.title).also { c.topics.add(it) }
+        groups.receive(c, e, direct.hidden)
     }
 
     fun read(chat: String, topic: String, through: String? = null) {
@@ -905,13 +764,8 @@ class Messenger(
         route(c.origin).requireEnabled()
         val t = c.topic(topic)
         check(visible(c, t))
-        val name = newTitle?.trim() ?: t.title
+        val name = if (newTitle == null) t.title else requireNotNull(topicTitle(newTitle))
         if (newTitle != null) {
-            require(
-                name.length in 1..64 &&
-                    !name.equals("Main", true) &&
-                    !name.equals("Allgemein", true)
-            )
             require(c.topics.none { visible(c, it) && it.title.equals(name, true) })
         }
         val event =
@@ -932,7 +786,7 @@ class Messenger(
                 event.body.isNotBlank() &&
                 json.toJson(event).encodeToByteArray().size <= 14000
         )
-        check(apply(c, event, c.me, db.name, true))
+        check(messages.apply(c, event, c.me, db.name, true))
         if (newTitle == null && attachment == null && !body.startsWith("sprigs://relay/")) {
             t.draft = ""
             t.edited = 0
@@ -951,8 +805,7 @@ class Messenger(
         check(visible(c, t))
         val msg = t.posts.first { it.id == post }
         if (action == "delete") {
-            if (t.replying == msg.id) t.replying = ""
-            t.posts.remove(msg)
+            messages.delete(c, t, msg)
         } else {
             route(c.origin).requireEnabled()
             check(msg.mine && !msg.recalled && allowed(c) && action in listOf("recall", "move"))
@@ -968,7 +821,7 @@ class Messenger(
                     author = c.me,
                     writer = db.name,
                 )
-            check(apply(c, e, c.me, db.name, true))
+            check(messages.apply(c, e, c.me, db.name, true))
             distribute(c, e)
             forward(c, e, true)
         }
@@ -1108,7 +961,7 @@ class Messenger(
             )
         if (
             json.toJson(event).encodeToByteArray().size > 14000 ||
-                !apply(c, event, c.me, db.name, true)
+                !messages.apply(c, event, c.me, db.name, true)
         )
             return
         distribute(c, event)

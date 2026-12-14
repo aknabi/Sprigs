@@ -389,8 +389,8 @@ function makeGroup(){
 function newTopic(){
   const c=current,input=field(t('Topic name','Themenname'))
   const create=button(t('Create topic','Thema erstellen'),()=>{
-    const name=input.value.trim()
-    if(!name||[...chat.topics(c).values(),'Allgemein'].some(v=>v.toLowerCase()===name.toLowerCase()))return input.focus()
+    const name=chat.topicTitle(input.value)
+    if(!name||[...chat.topics(c).values()].some(v=>v.toLowerCase()===name.toLowerCase()))return input.focus()
     const k=crypto.randomUUID()
     chat.draft(c,k,name,'')
     select(c,k)

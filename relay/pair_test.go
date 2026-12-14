@@ -27,12 +27,21 @@ func TestInvitation(t *testing.T) {
 	}
 	request("invite", a, 403)
 	s.invites = true
+	checkStatus := func(key, want string) {
+		t.Helper()
+		if got := request("invitation-status", key, 200); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
 	first := request("invite", a, 200)
+	checkStatus(a, "waiting")
+	checkStatus(b, "expired")
 	request("join", a, 404)
 	request("invite", c, 409)
 	second := request("join", b, 200)
 	request("join", c, 404)
 	request("cancel", a, 409)
+	checkStatus(a, "claimed")
 	s, _ = openSpool(dir, admin)
 	s.invites = true
 	if request("join", b, 200) != second || request("invite", a, 200) != first {
@@ -57,6 +66,9 @@ func TestInvitation(t *testing.T) {
 	request("invite", a, 200)
 	s.now = func() time.Time { return time.Now().Add(16 * time.Minute) }
 	request("join", b, 404)
+	checkStatus(a, "expired")
+	code = "ABCD2345EFGH"
+	checkStatus(a, "claimed")
 	if len(s.slots) != 2 {
 		t.Fatal("orphaned invitation")
 	}

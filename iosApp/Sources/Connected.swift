@@ -419,6 +419,10 @@ private struct AppleConversation: View {
     for line in view.direct where line.topic != "main" { list[line.topic] = line.title }
     return list
   }
+  private var availableTitle: Bool {
+    guard let title = ChatEvent.topicTitle(newTitle) else { return false }
+    return !topics.values.contains { $0.lowercased() == title.lowercased() }
+  }
   var body: some View {
     VStack(spacing: 16) {
       if view.ended {
@@ -431,7 +435,12 @@ private struct AppleConversation: View {
           Spacer()
           Button("New topic") { adding.toggle() }
         }
-        if adding { TextField("Topic name", text: $newTitle).textFieldStyle(.roundedBorder) }
+        if adding {
+          TextField("Topic name", text: $newTitle).textFieldStyle(.roundedBorder)
+          if !newTitle.isEmpty && !availableTitle {
+            Text("Choose a shorter, unused topic name (up to 64 characters).").font(.caption)
+          }
+        }
         ScrollViewReader { scroll in
           ScrollView {
             LazyVStack(spacing: 10) {
@@ -471,7 +480,7 @@ private struct AppleConversation: View {
           }.disabled(
             model.busy
               || model.draft(id, draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-              || (adding && newTitle.isEmpty))
+              || (adding && !availableTitle))
         }
       } else if let code = view.fingerprint, view.name != nil {
         Text("Compare all eight groups over a trusted channel. Stop if they differ.")

@@ -4,6 +4,10 @@ const isID=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/i.test(id)
 const text=(s,n)=>typeof s==='string'&&s.length<=n
 const frame=(type,group='',fields={})=>({type,group,id:'',topic:'',title:'',body:'',author:'',writer:'',replyTo:'',members:[],...fields})
 const fits=e=>new TextEncoder().encode(JSON.stringify(e)).length<=14000
+export function topicTitle(raw){
+  const name=raw.trim()
+  return name.length<=64&&!['main','allgemein'].includes(name.toLowerCase())?name:''
+}
 export function available(c){return c.linked?!c.ended:c.group?c.joined&&!c.ended:ready(c)}
 export function topics(c){
   const list=new Map([['main','Main']])
@@ -33,11 +37,15 @@ export function draft(c,topic,title,body){
   if(body||(!c.lines.some(l=>l.topic===topic)&&topic!=='main'))c.drafts.push({topic,title,body,edited:Date.now()})
 }
 export function contact(state,id){return state.peers.find(p=>p.id===id)}
+function enqueue(state,g,id,e){
+  const generation=g.host?g.generation:g.generations?.[id]
+  contact(state,id).out.push({...e,generation:generation??0})
+}
 function circulate(state,c,e,except){
   if(!c.group)c.out.push(e)
-  else if(c.host)contact(state,c.host).out.push(e)
+  else if(c.host)enqueue(state,c,c.host,e)
   else for(const m of c.members){
-    if(m.id!==except&&m.active)contact(state,m.id).out.push(e)
+    if(m.id!==except&&m.active)enqueue(state,c,m.id,e)
   }
 }
 function roster(state,g){
@@ -47,12 +55,17 @@ function roster(state,g){
 export function invite(state,g,p){
   check(g.group&&!g.host&&!g.ended&&ready(p)&&g.members.length<20&&!g.members.some(m=>m.id===p.id))
   g.members.push({id:p.id,name:p.name,active:false})
-  p.out.push(frame('invite',g.id,{title:g.name,author:p.id}))
+  enqueue(state,g,p.id,frame('invite',g.id,{title:g.name,author:p.id}))
 }
 export function expel(state,g,member){
-  check(g.group&&!g.host&&!g.ended)
-  g.members=g.members.filter(m=>m.id!==member.id)
-  contact(state,member.id).out.push(frame('close',g.id))
+  check(g.group&&!g.host&&!g.ended&&g.members.some(m=>m.id===member.id))
+  enqueue(state,g,member.id,frame('close',g.id))
+  removeMember(state,g,member.id)
+}
+function removeMember(state,g,id){
+  g.members=g.members.filter(m=>m.id!==id)
+  g.generations??={}
+  g.generations[id]=(g.generations[id]??0)+1
   roster(state,g)
 }
 export function group(state,name,peers){
@@ -68,9 +81,13 @@ export function join(state,g){
   g.joined=true
 }
 export function leave(state,g){
+  if(g.host){
+    state.departed??={}
+    state.departed[g.id]={host:g.host,generation:g.generation??0}
+  }
   if(!g.ended){
     if(g.host)circulate(state,g,frame('leave',g.id))
-    else for(const m of g.members)contact(state,m.id).out.push(frame('close',g.id))
+    else for(const m of g.members)enqueue(state,g,m.id,frame('close',g.id))
   }
   state.groups=state.groups.filter(c=>c!==g)
 }
@@ -80,8 +97,7 @@ export function detach(state,p){
   for(const g of state.groups){
     if(g.host===p.id)g.ended=true
     if(!g.host&&g.members.some(m=>m.id===p.id)){
-      g.members=g.members.filter(m=>m.id!==p.id)
-      roster(state,g)
+      removeMember(state,g,p.id)
     }
   }
 }
@@ -92,26 +108,40 @@ function keepTopic(c,topic,title){
 }
 export function removeLine(c,line){
   if(c.replying?.[line.topic]===line.id)reply(c,line.topic,null)
+  if(c.group&&!c.host){
+    c.removedAuthors??={}
+    c.removedAuthors[line.id]=line.author
+  }
   c.lines=c.lines.filter(l=>l!==line)
   keepTopic(c,line.topic,line.title)
 }
-function apply(c,e,author,writer,mine=false){
+function authorized(c,e,author,line){
   if(!isID(e.id))return false
+  const previous=line?.author??c.removedAuthors?.[e.id]
+  if(e.type==='recall')return previous===author&&!line?.recalled
+  if(e.topic!=='main'&&(!isID(e.topic)||!topicTitle(e.title)))return false
+  if(e.type==='move')return previous===author&&!line?.recalled
+  return e.type==='text'&&!previous&&!!e.body.trim()
+}
+function apply(c,e,author,writer,mine=false){
   const line=c.lines.find(l=>l.id===e.id)
-  if(e.type==='recall'&&line?.author===author&&!line.recalled){
+  if(!authorized(c,e,author,line))return false
+  return applyLocally(c,e,author,writer,line,mine)
+}
+function applyLocally(c,e,author,writer,line,mine=false){
+  if(e.type!=='text'&&!line)return false
+  if(e.type==='recall'){
     if(c.replying?.[line.topic]===line.id)reply(c,line.topic,null)
     Object.assign(line,{recalled:true,body:'',file:null,unread:false})
     return true
   }
-  if(e.topic!=='main'&&(!isID(e.topic)||!e.title.trim()))return false
-  if(e.type==='move'&&line?.author===author&&!line.recalled){
+  if(e.type==='move'){
     if(c.replying?.[line.topic]===line.id)reply(c,line.topic,null)
     const {topic,title}=line
     Object.assign(line,{topic:e.topic,title:e.title})
     keepTopic(c,topic,title)
     return true
   }
-  if(e.type!=='text'||line||!e.body.trim())return false
   c.lines.push({id:e.id,topic:e.topic,title:e.title,body:e.body,replyTo:isID(e.replyTo)?e.replyTo:"",file:e.file,author,writer,mine,unread:!mine,time:Date.now()})
   return true
 }
@@ -158,15 +188,23 @@ export function receive(state,p,e){
     return
   }
   if(e.group===''){apply(p,e,p.id,p.name);return}
-  if(!isID(e.group))return
+  const generation=e.generation??0
+  if(!isID(e.group)||!Number.isSafeInteger(generation)||generation<0)return
   const g=state.groups.find(g=>g.id===e.group)
-  if(e.type==='invite'&&!g&&e.title.trim()&&isID(e.author)){
-    state.groups.push({id:e.group,group:true,me:e.author,host:p.id,name:e.title,created:Date.now(),joined:false,members:[],lines:[],drafts:[]})
+  if(e.type==='invite'){
+    if(!e.title.trim()||!isID(e.author))return
+    const prior=g??state.departed?.[e.group]
+    if(prior&&(prior.host!==p.id||generation<=(prior.generation??0)))return
+    if(g&&g.me!==e.author)return
+    const invitation=g??{id:e.group,group:true,me:e.author,host:p.id,name:e.title,created:Date.now(),lines:[],drafts:[]}
+    Object.assign(invitation,{generation,joined:false,ended:false,members:[]})
+    if(!g)state.groups.push(invitation)
+    if(state.departed)delete state.departed[e.group]
     return
   }
   if(!g||g.ended)return
   if(g.host){
-    if(p.id!==g.host)return
+    if(p.id!==g.host||generation!==(g.generation??0))return
     if(e.type==='close'){g.ended=true;return}
     if(!g.joined)return
     if(e.type==='roster'){
@@ -179,10 +217,18 @@ export function receive(state,p,e){
     return
   }
   const m=g.members.find(m=>m.id===p.id)
-  if(!m)return
+  if(!m||generation!==(g.generations?.[p.id]??0))return
   if(e.type==='join'&&!m.active){m.active=true;roster(state,g)}
-  else if(e.type==='leave'){g.members=g.members.filter(x=>x!==m);roster(state,g)}
-  else if(m.active&&apply(g,e,p.id,p.name))circulate(state,g,{...e,author:p.id,writer:p.name},p.id)
+  else if(e.type==='leave')removeMember(state,g,m.id)
+  else if(m.active){
+    const line=g.lines.find(l=>l.id===e.id)
+    if(!authorized(g,e,p.id,line))return
+    applyLocally(g,e,p.id,p.name,line)
+    const {id,topic,title,body,file,replyTo}=e
+    const outbound=frame(e.type,g.id,{id,topic,title,author:p.id,writer:p.name})
+    if(e.type==='text')Object.assign(outbound,{body,file,replyTo})
+    circulate(state,g,outbound,p.id)
+  }
 }
 
 export function offer(p,code){

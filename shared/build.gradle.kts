@@ -2,6 +2,7 @@ plugins { kotlin("multiplatform") }
 kotlin {
     sourceSets.commonTest.dependencies { implementation(kotlin("test")) }
     jvm()
+    sourceSets.jvmTest { resources.srcDir("../protocol/fixtures") }
     sourceSets.jvmMain.dependencies { implementation("com.google.code.gson:gson:2.11.0") }
     js(IR) { browser(); binaries.executable() }
     listOf(iosArm64(), iosSimulatorArm64(), iosX64(), macosArm64(), macosX64()).forEach {
@@ -24,6 +25,7 @@ tasks.withType<Test>().configureEach {
         environment("SPRIGS_GO_TEST_RELAY", relay.get())
         outputs.upToDateWhen { false }
     } else {
+        filter.excludeTestsMatching("messaging.client.JourneyTest")
         filter.excludeTestsMatching("messaging.client.MessengerTest.threeInstallations")
         filter.excludeTestsMatching("messaging.client.IndependenceTest.communitySurvivesShutdown")
         filter.excludeTestsMatching("messaging.client.IndependenceTest.nativeHandles")
