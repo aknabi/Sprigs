@@ -1,0 +1,49 @@
+Sprigs  /  acknowledgments
+
+The following works retain their upstream terms. Some entries apply only
+to particular platforms. The numbered versions and legal texts are also
+available in the source distribution. No affiliation is implied.
+
+Android
+  AndroidX, including Compose and Material, by the Android Open Source
+  Project. Kotlin and kotlinx libraries by JetBrains and contributors.
+  Google Gson, Error Prone annotations, Guava ListenableFuture, ZXing Core
+  and JSpecify annotations. Apache License 2.0. The runtime inventory
+  below includes metadata and platform entries as well as shipped code.
+
+Apple and browser builds
+  Kotlin Multiplatform and Kotlin/JS runtime, JetBrains and contributors.
+  Apache License 2.0. Swift Crypto and Swift ASN.1 apply to the optional
+  Linux test harness only. No Linux Swift executable is distributed.
+
+Go relay
+  Go runtime, standard library, bundled golang.org/x packages and
+  golang.org/x/crypto v0.36.0 and golang.org/x/oauth2 v0.28.0.
+  BSD 3-Clause, The Go Authors. See the Go license and patent grant.
+  github.com/coreos/go-oidc/v3 v3.15.0, Apache License 2.0.
+  github.com/go-jose/go-jose/v4 v4.0.5, Apache License 2.0.
+  Its json package has its own Go BSD license reproduced separately.
+
+Web fonts
+  DM Sans and Newsreader are distributed under SIL Open Font License 1.1.
+  The original copyright and permission notices follow. The font files
+  are separate from the license on the Sprigs interface and documentation.
+
+Design guide
+  Open Sans subsets, digitized data copyright (c) 2010-2011, Google
+  Corporation, Apache License 2.0. DejaVu Serif subsets are covered by
+  the Bitstream Vera notice included with the design guide in the source.
+
+Container certificate data
+  Mozilla Contributors. Mozilla Public License 2.0. The Linux amd64
+  release image contains Mozilla NSS trust anchors converted to PEM
+  by Debian's ca-certificates package, version 20250419+deb13u1.
+  The text bundle is in /etc/ssl/certs/ca-certificates.crt in the image.
+  Source data and package sources are available at
+  https://sources.debian.org/src/ca-certificates/20250419%2Bdeb13u1/mozilla/
+  https://snapshot.debian.org/package/ca-certificates/20250419%2Bdeb13u1/
+  https://www.mozilla.org/MPL/2.0/
+  Source builds using the Alpine Dockerfile inherit the builder's bundle.
+  Match its ca-certificates version with the corresponding package sources
+  at https://gitlab.alpinelinux.org/alpine/aports/-/tree/master/main/ca-certificates
+  and record that version and source when distributing a new image.

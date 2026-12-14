@@ -1,0 +1,28 @@
+Following an encrypted message
+Experimental protocol
+What does a delivery service learn when two people exchange a message? The useful answer starts before the first byte leaves a phone.
+Alex and Hans hold the keys that protect their conversation. The service admits their devices, accepts sealed messages into mailboxes and waits for collection. It can observe when someone connects and how large a delivery is. It can also delay, discard or replay data. The design has to tolerate more than a curious observer.
+The sender seals an event locally. The receiver verifies and saves it before acknowledging. Only ciphertext belongs in the relay’s message queue.
+A successful upload establishes acceptance by the relay. The other person may still be offline, and there is no evidence that they have read it.
+
+The life of one envelope
+Each profile has a signing identity. Each service also has a distinct device key. Each approved pair establishes a separate P-256 key agreement. The clients bind the two public introductions to their mailbox identifiers and display the same safety code. Comparing all eight groups over another trusted channel helps expose substitution during setup.
+The current experiment derives a per-envelope key using HKDF-SHA-256. AES-256-GCM protects the serialized event. The sender and receiver mailbox identifiers and a fresh envelope identifier are bound to authentication. A random 12-byte nonce and a 16-byte tag accompany the encrypted bytes. The event may contain a topic, reply, text or a separate media key.
+Stage|Durable state|Reason
+Before upload|Exact ciphertext, nonce and identifier|A retry resends identical bytes
+Relay acceptance|A record or a matching retry marker|Conflicting reuse can be rejected
+Before acknowledgment|Verified event and acceptance digest|A crash must not duplicate a visible message
+After acknowledgment|Bounded duplicate history|Suppress repeats during the retry window
+The connected clients and the older in-memory transport lab have different persistence guarantees. Tests of the lab alone cannot establish that a real inbox survives interruption. A production client also needs limits on malformed messages and a safe way to recover a blocked queue.
+
+What encryption leaves exposed
+A malicious website can replace executable browser code, even when the network connection has a valid certificate. A compromised endpoint can read content after decryption. Group owners currently receive and forward messages. The protocol lacks forward secrecy and post-compromise recovery. Copies of old ciphertext can become readable after later key compromise.
+Protect the first exchange|Compare the safety code and both approvals. Abort on mismatches, unexpected key changes, a reflected public key or missing consent. A matching display name supplies no cryptographic evidence.
+Interrupt every write|Reorder deliveries, repeat acknowledgments and simulate disk failure around each commit. Confirm that a crash never turns an unverified message into a trusted one.
+Replace the experiment|Evaluate reviewed ratcheting protocols and maintained implementations, with independent review of storage, device changes, migration and side channels. Preserve interoperation fixtures across clients.
+The Swift transport, Android engine and browser have exchanged encrypted sample text through a Go relay. That demonstrates compatibility under test. It gives no production security guarantee. Independent review is required before using confidential conversations.
+
+protocol/PAIR.md|Key agreement and wire framing
+protocol/MANAGED.md|Device signatures, persistence and media
+docs/SECURITY.md|First-party audit and release blockers
+https://www.rfc-editor.org/rfc/rfc5869|RFC 5869 · HKDF

@@ -1,0 +1,27 @@
+Sprigs, one chat at a time
+Connected alpha
+A conversation with Hans can hold plans for Thursday, a job search and six months of everyday hellos. Finding one of them should take one tap.
+Most messages arrive before anyone knows whether they deserve a topic. Sprigs starts with a person or a group and an ordinary conversation called Main. A topic gives a continuing discussion its own history, draft and unread count. Nobody has to invite Hans a second time to talk about a different subject.
+One person, four conversations. The name resumes a draft. The unread count goes straight to the latest unread message.
+A useful first session ends with two people exchanging a message. Learning how to organize it can wait.
+
+Where a tap should take you
+Imagine that Hans sends a restaurant address while you are writing a reply about a job. Opening his name should recover the unfinished reply. Tapping the unread count should go to the address instead. The controls look adjacent because they describe the same person, but they answer different questions.
+The inbox computes these destinations from visible conversations in the active profile. It keeps an explicit Main entry so someone can always return to an unstructured chat. Draft priority comes from the last edit. Simply opening a draft does not make it newer.
+Control|Destination|What stays intact
+Hans|Most recently edited draft, then newest unread, then Main|Other drafts and unread topics
+Unread count|Newest unread message across visible topics|An unfinished reply elsewhere
+Topic list|The selected conversation, including Main|The same connection and membership
+Move message|An eligible topic in this chat|The original topic, even when empty
+An unread total represents what remains to be read. An alert answers a different question about what may interrupt the person. A muted topic still contributes to the visible inbox total. A hidden topic contributes to neither.
+
+A first conversation
+Alex creates a local profile. A build may include the address of a delivery service, and an organization may issue a ticket. The service authorizes a device. Alex still chooses who may start a private conversation. Only the participants compare the safety code and approve the connection.
+Begin in Main|Alex and Hans exchange a short greeting. No public name, shared address book or new topic is necessary.
+Give plans a home|Alex starts Drinks with a proposed time. Hans can quote the proposal, send a photo or leave a draft while reading Main. A recall cannot erase a screenshot.
+Return after an interruption|Send a second topic message while the draft is open. The name should resume writing and the unread shortcut should show the incoming message. Switching to a group must preserve both.
+Android and the connected browser exercise these patterns with synthetic users. The Swift transport has exchanged encrypted messages in a host test. Apple interface validation and independent security review are still outstanding. Use invented data in this alpha.
+
+docs/CONNECTED.md|Connected app guide
+docs/ENGINEERING.md|Navigation rules and client architecture
+docs/TESTING.md|Synthetic conversations and verification record

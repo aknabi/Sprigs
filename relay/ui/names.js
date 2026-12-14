@@ -1,0 +1,182 @@
+import * as net from './wire.js'
+
+// Handle discovery and the first-message inbox stay outside ordinary chats.
+export function directory({get,save,el,field,sheet,button,t,notice,close,select,sidebar}){
+  const area=document.getElementById('content'),modal=document.getElementById('sheet')
+  const labels={
+    manage:t('My handle','Mein Nutzername'), requests:t('Message requests','Nachrichtenanfragen'),
+    find:t('Find by handle','Nach Nutzernamen suchen'), reply:t('Reply once','Einmal antworten'),
+    request:t('Ask to connect','Kontakt anfragen'), send:t('Send message','Nachricht senden'),
+    offline:t('Directory unavailable. Your chats still work.','Verzeichnis nicht verfügbar. Deine Chats funktionieren weiter.'),
+    invalid:t('Use 3–24 letters, numbers or underscores. Start with a letter.','3–24 Buchstaben, Ziffern oder Unterstriche. Beginne mit einem Buchstaben.'),
+    failed:t('Could not complete this. Try again.','Aktion fehlgeschlagen. Bitte erneut versuchen.')
+  }
+  let info,last=0,working=false
+  const txt=s=>el('p',s)
+  function showError(text){
+    if(!modal.open)return notice(text)
+    area.querySelector('.directoryError')?.remove()
+    const n=txt(text);n.className='directoryError';n.setAttribute('role','alert');area.append(n)
+  }
+  async function run(fn){
+    if(working)return
+    working=true
+    try{await fn()}
+    catch(e){
+      const errors={'400':labels.invalid,'404':t('No available handle here. Check the spelling or ask for an invitation.','Hier nicht verfügbar. Prüfe den Namen oder bitte um eine Einladung.'),
+        '409':t('Already claimed or a request is waiting. Refresh before trying again.','Schon vergeben oder eine Anfrage wartet. Aktualisiere die Ansicht.'),
+        '429':t('Too many requests. Please try later.','Zu viele Anfragen. Bitte später versuchen.'),
+        '503':labels.offline,changed:t('This identity has changed. Verify it independently.','Diese Identität hat sich geändert. Prüfe sie unabhängig.')}
+      showError(errors[e.message]||labels.failed)
+    }finally{working=false}
+  }
+  async function status(){
+    const state=get()
+    const result=await net.names(state,{action:'status'})
+    if(state.directory?.network&&state.directory.network!==result.network)throw Error('changed')
+    info=result
+    last=Date.now()
+    return info
+  }
+  async function prepare(){
+    const state=get(),data=await status()
+    if(!data.live)throw Error('503')
+    if(!state.directory){
+      state.directory={...await net.directoryKeys(),network:data.network}
+      await save()
+    }
+    return data
+  }
+  const normalized=input=>{
+    const value=input.value.trim().toLowerCase().replace(/^@/,'')
+    if(!/^[a-z][a-z0-9_]{2,23}$/.test(value))throw Error('400')
+    return value
+  }
+  function scope(data){
+    return txt(data.shared?t('Shared directory. Registered names and public keys are copied to public mirrors.','Gemeinsames Verzeichnis. Namen und öffentliche Schlüssel werden öffentlich gespiegelt.'):
+      t('Only people on this service can find you.','Nur Personen bei diesem Dienst können dich finden.'))
+  }
+  function manage(){
+    sheet(labels.manage)
+    run(async()=>{
+      const data=await prepare(),name=field(t('@handle','@nutzername'),25)
+      if(!modal.open)return
+      name.autocapitalize='none';name.spellcheck=false
+      if(data.mine){name.value='@'+data.mine.name;name.readOnly=true}
+      const choose=el('select')
+      choose.setAttribute('aria-label',t('Who can write','Wer darf schreiben'))
+      for(const [mode,label] of [['closed',t('Closed · reserve only','Geschlossen · nur reservieren')],
+        ['requests',t('Connection requests only','Nur Kontaktanfragen')],
+        ['public',t('Public inbox · allow a first message','Öffentlich · erste Nachricht erlauben')]]){
+        const option=el('option',label);option.value=mode;choose.append(option)
+      }
+      choose.value=data.mine?.mode||'closed'
+      const submit=button(data.mine?t('Save','Speichern'):t('Claim handle','Namen reservieren'),()=>run(async()=>{
+        const handle=normalized(name)
+        await net.claimName(get(),data,handle,choose.value)
+        await status()
+        close();sidebar();notice(t('Handle saved','Name gespeichert'))
+      }),'primary')
+      sheet(labels.manage,scope(data),name,choose,txt(t('Your handle stays reserved when closed. Requests never open a private chat automatically.','Bei Schließung bleibt dein Name reserviert. Anfragen öffnen keinen privaten Chat.')),submit)
+      if(data.mine&&data.mine.mode!=='closed')area.append(button(t('Copy handle','Namen kopieren'),()=>run(async()=>{
+        await navigator.clipboard.writeText('@'+data.mine.name);close();notice(t('Copied','Kopiert'))
+      })))
+    })
+  }
+  function compose(title,send,callback){
+    const text=el('textarea')
+    text.maxLength=360;text.rows=3;text.placeholder=t('Short message','Kurze Nachricht');text.setAttribute('aria-label',text.placeholder)
+    const submit=button(send,()=>run(async()=>{
+      const value=text.value.trim()
+      if(!value)return text.focus()
+      await callback(value)
+    }),'primary')
+    sheet(title,txt(t('This stays in Requests. It expires in 24 hours.','Bleibt in den Anfragen und läuft nach 24 Stunden ab.')),text,submit)
+    text.focus()
+  }
+  function find(value=''){
+    const input=field(t('@handle','@nutzername'),25)
+    input.autocapitalize='none';input.spellcheck=false;input.value=value
+    const search=button(t('Find','Suchen'),()=>run(async()=>{
+      const name=normalized(input),data=await prepare(),card=await net.lookupName(get(),data,name)
+      await save()
+      if(!modal.open)return
+      const submit=async(kind,text)=>{
+        await net.sendIntro(get(),data,card,kind,text,save)
+        close();notice(t('Request sent','Anfrage gesendet'))
+      }
+      const action=card.mode==='public'?button(labels.send,()=>compose('@'+name,labels.send,v=>submit('message',v)),'primary'):
+        button(labels.request,()=>run(()=>submit('request','')),'primary')
+      sheet('@'+name,scope(data),txt(t('A name alone does not verify a person. Your display name accompanies this request.','Ein Name allein bestätigt keine Identität. Dein Anzeigename wird mitgesendet.')),action)
+    }),'primary')
+    input.onkeydown=e=>{if(e.key==='Enter')search.click()}
+    sheet(labels.find,input,search)
+    input.focus()
+    if(value)search.click()
+  }
+  async function dismiss(n,block=false){
+    await net.names(get(),{action:block?'block':'dismiss',id:n.id})
+    await status()
+    close();sidebar()
+  }
+  async function view(data,n){
+    const state=get()
+    const discard=button(t('Dismiss','Verwerfen'),()=>run(()=>dismiss(n)))
+    const block=button(t('Block sender','Absender sperren'),()=>run(()=>dismiss(n,true)))
+    let body
+    try{body=await net.readIntro(state,data,n)}
+    catch{return sheet(labels.requests,txt(t('Cannot verify this request.','Anfrage nicht überprüfbar.')),discard,block)}
+    if(!modal.open)return
+    const intro=txt(body.text||t('Wants to connect','Möchte Kontakt aufnehmen'))
+    intro.dir='auto'
+    const choices=[]
+    const reply=async(text,invite='')=>{
+      await net.sendIntro(state,data,n,'reply',text,save,invite)
+      await dismiss(n)
+    }
+    if(n.kind!=='reply'){
+      choices.push(button(labels.reply,()=>compose(body.name,labels.reply,v=>reply(v)),'primary'))
+      if(n.from===data.home)choices.push(button(t('Invite to private chat','Zum privaten Chat einladen'),()=>run(async()=>{
+        const code=net.code()
+        await net.pair(state,code,true)
+        const peer=state.peers.at(-1)
+        await save()
+        await reply(t('Private invitation · valid for 15 minutes','Private Einladung · 15 Minuten gültig'),code)
+        select(peer)
+      })))
+    }else if(body.invitation)choices.push(button(t('Use invitation','Einladung verwenden'),()=>run(async()=>{
+      await net.pair(state,body.invitation,false)
+      const peer=state.peers.at(-1)
+      await save()
+      await dismiss(n)
+      select(peer)
+    }),'primary'))
+    sheet(body.name,intro,txt(t('Verify identity before sharing personal details.','Prüfe die Identität vor dem Austausch persönlicher Daten.')),...choices,discard,block)
+  }
+  function requests(){
+    sheet(labels.requests)
+    run(async()=>{
+      const data=await status()
+      if(!modal.open)return
+      if(!data.notes.length)return sheet(labels.requests,txt(t('No requests','Keine Anfragen')))
+      if(data.notes.length===1)return view(data,data.notes[0])
+      for(const n of data.notes){
+        let label
+        try{label=(await net.readIntro(get(),data,n)).name}catch{label=t('Unverified','Ungeprüft')}
+        area.append(button(label,()=>run(()=>view(data,n))))
+      }
+    })
+  }
+  return {
+    manage,find,requests,labels,
+    row(list){
+      if(info?.notes.length)list.append(button(labels.requests+' · '+info.notes.length,requests,'directoryRow'))
+    },
+    async poll(){
+      if(working||!get().directory||Date.now()-last<12000)return
+      last=Date.now()
+      const before=info?.notes.length
+      try{await status();if(info.notes.length!==before)sidebar()}catch{/* independent of private chat sync */}
+    }
+  }
+}

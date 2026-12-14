@@ -13,6 +13,10 @@ The first product milestone is an encrypted two-person exchange across an iPhone
 | 6 · Media and usability | Encrypted file store, camera, selected media and files, voice notes with review. Native foldable tests, keyboard navigation, Dynamic Type, TalkBack, VoiceOver and localization. | Interrupt transfers, cancel uploads and verify expiry, recall and scoped media access. Run in compact, wide and split windows. |
 | 7 · Release candidate | Commission independent protocol, client, relay and dependency review. Close release blockers, validate operational restoration and incident response. | Sign-off on all critical and high findings and repeatable recovery tests. Begin a small opt-in pilot only then. |
 
+## Independence and distribution
+
+Before public release, complete the [permanent shutdown exercise](CONTINUITY.md) and [dependency review](DEPENDENCIES.md) on the actual distribution files. A relay outage must never redirect a private conversation to an unapproved provider. The Android pause control helps isolate a lost domain. Existing conversations still need independently authenticated secondary routes. Keep the [optional LoRa transport](papers/lora.html) separate from the core phone release.
+
 ## Platform rollout
 
 [Platform choices and release order](PLATFORMS.md) records how a single KMP repository can cover all six platforms. Develop iOS and Android together, keep the Kotlin/JS demo running and validate the Mac target against the same SwiftUI source. Add linked-device support after the two-phone milestone. Windows and Linux use the web app initially.
@@ -38,6 +42,10 @@ Keep first use to one display name. In the inbox, show people and groups. Offer 
 | Media | A single attachment control for the system picker, camera, audio and files. Hold to record voice, preview and cancel before sending. Encrypt each upload independently. | A cancelled recording leaves no public copy. Downloads verify size, type and authenticity. No plaintext thumbnails or hidden previews leak. |
 | Alerts | Optional background delivery with opaque wake-ups and private local badge counts. | Hidden messages never trigger visible, audible or haptic indications. Muting preserves the unread marker. |
 | Everyday use | Per-topic rename and archive, pin, reactions, optional receipts, explicit transfer and recovery. | The user can restore a device without unexpected topic disclosure, history loss or silent trust changes. |
+
+## Public names
+
+The Go service and connected browser implement [optional private or mirrored handle lookup](../protocol/DIRECTORY.md). Before public launch, add native interfaces, user key recovery, independently witnessed consistency checks, documented reservation and appeal rules, scale testing and external review. A shared directory can change its writer without transferring private chat storage.
 
 ## Next engineering tasks
 

@@ -146,7 +146,8 @@ function requests(){
 function settings(){
  show(app.brand,`<p class="desc">${t('notice')}</p><p class="heading">${t('inboxes')}</p>`+
  ['personal','work'].map(p=>button('profile',t(p)+(profile===p?icon('tick'):''),p)).join('')+
- button('actors',icon('switch')+t('as')+' '+esc(person(actor)))+button('language',icon('globe')+t('changeLang')));
+ button('actors',icon('switch')+t('as')+' '+esc(person(actor)))+button('language',icon('globe')+t('changeLang'))+
+ '<p><a href="legal/credits.txt" target="_blank" rel="noopener noreferrer">'+(language==='de'?'Lizenzen und Mitwirkende':'Licenses and credits')+'</a></p>');
 }
 function resize(field){
  field.style.height='auto'; field.style.height=Math.min(100,field.scrollHeight)+'px';

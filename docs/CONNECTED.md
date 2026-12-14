@@ -1,4 +1,4 @@
-# Sprigs 0.3.2 · Getting started
+# Sprigs 0.3.3 · Getting started
 
 **14 December 2026 · Test build**
 
@@ -10,7 +10,7 @@ On Android, create a local profile with a display name. Builds can include a del
 
 ## Start with two people
 
-A profile lives on a device. You can call yourself Hans even if someone else already uses that name. There is no global directory, password reset or required phone number. Signing in to an organization gives that device permission to use its delivery service. It never gives coworkers permission to send you private messages.
+A profile lives on a device. You can call yourself Hans even if someone else already uses that name. No public handle, phone number or central password account is required. Signing in to an organization gives that device permission to use its delivery service. It never gives coworkers permission to send you private messages.
 
 1. Open the private simulator and choose **Phone A**. Tap **Your name**, type Alex in the bar below the phone and tap **Insert**. Allow a few seconds. Tap **Create profile**. Repeat on **Phone B** as Hans. Both phones already have a test delivery service.
 2. On A choose **Invite someone**. Make a note of the 12 characters. The two simulated phones have separate clipboards. After the first connection you can invite people using **+**. A code is good for one person for 15 minutes.
@@ -58,11 +58,35 @@ Tap your initials → **Delivery services**. The preconfigured service in the si
 3. Select **Make default** for new connections. Existing chats keep their original delivery service. A connection code and a relay ticket do different jobs. Both people must approve a chat even when they use the same service.
 4. If the private service permits sponsorship, open an approved person’s details → **Invite to a relay** and choose the service. They receive an invitation in Main tied to their existing profile key. They must redeem it from that profile. A forwarded copy does not work with another key.
 
+### If you lose trust in a service
+
+Take Android offline. Tap your initials → **Delivery services** → **Pause delivery**. Repeat on each affected profile and device. You can still read your history. Pending messages wait on the device. Existing conversations on other services can continue when you reconnect.
+
+Choose a trusted service as the default for new chats. Changing this setting cannot move an existing conversation. Keep the old profile and history. Removing a contact deletes its local chat. Before using **Resume delivery**, confirm with the original operator through a separate channel that they still control the address. Resuming can send waiting messages.
+
+Avoid opening a website after its domain changes hands. A new operator can change the code your browser runs. See the [continuity guide](CONTINUITY.md) for recovery choices and limitations.
+
+### Find credits
+
+On Android tap your initials and scroll to **Licenses and credits**. In the browser inbox open **Settings** → **Licenses and credits**. The app or your own relay supplies this text.
+
 ## Browser
 
 Open the connected browser inbox from the private preview or the relay’s `/ui/` path. Create a test profile and use **Connect**. It has its own encryption keys. Keep a single inbox tab open. Clearing site data or closing a private browsing session can lose that identity and its history.
 
 ![The connected inbox with people, topics and a group](screens/connected.png){width=5.8in}
+
+### Choose a handle in the browser
+
+1. Open **Settings → My handle**. Enter a name such as **@hans**. Use 3–24 letters, numbers or underscores, starting with an English letter. Case does not matter. Your display name can still use your own language. Handles are optional and cannot currently be renamed, released or recovered after losing the keys.
+2. Check the audience shown on screen. Most services have a private directory. In a shared network, the registered name and public keys are visible on public mirrors even with a closed inbox.
+3. Choose **Closed** to reserve only, **Connection requests only** for introductions, or **Public inbox** to let any enrolled person in this directory send a short first message. You can close the inbox later.
+4. To contact someone, use **Connect → Find by handle**. Check the spelling and verify the person independently. Two unrelated services can each have an @hans. If you cannot find them, ask for a direct invitation.
+5. Check **Settings → Message requests**. Each request expires within 24 hours. You can reply once, dismiss it or block the sender. On the same service you can invite someone to a private chat, then compare codes and approve separately. On different services the request and its reply work without starting a full chat.
+
+![A handle and public inbox choice in the browser](screens/handle.png){width=2.1in}
+
+The Android and Apple clients still use invitation codes. The [directory guide](../protocol/DIRECTORY.md) explains who can see a registration and how independence works.
 
 ### Link one topic to your browser
 

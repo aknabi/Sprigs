@@ -11,7 +11,10 @@ settings:
 targetTemplates:
   AppleClient:
     type: application
-    sources: [Sources]
+    sources:
+      - path: Sources
+      - path: ../relay/ui/legal/credits.txt
+        buildPhase: resources
     configFiles:
       Debug: Branding.xcconfig
       Release: Branding.xcconfig

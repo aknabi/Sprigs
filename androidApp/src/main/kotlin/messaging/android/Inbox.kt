@@ -63,7 +63,8 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
                 Avatar(state.name, 40) { vm.page(Page.SETTINGS) }
             }
         }
-        if (state.offline) Small(stringResource(R.string.offline), Modifier.padding(bottom = 8.dp))
+        if (state.offline)
+            Small(stringResource(R.string.partial_offline), Modifier.padding(bottom = 8.dp))
         if (empty) {
             Column(
                 Modifier.fillMaxWidth()
@@ -77,7 +78,7 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
                 Spacer(Modifier.height(6.dp))
                 Primary(R.string.invite, !vm.busy) { vm.connect(null) }
                 Secondary(R.string.redeem, !vm.busy) { vm.page(Page.ENTER) }
-                if (state.relays.any { it.selected && it.status != "active" })
+                if (state.relays.any { it.selected && (it.status != "active" || it.paused) })
                     TextButton({
                         vm.sponsorID = ""
                         vm.page(Page.RELAYS)

@@ -1,9 +1,9 @@
 name: Native clients
 on:
   push:
-    paths: ['androidApp/**', 'iosApp/**', 'shared/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', 'relay/**', 'scripts/interop/**', 'scripts/relay-lab.sh', 'scripts/mobile-relay.sh', '.github/workflows/native.yml']
+    paths: ['LICENSES/**', 'androidApp/**', 'iosApp/**', 'shared/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', 'relay/**', 'scripts/interop/**', 'scripts/relay-lab.sh', 'scripts/mobile-relay.sh', '.github/workflows/native.yml']
   pull_request:
-    paths: ['androidApp/**', 'iosApp/**', 'shared/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', 'relay/**', 'scripts/interop/**', 'scripts/relay-lab.sh', 'scripts/mobile-relay.sh', '.github/workflows/native.yml']
+    paths: ['LICENSES/**', 'androidApp/**', 'iosApp/**', 'shared/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', 'relay/**', 'scripts/interop/**', 'scripts/relay-lab.sh', 'scripts/mobile-relay.sh', '.github/workflows/native.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
           mkdir -p build/interop
           (cd relay && go build -o ../build/interop/mobile-relay .)
           export SPRIGS_GO_TEST_RELAY="$PWD/build/interop/mobile-relay"
-          ./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
+          ./gradlew -Pandroid :androidApp:verifyRuntimeLicenses :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
       - run: bash scripts/relay-lab.sh ui
   apple:
     runs-on: macos-15

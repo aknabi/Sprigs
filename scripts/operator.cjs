@@ -206,6 +206,12 @@ async function main(){
   assert.ok(!raw.includes(ticket)&&!raw.includes(token)&&!raw.includes('Hans Fischer'))
   assert.ok(JSON.parse(raw).some(e=>e.kind==='revoke'))
   await click(p,'System')
+  await p.getByRole('link',{name:'Licenses and credits'}).waitFor()
+  for (const root of [host,consoleURL]){
+    const credits=await fetch(root+'/ui/legal/credits.txt')
+    assert.equal(credits.status,200)
+    assert.match(await credits.text(),/Sprigs contributors/)
+  }
   await click(p,'Clean up now')
   await click(dialog,'Clean up now')
   await ready(p)

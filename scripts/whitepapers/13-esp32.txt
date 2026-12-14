@@ -1,0 +1,27 @@
+How small can a relay be?
+Host-tested component
+A Raspberry Pi can run the Go service. An ESP32-P4 needs a different implementation and a much tighter promise about storage, power loss and supported features.
+A small relay could sit in a home, workshop or field station. Its first job is to hold a bounded number of encrypted messages while recipients are away. Running a full administration website, company sign-in and a media archive on that same microcontroller would complicate the most important question. Did the message survive the power cut?
+The prototype implements the shaded queue index. Networking, authentication, durable storage and radio hardware require separate integration.
+The portable test measured 4,144 bytes per slot on its Linux host. Sixteen such indexes alone occupy about 64.8 KiB. Payload storage comes on top.
+
+Choose the job before the board
+A Linux board with persistent storage is the simplest option when an operator wants the current Go relay, regular software updates and a management console. The Go ARM binary targets Linux. The ESP32-P4 is a microcontroller with a different processor and runtime. It needs dedicated firmware.
+Many P4 modules include a companion networking device. Verify the actual model, bus, available pins, antenna and board support package. A Wi-Fi companion does not provide LoRa modulation. A LoRa link needs its own compatible transceiver and antenna. A board with Ethernet can use a wired local network.
+Layer|Present evidence|Required on hardware
+Queue index|Bounded C component, no heap allocation|Measure real memory and concurrency
+Persistence|Mock commit and restart tests|Atomic journal, wear budget and power-cut recovery
+Transport|Defined mailbox behavior|Authenticated networking and trustworthy time
+Admission|No complete device service|Secure provisioning, authorization and revocation
+Capacity must be negotiated explicitly. If a board accepts smaller messages than another relay, a client needs to know before queuing them. Keep attachments on a separately authorized service or leave them pending. A radio accessory and a relay are separate roles and can have different hardware.
+
+Prove one durable delivery
+The index stages changes before asking storage to commit. A production adapter must store the new index generation together with the bytes it references. Returning success too early can strand a sender whose only remaining copy was removed after acknowledgment.
+Interrupt power|Cut power before, during and after a write. Recovery should select a complete generation. Repeating an upload with the same ID and digest must not create another message.
+Exhaust storage|Fill the queue, expire messages and remove a slot. Check that the device rejects overflow and treats a corrupt index as a fault. Require explicit provisioning before creating a new empty store.
+Review the board|Validate secure boot, encrypted storage, signed updates, clock recovery, hardware entropy and credential deletion. Review the licenses of the exact SDK, companion firmware and radio driver before distribution.
+Only the portable mailbox component has run on a host. No standalone ESP32-P4 relay image is available. For a first private trial, run the Go process on Linux and connect a radio accessory separately when hardware testing is ready.
+
+firmware/esp32p4/README.md|ESP32-P4 implementation brief
+protocol/README.md|Mailbox API and size limits
+https://www.espressif.com/en/products/socs/esp32-p4|Espressif · ESP32-P4 platform overview

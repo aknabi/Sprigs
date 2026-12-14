@@ -57,4 +57,12 @@
     <string name="link_confirm">Lesen und Senden für 24 Stunden erlauben</string>
     <string name="link_none">Verbinde dich zuerst mit einer weiteren Person auf diesem Relay.</string>
     <string name="link_warning">Verknüpfe nur deinen eigenen Browser nach dem Codevergleich. Er kann neue Texte in einem Thema lesen und in deinem Namen senden. Ausblenden beendet die Weitergabe. Zugestellte Kopien bleiben erhalten.</string>
+    <string name="partial_offline">Einige Chats sind offline. Die Zustellung wird automatisch erneut versucht.</string>
+    <string name="service_paused">Zustellung pausiert. Du kannst diesen Dienst unter Nachrichtendienste verwalten.</string>
+    <string name="service_paused_short">Zustellung pausiert</string>
+    <string name="pause_service">Zustellung pausieren</string>
+    <string name="resume_service">Zustellung fortsetzen</string>
+    <string name="pause_service_info">Dieses Profil kontaktiert diese Adresse nicht mehr. Verlauf und ausstehende Nachrichten bleiben auf dem Gerät. Für neue Chats kannst du einen anderen Dienst wählen.</string>
+    <string name="resume_service_info">Prüfe, ob die Adresse noch vom ursprünglichen Anbieter betrieben wird. Beim Fortsetzen verbindet sich das Profil erneut und sendet ausstehende Nachrichten.</string>
+    <string name="licenses">Lizenzen und Mitwirkende</string>
 </resources>

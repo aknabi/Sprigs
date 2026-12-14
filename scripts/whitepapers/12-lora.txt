@@ -1,0 +1,27 @@
+Sprigs over LoRa
+Feasibility study
+A phone can hand an encrypted text to a nearby radio. A local relay can store it until the recipient returns, even if neither phone has an internet connection.
+Start with a small private network. A phone pairs over Bluetooth Low Energy or USB with a LoRa accessory. A second accessory receives from a local store-and-forward relay. A dual-radio gateway can optionally connect an approved conversation to a remote service over Wi-Fi. Keep that bridge disabled by default.
+The private path works entirely by radio in the proposed design. The optional bridge carries only approved encrypted envelopes. Wi-Fi can also lead to a private LAN.
+A private network controls membership and keys. Nearby receivers can still detect transmissions, measure timing and potentially infer location.
+
+How much fits in a packet?
+The host test captured the sealed bytes for “Meet at two?” from the Go test mailbox. Main used 208 bytes. Opening Picnic with the same text used 246 bytes. In an illustrative raw LoRa profile with 192 payload bytes and 40 reserved for routing, fragment metadata and authentication, both need two frames. The reserve is an estimate pending protocol design.
+At 125 kHz bandwidth, coding rate 4/5, eight preamble symbols, explicit header and payload CRC, estimated data airtime varies sharply with spreading factor. The figures are for a single radio hop. They exclude acknowledgments, link setup, retries, contention, legal waiting periods and the return hop from a relay.
+Message|SF7|SF9|SF12
+Main · 192 + 96 bytes|0.47 s|1.50 s|10.99 s
+Picnic · 192 + 134 bytes|0.53 s|1.66 s|12.14 s
+1 MiB · 6,899 frames|35 min|111 min|13.5 h
+The simulation deliberately lost one fragment, repeated another and reconstructed the bytes after retransmission. Actual delivery still used HTTP. A local relay forwarding to a second radio consumes additional airtime. Start with short text. Leave photos, files and voice notes waiting for an authorized higher-capacity route.
+
+A bridge with an off switch
+Raw LoRa is a radio modulation. LoRaWAN adds a different network architecture, payload limits and downlink rules. A private LoRaWAN network is possible, but its gateway generally forwards packets to a network server. The first proposed prototype uses raw LoRa with a local relay and no dependency on a public operator.
+Keep keys at the endpoints|Pair the accessory securely. Use independent link credentials and bounded, authenticated fragments. Reject malformed or repeated traffic. Reassemble before checking the existing encrypted envelope. Avoid bearer tokens, names and HTTP requests over the air.
+Control the boundary|Require an authorized bridge, a permitted destination and explicit conversation policy in each direction. Prevent routing loops and duplicate delivery. A radio-only chat stays local even if Wi-Fi returns.
+Test the air link|Check regional certification, frequency, power, antenna, duty cycle, dwell time and encryption rules before transmitting. Test two accessories, then a relay. Measure loss, battery, delay and queue pressure before adding groups.
+No physical LoRa radio or bridge has been tested. There is no range guarantee. Choose compliant hardware and a locally permitted operating profile before any field trial. A quiet channel in one location says little about a crowded one.
+
+shared/src/jvmTest/kotlin/messaging/client/IndependenceTest.kt|Measured message sizes and fragment simulation
+protocol/MOBILE.md|Existing application envelope
+https://www.semtech.com/products/wireless-rf/lora-connect/sx1276|Semtech · SX1276 documentation and packet timing
+https://resources.lora-alliance.org/technical-specifications|LoRa Alliance · Regional parameters and specifications

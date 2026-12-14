@@ -1,3 +1,4 @@
+import {directory} from './names.js'
 import * as net from './wire.js'
 import * as chat from './conversations.js'
 
@@ -214,6 +215,7 @@ function sidebar(){
       if(appendContact(c,query))added++
     if(!added)label.remove()
   }
+  if(!query&&filter==='all')handles.row(list)
   section(t('Requests','Anfragen'),items.filter(c=>!c.ended&&!chat.available(c)))
   section('',items.filter(chat.available))
   section(t('Linked by phone','Über das Telefon verknüpft'),state.peers.map(p=>p.link).filter(Boolean))
@@ -334,6 +336,7 @@ async function refresh(){
     if(current&&$('sheet').open&&$('sheet').dataset.topics===current.id)showTopics(current)
   }
   if(offline)notice(again)
+  void handles.poll()
 }
 let actions=Promise.resolve()
 function act(fn){
@@ -353,6 +356,7 @@ function act(fn){
 function createInvitation(){
   act(async()=>{await net.pair(state,net.code(),true);select(state.peers.at(-1))})
 }
+const handles=directory({get:()=>state,save,el,field,sheet,button,t,notice,close,select,sidebar})
 function openConnect(){
   const input=field(t('Invitation code or link','Einladungscode oder Link'),160)
   const add=async code=>{
@@ -360,12 +364,13 @@ function openConnect(){
     select(state.peers.at(-1))
   }
   const join=button(request,()=>{
+    if(input.value.trim().startsWith('@'))return handles.find(input.value.trim())
     const code=input.value.trim().split('/').at(-1).toUpperCase().replace(/[\s-]/g,'')
     if(/^[A-HJ-NP-Z2-9]{12}$/.test(code))act(()=>add(code))
     else input.focus()
   })
   input.onkeydown=e=>{if(e.key==='Enter')join.click()}
-  sheet(connect,button(invite,createInvitation,'primary'),input,join)
+  sheet(connect,button(invite,createInvitation,'primary'),button(handles.labels.find,()=>handles.find()),input,join)
   if(state.peers.some(net.ready))$('content').append(button(group,makeGroup))
 }
 function makeGroup(){
@@ -480,6 +485,12 @@ function info(){
 function back(){current=null;$('app').classList.remove('chat');render()}
 function settings(){
   sheet(state.name,el('p',location.host),el('p',t('This browser has its own identity. Clearing site data removes its keys and conversation history. Use test data only.','Dieser Browser hat eine eigene Identität. Das Löschen der Websitedaten entfernt Schlüssel und Verlauf. Nur Testdaten verwenden.')))
+  $('content').append(button(handles.labels.manage,handles.manage),button(handles.labels.requests,handles.requests))
+  const credits=el('a',t('Licenses and credits','Lizenzen und Mitwirkende'))
+  credits.href='legal/credits.txt'
+  credits.target='_blank'
+  credits.rel='noopener noreferrer'
+  $('content').append(credits)
   for(const key of state.blocked)$('content').append(button(t('Unblock ','Freigeben ')+key.slice(-12),()=>act(()=>{state.blocked=state.blocked.filter(k=>k!==key)})))
 }
 function inbox(){

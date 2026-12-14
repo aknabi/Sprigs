@@ -1,0 +1,27 @@
+Running your own relay
+Operator guide
+A relay lets two phones exchange encrypted messages even if the phones are never online at the same time. It can belong to a family, a club or a company.
+A personal operator can start with one invitation-only Go process on a spare computer. An organization can use a separate service and identity provider. The operator controls admission, retention and resource use. It should never need a person’s private decryption keys to do that work.
+The relay has a public-facing delivery path and a separate private management path. Operators should keep the second path off the public internet.
+Admitting a device allows it to use the service. Only the people involved can approve a private conversation.
+
+Who is asking to join?
+A registration request claiming the name Hans proves very little. For a small circle, deliver an invitation by a trusted route and independently compare the full device ID when appropriate. For a known contact, a sponsored invitation can be bound to the profile key. A forwarded generic invitation may be redeemable by someone else.
+A company can configure identity-provider sign-in and restrict accepted issuers and subjects. Verify the provider, enrollment policy and device binding together. A valid provider response confirms the provider’s assertion. It cannot prove who is physically using the phone. Remove access at both the organization and the relay when someone leaves.
+Admission|Practical use|Remaining check
+Invitation|Friends or a private pilot|Expiry, intended recipient and redemption
+Manual approval|A small trusted roster|Compare the full device ID independently
+Sponsorship|An already approved contact|Match the signed profile to the ticket
+Email or identity provider|A managed organization|Verified account, policy and current authorization
+A default service can spare a new user a setup decision. It should remain replaceable. Android can enroll a second service and use a separate work profile. A personal relay should never become the automatic fallback for company messages.
+
+The operator’s first rehearsal
+Start a disposable installation on a private host. The launcher binds delivery and management to different loopback ports. Protect the operator file as a high-value secret. Use a private tunnel for remote management. Keep registration restricted and use synthetic accounts until an independent review.
+Admit two devices|Issue an invitation, observe the claim and let two people approve each other. Decline an unknown device. Verify that a revoked device cannot use a previous session.
+Lose the server|Stop the process and restore a protected copy of the complete data directory and operator secret on an isolated host. Check registrations, mailboxes and pending files before reconnecting clients.
+Plan the exit|Publish a retirement notice through an independent channel. Give people time to pause delivery and establish a new route. Retire sign-in redirects, tickets and backups under a documented retention policy.
+The current Go implementation uses a single-process development spool. Do not mount that store behind multiple writers. Transactional storage, load tests, recovery drills and external security review are prerequisites for public operation.
+
+relay/OPERATIONS.md|Private setup and the management console
+protocol/MANAGED.md|Admission and management contracts
+docs/SECURITY.md|Operator trust and residual risks

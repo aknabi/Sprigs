@@ -1,7 +1,6 @@
 package messaging.android
 
 import android.content.Intent
-import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -16,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import com.google.zxing.*
 import java.util.Base64
 import messaging.client.*
@@ -161,7 +161,7 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
     ScrollForm {
         Small(stringResource(if (sponsor) R.string.sponsor_hint else R.string.relay_hint))
         for (r in state.relays) {
-            if (sponsor && r.status != "active") continue
+            if (sponsor && (r.status != "active" || r.paused)) continue
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Text(
                     if (r.name.startsWith("http://127.0.0.1:"))
@@ -183,7 +183,8 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                     }
                 } else {
                     if (r.selected) Small(stringResource(R.string.default_relay))
-                    if (!r.selected && r.status == "active")
+                    if (r.paused) Small(stringResource(R.string.service_paused_short))
+                    else if (!r.selected && r.status == "active")
                         TextButton({ vm.runAction({ selectRelay(r.origin) }) }) {
                             Text(stringResource(R.string.use_relay))
                         }
@@ -200,6 +201,15 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                         }) {
                             Text(stringResource(R.string.check_relay))
                         }
+                    DeliveryToggle(r, !vm.busy) {
+                        vm.runAction({ pauseRelay(r.origin, !r.paused) }) {
+                            adding = false
+                            ticket = ""
+                            code = ""
+                            result = null
+                            info = null
+                        }
+                    }
                 }
             }
         }
@@ -315,6 +325,47 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
             }
         }
         if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+internal fun DeliveryToggle(relay: RelayView, enabled: Boolean, onConfirm: () -> Unit) {
+    var confirming by remember(relay.origin, relay.paused) { mutableStateOf(false) }
+    val action =
+        stringResource(if (relay.paused) R.string.resume_service else R.string.pause_service)
+    TextButton(onClick = { confirming = true }, enabled = enabled) { Text(action) }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(action) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(relay.origin)
+                    Text(
+                        stringResource(
+                            if (relay.paused) R.string.resume_service_info
+                            else R.string.pause_service_info
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirming = false
+                        onConfirm()
+                    },
+                    enabled = enabled,
+                ) {
+                    Text(action)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 }
 

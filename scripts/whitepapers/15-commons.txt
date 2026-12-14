@@ -1,0 +1,28 @@
+A project the community can keep
+Licensing and stewardship
+An independent community needs the right to preserve the code, the knowledge to rebuild it and a way to keep talking after the original operator leaves.
+Sprigs uses the Apache License 2.0 for original software and Creative Commons Attribution 4.0 International for original writing and artwork. People can fork the project, host it themselves and distribute adaptations commercially under the applicable terms. Credit follows the work without a mandatory connection to the original website.
+A fork needs source, notices and operational knowledge. A separate operator supplies its own keys and infrastructure. No trademark or account transfers automatically.
+Suggested attribution for a translation is “Adapted from Sprigs white papers by Sprigs contributors, © 2026, CC BY 4.0. Translated and diagrams relabeled.”
+
+What travels with a fork
+Keep the software license and relevant copyright, patent, trademark and attribution notices. Mark changed files prominently. Carry the applicable NOTICE material in a form allowed by Apache section 4. A readable file or appropriate credits screen can work without requiring an advertising banner.
+For documents and artwork, credit the creators, retain the supplied notices and source links as applicable, link to or include CC BY 4.0 and describe changes. Respect prior modification notices. Avoid implying endorsement. Names, private messages, user uploads and third-party material can have different owners.
+Material|Applicable terms|Distribution practice
+Original source and examples|Apache-2.0|Include license, notices and modification statements
+Original papers and diagrams|CC BY 4.0|Credit contributors, link terms and identify changes
+DM Sans and Newsreader|SIL OFL 1.1|Keep the supplied copyright and font license files
+Relay and system components|Several upstream licenses|Ship applicable texts and provide required sources
+The Android review identified 100 runtime module entries and 66 external archives for each build variant. The Go relay includes a JSON package with a separate BSD notice. Mozilla trust data in the packaged Linux image has source availability obligations under MPL 2.0. First-party licenses cannot override these terms.
+
+Rehearse a handover
+A convincing exit exercise starts with an empty machine, an independently held source copy and no access to the project’s domain. Build the client, start a separate relay, inspect the offline credits and exchange a message. The exercise should reveal any undocumented dependency on the founder.
+Preserve artifacts|Mirror tagged source, build instructions, checksums, license texts, public protocol specifications and test vectors. Keep credentials and user data out of public archives.
+Review changes|Inspect upstream licenses, source availability, embedded code and transitive dependencies before updating hashes. Automated comparisons detect changed inputs. They cannot decide whether a new use is lawful.
+Separate authority|Select independent maintainers and signing roles. A fork needs its own signing credentials and a reviewed migration plan. A new application signature does not automatically grant access to existing device storage.
+These practices support attribution and independent maintenance. They cannot establish rights in material supplied by someone else. Verify each final distribution, especially native SDKs, firmware, store agreements and added artwork. Obtain qualified advice when rights are uncertain.
+
+LICENSING.md|Scope and attribution examples
+docs/DEPENDENCIES.md|Third-party review and release checks
+https://www.apache.org/licenses/LICENSE-2.0|Apache License 2.0
+https://creativecommons.org/licenses/by/4.0/|Creative Commons Attribution 4.0 International

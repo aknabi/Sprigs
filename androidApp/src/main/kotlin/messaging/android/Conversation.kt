@@ -57,6 +57,10 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
         }
     }
     if (!chat.joined && !chat.closed) {
+        if (chat.deliveryPaused) {
+            Small(stringResource(R.string.service_paused))
+            return
+        }
         ScrollForm {
             Section(R.string.group_invite)
             Small(
@@ -89,12 +93,12 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                 Modifier.size(18.dp),
             )
         }
-        if (!chat.closed && (!vm.hidden || chat.hidden))
+        if (!chat.closed && !chat.deliveryPaused && (!vm.hidden || chat.hidden))
             TextButton({ vm.popup = Popup.NEW_TOPIC }) {
                 Text("+ " + stringResource(R.string.new_topic))
             }
     }
-    if (state.offline) Small(stringResource(R.string.offline))
+    if (chat.deliveryOffline) Small(stringResource(R.string.offline))
     vm.notice?.let { key ->
         val sender = state.chats.firstOrNull { it.id == key.first }
         val destination =
@@ -125,9 +129,10 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
     val scope = rememberCoroutineScope()
     val newest = entries.lastOrNull()
     val atEnd by remember(scroll) { derivedStateOf { !scroll.canScrollBackward } }
-    val lastSeen by remember(scroll) {
-        derivedStateOf { scroll.layoutInfo.visibleItemsInfo.firstOrNull()?.key }
-    }
+    val lastSeen by
+        remember(scroll) {
+            derivedStateOf { scroll.layoutInfo.visibleItemsInfo.firstOrNull()?.key }
+        }
     val canRead = vm.foreground && vm.popup == null && !vm.searching && !vm.locked && !vm.obscured
     // Keep an older message anchored while other people are writing. Only our own
     // sends and an explicit navigation change should pull us away from it.
@@ -263,7 +268,7 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                 }
             }
         }
-    if (!chat.closed)
+    if (!chat.closed && !chat.deliveryPaused)
         topic.quoted(topic.replying)?.let { original ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -285,6 +290,8 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
             }
         }
     if (chat.closed) Small(stringResource(R.string.closed), Modifier.padding(12.dp))
+    else if (chat.deliveryPaused)
+        Small(stringResource(R.string.service_paused), Modifier.padding(12.dp))
     else
         Row(
             Modifier.fillMaxWidth().padding(vertical = 8.dp),

@@ -1,0 +1,28 @@
+Who gets a private conversation?
+Connected alpha
+A book club needs one person to invite a new reader. Every member should still decide who can send them a private message.
+Mina invites Alex and Sam to the club. Both are already connected to Mina. Each can accept the group invitation independently. Neither needs to approve the other’s membership. The group gives Alex a way to reply to Sam’s observation about chapter six without creating a private messaging relationship.
+The owner has two approved direct connections. Alex and Sam share a group. The missing edge between them is deliberate.
+There are three separate decisions. The owner chooses whom to invite, the invited person chooses whether to join, and each pair decides whether to talk privately.
+
+Where the owner fits
+The current owner selects approved contacts on the same delivery service. The owner’s device maintains the roster and forwards encrypted copies over its individual connections. Each accepted member can contribute to Main or a shared topic. A late arrival should get future messages only.
+Consider a group of four. If a member writes, the message travels to the owner, who can read it and sends a separate copy to each of the two remaining members. The owner is a trusted participant. While that device is offline, other people may wait even when the relay is working.
+Action|Who decides|What it grants
+Invite another member|Owner|An invitation, pending that person’s choice
+Join|Invited person|Future group activity under the current membership
+Start a private chat|The two people involved|A separate connection after independent consent
+Block a direct contact|The person blocking|A local private boundary, with shared groups handled separately
+Removing a member must stop future distribution and invalidate pending authorization. Old content already seen by that person cannot reliably be erased. Moving a message between topics must never turn an old item into history for a new arrival.
+
+Beyond owner forwarding
+The next group protocol should authenticate who authored each message and which membership version it belongs to. A reviewed implementation of Messaging Layer Security is a candidate. The owner’s right to admit people is an application policy. Group key management still needs independently verifiable membership changes.
+Test admission|Invite two people who have never connected to one another. Each should see the group after joining. Neither should have a direct composer for the other. Try a membership change from a non-owner.
+Test removal|Queue a message during a membership change. A removed device must not obtain the next group key, delayed media access or an old queued message wrapped for the new membership.
+Test owner loss|Take the owner offline. Record the current delay. Before replacing this design, define recovery, a signed handover and the outcome when there is no authorized successor.
+The browser test demonstrates owner admission, mobile and desktop group replies and the absence of a new private connection. It does not establish a production group protocol. Independently authenticated group authorship and recovery remain open.
+
+docs/CONNECTED.md|Group creation and current limitations
+protocol/MOBILE.md|Group routing and message semantics
+docs/TESTING.md|Group and consent scenarios
+https://www.rfc-editor.org/rfc/rfc9420|RFC 9420 · Messaging Layer Security

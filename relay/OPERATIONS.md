@@ -1,4 +1,4 @@
-# Operating the managed relay · 0.3.2 alpha
+# Operating the managed relay · 0.3.3 alpha
 
 Use one process, one private data directory and synthetic users. Internet deployment, public enrollment and real company directory integration need a separate review. An operator can revoke delivery, observe metadata or withhold messages. An operator deploying the web client also controls its executable code. Keep access to the management interface on a restricted network.
 
@@ -38,6 +38,16 @@ A local address such as `127.0.0.1` always points to the device using it. For pe
 - **Access & limits** offers quick setup for invitation only, individual review or closed registration. Review enabled methods and choose **Save changes**. Clearing all methods pauses new registrations. Existing keys and pending requests keep their states. A warning appears before discarding edits. If another console changes the policy, refresh and reapply your changes to the current settings.
 - **Activity** retains the last 150 membership, invitation, settings and manual cleanup events. **Export log** downloads JSON with timestamps, action types, identifiers and selected method names. It excludes names, messages, usable tickets and verification codes. Treat it as sensitive metadata. Anyone with the operator token can make changes. This history cannot establish who used it.
 - **System** reports relay transport, management isolation, configured sign-in methods, queue counts and attachment usage. **Clean up now** runs the same expiry rules as the minute timer. It removes expired records, stale pairings, expired attachments and permanently revoked mailboxes. It cannot retract copies already downloaded.
+
+### Handle directory
+
+The default is **This service only**. Registered users can optionally claim a name in the connected browser. The service never publishes its local directory. Leave the default for a family or private organization. A shared directory connects multiple operators through an explicit trust agreement. Follow the [directory operating guide](../protocol/DIRECTORY.md) to create it, inspect custodian signatures and restore a failed writer. In **System**, watch policy expiry and the directory version. Protect the entire data directory, including `names/`, and any separately supplied node key. Run a single writer per data set. Never share a live data store between servers.
+
+### Credits and service retirement
+
+Open **System** → **Licenses and credits**. The embedded file at `/ui/legal/credits.txt` works from the local service. Keep the [required notices](../docs/DEPENDENCIES.md) and matching certificate sources with any redistribution. The portable relay package includes the source data for its bundled Mozilla trust anchors under `sources/mozilla/`.
+
+If retiring a service, give advance warning over an independently verified channel while you still control the domain. Help users configure independent services, pause the outgoing address and close old web sessions. Withdraw old invitation links and sign-in redirects. Protect or destroy backups according to your retention policy. Never redirect a mailbox to a new operator without explicit authorization. Review the [shutdown procedure](../docs/CONTINUITY.md).
 
 ## Set paths and ports yourself
 

@@ -268,7 +268,14 @@ func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
 	}
 	media, err := s.mediaUsage(false)
 	used, limit := s.budget.totals(s.now())
+	directoryState, checkpoint := "disabled", ""
+	var directoryExpiry int64
+	if s.names != nil {
+		directoryState, checkpoint = s.names.status(), s.names.summary()
+		directoryExpiry = s.names.expiry()
+	}
 	return map[string]any{
+		"directory": directoryState, "directoryExpiry": directoryExpiry, "checkpoint": checkpoint,
 		"publicURL": s.publicURL, "registry": d, "options": options, "providers": providers, "version": d.Policy.fingerprint(),
 		"slots": len(s.slots), "capacity": s.capacity(), "unclaimed": unclaimed, "connections": connections,
 		"queued": queued, "queuedBytes": queuedBytes, "expired": expired, "full": full,

@@ -22,8 +22,18 @@ const chooseTopic=async(p,name)=>{
   await p.locator('#content .choice').filter({hasText:name}).click()
 }
 const send=async(p,text)=>{await p.fill('#message',text);await p.click('#send');await line(p,text).waitFor()}
+// An independent relay must be enough for first use and ongoing delivery.
+// Never forward a test invitation, credential or attachment to an outside origin.
+async function localOnly(page){
+  await page.context().route(/^https?:/,route=>{
+    if(new URL(route.request().url()).origin===host)return route.continue()
+    errors.push('Unexpected request outside the independent relay')
+    return route.abort()
+  })
+}
 async function person(name,width=1130){
   const page=await browser.newPage({locale:'en-GB',viewport:{width,height:820}})
+  await localOnly(page)
   page.setDefaultTimeout(15500)
   page.on('pageerror',err=>{errors.push(err.message);console.error(err.message)})
   page.on('response',resp=>{if(resp.status()>=400)console.error('relay',resp.status(),new URL(resp.url()).pathname)})
@@ -91,6 +101,11 @@ async function run(){
   browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox']})
   for(let i=0;i<40;i++){try{if((await fetch(host+'/healthz')).ok)break}catch{}await delay(100)}
   const a=await person('Alex')
+  await a.click('#settings')
+  const credits=a.getByRole('link',{name:'Licenses and credits'})
+  await credits.waitFor()
+  assert.equal(await credits.getAttribute('href'),'legal/credits.txt')
+  await a.click('#close')
   // Exercise expiry while disconnected, including staged ciphertext.
   const afterExpiry=await a.evaluate(async()=>{
     const {expireLinks}=await import('./conversations.js')
@@ -216,6 +231,7 @@ async function run(){
     }
   }
   const admin=await browser.newPage()
+  await localOnly(admin)
   await admin.goto(host+'/ui/admin.html')
   await admin.fill('#secret',token)
   await click(admin,'Unlock')

@@ -14,3 +14,8 @@ Start with a board whose companion Wi-Fi chip is already connected. Check the bo
 4. Run protocol/check.py against a dedicated test instance and trusted test certificate. Test power loss before and after acknowledgment, reconnects, expired messages, full storage, invalid clock and multi-day load. Record firmware version and board model.
 
 Do not deploy the board with real data until secure boot, encrypted storage, key provisioning, signed updates and revocation have been reviewed.
+
+
+## Optional LoRa accessory
+
+A board with a Wi-Fi companion still requires a compatible LoRa transceiver, antenna and suitable firmware. See the [radio feasibility study](../../docs/papers/lora.html) before choosing hardware. This mailbox component includes no radio driver or internet bridge.

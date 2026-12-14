@@ -281,6 +281,8 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
                 failed = true
             } catch (_: InvalidInvitation) {
                 error = R.string.expired
+            } catch (_: RelayPaused) {
+                error = R.string.service_paused
             } catch (_: DownloadLimited) {
                 error = R.string.media_limited
             } catch (_: java.io.IOException) {
@@ -396,6 +398,11 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun connect(code: String?) {
+        if (state?.relays?.any { it.selected && it.paused } == true) {
+            sponsorID = ""
+            page(Page.RELAYS)
+            return
+        }
         var connection = ""
         runAction({ connection = if (code == null) invite() else connect(code) }) {
             inputCode = ""

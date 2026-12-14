@@ -164,6 +164,8 @@ class Member(val id: String = "", val name: String = "", var active: Boolean = f
 
 class Chat(val id: String = "", var name: String = "", val group: Boolean = false) {
     var hidden = false
+    @Transient var deliveryPaused = false
+    @Transient var deliveryOffline = false
     @Transient var safety = ""
     @Transient var canLink = false
     @Transient var linkedLabel = ""
@@ -205,6 +207,8 @@ class Request(
     val fingerprint: String?,
     val invite: String?,
     val expires: Long,
+    val deliveryPaused: Boolean = false,
+    val deliveryOffline: Boolean = false,
 )
 
 class InboxView(

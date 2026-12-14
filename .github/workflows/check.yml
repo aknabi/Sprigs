@@ -19,6 +19,8 @@ jobs:
         with:
           go-version: '1.26.x'
           cache: false
+      - run: python3 scripts/licenses.py
+      - run: python3 scripts/whitepapers/build.py && git diff --exit-code -- docs/index.html docs/papers
       - run: npm ci --ignore-scripts
       - run: python3 scripts/brand.py && git diff --exit-code
       - run: npm test && npm run build
@@ -41,3 +43,4 @@ jobs:
           node scripts/people.cjs
           node scripts/connected.cjs
           node scripts/operator.cjs
+          node scripts/directory.cjs

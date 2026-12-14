@@ -629,8 +629,11 @@ function servicePage(){
   if(limits)$('body').append(warning(t('A device, connection, queue or attachment limit is full. Check capacity below.','Ein Limit für Geräte, Verbindungen, Warteschlangen oder Anhänge ist erreicht.')))
   if(s.storageError)$('body').append(warning(issues.storage))
   if(s.mailError)$('body').append(warning(t('The latest verification email could not be sent. Check SMTP on the server.','Die letzte Bestätigungsmail konnte nicht versendet werden. Prüfe SMTP.')))
+  if(s.directoryExpiry&&s.directoryExpiry-s.now<30*86400)
+    $('body').append(warning(t('Renew the signed directory policy. Expired policies pause name lookup and new requests.','Verzeichnisrichtlinie erneuern. Bei Ablauf pausieren Suche und neue Anfragen.')))
+  const directory={local:t('This service only','Nur dieser Dienst'),issuer:t('Shared directory · primary','Gemeinsames Verzeichnis · primär'),mirror:t('Shared directory · mirror','Gemeinsames Verzeichnis · Kopie'),stale:t('Updates needed','Aktualisierung erforderlich')}
   const diagnostics=box(el('h2','',t('Relay status','Relay-Status')),
-    info([s.publicURL&&[t('Relay address','Relay-Adresse'),s.publicURL],[t('Started','Gestartet'),date(s.started)],[t('Last refresh','Letzte Aktualisierung'),date(s.now)],
+    info([[t('Handles','Nutzernamen'),directory[s.directory]||words.none],s.directoryExpiry&&[t('Directory policy expires','Verzeichnisrichtlinie endet'),date(s.directoryExpiry)],s.directoryExpiry&&[t('Directory version / revision','Verzeichnisversion / Stand'),s.checkpoint],s.publicURL&&[t('Relay address','Relay-Adresse'),s.publicURL],[t('Started','Gestartet'),date(s.started)],[t('Last refresh','Letzte Aktualisierung'),date(s.now)],
       [t('Relay transport','Transport'),s.tls?'HTTPS':'HTTP'],[t('Administration','Verwaltung'),admin],
       [t('Email delivery','E-Mail-Versand'),check(s.options.includes('email'))],
       [t('Identity providers','Identitätsanbieter'),Object.keys(s.providers).map(method).join(', ')||words.none]]),
@@ -644,6 +647,11 @@ function servicePage(){
       [t('Stored attachments','Gespeicherte Anhänge'),s.media.count],[t('Expired records and files','Abgelaufene Einträge und Dateien'),s.expired+s.media.expired],
       [t('Retention','Speicherdauer'),policy().hours+' '+words.hour]]),
     small(t('Automatic cleanup runs every minute. Limits are 256 records per mailbox and 8 MiB per file.','Automatische Bereinigung jede Minute. Maximal 256 Einträge je Postfach und 8 MiB je Datei.')))
+  const credits=el('a','',t('Licenses and credits','Lizenzen und Mitwirkende'))
+  credits.href='legal/credits.txt'
+  credits.target='_blank'
+  credits.rel='noopener noreferrer'
+  diagnostics.append(credits)
   $('body').append(div('split',diagnostics,capacity()),delivery,
     box(el('h2','',t('Backup and recovery','Sicherung und Wiederherstellung')),
       para(t('Stop the relay, then back up the entire private data directory and operator token separately. Restore them together to one host before restarting. Never run two writers against the same directory.','Stoppe das Relay. Sichere Datenverzeichnis und Verwaltungsschlüssel getrennt. Stelle beides gemeinsam auf einem Host wieder her. Nur ein Prozess darf das Verzeichnis nutzen.'))))

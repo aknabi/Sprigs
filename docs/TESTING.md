@@ -2,6 +2,28 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
+## Directories, independent services and distribution · 0.3.3 · 14 December 2026
+
+- Four local managed services used independent keys, three participating nodes, a separate private namespace and a two-of-three offline signing policy. The [browser run](../scripts/directory.cjs) covered a duplicate claim, independent @hans names, closed and requests-only modes, public text, one encrypted reply, dismissal, blocking and a transition to private messaging only after both people approved. After the writer stopped, the approved successor served the signed change to a mirror using its old configuration. The test delivered another request and registered a new name. This uses synthetic identities and loopback HTTP. It does not measure internet performance or DNS behavior.
+- Go module verification, vet and race-enabled tests passed. Directory checks exercised eight concurrent claims, cryptographic tampering, renewal, replay, stale versions, ownership, quorum and a second process lock attempt. The race detector found an early read by the test fixture. It now constructs the contenders before releasing the start barrier. The corrected directory tests passed eight consecutive race runs.
+- Eight JVM tests and nine Android tests passed on the host. A two-relay shutdown test kept old history, delivered a topic, group message and attachment on the independent service, and observed zero requests to a replacement listener after pause and restart. An old pending message arrived once after the original service returned. The UI tests checked confirmation on resume and opening offline credits. Lint reported zero errors and seven warnings. A release build with test public-key pins was inspected at the resource level. No live device certificate-chain test has run.
+- Android debug and release resolved the same 100 module versions and 66 reviewed external archives. The debug APK signature and embedded credits were checked. The standalone browser demo and both relay interfaces exposed the credits. Swift transport and Chromium exchanged encrypted messages. Native Apple validation remains outstanding.
+- The [radio model](papers/lora.html) observed 208 and 246 sealed bytes for the same short text in Main and a new topic. Fragment loss, duplication and reordering were simulated on a copy of the ciphertext. No radio, physical channel or bridge was used. The existing HTTP delivery path carried the actual message.
+
+Run the commands below from the repository root with the documented SDKs, Chromium and Playwright installed. The optional Apple peer and browser linking controls are described in the connected runs section.
+
+```sh
+python3 scripts/licenses.py
+mkdir -p build/continuity
+(cd relay && go mod verify && go vet ./... && go test -race ./... && go build -o ../build/continuity/relay .)
+export TEST_RELAY="$PWD/build/continuity/relay"
+export SPRIGS_GO_TEST_RELAY="$TEST_RELAY"
+./gradlew -Pandroid :androidApp:verifyRuntimeLicenses :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
+node scripts/directory.cjs
+node scripts/operator.cjs
+node scripts/connected.cjs
+```
+
 ## App and traffic controls · 0.3.2 · 14 December 2026
 
 - Five JVM tests and seven Android unit and Robolectric tests passed. The connected Compose inbox at 390 × 844 dp used a synthetic view with a group, a draft and a separate unread message. Tests checked filtering, tap targets and the message ID selected by the count. The debug APK built. Lint reported zero errors and seven dependency update warnings. The Gradle release configuration generated the supplied example HTTPS address. The distributed debug APK keeps the loopback setting.

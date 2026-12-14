@@ -1,0 +1,185 @@
+# Verification record
+
+13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
+
+## Directories, independent services and distribution · 0.3.3 · 14 December 2026
+
+- Four local managed services used independent keys, three participating nodes, a separate private namespace and a two-of-three offline signing policy. The [browser run](../scripts/directory.cjs) covered a duplicate claim, independent @hans names, closed and requests-only modes, public text, one encrypted reply, dismissal, blocking and a transition to private messaging only after both people approved. After the writer stopped, the approved successor served the signed change to a mirror using its old configuration. The test delivered another request and registered a new name. This uses synthetic identities and loopback HTTP. It does not measure internet performance or DNS behavior.
+- Go module verification, vet and race-enabled tests passed. Directory checks exercised eight concurrent claims, cryptographic tampering, renewal, replay, stale versions, ownership, quorum and a second process lock attempt. The race detector found an early read by the test fixture. It now constructs the contenders before releasing the start barrier. The corrected directory tests passed eight consecutive race runs.
+- Eight JVM tests and nine Android tests passed on the host. A two-relay shutdown test kept old history, delivered a topic, group message and attachment on the independent service, and observed zero requests to a replacement listener after pause and restart. An old pending message arrived once after the original service returned. The UI tests checked confirmation on resume and opening offline credits. Lint reported zero errors and seven warnings. A release build with test public-key pins was inspected at the resource level. No live device certificate-chain test has run.
+- Android debug and release resolved the same 100 module versions and 66 reviewed external archives. The debug APK signature and embedded credits were checked. The standalone browser demo and both relay interfaces exposed the credits. Swift transport and Chromium exchanged encrypted messages. Native Apple validation remains outstanding.
+- The [radio model](papers/lora.html) observed 208 and 246 sealed bytes for the same short text in Main and a new topic. Fragment loss, duplication and reordering were simulated on a copy of the ciphertext. No radio, physical channel or bridge was used. The existing HTTP delivery path carried the actual message.
+
+Run the commands below from the repository root with the documented SDKs, Chromium and Playwright installed. The optional Apple peer and browser linking controls are described in the connected runs section.
+
+```sh
+python3 scripts/licenses.py
+mkdir -p build/continuity
+(cd relay && go mod verify && go vet ./... && go test -race ./... && go build -o ../build/continuity/relay .)
+export TEST_RELAY="$PWD/build/continuity/relay"
+export SPRIGS_GO_TEST_RELAY="$TEST_RELAY"
+./gradlew -Pandroid :androidApp:verifyRuntimeLicenses :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
+node scripts/directory.cjs
+node scripts/operator.cjs
+node scripts/connected.cjs
+```
+
+## App and traffic controls · 0.3.2 · 14 December 2026
+
+- Five JVM tests and seven Android unit and Robolectric tests passed. The connected Compose inbox at 390 × 844 dp used a synthetic view with a group, a draft and a separate unread message. Tests checked filtering, tap targets and the message ID selected by the count. The debug APK built. Lint reported zero errors and seven dependency update warnings. The Gradle release configuration generated the supplied example HTTPS address. The distributed debug APK keeps the loopback setting.
+- The full Kotlin scenario used a disposable Go process, Swift peer and Chromium. It included hiding the delegated topic, loss of browser access and reload. The SwiftUI source passed a syntax parse only. This run used Linux, without an Apple SDK or physical phones.
+- Chromium exercised direct messages, group owner invitations without a new direct chat, a draft alongside unread messages, a menu covering incoming text, moving and deleting the last post, replies, recall, and a 32,000-byte file. It simulated a download denial and verified successful retry. An isolated expiry check covered the browser queue and staged ciphertext. Layout checks covered 320, 390, 768 and 1280 CSS pixels.
+- Go vet and race-enabled tests passed. Two 512 KiB downloads used a 1 MiB test budget. Reopening the meter preserved the limit, an additional download returned 429, and an authenticated mailbox still returned a queued envelope. The next UTC month admitted a download. Corrupt meter data prevented reopening.
+- The operator scenario checked a configured 50 GiB meter. Cross-compiled Linux and macOS packages and the local Linux amd64 Docker image built. Container smoke tests passed with temporary credentials. No provider deployment, throughput benchmark or third-party security review was performed.
+
+## Relay console review · 14 December 2026
+
+The operator checks use real local relay processes with disposable keys and synthetic identities. They run separately from the phone preview.
+
+- Go vet and the race-enabled tests passed. Coverage includes management port isolation, token file handling, rejected settings conflicts, strict email and ticket admission, active session invalidation, recovery after suspension, revoked mailbox collection, sponsorship cancellation, expiry, usage reporting and bounded history.
+- Chromium exercised first sign-in, a rejected token, manual approval and denial, search and labels, suspension and restoration, revocation, issue and cancellation, and a real second browser profile redeeming a ticket. It tested dirty settings, competing updates, quick setup, closing admission, activity export, cleanup, immediate lock and the idle lock.
+- Layout checks covered English at 390 and 1340 CSS pixels and German at 320 and 768. Screenshots include light and dark desktop views. A phone-sized browser cannot verify Safari on a physical iPhone.
+- The Linux amd64 launcher started with a new operator file. A stopped directory was copied to a fresh location. After restart the policy, pending ticket and history were present and the ticket could be cancelled. The TLS container, mailbox protocol and browser plus Swift message flows passed again. The Kotlin JVM suite also passed with three installations, two relays, a Swift peer and a scoped Chromium link. Live provider sign-in and external email delivery were outside this run.
+
+Run `TEST_RELAY=./build/interop/mobile-relay node scripts/operator.cjs` after the Go build below. The operator test uses loopback ports 18862 and 18863. Set SCREEN_DIR to an existing directory to save synthetic screenshots.
+
+## Connected 0.3 results
+
+These are local observations using sample data. The earlier scenario table below describes the separate demo, lab and preceding alpha.
+
+| Run | Evidence |
+| --- | --- |
+| Android and browser | An isolated Android QA installation on an emulator handled a connection link, displayed the same eight groups as Chromium and received a question. The reply survived a browser reload. The QA package was removed. Both private emulators then received the signed 0.3 debug APK. |
+| Kotlin, Swift and Go | Managed device sessions, signed profile cards, safety-code agreement, mutual approval, Unicode text, named topic, reply and two Swift process-state reloads passed. Swift used Swift Crypto on Linux. The UI was parsed for iOS and macOS, with no Apple SDK type check or Keychain evaluation. |
+| Three Android engines and two services | Enrollment, sponsor key binding, copied invitation rejection, separate device keys, service isolation after shutdown, failed commit and replay, group rules, silent hidden items, empty alternate PIN, blocking, archive validation and 160,000-byte encrypted file passed. |
+| Browser link | A real Chromium profile connected to the JVM messaging client. It received one new message in the selected topic, replied to the other user and stopped on hide. The JVM suite separately checked wrong code, wrong scope, repeated message ID and cancellation of pending linked text. |
+| Connected browser | Three isolated Chromium profiles plus Swift. Reload, topic draft, 32,000-byte file, recall, owner adding another member, replies across the owner, no new direct relationship, 390-pixel layout, operator login, invitation and lock all passed. A separate mobile-width check verified the private preview routing and exclusion of admin endpoints. |
+| Go | Race detector and vet passed. Tests include nonce consumption, key mismatch, cross-device mailbox denial, revocation, pending approval, persisted policy, fake mail delivery and a disposable issuer signing a real OIDC token. No live Google, Apple or SMTP account was used. |
+| Build and container | Debug and unsigned release assembled. Debug APK signature verified. Lint found zero errors, seven dependency notices and two Kotlin convenience suggestions. Local scratch image passed a mailbox probe and managed TLS check. Cross-builds completed for Linux x86-64, ARMv7, ARM64 and macOS x86-64 and ARM64. Only Linux x86-64 was executed. |
+
+The ESP32-P4 mailbox component passed the separate `bash scripts/firmware-test.sh` host test with an in-memory index and injected commit failures. No board, radio, TLS, physical journal or ESP-IDF build was tested.
+
+### Reproduce connected runs
+
+Use the [engineering setup](ENGINEERING.md) with the Android SDK, JDK 17, Go, Node, Chromium and Swift. Set CHROMIUM to the path of a compatible Chromium binary when it is outside /usr/bin. Run in the repository root.
+
+```sh
+npm ci --ignore-scripts
+mkdir -p build/interop
+(cd relay && go vet ./... && go test -race ./... && go build -o ../build/interop/mobile-relay .)
+bash scripts/relay-lab.sh check
+export SPRIGS_GO_TEST_RELAY="$PWD/build/interop/mobile-relay"
+export SPRIGS_SWIFT_PEER="$PWD/build/interop/swift-build/debug/ApplePeer"
+export SPRIGS_LINK_TEST="$PWD/scripts/linked.cjs"
+./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:assembleRelease :androidApp:testDebugUnitTest :androidApp:lintDebug
+node scripts/connected.cjs
+node scripts/operator.cjs
+bash scripts/relay-lab.sh ui
+```
+
+The JVM harness runs Swift and linked Chromium paths only when the corresponding variables are set. Without SPRIGS_GO_TEST_RELAY the multi-installation test is skipped. The Android QA run also used a real emulator and a separate app ID via `-PisolatedTest`. For manual reproduction follow the [guided test](CONNECTED.md#start-with-two-people) with the browser as one participant. Inspect [the actual exchange](screens/android-connected.png).
+
+## Earlier observed results
+
+| Check | Result |
+| --- | --- |
+| Kotlin JVM and JavaScript | All 19 shared scenarios passed on each runtime. Main first, same-named topics with separate audiences, direct approval, separate drafts, limits, unread counts, hidden-topic suppression, move, recall, local deletion, group consent, blocking, profile isolation, native search, topic creation, stale form rejection and mobile state. |
+| Android | Debug APK built with Gradle 8.13 and SDK 36. APK signature verified. Android lint found no errors and six dependency update warnings. Both variants request network access for the local service. The unsigned release build also completed. One first-use test, five isolated inbox regression tests and one separate relay screen test passed on simulated API 35. |
+| Apple | Swift 6.1.2 compiled and ran the peer with Apple Swift Crypto 3.12.3 on Linux. SwiftUI source parsed for iOS 17 and the English and German keys matched. Xcode compilation and Kotlin/Native tests still need a Mac. |
+| Browser | Desktop and 390-pixel mobile viewport passed. Person and group names, multiple drafts, count shortcuts, exact unread message selection, explicit Main rows, vertical sidebar, search by topic, expanded people and groups, phone drawer, draft retention, role switching, German UI, recall, group creation, owner invitations, joining and independent direct messaging consent. |
+| Readability | Chromium compared 19 foreground and background pairs in the initial view. Minimum contrast was 5.80 to 1. The browser also verified orange initials in DM Sans. The sidebar fit 320, 390 and 430 CSS pixels. This check covers the sampled states only. |
+| Four isolated browser contexts | Passed the synthetic stories below. Go loopback transport with an explicitly controlled test runner. |
+| Relay | Four Go tests under the race detector and go vet passed. Scope, quotas, deduplication, disk reopen, expiration, revocation and concurrent retry covered. |
+| Packaging | Go built for Linux amd64, ARMv7, ARM64, macOS Intel and Apple Silicon. Only Linux amd64 ran. A scratch Docker image built from that binary passed the protocol probe. |
+| Outstanding | iOS and macOS builds, real iPhones, foldables, physical Android devices, Safari, physical ESP32-P4 and Pi hardware, cloud hosting, production security and load tests. |
+
+## Connected Android alpha
+
+The Android launcher uses the [development invitation protocol](../protocol/MOBILE.md). Tests used synthetic data on Linux. No independent audit, physical device, public-network, push-delivery, hardware biometric or iOS build claim follows from these checks.
+
+| Check | Observed outcome |
+| --- | --- |
+| First use | Two API 28 Android emulators running the isolated test package started with empty profiles. Alex invited Hans. Hans pasted the link, both saw matching security codes and both accepted. Main messages passed in both directions, including emoji. |
+| Topics and privacy | Alex created Drinks next week. Hans saw one unread on the name and topic. Tapping the name landed on the new question. After Alex hid the topic, the reply left the ordinary preview and unread count unchanged. The primary PIN exposed the hidden reply. An alternate PIN showed an empty inbox after process restart. |
+| Storage and layout | Both test installations recovered their own history after an APK update. A reply with a same-topic quote reached the other phone. Resizing the emulator displayed the inbox and conversation together without losing the selection. This does not test a real hinge. |
+| Three independent JVM clients | Real Go process and separate in-memory vaults. Checked invitation cancellation, bilateral approval, restart, durable draft, simulated persistence failure before ACK, deduplication, reply references, move, recall, muting, suppressed alerts, PIN views after restart, group admission and forwarding, no implicit private chat, expulsion, block, repeat attempt and unblock. |
+| Build and handoff | Debug and unsigned release compiled. Signature verification passed for the debug APK. Removed the isolated test package. The two installed launcher APK hashes matched the exported APK. The private viewer and both fresh setup screens loaded in an iPhone-sized Chromium session against the local service. |
+| Go service | Race detector and vet passed. The invitation test covers single claimant, creator rejection, idempotent retry, cancellation, expiration, scoped credentials, restart and checks for accidentally stored raw secrets. |
+
+Reproduce the automated and device checks using the [Android instructions](ENGINEERING.md#android) and [quick start](USER-GUIDE.md#android-quick-start). Run with `-PisolatedTest` to avoid touching an existing profile. Use the same keystore to update the test installation.
+
+## Encrypted relay checks
+
+The [local harness](ENGINEERING.md#two-device-relay-test) started the repository’s Go binary against a temporary directory. Each client had its own mailbox capabilities, key pair, pending upload and history. The host runner provided synthetic plaintext, issued actions and read the results. It did not supply the session keys.
+
+| Pair | What actually ran |
+| --- | --- |
+| Kotlin ↔ Kotlin | Two separate JVM processes with the Android peer code. Passed all six scenarios below. |
+| Kotlin ↔ Swift | One JVM process and the same Swift peer source used by the iOS app, compiled on Linux. Passed the same six scenarios. |
+| Android screen ↔ Android screen | Two separate view models on one simulated API 35 Compose display. Connected to Go, checked identical codes, required approvals, sent Main, replied under Drinks next week and ended the test. [See the reply](screens/android-relay.png). |
+
+1. An unrelated public key substituted in the temporary spool changed the displayed code and prevented confirmation.
+2. Both peers agreed on the normal safety code. Sending before each approval failed.
+3. Unicode text and a topic label traveled in both directions. The stored envelope contained neither plaintext string. A relay restart preserved delivery. Restoring a pre-acknowledgment snapshot produced no duplicate.
+4. An unavailable relay left a pending upload. Sync delivered it after restart. An oversized body was rejected locally.
+5. Both clients rejected a damaged authentication tag and a changed envelope ID without displaying or acknowledging the item. The original still decrypted.
+6. Both accepted a 128-byte topic and 16,384-byte text with multibyte characters. Oversized topics and blank messages were rejected.
+
+These runs do not establish device-level security, durable app restart, iOS Simulator behavior, Android hardware provider behavior or compatibility with Apple CryptoKit. The browser scenarios below use a separate delivery mechanism.
+
+## Historical two-emulator diagnostic
+
+On 13 December 2026 two independent Google Android Emulator 37.3.10 instances each installed the Sprigs debug APK from commit `7f58abc`. Both ran the Android 9 AOSP x86 system image (API 28) with a 432 × 900 display. Both installed APK files matched the original SHA-256 digest `0554a76220fb747da9a173ba5c53f863a4d257defc5cf5df1dd3a87765a3ce9c`. This was a separate end-to-end smoke test of the packaged app. The six scripted protocol cases above ran on the host.
+
+- Both emulators forwarded their local port 8787 to one disposable Go relay. Each received a different setup string. An initial attempt to type the first string with simulated keystrokes failed. Pasting each full string worked. The clipboard was cleared after use.
+- The eight safety code groups matched. Both users approved on their own screens. Phone A sent “Free on Thursday?” in Main. Phone B received it and replied “Yes, at seven?” under Drinks next week. [Phone A](screens/emulator-a.png) and [Phone B](screens/emulator-b.png) each displayed both messages with the correct direction and label.
+- Both relay mailboxes contained three acknowledged records and no pending payloads. The test ended on both phones and the temporary relay was stopped.
+- This Linux host used software CPU emulation without KVM. System UI briefly stopped responding during startup. Both cold launches exceeded the Android activity manager wait timeout before the app rendered and accepted input. These timings do not predict performance on a phone.
+
+The current Android launcher goes to profile setup. The original diagnostic remains available through `bash scripts/relay-lab.sh ui` on a simulated display. Follow the [connected app instructions](ENGINEERING.md#android) for a new emulator run.
+
+## Native UI checks
+
+The Android Gradle task runs Compose with Robolectric and native graphics. The tests cover a 390 dp phone, a 360 dp German phone and a 1000 dp wide window.
+
+- Create a topic while another draft exists. Recreate the activity with the form open, submit, mute and resume the other draft.
+- Expand and collapse a person, then tap their unread number without losing a draft.
+- Search for August picks, open the group and check the audience before cancelling a new topic.
+- Reject the reserved German title Allgemein without creating a topic.
+- Keep the conversation and the inbox visible together in a wide window.
+
+See the [inbox](screens/android-inbox.png), [topic](screens/android-topic.png), [German](screens/android-de.png) and [wide layout](screens/android-wide.png) captures. These tests do not exercise a physical hinge, biometric sensor, live delivery or notifications.
+
+## People and stories
+
+- Alex has several unfinished replies. Tapping a name resumes the last one edited. The count opens the newest unread message even if a more recent outgoing message follows. Each explicit row still opens its own conversation. The shared tests cover hidden and blank drafts, muted totals, local deletion and recall.
+
+- Alex accepts Jo’s pending request. Jo replies and Alex receives the message.
+- Alex leaves a draft in Drinks next week and posts in Job hunting. Hans sees it only in Job hunting, replies, and never receives Alex’s private draft.
+- Alex creates Meetup in Book club. Hans replies while Mina is offline. The runner deliberately repeats each upload. Mina reconnects and receives both messages once, in order, and replies. Jo is still outside this group and cannot read or post. Hans moves and recalls a post. Alex blocks Hans and the simulated shared group freezes.
+- In a separate local UI scenario, Alex invites Jo. Jo joins without a vote and sees no old messages. Hans sees Jo’s new group post, has no direct conversation with Jo and cannot invite anyone. A separate request and acceptance creates a private conversation. Jo also creates a new group.
+
+The browser test driver controls synthetic delivery order, temporarily encrypts test events with runner-held keys and injects commands through the demo adapter. It does not negotiate keys, simulate all forms of packet reordering or provide production synchronization. An offline context has its deliveries withheld until reconnection. These are scripted tests, not human usability results.
+
+## Reproduce
+
+See the [native instructions](ENGINEERING.md#android) for Android and Apple. The Gradle JVM and Mac test tasks use the same common suite as the npm command. The Android UI tests save snapshots under `androidApp/build`.
+
+After `npm ci --ignore-scripts`, run `npm test` and `npm run build`. Install or select Chromium. For the Linux test runner use
+
+```sh
+(cd relay && go vet ./... && go test -race ./... && go build -o ../build/test-relay .)
+python3 -m http.server 3000 --bind 127.0.0.1 --directory build/web
+```
+
+In another terminal at the repository root
+
+```sh
+export APP_URL=http://127.0.0.1:3000/
+export TEST_RELAY=./build/test-relay
+export CHROMIUM=/usr/bin/chromium
+node scripts/ui-test.cjs
+node scripts/people.cjs
+```
+
+Use a trusted local build only. The test scripts use a privileged demo adapter. Override TEST_RELAY_PORT if 18787 is occupied. See the [relay guide](../relay/README.md) for the disposable Docker check. CI is provided as a starting point and has not run on GitHub.

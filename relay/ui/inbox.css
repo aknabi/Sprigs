@@ -135,3 +135,7 @@ time{font-size:12px;color:var(--soft);white-space:nowrap;flex-shrink:0}
 @media(prefers-color-scheme:dark){
  :root{color-scheme:dark;--ink:#fffbf2;--paper:#201e1b;--side:#2c2924;--line:#4e453c;--soft:#d1c5b7;--accent:#ffa570;--sent:#60341e;--hover:#453a30}
 }
+.directoryRow{display:block;width:100%;text-align:left;background:var(--sent);margin-bottom:8px}
+.directoryError{color:var(--accent);font-weight:550}
+#content p{overflow-wrap:anywhere;white-space:pre-wrap}
+#content select{font-size:1rem}

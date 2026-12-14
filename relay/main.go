@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -41,6 +42,7 @@ type slot struct {
 	Messages              []record
 }
 type spool struct {
+	names                                    *nameDirectory
 	budget                                   *mediaBudget
 	separateAdmin, tlsEnabled, cleanupFailed bool
 	access                                   *admission
@@ -177,6 +179,16 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.access != nil {
+		if s.names != nil {
+			if strings.HasPrefix(r.URL.Path, "/directory/v1/") {
+				s.names.public(w, r)
+				return
+			}
+			if r.URL.Path == "/v3/names" {
+				s.namesAPI(w, r)
+				return
+			}
+		}
 		if s.separateAdmin && adminRoute(r.URL.Path) {
 			http.NotFound(w, r)
 			return
@@ -401,7 +413,34 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 	}
 }
+
+// These local files have a single writer. An advisory lock is released on
+// process exit, including after a crash. Never share them across hosts.
+func lockRelay(path string) (*os.File, error) {
+	if err := os.MkdirAll(path, 0700); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(path, ".relay.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("cannot acquire exclusive relay data lock: %w", err)
+	}
+	return f, nil
+}
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "directory" {
+		if err := directoryCLI(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	namePolicy := flag.String("directory", "", "signed public directory policy (default local to this service)")
+	nameSecret := flag.String("directory-key", "", "private directory node key")
+	nameRestore := flag.String("directory-import", "", "restore a signed directory snapshot into a new installation")
 	addr := flag.String("listen", "127.0.0.1:8787", "HTTP address, local development only")
 	dir := flag.String("data", "data", "exclusive spool directory")
 	invites := flag.Bool("invites", false, "enable local mobile invitation service")
@@ -415,6 +454,9 @@ func main() {
 	publicURL := flag.String("public-url", "", "optional client-facing HTTPS origin for sharing invitations")
 	adminAddr := flag.String("admin-listen", "", "move management to a separate 127.0.0.1:port listener")
 	flag.Parse()
+	if !*managed && (*namePolicy != "" || *nameSecret != "" || *nameRestore != "") {
+		log.Fatal("directory requires managed mode")
+	}
 	if *adminAddr != "" && (!*managed || !strings.HasPrefix(*adminAddr, "127.0.0.1:")) {
 		log.Fatal("use -managed and a 127.0.0.1:port for the management listener")
 	}
@@ -427,6 +469,11 @@ func main() {
 	if (*managed || *invites) && !strings.HasPrefix(*addr, "127.0.0.1:") && (!*managed || *cert == "" || *key == "") {
 		log.Fatal("remote enrollment requires managed mode and TLS")
 	}
+	storageLock, err := lockRelay(*dir)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer storageLock.Close()
 	credential, err := operatorCredential(*operatorFile, *dir)
 	if err != nil {
 		log.Fatal(err)
@@ -447,6 +494,11 @@ func main() {
 	s.separateAdmin = *adminAddr != ""
 	s.tlsEnabled = *cert != "" && *key != ""
 	if *managed {
+		s.names, err = openNames(*dir, *namePolicy, *nameSecret, *nameRestore)
+		if err != nil {
+			log.Fatal(err)
+		}
+		go s.names.background()
 		if err := s.manage(*name, *methods); err != nil {
 			log.Fatal(err)
 		}

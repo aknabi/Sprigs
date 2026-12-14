@@ -257,3 +257,77 @@ export async function download(state,file){
   const key=await api.importKey('raw',bin(file.key),'AES-GCM',false,['decrypt'])
   return new Blob([await open(key,data,utf(file.type))],{type:'application/octet-stream'})
 }
+
+// A public contact uses its own signing and receiving keys. No device,
+// profile or pair private key is exported to the directory.
+export async function names(state,body){
+  const res=await request('/v3/names','POST',{'Content-Type':'application/json',...await device(state)},JSON.stringify(body))
+  return res.json()
+}
+export async function directoryKeys(){
+  return {signer:await generate(),inbox:await generate(true),pins:{},outgoing:{}}
+}
+const binding=c=>['Sprigs/handle/v1',c.network,c.name,c.home,c.account,c.owner,c.box,c.mode,c.revision].join('/')
+export async function claimName(state,info,name,mode){
+  const d=state.directory
+  if(info.mine)check(info.mine.name===name&&info.mine.owner===d.signer.pub&&info.mine.box===d.inbox.pub)
+  const card={network:info.network,name,home:info.home,account:info.account,owner:d.signer.pub,
+    box:d.inbox.pub,mode,revision:(info.mine?.revision||0)+1}
+  card.proof=await sign(d.signer,binding(card))
+  await names(state,{action:'claim',card})
+}
+async function checkSignature(pub,text,proof){
+  const key=await api.importKey('spki',bin(pub),curve,false,['verify'])
+  check(await api.verify({name:'ECDSA',hash:sha},key,raw(proof),utf(text)))
+}
+export async function lookupName(state,info,name){
+  const c=await names(state,{action:'lookup',name})
+  check(c.network===info.network&&c.name===name&&['public','requests'].includes(c.mode)&&c.account!==info.account)
+  await checkSignature(c.owner,binding(c),c.proof)
+  const key=c.network+'/'+name,pin=state.directory.pins[key]
+  if(pin&&(pin.owner!==c.owner||pin.revision>c.revision||pin.revision===c.revision&&pin.binding!==binding(c)))throw Error('changed')
+  state.directory.pins[key]={owner:c.owner,revision:c.revision,binding:binding(c)}
+  return c
+}
+const preface=n=>['Sprigs/introduction/v1',n.network,n.id,n.kind,n.from,n.account,n.to,n.recipient,n.target,
+  n.revision,n.sender,n.key,n.returnKey,n.until].join('/')
+async function introKey(local,remote,header){
+  const key=await api.importKey('pkcs8',bin(local.secret),dh,false,['deriveBits'])
+  const other=await api.importKey('raw',bin(remote),dh,false,[])
+  const secret=await api.deriveBits({name:'ECDH',public:other},key,256)
+  const source=await api.importKey('raw',secret,'HKDF',false,['deriveKey'])
+  return api.deriveKey({name:'HKDF',hash:sha,salt:await sum(utf(header)),info:utf('Sprigs/public-inbox/v1')},
+    source,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+}
+export async function sendIntro(state,info,recipient,kind,text,save,invitation=''){
+  const d=state.directory,reply=kind==='reply',k=await generate(true)
+  const note={network:info.network,id:hex(random(16)),kind,from:info.home,account:info.account,
+    to:reply?recipient.from:recipient.home,recipient:recipient.account,target:reply?recipient.id:recipient.name,
+    revision:reply?0:recipient.revision,sender:d.signer.pub,key:k.pub,returnKey:d.inbox.pub,
+    until:Math.floor(Date.now()/1000)+86400}
+  const header=preface(note),aes=await introKey(k,reply?recipient.returnKey:recipient.box,header)
+  const body=utf(JSON.stringify({name:state.name,text,invitation}))
+  check(body.length<=1508)
+  note.content=b64(await seal(aes,body,utf(header)))
+  note.proof=await sign(d.signer,header+'/'+note.content)
+  if(!reply){
+    for(const [id,p] of Object.entries(d.outgoing))if(p.until*1000<Date.now())delete d.outgoing[id]
+    d.outgoing[note.id]={owner:recipient.owner,name:recipient.name,until:note.until}
+    await save()
+  }
+  await names(state,{action:'send',note})
+}
+export async function readIntro(state,info,n){
+  const d=state.directory
+  check(n.network===info.network&&n.recipient===info.account&&n.to===info.home&&n.until*1000>Date.now())
+  const header=preface(n)
+  await checkSignature(n.sender,header+'/'+n.content,n.proof)
+  const reply=n.kind==='reply',sent=reply&&d.outgoing[n.target]
+  if(reply)check(sent?.owner===n.sender)
+  else check(info.mine?.name===n.target&&info.mine?.owner===d.signer.pub)
+  const aes=await introKey(d.inbox,n.key,header)
+  const body=JSON.parse(decode(await open(aes,bin(n.content),utf(header))))
+  check(typeof body.name==='string'&&body.name.trim()&&body.name.length<=40&&!/[\p{Cc}\p{Cf}]/u.test(body.name)&&typeof body.text==='string'&&body.text.length<=360)
+  check(!body.invitation||reply&&n.from===info.home&&/^[A-HJ-NP-Z2-9]{12}$/.test(body.invitation))
+  return {name:reply?'@'+sent.name:body.name,text:n.kind==='request'?'':body.text,invitation:body.invitation}
+}

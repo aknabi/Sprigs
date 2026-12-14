@@ -25,4 +25,5 @@ grep -q '"methods":\["invite"\]' "$temp/nonce"
 for route in ui/ ui/admin.html ui/inbox.js; do
     curl -fsS --cacert "$temp/server.crt" "$origin/$route" -o /dev/null
 done
+curl -fsS --cacert "$temp/server.crt" "$origin/ui/legal/credits.txt" | cmp - relay/ui/legal/credits.txt
 echo 'PASS isolated TLS container, invitation-only enrollment and both web interfaces'

@@ -43,7 +43,8 @@ internal fun Details(vm: ClientModel, state: InboxView) {
             Section(R.string.members)
             if (c.owner) {
                 Text(state.name + " · " + stringResource(R.string.owner))
-                if (!vm.hidden) Option(R.string.invite_member) { vm.page(Page.MEMBER) }
+                if (!vm.hidden && !c.deliveryPaused)
+                    Option(R.string.invite_member) { vm.page(Page.MEMBER) }
             }
             for (member in c.members) {
                 Row(
@@ -53,7 +54,7 @@ internal fun Details(vm: ClientModel, state: InboxView) {
                     Avatar(member.name, 36)
                     Text(member.name, Modifier.weight(1f))
                     if (!member.active) Small(stringResource(R.string.invited))
-                    if (c.owner)
+                    if (c.owner && !c.deliveryPaused)
                         TextButton({
                             vm.target = member.id
                             vm.popup = Popup.EXPEL
@@ -74,7 +75,7 @@ internal fun Details(vm: ClientModel, state: InboxView) {
             }
             if (!vm.hidden) {
                 BrowserLink(vm, state, c)
-                if (!c.closed)
+                if (!c.closed && !c.deliveryPaused)
                     Option(R.string.sponsor) {
                         vm.sponsorID = c.id
                         vm.page(Page.RELAYS)
@@ -91,7 +92,11 @@ internal fun GroupEditor(vm: ClientModel, state: InboxView) {
     val group = if (vm.page == Page.MEMBER) vm.current else null
     val candidates =
         state.chats.filter {
-            !it.group && !it.closed && group?.members?.none { m -> m.id == it.id } != false
+            !it.group &&
+                !it.closed &&
+                !it.deliveryPaused &&
+                (group == null || group.origin == it.origin) &&
+                group?.members?.none { m -> m.id == it.id } != false
         }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var name by remember { mutableStateOf("") }
@@ -246,7 +251,7 @@ internal fun PopupScreen(vm: ClientModel, state: InboxView) {
                     }
                     Popup.ACTION ->
                         if (message != null) {
-                            if (message.file != null && !message.recalled)
+                            if (message.file != null && !message.recalled && !c.deliveryPaused)
                                 FileActions(vm, c, t, message)
                             if (
                                 message.text.startsWith("sprigs://relay/") &&
@@ -258,7 +263,7 @@ internal fun PopupScreen(vm: ClientModel, state: InboxView) {
                                     vm.sponsorID = ""
                                     vm.page(Page.RELAYS)
                                 }
-                            if (!message.recalled && !c.closed)
+                            if (!message.recalled && !c.closed && !c.deliveryPaused)
                                 Option(R.string.reply) {
                                     vm.runAction({ reply(c.id, t.id, message.id) }) { close() }
                                 }
@@ -267,7 +272,9 @@ internal fun PopupScreen(vm: ClientModel, state: InboxView) {
                                     ctx.copyLabel(message.text)
                                     close()
                                 }
-                            if (!message.recalled && message.mine && !c.closed) {
+                            if (
+                                !message.recalled && message.mine && !c.closed && !c.deliveryPaused
+                            ) {
                                 if (c.topics.size > 1)
                                     Option(R.string.move) { vm.popup = Popup.MOVE }
                                 Option(R.string.recall, true) {

@@ -1,0 +1,28 @@
+A native fit on every screen
+Platform plan
+People should recognize their conversation when a phone unfolds, a window shrinks or a keyboard takes over. The controls should feel familiar on the device in use.
+Sprigs uses Kotlin Multiplatform to share selected behavior and test cases. Android uses Jetpack Compose. Apple projects use SwiftUI. The connected web client uses browser controls and Web Crypto. The three delivery implementations are at different stages, so a shared contract matters as much as shared source.
+A narrow screen shows the selected topic. A wider window can add people and topics alongside it. The draft and reading position belong to the conversation.
+Treat a change of window size as a change of layout. Never create a new conversation, mark a message read or send an unfinished draft as a side effect.
+
+What belongs in common code
+The product contract specifies how consent, topic selection, unread counts, message operations and delivery acknowledgments behave. Shared fixtures can drive identical scenarios in each implementation. Some Kotlin domain code is common today. The connected Android engine also includes JVM-specific code, and the connected browser implements the wire contract independently.
+Each operating system has its own rules for background work, secure storage, biometric prompts, keyboard focus, media pickers and accessibility. Keep these decisions close to the platform. Wrap them in a narrow interface so that conversation logic can be tested without physical hardware.
+Platform|Presentation|Validation needed
+Android|Compose with adaptive panes|Posture changes, hinges, large fonts and back behavior
+iPhone, iPad and Mac|SwiftUI with adaptive navigation|Build in Xcode, resize, test VoiceOver and keyboard commands
+Web|Responsive HTML and a persistent sidebar|Origin security, accessibility and offline behavior
+Windows and Linux|Browser first|Evaluate native installers, storage and updates separately
+On Android, use the available window size and folding features to keep controls clear of an occluding hinge. On Apple platforms, let the navigation container adapt to available space. Avoid assumptions about a future device name, orientation or fixed screen dimensions.
+
+A test you can repeat
+Start a reply to Hans in a topic, scroll away from the latest message and select text. Change the window size while another topic receives a message. The person should remain in the same place with a recoverable draft. Their new unread count should remain accurate.
+Check narrow layouts|Open a deep link, dismiss a keyboard and navigate back. The controls should remain reachable in one column. Test large type, screen readers and a long translated label.
+Check wide layouts|Resize through the point where a new pane appears. Retain the selected conversation, focus and unsent text. Test the divider and hinge without assuming a single fold direction.
+Check the handoff|Compare message fixtures, invalid inputs, recall and restart across the Kotlin engine, Swift peer and browser. Mark any capability unavailable on one platform clearly in that client.
+The Android simulator and browser provide useful layout evidence. The Linux Swift peer exercises the transport only. Physical foldables, native Apple builds, permissions and accessibility still require validation before claiming parity.
+
+docs/PLATFORMS.md|Target matrix and release order
+docs/ENGINEERING.md|Shared and platform-specific implementation
+https://developer.android.com/develop/ui/compose/layouts/adaptive|Android · Adaptive layouts
+https://developer.apple.com/documentation/swiftui/navigationsplitview|Apple · NavigationSplitView

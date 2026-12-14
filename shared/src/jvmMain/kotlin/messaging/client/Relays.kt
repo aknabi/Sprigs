@@ -20,12 +20,22 @@ fun relayOrigin(raw: String): String {
     return uri.toASCIIString()
 }
 
+// Keep saved origins unchanged. Pause all spellings of the same network endpoint.
+internal fun endpoint(origin: String): Triple<String, String, Int> {
+    val uri = URI(relayOrigin(origin))
+    val port = if (uri.port != -1) uri.port else if (uri.scheme == "https") 443 else 80
+    return Triple(uri.scheme, uri.host.lowercase().trimEnd('.'), port)
+}
+
+class RelayPaused : IOException("Delivery service paused")
+
 class RelayView(
     val origin: String,
     val name: String,
     val status: String,
     val device: String,
     val selected: Boolean,
+    val paused: Boolean = false,
 )
 
 class Enrollment(
@@ -42,10 +52,40 @@ class Enrollment(
 internal class Relay(val origin: String, val keys: SigningKey = SigningKey.generate()) {
     var name = origin
     var status = "new"
+    var paused = false
     @Transient var session: String? = null
     @Transient var expires = 0L
+    @Transient private var retryAt = 0L
+    @Transient private var failures = 0
+
+    fun requireEnabled() {
+        if (paused) throw RelayPaused()
+    }
+
+    fun setDeliveryPaused(value: Boolean) {
+        paused = value
+        session = null
+        expires = 0
+        reached()
+    }
+
+    // Only transport or session failures affect an entire service. A rejected
+    // individual mailbox must not starve other peers on the same relay.
+    fun deferSync() {
+        val delay = minOf(60, 5 shl failures)
+        retryAt = System.nanoTime() + delay * 1_000_000_000L
+        failures = minOf(4, failures + 1)
+    }
+
+    fun deferred() = failures != 0 && System.nanoTime() - retryAt < 0
+
+    fun reached() {
+        failures = 0
+        retryAt = 0
+    }
 
     fun request(path: String, data: Any): Enrollment {
+        requireEnabled()
         val conn =
             URL(relayOrigin(origin) + "/v3/" + path).openConnection(Proxy.NO_PROXY)
                 as HttpURLConnection
@@ -116,6 +156,7 @@ internal class Relay(val origin: String, val keys: SigningKey = SigningKey.gener
     }
 
     fun token(profile: Account): String {
+        requireEnabled()
         if (expires <= System.currentTimeMillis() || session == null) {
             val response =
                 enroll(

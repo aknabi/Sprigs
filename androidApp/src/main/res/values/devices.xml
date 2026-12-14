@@ -57,4 +57,12 @@
     <string name="link_confirm">Allow reading and sending for 24 hours</string>
     <string name="link_none">First connect to another person on this relay.</string>
     <string name="link_warning">Only link your own browser after comparing safety codes. This device can read new text and send as you in one topic. Hiding the chat stops future sharing. Delivered copies remain.</string>
+    <string name="partial_offline">Some chats are offline. Delivery will retry automatically.</string>
+    <string name="service_paused">Delivery paused. Manage this service under Delivery services.</string>
+    <string name="service_paused_short">Delivery paused</string>
+    <string name="pause_service">Pause delivery</string>
+    <string name="resume_service">Resume delivery</string>
+    <string name="pause_service_info">This profile will stop contacting this address. History stays on this device. Pending messages wait here. You can choose a different service for new chats.</string>
+    <string name="resume_service_info">Verify that the original operator still controls this address. Resuming will reconnect this profile and send pending messages.</string>
+    <string name="licenses">Licenses and credits</string>
 </resources>

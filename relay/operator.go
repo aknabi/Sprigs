@@ -28,7 +28,7 @@ func (s *spool) managementOnly(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/ui/admin.html", 303)
 	case "/v3/admin":
 		s.administer(w, r)
-	case "/ui/admin.html", "/ui/admin.js", "/ui/admin.css", "/ui/mark.svg", "/ui/fonts/dm-sans-latin.woff2", "/ui/fonts/newsreader-latin.woff2":
+	case "/ui/legal/credits.txt", "/ui/admin.html", "/ui/admin.js", "/ui/admin.css", "/ui/mark.svg", "/ui/fonts/dm-sans-latin.woff2", "/ui/fonts/newsreader-latin.woff2":
 		if !serveAssets(w, r) {
 			http.NotFound(w, r)
 		}

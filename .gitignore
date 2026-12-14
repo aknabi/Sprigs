@@ -13,3 +13,5 @@ iosApp/*.xcodeproj/
 *.jks
 iosApp/.build/
 iosApp/.swiftpm/
+
+__pycache__/

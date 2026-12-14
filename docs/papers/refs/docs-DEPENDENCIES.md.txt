@@ -1,0 +1,58 @@
+# Sprigs · Third-party software and credits
+
+**0.3.3 alpha · 14 December 2026**
+
+Sprigs contributors license their own work under the [project terms](../LICENSING.md). Third-party licenses travel with their components. Keep [LICENSE](../LICENSE), [NOTICE](../NOTICE), the [license directory](../LICENSES/) and [bundled credits](../relay/ui/legal/credits.txt) with source distributions. When distributing binaries, include the applicable license texts and notices even if you rename the project or remove the settings screen.
+
+## Finding the credits
+
+- In Android, tap your initials and scroll to **Licenses and credits**. The text is bundled in the app.
+- In the browser inbox, open **Settings**. In the relay console, open **System**. Choose **Licenses and credits**. The local relay serves the text at `/ui/legal/credits.txt` without fetching anything from Sprigs or another website. The standalone demo ships a copy under `legal/`.
+- The Go executables embed the same file. The Linux image also includes `/usr/share/licenses/sprigs/credits.txt`. The iOS and Mac projects include a local resource and an information button. Verify both on Apple hardware before release.
+
+## What was reviewed
+
+### Android and Kotlin
+
+The [Android inventory](../LICENSES/android-runtime.txt) records 100 unique module versions for each of the debug and release runtime graphs. This includes platforms, aliases and metadata. The [archive manifest](../LICENSES/android-artifacts.sha256) identifies the 66 external AAR and JAR inputs by SHA-256. The rest of the compiled app includes first-party code and platform tooling.
+
+The reviewed module declarations use Apache-2.0. They cover AndroidX, Compose, Material, Kotlin, kotlinx, Google libraries, JSpecify and ZXing. The review included parent POMs for ListenableFuture and ZXing Core, plus a search for embedded licenses and notices in the archives and their nested JARs. The shared [Apache text](../LICENSE) and [Kotlin notice](../LICENSES/third-party/Kotlin-NOTICE.txt) are included. Android simulation and test tools such as Robolectric are outside the runtime inventory.
+
+### Go and Docker
+
+The portable relay binaries use Go 1.27.5. The Go standard library, its included golang.org/x packages and the linked x/crypto v0.36.0 and x/oauth2 v0.28.0 modules use the [Go BSD terms](../LICENSES/third-party/Go-BSD.txt). Keep the [Go patent grant](../LICENSES/third-party/Go-PATENTS.txt) too. The dependency list is in [go.mod](../relay/go.mod) with checksums in [go.sum](../relay/go.sum).
+
+- CoreOS go-oidc/v3 v3.15.0 uses Apache-2.0 with a [separate notice](../LICENSES/third-party/CoreOS-NOTICE.txt).
+- go-jose/v4 v4.0.5 uses Apache-2.0. Its JSON package carries a separate [2012 BSD notice](../LICENSES/third-party/Go-JOSE-JSON.txt).
+
+The portable relay ZIP includes the matching Mozilla files under `sources/mozilla/`. All 148 packaged PEM certificates matched source entries. The packaged Linux amd64 image contains Mozilla trust anchors converted to PEM by Debian ca-certificates 20250419+deb13u1. Keep the [MPL 2.0 terms](../LICENSES/third-party/MPL-2.0.txt) and access to the matching [Mozilla data](https://sources.debian.org/src/ca-certificates/20250419%2Bdeb13u1/mozilla/) and [package sources](https://snapshot.debian.org/package/ca-certificates/20250419%2Bdeb13u1/). If the sources move, provide another working source location. The scratch image omits the conversion scripts. Changes to the covered source remain subject to MPL 2.0.
+
+The offline image script checks the exact [PEM bundle](../LICENSES/container-ca.sha256). On changes, review the new package version, data and source location, update the credits and record the SHA-256 of the concatenated files in C locale. Keep security updates current. The separate source [Dockerfile](../relay/Dockerfile) uses an Alpine builder. For that path record the builder digest, installed ca-certificates version, upstream data, patches and corresponding source links for the actual image before distribution.
+
+### Web, design files and build tools
+
+DM Sans and Newsreader use SIL OFL 1.1. Both web distributions include their respective copyright and OFL files beside the fonts. Keep them there. Check reserved names and modification conditions before changing a font. The design PDF embeds subsets of Open Sans under Apache-2.0 and DejaVu Serif under the [Bitstream Vera terms](../LICENSES/third-party/DejaVu.txt). Send the applicable notices along when sharing the guide separately.
+
+The Gradle 8.13 wrapper has its own license and [upstream notice](../LICENSES/third-party/Gradle-NOTICE.txt). The full Gradle distribution is downloaded separately. The npm lock lists Kotlin compiler 2.2.21, Playwright and Playwright Core 1.58.2 under Apache-2.0, with optional fsevents 2.3.2 under MIT. The demo contains compiled Kotlin/JS runtime code. The release archives omit the compiler, npm installations, browser executables, SDKs and build caches.
+
+The Swift transport test on Linux uses Swift Crypto 3.12.3 and Swift ASN.1 1.3.1. The source package includes their [Crypto](../LICENSES/third-party/SwiftCrypto-NOTICE.txt) and [ASN.1](../LICENSES/third-party/SwiftASN1-NOTICE.txt) notices. A separate review of bundled BoringSSL, Fiat and other embedded code is needed before redistributing that test executable. The Apple apps use system frameworks. Review the final Apple archives, store terms, native runtime and any third-party SDKs on macOS. The ESP32-P4 sources contain the prototype mailbox. Check ESP-IDF, radio firmware and board-specific libraries before distributing a firmware image.
+
+## Release checklist
+
+1. Inspect direct, transitive and embedded dependencies, copied code, fonts, icons, test tools and generated files. Record exact sources, versions, modifications, applicable licenses and whether each is distributed. Check copyright, notice, patent, source availability, naming and store requirements. Hold any component with missing or incompatible terms until resolved or replaced.
+2. Run the checks below from a clean checkout. Use the Android SDK and Go toolchain described in the build guide.
+
+```sh
+python3 scripts/licenses.py
+./gradlew -Pandroid :androidApp:verifyRuntimeLicenses
+npm ls --all --package-lock-only
+(cd relay && go mod verify && go list -m all)
+bash scripts/relay-build.sh
+go version -m build/bin/relay-linux-amd64
+```
+
+3. If a reviewed input changed, inspect the difference before editing the [review manifest](../LICENSES/reviewed-inputs.sha256). For Android, compare both variants against the candidate reports in `androidApp/build/reports/license-review/`. Inspect upstream POMs, inherited terms, nested archive contents and licenses before updating either Android manifest. Record reviewed input hashes using `sha256sum`. Preserve upstream texts and update [component details](../LICENSES/third-party/components.txt) and generator sections when necessary.
+4. Regenerate with `python3 scripts/licenses.py --write`, then rerun the checks. Open the credits in each app. Compare the packaged text to the source file, inspect linked binaries and verify any source offers. Include credits and indicate changes in forks.
+5. The checks detect changes in the listed inputs and Android dependency graph. They cannot decide legal compatibility, identify every piece of copied code or certify a future build. Review each new release and seek legal review for unclear rights.
+
+© 2026 Sprigs contributors · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Code examples use Apache-2.0.

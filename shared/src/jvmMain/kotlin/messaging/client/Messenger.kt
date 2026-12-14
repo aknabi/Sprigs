@@ -46,9 +46,34 @@ class Messenger(
 
     private fun route(origin: String) = db.relays.first { it.origin == origin }
 
+    private fun checkedOrigin(raw: String): String {
+        val origin = relayOrigin(raw)
+        val address = endpoint(origin)
+        if (db.relays.any { it.paused && endpoint(it.origin) == address }) throw RelayPaused()
+        return origin
+    }
+
+    /** Local only. Never ask an old domain for permission to stop using it. */
+    fun pauseRelay(origin: String, paused: Boolean) {
+        requireNormal()
+        val address = endpoint(route(origin).origin)
+        val affected = db.relays.filter { endpoint(it.origin) == address }
+        val origins = affected.map { it.origin }.toSet()
+        affected.forEach { it.setDeliveryPaused(paused) }
+        unavailable = unavailable - origins
+        if (paused) {
+            for (p in db.contacts.filter { it.origin in origins }) {
+                p.offer = ""
+                p.offerUntil = 0L
+                endGrant(p)
+            }
+        }
+        commit()
+    }
+
     fun discover(raw: String): Enrollment {
         requireNormal()
-        return Relay(relayOrigin(raw)).start()
+        return Relay(checkedOrigin(raw)).start()
     }
 
     fun enroll(
@@ -59,7 +84,7 @@ class Messenger(
         code: String = "",
     ): Enrollment {
         requireNormal()
-        val origin = relayOrigin(raw)
+        val origin = checkedOrigin(raw)
         val r =
             db.relays.find { it.origin == origin }
                 ?: Relay(origin).also {
@@ -68,6 +93,7 @@ class Messenger(
                 }
         val response =
             r.enroll(mode, db.name, ticket.trim(), email.trim(), code.trim(), db.signing!!)
+        if (response.status == "active") r.reached()
         commit()
         return response
     }
@@ -75,6 +101,7 @@ class Messenger(
     fun selectRelay(origin: String) {
         requireNormal()
         val relay = route(origin)
+        relay.requireEnabled()
         check(relay.status == "active" || origin == initialOrigin)
         db.primaryRelay = origin
         commit()
@@ -84,6 +111,7 @@ class Messenger(
         requireNormal()
         val c = contact(id)
         check(c.identityKey.isNotEmpty() && c.phase == Phase.CONNECTED && !chat(id).hidden)
+        route(c.origin).requireEnabled()
         val r = route(origin)
         r.token(db)
         val ticket = r.request("sponsor", mapOf("identity" to c.identityKey)).ticket
@@ -127,7 +155,7 @@ class Messenger(
     val revisionNumber
         get() = revision
 
-    private var offline = false
+    private var unavailable = emptySet<String>()
     private var access = Access.NORMAL
 
     private fun commit() {
@@ -174,6 +202,8 @@ class Messenger(
                     result.topics.addAll(rows)
                     // Detach UI state from the writer even when a background poll arrives.
                     json.fromJson(json.toJson(result), Chat::class.java).also {
+                        it.deliveryPaused = db.relays.any { r -> r.paused && r.origin == c.origin }
+                        it.deliveryOffline = c.origin in unavailable
                         if (!c.group) {
                             val peer = contact(c.id)
                             it.safety = peer.state?.fingerprint.orEmpty()
@@ -211,6 +241,8 @@ class Messenger(
                             c.state?.fingerprint,
                             c.invite.takeIf { it.isNotEmpty() },
                             c.expires,
+                            route(c.origin).paused,
+                            c.origin in unavailable,
                         )
                     }
         return InboxView(
@@ -220,7 +252,8 @@ class Messenger(
             db.pins.primary.isNotEmpty(),
             db.deviceLock,
             access,
-            offline,
+            chats.any { it.deliveryOffline } ||
+                requests.any { it.phase != Phase.BLOCKED && it.deliveryOffline },
             revision,
             if (access == Access.NORMAL)
                 db.relays.map {
@@ -230,6 +263,7 @@ class Messenger(
                         it.status,
                         it.keys.id,
                         it.origin == db.primaryRelay,
+                        it.paused,
                     )
                 }
             else emptyList(),
@@ -290,6 +324,7 @@ class Messenger(
     fun approve(id: String) {
         requireNormal()
         val c = contact(id)
+        route(c.origin).requireEnabled()
         check(c.phase == Phase.VERIFY && c.state?.fingerprint != null)
         c.approving = true
         commit()
@@ -396,8 +431,9 @@ class Messenger(
                 commit()
             }
         }
-        var unavailable = false
-        for (c in db.contacts.toList()) {
+        val failed = mutableSetOf<String>()
+        // Give working services a turn before retrying previously unreachable ones.
+        for (c in db.contacts.sortedBy { it.origin in unavailable }) {
             if (c.state == null || c.state?.ended == true) continue
             if (c.invite.isNotEmpty() && c.state?.secret == null && now() >= c.expires) {
                 withdraw(c)
@@ -405,9 +441,16 @@ class Messenger(
                 commit()
                 continue
             }
+            val relay = route(c.origin)
+            if (relay.paused) continue
+            if (relay.deferred()) {
+                failed.add(c.origin)
+                continue
+            }
+            var authenticated = false
             try {
-                val relay = route(c.origin)
                 val token = relay.token(db)
+                authenticated = true
                 val peer =
                     RelayPeer(
                         c.setup,
@@ -444,6 +487,7 @@ class Messenger(
                         if (c.state?.secret == null) continue
                     }
                     peer.disconnect()
+                    relay.reached()
                     forget(c)
                     commit()
                     continue
@@ -451,6 +495,7 @@ class Messenger(
                 peer.sync(db.name) { session, sender ->
                     db.signing!!.card(session, sender, db.name)
                 }
+                relay.reached()
                 if (c.removed || c.state?.ended == true) continue
                 if (c.approving && c.state?.approved == false) peer.approve()
                 if (c.phase == Phase.CONNECTED) {
@@ -458,13 +503,21 @@ class Messenger(
                 }
             } catch (e: VaultFailure) {
                 throw e
-            } catch (_: Exception) {
-                db.relays.find { it.origin == c.origin }?.expires = 0
-                unavailable = true
+            } catch (e: Exception) {
+                relay.expires = 0
+                if (
+                    !authenticated ||
+                        e is java.net.UnknownHostException ||
+                        e is java.net.SocketException ||
+                        e is java.net.SocketTimeoutException ||
+                        e is javax.net.ssl.SSLException
+                )
+                    relay.deferSync()
+                failed.add(c.origin)
             }
         }
-        if (offline != unavailable) {
-            offline = unavailable
+        if (unavailable != failed) {
+            unavailable = failed
             revision++
         }
     }
@@ -497,6 +550,7 @@ class Messenger(
         val g = Chat(id(), name.trim(), true)
         val people = recipients.map { contact(it) }
         g.origin = people.map { it.origin }.distinct().single()
+        route(g.origin).requireEnabled()
         check(people.all { it.phase == Phase.CONNECTED && !chat(it.id).hidden })
         db.chats.add(g)
         people.forEach { inviteMember(g, it) }
@@ -520,6 +574,7 @@ class Messenger(
     fun inviteMember(group: String, person: String) {
         requireNormal()
         check(!chat(group).hidden && !chat(person).hidden)
+        route(chat(group).origin).requireEnabled()
         inviteMember(chat(group), contact(person))
         commit()
     }
@@ -535,6 +590,7 @@ class Messenger(
     fun join(group: String) {
         val g = chat(group)
         check(g.group && !g.joined && !g.closed && !g.owner)
+        route(g.origin).requireEnabled()
         contact(g.host).queue.add(Event("join", g.id))
         g.joined = true
         commit()
@@ -769,6 +825,7 @@ class Messenger(
     ): String {
         val c = chat(chat)
         check(allowed(c))
+        route(c.origin).requireEnabled()
         val t = c.topic(topic)
         check(visible(c, t))
         val name = newTitle?.trim() ?: t.title
@@ -820,6 +877,7 @@ class Messenger(
             if (t.replying == msg.id) t.replying = ""
             t.posts.remove(msg)
         } else {
+            route(c.origin).requireEnabled()
             check(msg.mine && !msg.recalled && allowed(c) && action in listOf("recall", "move"))
             val dest = c.topic(to)
             check(visible(c, dest))
@@ -845,6 +903,7 @@ class Messenger(
     fun linkTopic(browser: String, target: String, topic: String, code: String) {
         requireNormal()
         val p = contact(browser)
+        route(p.origin).requireEnabled()
         check(p.offerUntil > now() && validCode(code) && p.offer == code && p.grant == null)
         val g = TopicGrant(id(), target, topic, now() + 86400000L)
         check(permitted(p, g))

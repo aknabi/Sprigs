@@ -1,0 +1,27 @@
+A photo takes a different route
+Connected alpha
+A two-megabyte photo and a two-line reply belong in the same conversation. They make very different demands on a relay.
+When Alex sends a photo, the app encrypts the file separately. The conversation carries a small protected description with the information needed to retrieve and open it. This keeps large transfers out of the text mailbox and lets an operator limit file traffic without stopping the discussion.
+The message carries the file key inside the encrypted conversation. The media store holds a separate blob of encrypted bytes.
+A shared file may use one storage allocation but cause many downloads. Ten recipients fetching a 2 MiB photo account for roughly 20 MiB of payload transfer.
+
+From the picker to the recipient
+Android accepts an existing photo or video, an audio file, a document, a quick camera capture or a recorded voice message. A recording can be stopped and reviewed before sending. The current two-minute recording limit is separate from the byte limit. The quick camera path produces a small preview.
+The sender creates a random 256-bit file key and a fresh nonce. AES-GCM binds the media type to the ciphertext. The digest of the encrypted blob identifies it for upload. The encrypted chat event protects the key and descriptive fields. The recipient checks the length, digest and authentication tag before trusting the file.
+Boundary|Current behavior|Experience to preserve
+File selection|1 byte through 8 MiB|Explain a size failure before retrying
+Service retention|Normally seven days|An expired file can leave a readable message
+Download allowance|Optional monthly service limit|Text continues when media is paused
+Saving a copy|Leaves the protected app store|Warn before exporting sensitive content
+The service can observe timing, sizes and repeated requests for a blob. An encrypted file can still be dangerous after download. Treat the sender’s file name and declared media type as untrusted. Avoid automatic execution and unsafe inline previews.
+
+A failure should stay local
+On a constrained route, hold media for an approved higher-capacity connection. Sending a private file through an unapproved public service would violate the person’s delivery choice. A radio-only message should clearly explain why its attachment is waiting.
+Handle interrupted downloads|Test a dropped connection, a corrupted byte, the wrong key and an expired object. Show explicit retry or expiry. Never display partial unauthenticated content.
+Respect the conversation|A hidden attachment must produce no alert, badge, automatic gallery copy or external thumbnail. Include the operating system’s file picker and preview caches in the privacy review.
+Define recall honestly|Stop offering a recalled file and revoke future access where possible. A recipient who already downloaded a file or retained its key can keep a copy. Recall cannot guarantee erasure.
+The connected browser has exercised attachment delivery and recall. A two-relay test also exchanged an encrypted group file while the original service was offline. Real camera, audio, permissions and external file-handling paths still need device tests.
+
+protocol/MANAGED.md|Media encryption and retrieval
+docs/CONNECTED.md|File, camera and voice workflows
+relay/OPERATIONS.md|Download accounting and limits

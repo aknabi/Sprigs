@@ -1,0 +1,28 @@
+A directory that can move
+Implemented recovery protocol
+When the project loses its last domain, how does a new phone discover the real public directory? The answer depends on what the phone already trusts.
+A signed policy binds the public keys of participating operators to their current addresses. The offline custodians can change those addresses. The primary signs a separate, short-lived book of names. A working mirror can deliver both. A replacement website alone has no authority to alter either.
+The signing authority and the servers distributing records have different roles. A mirror can disappear without changing the owner of @hans.
+A root needs a durable cryptographic identity. Its network address should be replaceable without reinstalling Sprigs.
+
+Where DNS fits
+This resembles DNS because both resolve names through a common authority and can cache answers. Actual DNS and DNSSEC can advertise a mirror under a domain a community already owns. They cannot preserve that community’s authority after an unrelated party obtains the domain. A bare handle still needs a shared namespace and dispute rules.
+For example, five independent custodians might require three offline signatures to change the root. Give the founder at most one key. The tested configuration used two signatures out of three. Node keys serve a separate online role. A mirror can validate every binding without holding the primary’s signing key.
+Record|What it authenticates|What can change
+Root policy|Custodian keys, quorum and roles|Authorized keys and policy
+Mirror list in policy|Node identities and current origins|Where to ask for records
+Signed book|A versioned set of names, valid up to 72 hours|Owner-approved updates and new claims
+Inbox binding|Home key, recipient key and inbox policy|Which requests are allowed
+Each relay retains the highest version it accepted. Every consecutive policy needs sufficient signatures under both the old and new custodian sets. Changing writers also requires the signed handover checkpoint. Existing mirrors reject missing known names and older owner revisions.
+
+The day every listed mirror vanishes
+The custodians can sign a replacement list and transfer the file offline. Existing nodes check that the update extends their stored trust history. If a surviving mirror remains reachable, it can distribute the new policy using its previous address. A QR code for finding recovery files remains a future convenience.
+Recover an old installation|Verify the chain against the installed trust root, enforce current expiry and rollback checks, then verify the mirror and name proof. Reject a replacement host that offers a self-signed new root.
+Recover a new installation|Obtain a trusted build or compare the initial root fingerprint through independent sources. A fresh device with no authentic trust anchor cannot discover the rightful authority from signatures alone.
+Lose a signing quorum|Freeze new ownership changes. Preserve pinned contacts and independently authorized routes. A replacement community root requires an explicit, independently verified user choice. Never silently reassign a known name.
+In a four-service test, the original writer stopped. The successor received a quorum-approved policy. A mirror using the old settings recovered the chain, delivered an encrypted request and registered a new name. The test did not simulate a malicious signing majority. Public consistency witnesses remain future work.
+
+protocol/DIRECTORY.md|Key ceremony, migration and handover
+https://theupdateframework.github.io/specification/latest/|The Update Framework · Role separation and root updates
+https://www.rfc-editor.org/rfc/rfc4033|RFC 4033 · DNS security introduction
+https://www.rfc-editor.org/rfc/rfc9162|RFC 9162 · Transparency and consistency proofs

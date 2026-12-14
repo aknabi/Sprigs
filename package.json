@@ -1,6 +1,7 @@
 {
   "name": "messenger",
   "private": true,
+  "license": "Apache-2.0",
   "scripts": {
     "test": "bash scripts/test.sh",
     "build": "bash scripts/web.sh"

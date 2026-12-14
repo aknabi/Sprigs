@@ -238,6 +238,7 @@ struct ConnectedInbox: View {
   @State private var query = ""
   @State private var ticket = ""
   @State private var add = false
+  @State private var credits = false
   @State private var code = ""
   var body: some View {
     Group {
@@ -292,6 +293,9 @@ struct ConnectedInbox: View {
           }.navigationTitle("Inbox")
           .searchable(text: $query, prompt: "Search chats and topics")
           .toolbar {
+            Button { credits = true } label: {
+              Label("Licenses and credits", systemImage: "info.circle")
+            }
             Button {
               add = true
             } label: {
@@ -305,6 +309,23 @@ struct ConnectedInbox: View {
           } else {
             Text("Choose a conversation")
           }
+        }
+        .sheet(isPresented: $credits) {
+          VStack {
+            HStack {
+              Text("Licenses and credits").font(.headline)
+              Spacer()
+              Button("Done") { credits = false }
+            }
+            ScrollView {
+              if let url = Bundle.main.url(forResource: "credits", withExtension: "txt"),
+                let text = try? String(contentsOf: url, encoding: .utf8) {
+                Text(text).font(.footnote).textSelection(.enabled)
+              } else {
+                Text("Credits unavailable")
+              }
+            }
+          }.padding().frame(minWidth: 300, minHeight: 340)
         }
         .sheet(isPresented: $add) {
           VStack(spacing: 18) {

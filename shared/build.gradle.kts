@@ -21,5 +21,9 @@ tasks.withType<Test>().configureEach {
     if (relay.isPresent) {
         environment("SPRIGS_GO_TEST_RELAY", relay.get())
         outputs.upToDateWhen { false }
-    } else filter.excludeTestsMatching("messaging.client.MessengerTest.threeInstallations")
+    } else {
+        filter.excludeTestsMatching("messaging.client.MessengerTest.threeInstallations")
+        filter.excludeTestsMatching("messaging.client.IndependenceTest.communitySurvivesShutdown")
+        filter.excludeTestsMatching("messaging.client.IndependenceTest.radioPayloadEstimate")
+    }
 }

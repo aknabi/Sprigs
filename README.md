@@ -1,12 +1,16 @@
-# Sprigs · 0.3.2 alpha
+# Sprigs · 0.3.3 alpha
 
 Select a person or group to resume your last draft, jump to the newest unread message or open **Main**, in that order. Each **topic** has its own history, draft and unread count. The project is organized for one Git repository with independent app, relay and firmware builds.
 
-**Use sample data only.** Android, the connected browser and Swift transport exchange encrypted text over the Go relay. There is no global username directory. Each relationship starts with an invitation, a safety-code comparison and two approvals. The protocol is experimental and lacks forward secrecy. An independent audit, Apple platform validation and production infrastructure are outstanding.
+**Use sample data only.** Android, the connected browser and Swift transport exchange encrypted text over the Go relay. The connected browser offers optional @handles on a private service or a shared directory. First messages land in Requests. Private chats still require an invitation, a safety-code comparison and two approvals. The protocol is experimental and lacks forward secrecy. An independent audit, Apple platform validation and production infrastructure are outstanding.
 
 ![The connected web client showing a test group and separate topics](docs/screens/connected.png)
 
 ## Start here
+
+**[Read the illustrated white papers](docs/index.html)** · Product, privacy, networks and operations. Each paper has a printable PDF.
+
+- [If a relay shuts down or its domain changes hands](docs/CONTINUITY.md) · [LoRa feasibility and the optional Wi-Fi bridge](docs/papers/lora.html) · [Third-party notices](relay/ui/legal/credits.txt)
 
 - [App review, hosting choices and device linking](docs/APP-REVIEW.md) · [Hosting cost calculator](docs/Hosting.xlsx) · [Android inbox](docs/screens/android-chats.png) · [Mobile browser](docs/screens/browser-conversation.png)
 
@@ -16,6 +20,10 @@ Select a person or group to resume your last draft, jump to the newest unread me
 - [First-party security audit](docs/SECURITY.md) · [Verification record](docs/TESTING.md)
 - [Development relay](relay/README.md) · [Mailbox protocol](protocol/README.md) · [ESP32-P4 component](firmware/esp32p4/README.md)
 - [Full product design](docs/Design.pdf) · [Editable design](docs/Design.docx)
+
+## Handles and message requests
+
+For ordinary private use, start the managed relay. In the connected browser choose **Settings → My handle**, then **Connect → Find by handle**. A name starts closed. Shared directories require an explicit operator decision. The [directory manual](protocol/DIRECTORY.md) explains signed claims, cross-service requests, independent mirrors and recovery. The [white paper sources](scripts/whitepapers/README.md) include instructions for rebuilding the static collection.
 
 ## Run your own relay
 
@@ -70,6 +78,10 @@ With the prerequisites above, run `bash scripts/relay-lab.sh android` for two in
 | ESP32-P4 | ESP-IDF queue component tested on Linux. Firmware, storage and radio integration pending |
 | Secure production delivery | Planned. See the [security gates](docs/SECURITY.md) |
 
+## License and attribution
+
+The [software](LICENSE) is licensed under Apache 2.0. Original documentation and artwork use [CC BY 4.0](LICENSES/CC-BY-4.0.txt). Credit **Sprigs contributors** and preserve applicable [notices](NOTICE). Commercial use and independent forks are welcome. Read [licensing and contribution terms](LICENSING.md) and [third-party credits](docs/DEPENDENCIES.md).
+
 ## Git and identity
 
-The default branch is `main`. No hosting account, app registration, remote or license has been selected. Do not publish private materials or sign a release until the project owner chooses distribution terms and production identifiers. Rename the app with [one display-name setting](docs/ENGINEERING.md#branding-and-languages). **Sprigs** is the provisional display name. **Sprigs Messenger** is the proposed store listing name. Neither has been reserved or cleared for trademark use.
+The default branch is `main`. No hosting account, app registration or remote has been selected. Use your own production identifiers and signing credentials. Keep private materials out of public releases. Rename the app with [one display-name setting](docs/ENGINEERING.md#branding-and-languages). **Sprigs** is the provisional display name. **Sprigs Messenger** is the proposed store listing name. Neither has been reserved or cleared for trademark use.

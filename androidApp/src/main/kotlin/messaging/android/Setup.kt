@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -76,7 +77,14 @@ internal fun Locked(vm: ClientModel, unlock: () -> Unit) {
 internal fun Connect(vm: ClientModel) {
     val enter = vm.page == Page.ENTER
     Header(vm, stringResource(if (enter) R.string.redeem else R.string.new_chat))
-    if (!enter) {
+    if (vm.state?.relays?.any { it.selected && it.paused } == true) {
+        Small(stringResource(R.string.service_paused))
+        Option(R.string.relays) {
+            vm.sponsorID = ""
+            vm.page(Page.RELAYS)
+        }
+        if (!enter) Option(R.string.new_group) { vm.page(Page.GROUP) }
+    } else if (!enter) {
         ScrollForm {
             Option(R.string.invite) { vm.connect(null) }
             Option(R.string.redeem) { vm.page(Page.ENTER) }
@@ -128,6 +136,7 @@ internal fun RequestScreen(vm: ClientModel, state: InboxView) {
             }
         }
         when {
+            req.deliveryPaused -> Small(stringResource(R.string.service_paused))
             code != null -> {
                 Small(stringResource(R.string.invite_hint))
                 Surface(
@@ -191,8 +200,8 @@ internal fun RequestScreen(vm: ClientModel, state: InboxView) {
             }
             else -> Small(stringResource(R.string.waiting_invite))
         }
-        if (state.offline) Small(stringResource(R.string.offline))
-        if (req.name.isNotEmpty() && req.phase != Phase.CLOSED)
+        if (req.deliveryOffline) Small(stringResource(R.string.offline))
+        if (!req.deliveryPaused && req.name.isNotEmpty() && req.phase != Phase.CLOSED)
             TextButton(onClick = { vm.popup = Popup.BLOCK }) {
                 Text(stringResource(R.string.block), color = MaterialTheme.colorScheme.error)
             }
@@ -290,6 +299,30 @@ internal fun Settings(vm: ClientModel, state: InboxView, auth: (() -> Unit) -> U
         Small(stringResource(R.string.security_note))
         Small(state.identity.chunked(8).joinToString(" "))
         Small(stringResource(R.string.local_notice))
+        var showCredits by remember { mutableStateOf(false) }
+        Option(R.string.licenses) { showCredits = true }
+        if (showCredits) {
+            val assets = LocalContext.current.assets
+            val credits = remember {
+                assets.open("credits.txt").bufferedReader().use { it.readText() }
+            }
+            AlertDialog(
+                onDismissRequest = { showCredits = false },
+                title = { Text(stringResource(R.string.licenses)) },
+                text = {
+                    SelectionContainer {
+                        Text(
+                            credits,
+                            Modifier.verticalScroll(rememberScrollState()),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton({ showCredits = false }) { Text(stringResource(R.string.close)) }
+                },
+            )
+        }
     }
 }
 

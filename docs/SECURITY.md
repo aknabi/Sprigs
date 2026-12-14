@@ -2,6 +2,16 @@
 
 **Release decision — sample data only.** No production use, confidential conversations, public relay deployment or claims of production security. The current work is an engineering prototype. The separate design describes intended protections.
 
+## Directory and first contact · 14 December 2026
+
+Private names stay on the service. Joining a shared namespace publishes handle bindings, public keys, routing references and policy, including closed names. The browser uses new signing and inbox keys for this feature. Serving code remains trusted. A public first message can expose metadata and untrusted text. Separate quotas, one reply and blocking limit exposure. A new account can evade a block. Key loss currently strands a handle. Public proof of human identity, automatic restoration, anti-squatting governance and multi-party consistency monitoring remain outstanding.
+
+Review the [directory protocol](../protocol/DIRECTORY.md) and [test evidence](TESTING.md) before deployment. An offline signing quorum authorizes network changes. Live snapshots have a single authorized writer and a finite lifetime. Operational fencing, checkpoint reconciliation and independent control of offline keys are essential. An operator can omit data or issue conflicting views. No automatic election occurs. Browser lookups trust the relay to verify the registry and also check the owner proof and locally stored pin. Independent review and load testing remain release gates.
+
+## Loss of relay control · 14 December 2026
+
+A valid certificate can belong to a new domain owner. Android can locally pause a service and optionally pin keys for a distributor's default hostname. Pause is local to one profile and device. It cannot revoke remote sessions or undo previous deliveries. The unpinned test APK, a web client reloaded from a lost origin and other unpinned clients remain exposed to takeover. The single route for an existing chat is still a point of failure. See the [recovery steps, test limitations and release gate](CONTINUITY.md). Dependency provenance checks complement the security review. They do not test for vulnerabilities.
+
 ## Review scope and evidence
 
 Reviewed the Kotlin model, browser bridge and DOM rendering, local storage boundaries, native starter configuration, relay authorization and persistence, and packaging. Exercised local synthetic data with policy tests, four browser contexts, the Go race detector, Go vet and a Docker protocol probe. This is a first-party secure-code and design review. No external systems or live users were tested. No independent audit, native device evaluation, cryptographic protocol verification, penetration test or complete dependency advisory assessment has occurred.
