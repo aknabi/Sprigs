@@ -267,11 +267,12 @@ func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
 		}
 	}
 	media, err := s.mediaUsage(false)
+	used, limit := s.budget.totals(s.now())
 	return map[string]any{
 		"publicURL": s.publicURL, "registry": d, "options": options, "providers": providers, "version": d.Policy.fingerprint(),
 		"slots": len(s.slots), "capacity": s.capacity(), "unclaimed": unclaimed, "connections": connections,
 		"queued": queued, "queuedBytes": queuedBytes, "expired": expired, "full": full,
-		"media": media, "mediaLimit": mediaCapacity, "storageError": err != nil || s.cleanupFailed,
+		"mediaTransferred": used, "mediaTransferLimit": limit, "media": media, "mediaLimit": mediaCapacity, "storageError": err != nil || s.cleanupFailed,
 		"tls": tls || s.tlsEnabled, "sessions": len(sessions), "now": now, "started": a.started,
 		"mailError": a.mailFailed, "isolated": s.separateAdmin,
 	}

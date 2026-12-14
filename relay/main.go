@@ -41,6 +41,7 @@ type slot struct {
 	Messages              []record
 }
 type spool struct {
+	budget                                   *mediaBudget
 	separateAdmin, tlsEnabled, cleanupFailed bool
 	access                                   *admission
 	invites                                  bool
@@ -285,6 +286,13 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
+	// An authenticated idle poll does not need to scan every mailbox.
+	// The minute timer still collects expired invitations and revoked pairs.
+	if r.Method == "GET" && len(box.Messages) == 0 && box.ReadID != "" && box.WriteID != "" &&
+		s.access != nil && s.access.Devices[box.WriteID].State != "revoked" {
+		w.WriteHeader(204)
+		return
+	}
 	// Validate the writer before accepting bytes. Release the lock while reading,
 	// then recheck the slot to handle concurrent revocation.
 	var body []byte
@@ -403,6 +411,7 @@ func main() {
 	cert := flag.String("cert", "", "TLS certificate chain")
 	key := flag.String("key", "", "TLS private key")
 	operatorFile := flag.String("operator-file", "", "private operator token file, generated for a fresh managed relay")
+	monthlyMedia := flag.Int64("monthly-media-mib", 0, "cap attachment downloads per UTC month in MiB, 0 disables")
 	publicURL := flag.String("public-url", "", "optional client-facing HTTPS origin for sharing invitations")
 	adminAddr := flag.String("admin-listen", "", "move management to a separate 127.0.0.1:port listener")
 	flag.Parse()
@@ -427,6 +436,13 @@ func main() {
 		log.Fatal(err)
 	}
 	s.invites = *invites
+	if *monthlyMedia != 0 && !*managed {
+		log.Fatal("-monthly-media-mib requires -managed")
+	}
+	s.budget, err = openBudget(*dir, *monthlyMedia)
+	if err != nil {
+		log.Fatal(err)
+	}
 	s.publicURL = *publicURL
 	s.separateAdmin = *adminAddr != ""
 	s.tlsEnabled = *cert != "" && *key != ""

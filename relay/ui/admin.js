@@ -93,7 +93,7 @@ const date=ts=>new Date(ts*1000).toLocaleString(document.documentElement.lang,{d
 const short=id=>id.slice(0,8)+'…'+id.slice(-6)
 const badge=state=>text(labels[state],'tag dot '+state)
 const number=n=>n.toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})
-const bytes=n=>n<1024?n+' B':n<1048576?number(n/1024)+' KiB':number(n/1048576)+' MiB'
+const bytes=n=>n>=1073741824?number(n/1073741824)+' GiB':n<1024?n+' B':n<1048576?number(n/1024)+' KiB':number(n/1048576)+' MiB'
 const initials=name=>name.trim().split(/\s+/).slice(0,2).map(p=>Array.from(p)[0]).join('').toUpperCase()
 function control(n,label,glyph,hide=false){
   n.replaceChildren(...(glyph?[icon(glyph)]:[]),...(hide?[]:[text(label)]))
@@ -304,6 +304,7 @@ function capacity(){
     meter(pages.devices,devices().filter(m=>m.state!=='revoked').length,p.members),
     meter(t('Mailboxes','Postfächer'),s.slots,s.capacity),
     meter(t('Attachments','Anhänge'),s.media.bytes,s.mediaLimit,bytes),
+    s.mediaTransferLimit?meter(t('Media downloads · UTC month','Downloads · UTC-Monat'),s.mediaTransferred,s.mediaTransferLimit,bytes):null,
     small(t('Pending and suspended devices count toward the limit. Each connection uses two mailboxes.','Ausstehende und pausierte Geräte zählen mit. Jede Verbindung nutzt zwei Postfächer.')))
 }
 function overview(){
@@ -316,7 +317,7 @@ function overview(){
     metric('pending',t('Pending requests','Offene Anfragen'),pending.length,pending.length?words.pending:t('All reviewed','Alle geprüft')),
     metric('invitations',t('Invitations','Einladungen'),invites().length,t('Unused tickets','Ungenutzte Codes')),
     metric('queue',t('Queued messages','In Zustellung'),s.queued,bytes(s.queuedBytes)+t(' encrypted',' verschlüsselt'))))
-  if(used>=p.members||s.slots>=s.capacity||s.full||s.storageError||s.mailError||s.media.bytes>=s.mediaLimit){
+  if(used>=p.members||s.slots>=s.capacity||s.full||s.storageError||s.mailError||(s.mediaTransferLimit&&s.mediaTransferred>=s.mediaTransferLimit*.9)||s.media.bytes>=s.mediaLimit){
     body.append(warning(t('A limit or service issue needs attention. ','Ein Limit oder Dienst erfordert Aufmerksamkeit. ')))
     body.lastChild.append(btn(pages.service,()=>go('service'),'text'))
   }
@@ -623,6 +624,8 @@ function servicePage(){
   const admin=s.isolated?t('Separate local port','Separater lokaler Port'):t('Shared with relay','Gemeinsamer Port')
   const check=k=>k?t('Configured','Konfiguriert'):t('Not configured','Nicht konfiguriert')
   const limits=devices().filter(m=>m.state!=='revoked').length>=policy().members||s.slots>=s.capacity||s.media.bytes>=s.mediaLimit||s.full
+  if(s.mediaTransferLimit&&s.mediaTransferred>=s.mediaTransferLimit*.9)
+    $('body').append(warning(t('Media downloads are near or at the monthly limit. Text still works.','Das monatliche Downloadlimit ist fast oder ganz erreicht. Text bleibt verfügbar.')))
   if(limits)$('body').append(warning(t('A device, connection, queue or attachment limit is full. Check capacity below.','Ein Limit für Geräte, Verbindungen, Warteschlangen oder Anhänge ist erreicht.')))
   if(s.storageError)$('body').append(warning(issues.storage))
   if(s.mailError)$('body').append(warning(t('The latest verification email could not be sent. Check SMTP on the server.','Die letzte Bestätigungsmail konnte nicht versendet werden. Prüfe SMTP.')))
@@ -636,6 +639,7 @@ function servicePage(){
     verbs.cleanup,()=>run('cleanup',{},t('Cleanup completed.','Bereinigung beendet.'))),'outline')
   const delivery=box(heading(t('Storage and delivery','Speicher und Zustellung'),clean),
     info([[t('Queued messages','Nachrichten in Zustellung'),s.queued+' · '+bytes(s.queuedBytes)],
+      [t('Monthly media budget','Monatliches Downloadlimit'),s.mediaTransferLimit?bytes(s.mediaTransferLimit):t('No limit','Kein Limit')],
       [t('Full queues','Volle Warteschlangen'),s.full],[t('Unclaimed connections','Unbestätigte Verbindungen'),s.unclaimed],
       [t('Stored attachments','Gespeicherte Anhänge'),s.media.count],[t('Expired records and files','Abgelaufene Einträge und Dateien'),s.expired+s.media.expired],
       [t('Retention','Speicherdauer'),policy().hours+' '+words.hour]]),

@@ -10,7 +10,7 @@ const delivery='127.0.0.1:18862', admin='127.0.0.1:18863'
 const host='http://'+delivery, consoleURL='http://'+admin
 const relay=spawn(process.env.TEST_RELAY||'build/interop/mobile-relay',[
   '-managed','-public-url','https://relay.example.test','-registration','invite,manual,trusted','-name','Cedar House','-data',dir,
-  '-listen',delivery,'-admin-listen',admin,'-operator-file',dir+'/key'
+  '-monthly-media-mib','51200','-listen',delivery,'-admin-listen',admin,'-operator-file',dir+'/key'
 ],{env:{...process.env,RELAY_ADMIN:'',RELAY_PROVIDERS:'',RELAY_SMTP:'127.0.0.1:1',RELAY_FROM:'sprigs@example.test'},stdio:['ignore','ignore','inherit']})
 let browser,token
 const errors=[]
@@ -73,6 +73,8 @@ async function main(){
   browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox']})
   const p=await open(1340)
   await layout(p,'overview')
+  assert.match(await p.innerText('#body'),/Media downloads · UTC month/)
+  assert.match(await p.innerText('#body'),/50 GiB/)
   assert.equal(await p.locator('.columns span').count(),3)
   await p.emulateMedia({colorScheme:'dark'})
   await layout(p,'overview-dark')

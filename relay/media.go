@@ -85,8 +85,12 @@ func (s *spool) media(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(410)
 			return
 		}
+		if status := s.budget.reserve(s.now(), st.Size()); status != http.StatusOK {
+			w.WriteHeader(status)
+			return
+		}
 		w.Header().Set("Content-Type", "application/octet-stream")
-		io.Copy(w, f)
+		io.CopyN(w, f, st.Size())
 		return
 	}
 	s.mu.Unlock()
