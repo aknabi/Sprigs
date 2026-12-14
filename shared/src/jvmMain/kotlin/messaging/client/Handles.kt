@@ -43,9 +43,37 @@ internal constructor(
     val hasInvitation: Boolean,
     val verified: Boolean,
     internal val proof: String,
+    val pending: ReplyStage? = null,
 )
 
 class DirectoryFailure(val status: Int) : IOException("Directory request failed")
+
+internal sealed interface Answer {
+    data class Message(val text: String) : Answer
+
+    data object Invite : Answer
+
+    data object Retry : Answer
+}
+
+enum class ReplyStage {
+    DELIVERY,
+    CLEANUP,
+}
+
+class ReplyPending(val stage: ReplyStage) : IOException()
+
+// The sealed profile holds the exact signed envelope. A retry never generates
+// a second invitation or turns an uncertain send into a different answer.
+internal class SavedReply(
+    val proof: String,
+    val envelope: Introduction,
+    val code: String,
+    val expires: Long,
+    var setup: String = "",
+    var stage: ReplyStage = ReplyStage.DELIVERY,
+    var contact: String? = null,
+)
 
 internal class DirectoryKeys(
     val network: String,
@@ -56,6 +84,7 @@ internal class DirectoryKeys(
     val pins: MutableMap<String, Binding> = mutableMapOf(),
     val sent: MutableMap<String, SentIntro> = mutableMapOf(),
     var active: Boolean = false,
+    var replies: MutableMap<String, SavedReply>? = null,
 )
 
 internal class SentIntro(
@@ -250,7 +279,17 @@ internal class HandleClient(
 ) {
     private fun call(action: String, fields: Map<String, Any> = emptyMap()): String {
         relay.requireEnabled()
-        val session = relay.token(profile)
+        try {
+            return request(action, fields, relay.token(profile))
+        } catch (e: DirectoryFailure) {
+            if (e.status != 401) throw e
+            // A restarted service forgets sessions. Authentication precedes every mutation.
+            relay.expires = 0
+            return request(action, fields, relay.token(profile))
+        }
+    }
+
+    private fun request(action: String, fields: Map<String, Any>, session: String): String {
         val conn =
             URL(relayOrigin(relay.origin) + "/v3/names").openConnection(Proxy.NO_PROXY)
                 as HttpURLConnection
@@ -396,17 +435,18 @@ internal class HandleClient(
         if (c.network != s.network || k.pins[c.name]?.message() != c.message())
             throw DirectoryFailure(412)
         require(if (result.canWrite) text.isNotBlank() else text.isEmpty())
-        post(s, k, c, null, text, "")
+        val note = seal(s, k, c, null, text, "")
+        call("send", mapOf("note" to note))
     }
 
-    private fun post(
+    private fun seal(
         s: Status,
         k: DirectoryKeys,
         c: Binding?,
         n: Introduction?,
         text: String,
         invitation: String,
-    ) {
+    ): Introduction {
         require(
             text.length <= 360 && text.encodeToByteArray(throwOnInvalidSequence = true).size <= 1200
         )
@@ -451,7 +491,7 @@ internal class HandleClient(
             k.active = true
             save()
         }
-        call("send", mapOf("note" to x))
+        return x
     }
 
     private fun open(s: Status, n: Introduction): IntroBody {
@@ -521,6 +561,13 @@ internal class HandleClient(
 
     fun list(): HandleInbox {
         val s = status()
+        // Dismissal may have reached the service just before the response was lost.
+        if (
+            relay.directory?.replies?.entries?.removeAll { (id, r) ->
+                s.notes.none { it.id == id && it.proof == r.proof }
+            } == true
+        )
+            save()
         val items =
             s.notes
                 .filter { it.until > seconds() }
@@ -536,6 +583,11 @@ internal class HandleClient(
                             body.invitation.isNotEmpty(),
                             true,
                             n.proof,
+                            relay.directory
+                                ?.replies
+                                ?.get(n.id)
+                                ?.takeIf { it.proof == n.proof }
+                                ?.stage,
                         )
                     } catch (_: Exception) {
                         FirstContact(n.id, "", "", false, false, false, false, "")
@@ -553,25 +605,110 @@ internal class HandleClient(
 
     fun count() = status().notes.count { it.until > seconds() }
 
-    fun respond(item: FirstContact, text: String, invitation: String = "") {
+    fun respond(item: FirstContact, choice: Answer, install: (SavedReply) -> String): String? {
+        val reply = prepareReply(item, choice)
+        try {
+            if (reply.stage == ReplyStage.DELIVERY) {
+                deliver(reply)
+                if (reply.setup.isNotEmpty()) reply.contact = install(reply)
+                reply.stage = ReplyStage.CLEANUP
+                save()
+            }
+            finish(item)
+            return reply.contact
+        } catch (e: IOException) {
+            if (relay.directory?.replies?.get(item.id) == null) throw e
+            throw ReplyPending(reply.stage)
+        }
+    }
+
+    private fun prepareReply(item: FirstContact, choice: Answer): SavedReply {
         val s = status()
-        val n = s.notes.single { it.id == item.id && it.proof == item.proof }
-        open(s, n)
-        require(
-            n.kind != "reply" && (text.isNotBlank() || invitation.isNotBlank() && n.from == s.home)
-        )
-        post(s, keys(s), null, n, text, invitation)
-        dismiss(item, false)
+        val original = original(s, item)
+        open(s, original)
+        require(item.verified && original.kind != "reply")
+        val keys = keys(s)
+        val replies = keys.replies ?: mutableMapOf<String, SavedReply>().also { keys.replies = it }
+        replies[item.id]?.let { saved ->
+            require(saved.proof == item.proof)
+            if (choice != Answer.Retry) throw ReplyPending(saved.stage)
+            return saved
+        }
+        val (text, code) =
+            when (choice) {
+                Answer.Retry -> throw DirectoryFailure(404)
+                Answer.Invite -> {
+                    require(item.canInvite && original.from == s.home)
+                    "" to inviteCode()
+                }
+                is Answer.Message -> {
+                    require(choice.text.isNotBlank())
+                    choice.text to ""
+                }
+            }
+        val note = seal(s, keys, null, original, text, code)
+        return SavedReply(original.proof, note, code, seconds() + 900).also {
+            replies[item.id] = it
+            save()
+        }
+    }
+
+    private fun deliver(reply: SavedReply) {
+        if (reply.code.isNotEmpty()) {
+            if (
+                reply.expires <= seconds() &&
+                    (reply.setup.isEmpty() ||
+                        relay.invitationStatus(profile, reply.code) == "expired")
+            ) {
+                clearReply(reply.envelope.target)
+                throw InvalidInvitation()
+            }
+            if (reply.setup.isEmpty()) {
+                reply.setup = relay.pair(profile, reply.code, "invite")
+                save()
+            }
+        }
+        try {
+            call("send", mapOf("note" to reply.envelope))
+        } catch (issue: DirectoryFailure) {
+            if (issue.status !in listOf(400, 403, 404, 409)) throw issue
+            if (reply.setup.isNotEmpty() && relay.pair(profile, reply.code, "cancel") == "claimed")
+                throw ReplyPending(ReplyStage.DELIVERY)
+            clearReply(reply.envelope.target)
+            throw issue
+        }
+    }
+
+    private fun finish(item: FirstContact) {
+        try {
+            dismiss(item, false)
+        } catch (e: DirectoryFailure) {
+            if (e.status != 404) throw e
+            clearReply(item.id)
+        }
+    }
+
+    private fun clearReply(id: String) {
+        if (relay.directory?.replies?.remove(id) != null) save()
+    }
+
+    private fun original(s: Status, item: FirstContact): Introduction {
+        val n =
+            s.notes.singleOrNull {
+                it.id == item.id && it.proof == item.proof && it.until > seconds()
+            } ?: throw DirectoryFailure(404)
+        return n
     }
 
     fun code(item: FirstContact): String {
         val s = status()
-        val n = s.notes.single { it.id == item.id && it.proof == item.proof }
+        val n = original(s, item)
         return open(s, n).invitation.also { require(validCode(it)) }
     }
 
     fun dismiss(item: FirstContact, block: Boolean) {
         require(item.id.matches(Regex("[0-9a-f]{32}")))
         call(if (block) "block" else "dismiss", mapOf("id" to item.id))
+        clearReply(item.id)
     }
 }

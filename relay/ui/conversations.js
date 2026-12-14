@@ -39,7 +39,7 @@ export function draft(c,topic,title,body){
 export function contact(state,id){return state.peers.find(p=>p.id===id)}
 function enqueue(state,g,id,e){
   const generation=g.host?g.generation:g.generations?.[id]
-  contact(state,id).out.push({...e,generation:generation??0})
+  contact(state,id).out.push(generation?{...e,generation}:e)
 }
 function circulate(state,c,e,except){
   if(!c.group)c.out.push(e)

@@ -6,7 +6,9 @@ import Foundation
   import Crypto
 #endif
 
-enum HandleIssue: Error { case invalid, changed, unavailable, missing, conflict, limited }
+enum HandleIssue: Error, Equatable {
+  case invalid, changed, unavailable, missing, conflict, limited, refused, pending, cleanup
+}
 enum HandleMode: String, Codable, Sendable, CaseIterable { case closed, requests, `public` }
 
 func normalizeHandle(_ input: String) throws -> String {
@@ -86,7 +88,21 @@ private struct NameQuery: Encodable, Sendable {
   var note: Introduction?
   var id: String?
 }
+enum HandleAnswer: Sendable {
+  case message(String)
+  case invite, retry
+}
+enum ReplyStage: String, Codable, Sendable { case delivery, cleanup }
+private struct SavedReply: Codable, Sendable {
+  let proof: String
+  let note: Introduction
+  let code: String
+  let expires: Int64
+  var setup: String?
+  var stage: ReplyStage = .delivery
+}
 struct HandleRequest: Identifiable, Sendable {
+  let pending: ReplyStage?
   let id, name, text: String
   let verified, isReply, canInvite, hasInvitation: Bool
   fileprivate let proof: String
@@ -108,6 +124,7 @@ private struct DirectoryStore: Codable, Sendable {
   var pins = [String: HandleCard]()
   var sent = [String: Sent]()
   var active = false
+  var replies: [String: SavedReply]?
   func signKey() throws -> P256.Signing.PrivateKey {
     try P256.Signing.PrivateKey(rawRepresentation: signer)
   }
@@ -268,10 +285,20 @@ actor HandleDirectory {
     try begin()
     defer { busy = false }
     let s = try await status()
+    if var k = store, let replies = k.replies {
+      let live = replies.filter { id, reply in
+        s.notes.contains { $0.id == id && $0.proof == reply.proof }
+      }
+      if live.count != replies.count {
+        k.replies = live
+        try save(k)
+      }
+    }
     let notes = s.notes.filter { $0.until > now }.map { n -> HandleRequest in
       let body = try? open(n, s)
       return HandleRequest(
-        id: n.id, name: body?.name ?? "", text: body?.text ?? "", verified: body != nil,
+        pending: store?.replies?[n.id]?.stage, id: n.id, name: body?.name ?? "",
+        text: body?.text ?? "", verified: body != nil,
         isReply: n.kind == "reply",
         canInvite: body != nil && n.kind != "reply" && n.from == s.home,
         hasInvitation: body?.invitation.isEmpty == false, proof: n.proof)
@@ -303,48 +330,43 @@ actor HandleDirectory {
     try begin()
     defer { busy = false }
     _ = try await post(NameQuery(action: block ? "block" : "dismiss", id: item.id))
+    try clearReply(item.id)
   }
-  func send(
-    to card: HandleCard? = nil, reply item: HandleRequest? = nil, text: String = "",
-    invitation: String = ""
-  ) async throws {
+  private func clearReply(_ id: String) throws {
+    guard var k = store, k.replies?[id] != nil else { return }
+    k.replies?.removeValue(forKey: id)
+    try save(k)
+  }
+  private func checkpoint(_ reply: SavedReply) throws {
+    guard var k = store else { throw HandleIssue.invalid }
+    if k.replies == nil { k.replies = [:] }
+    k.replies?[reply.note.target] = reply
+    try save(k)
+  }
+
+  func send(to card: HandleCard, text: String = "") async throws {
     try begin()
     defer { busy = false }
     let s = try await status()
     var k = try keys(s)
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard k.pins[card.name] == card, card.mode != .closed, (card.mode == .public) != trimmed.isEmpty
+    else { throw HandleIssue.changed }
+    let note = try seal(
+      k, s, kind: card.mode == .public ? "message" : "request", target: card.name, home: card.home,
+      account: card.account, box: card.box, revision: card.revision, trimmed: trimmed)
+    k.sent = k.sent.filter { $0.value.until + 86460 > now }
+    k.sent[note.id] = DirectoryStore.Sent(card: card, until: note.until)
+    k.active = true
+    try save(k)
+    _ = try await post(NameQuery(action: "send", note: note))
+  }
+
+  private func seal(
+    _ k: DirectoryStore, _ s: DirectoryStatus, kind: String, target: String, home: String,
+    account: String, box: String, revision: Int64, trimmed: String, invitation: String = ""
+  ) throws -> Introduction {
     guard trimmed.utf16.count <= 360, trimmed.utf8.count <= 1200 else { throw HandleIssue.invalid }
-    let kind: String
-    let target: String
-    let home: String
-    let account: String
-    let box: String
-    let revision: Int64
-    if let c = card {
-      guard item == nil, k.pins[c.name] == c, c.mode != .closed, invitation.isEmpty,
-        (c.mode == .public) != trimmed.isEmpty
-      else { throw HandleIssue.changed }
-      kind = c.mode == .public ? "message" : "request"
-      target = c.name
-      home = c.home
-      account = c.account
-      box = c.box
-      revision = c.revision
-    } else if let item {
-      let n = try original(item, s)
-      _ = try open(n, s)
-      guard n.kind != "reply", invitation.isEmpty ? !trimmed.isEmpty : n.from == s.home else {
-        throw HandleIssue.invalid
-      }
-      kind = "reply"
-      target = n.id
-      home = n.from
-      account = n.account
-      box = n.returnKey
-      revision = 0
-    } else {
-      throw HandleIssue.invalid
-    }
     let signer = try k.signKey()
     let ephemeral = P256.KeyAgreement.PrivateKey()
     let id = UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "")
@@ -364,13 +386,85 @@ actor HandleDirectory {
     note.content = cipher.base64URL
     note.proof = try signer.signature(for: Data((note.header + "/" + note.content).utf8))
       .derRepresentation.base64URL
-    if let c = card {
-      k.sent = k.sent.filter { $0.value.until + 86460 > now }
-      k.sent[id] = DirectoryStore.Sent(card: c, until: note.until)
-      k.active = true
-      try save(k)
+    return note
+  }
+
+  private func prepareReply(_ item: HandleRequest, _ choice: HandleAnswer, _ s: DirectoryStatus)
+    throws -> SavedReply
+  {
+    let request = try original(item, s)
+    _ = try open(request, s)
+    let k = try keys(s)
+    guard request.kind != "reply" else { throw HandleIssue.invalid }
+    if let saved = k.replies?[item.id] {
+      guard saved.proof == item.proof else { throw HandleIssue.changed }
+      guard case .retry = choice else {
+        throw saved.stage == .cleanup ? HandleIssue.cleanup : HandleIssue.pending
+      }
+      return saved
     }
-    _ = try await post(NameQuery(action: "send", note: note))
-    if let item { _ = try await post(NameQuery(action: "dismiss", id: item.id)) }
+    let code: String
+    let text: String
+    switch choice {
+    case .retry: throw HandleIssue.missing
+    case .invite:
+      guard item.canInvite, request.from == s.home else { throw HandleIssue.invalid }
+      code = DeviceAccess.code()
+      text = ""
+    case .message(let value):
+      text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !text.isEmpty else { throw HandleIssue.invalid }
+      code = ""
+    }
+    let note = try seal(
+      k, s, kind: "reply", target: item.id, home: request.from, account: request.account,
+      box: request.returnKey, revision: 0, trimmed: text, invitation: code)
+    let saved = SavedReply(proof: item.proof, note: note, code: code, expires: now + 900)
+    try checkpoint(saved)
+    return saved
+  }
+
+  private func deliver(_ saved: SavedReply) async throws -> SavedReply {
+    var reply = saved
+    if !reply.code.isEmpty {
+      if reply.expires <= now {
+        let expired = reply.setup == nil ? true : try await access.invitationExpired(reply.code)
+        if expired {
+          try clearReply(reply.note.target)
+          throw HandleIssue.missing
+        }
+      }
+      if reply.setup == nil {
+        reply.setup = try await access.pair(reply.code, create: true)
+        try checkpoint(reply)
+      }
+    }
+    do {
+      _ = try await post(NameQuery(action: "send", note: reply.note))
+    } catch let issue as HandleIssue
+      where [.refused, .missing, .conflict, .invalid].contains(issue)
+    {
+      if reply.setup != nil { try await access.cancelInvitation(reply.code) }
+      try clearReply(reply.note.target)
+      throw issue
+    } catch { throw HandleIssue.pending }
+    reply.stage = .cleanup
+    try checkpoint(reply)
+    return reply
+  }
+
+  func answer(
+    _ item: HandleRequest, _ choice: HandleAnswer,
+    install: (@Sendable (String, String) async throws -> Void)? = nil
+  ) async throws {
+    try begin()
+    defer { busy = false }
+    var reply = try prepareReply(item, choice, try await status())
+    if !reply.code.isEmpty && install == nil { throw HandleIssue.invalid }
+    if reply.stage == .delivery { reply = try await deliver(reply) }
+    if let setup = reply.setup { try await install?(setup, reply.code) }
+    do { _ = try await post(NameQuery(action: "dismiss", id: item.id)) } catch HandleIssue.missing {
+    } catch { throw HandleIssue.cleanup }
+    try clearReply(item.id)
   }
 }

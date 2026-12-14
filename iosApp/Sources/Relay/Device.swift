@@ -136,7 +136,10 @@ actor DeviceAccess {
     switch http.statusCode {
     case 200: return data
     case 400: throw HandleIssue.invalid
-    case 401: invalidate(); throw HandleIssue.unavailable
+    case 401:
+      invalidate()
+      throw HandleIssue.unavailable
+    case 403: throw HandleIssue.refused
     case 404: throw HandleIssue.missing
     case 409: throw HandleIssue.conflict
     case 429: throw HandleIssue.limited
@@ -148,9 +151,9 @@ actor DeviceAccess {
     let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
     return String((0..<12).map { _ in alphabet.randomElement()! })
   }
-  func pair(_ code: String, create: Bool) async throws -> String {
+  private func invitationRequest(_ code: String, action: String) async throws -> (Data, Int) {
     guard code.count == 12, code.allSatisfy({ "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".contains($0) }),
-      let url = URL(string: profile.origin + (create ? "/v2/invite" : "/v2/join"))
+      let url = URL(string: profile.origin + "/v2/" + action)
     else { throw DeviceError.invalid }
     var request = URLRequest(url: url, timeoutInterval: 10)
     request.httpMethod = "POST"
@@ -161,8 +164,24 @@ actor DeviceAccess {
     request.setValue(try await session(), forHTTPHeaderField: "X-Device")
     request.setValue(code, forHTTPHeaderField: "X-Invitation")
     let (data, reply) = try await network.data(for: request)
-    if (reply as? HTTPURLResponse)?.statusCode == 401 { invalidate() }
-    guard (reply as? HTTPURLResponse)?.statusCode == 200,
+    guard let status = (reply as? HTTPURLResponse)?.statusCode else {
+      throw DeviceError.unavailable
+    }
+    if status == 401 { invalidate() }
+    return (data, status)
+  }
+  func invitationExpired(_ code: String) async throws -> Bool {
+    let (data, status) = try await invitationRequest(code, action: "invitation-status")
+    guard status == 200 else { throw HandleIssue.pending }
+    return String(decoding: data, as: UTF8.self) == "expired"
+  }
+  func cancelInvitation(_ code: String) async throws {
+    let (_, status) = try await invitationRequest(code, action: "cancel")
+    guard status == 204 || status == 404 else { throw HandleIssue.pending }
+  }
+  func pair(_ code: String, create: Bool) async throws -> String {
+    let (data, status) = try await invitationRequest(code, action: create ? "invite" : "join")
+    guard status == 200,
       let value = String(data: data, encoding: .utf8), value.count < 200
     else { throw DeviceError.unavailable }
     return value

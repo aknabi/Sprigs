@@ -181,14 +181,28 @@ private struct AccountIndex: Codable {
     try useService(service)
     display = profile.name
   }
-  func pair(_ text: String?, creating: String? = nil) async throws {
+  func pair(_ text: String?) async throws {
     guard let access else { throw DeviceError.invalid }
     let code =
       text?.components(separatedBy: "/").last?.uppercased().filter { !$0.isWhitespace && $0 != "-" }
-      ?? creating ?? DeviceAccess.code()
+      ?? DeviceAccess.code()
     let setup = try await access.pair(code, create: text == nil)
-    guard !index.contacts.contains(where: { $0.route == setup }) else { throw DeviceError.invalid }
-    let item = AccountIndex.Entry(route: setup, invitation: text == nil ? code : nil)
+    try await install(setup,invitation:text==nil ? code:nil)
+  }
+  func answer(_ request:HandleRequest,_ choice:HandleAnswer)async throws {
+    guard let directory else {throw DeviceError.invalid}
+    try await directory.answer(request,choice) { setup,code in
+      try await self.install(setup,invitation:code)
+    }
+  }
+  private func install(_ setup:String,invitation:String?) async throws {
+    if let existing=index.contacts.first(where: {$0.route==setup}) {
+      try persist()
+      if peers[existing.id]==nil {try load(existing)}
+      selected=existing.id
+      return
+    }
+    let item = AccountIndex.Entry(route: setup, invitation: invitation)
     index.contacts.append(item)
     try persist()
     try load(item)

@@ -226,10 +226,18 @@ internal fun PopupScreen(vm: ClientModel, state: InboxView) {
                                     if (c.group) R.string.group_audience else R.string.topic_info
                                 )
                         )
+                        val name = topicTitle(title)
+                        val available =
+                            name != null && c.topics.none { it.title.equals(name, true) }
                         OutlinedTextField(
                             title,
-                            { title = it.take(64) },
-                            Modifier.fillMaxWidth(),
+                            { title = it },
+                            isError = title.isNotEmpty() && !available,
+                            supportingText = {
+                                if (title.isNotEmpty() && !available)
+                                    Text(stringResource(R.string.topic_invalid))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             label = { Text(stringResource(R.string.topic_title)) },
                             shape = shape,
@@ -242,10 +250,7 @@ internal fun PopupScreen(vm: ClientModel, state: InboxView) {
                             label = { Text(stringResource(R.string.first_message)) },
                             shape = shape,
                         )
-                        Primary(
-                            R.string.send,
-                            !vm.busy && title.isNotBlank() && messageText.isNotBlank(),
-                        ) {
+                        Primary(R.string.send, !vm.busy && available && messageText.isNotBlank()) {
                             vm.sendNow(messageText, title)
                         }
                     }

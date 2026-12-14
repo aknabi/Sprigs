@@ -290,7 +290,11 @@ class Messenger(
 
     fun introduce(result: HandleResult, text: String = "") = directory().send(result, text)
 
-    fun replyToRequest(item: FirstContact, text: String) = directory().respond(item, text)
+    fun replyToRequest(item: FirstContact, text: String) {
+        answer(item, Answer.Message(text))
+    }
+
+    fun retryResponse(item: FirstContact) = answer(item, Answer.Retry)
 
     fun dismissRequest(item: FirstContact, block: Boolean = false) =
         directory().dismiss(item, block)
@@ -303,11 +307,13 @@ class Messenger(
         return id
     }
 
-    fun inviteFromRequest(item: FirstContact): String {
-        val service = directory()
-        require(item.verified && item.canInvite)
-        val id = invite()
-        service.respond(item, "", contact(id).invite)
+    fun inviteFromRequest(item: FirstContact): String = checkNotNull(answer(item, Answer.Invite))
+
+    private fun answer(item: FirstContact, choice: Answer): String? {
+        val id =
+            directory().respond(item, choice) { reply ->
+                install(reply.setup, reply.code, reply.expires * 1000)
+            }
         requestProcessed()
         return id
     }
@@ -376,26 +382,23 @@ class Messenger(
         requireNormal()
         check(db.name.isNotBlank())
         val relay = route(db.primaryRelay)
-        val device = relay.token(db)
-        val setup =
-            provision(
-                relay.origin,
-                device,
-                code,
-                relay.keys.id.take(43),
-                if (creating) "invite" else "join",
-            )
+        val setup = relay.pair(db, code, if (creating) "invite" else "join")
+        val id = install(setup, if (creating) code else "", now() + 15 * 60 * 1000)
+        commit()
+        return id
+    }
+
+    private fun install(setup: String, code: String, expires: Long): String {
         if (db.contacts.any { it.setup == setup }) throw InvalidInvitation()
         val c = Contact()
         c.setup = setup
-        c.origin = relay.origin
+        c.origin = db.primaryRelay
         c.state = RelayPeer(setup, port).snapshot()
-        if (creating) {
+        if (code.isNotEmpty()) {
             c.invite = code
-            c.expires = now() + 15 * 60 * 1000
+            c.expires = expires
         }
         db.contacts.add(c)
-        commit()
         return c.id
     }
 
@@ -524,20 +527,7 @@ class Messenger(
                         now() >= c.expires
                 ) {
                     // Local time hides the code. Only an explicit relay answer can retire the keys.
-                    val status =
-                        try {
-                            provision(
-                                c.origin,
-                                token,
-                                c.invite,
-                                relay.keys.id.take(43),
-                                "invitation-status",
-                            )
-                        } catch (_: InvalidInvitation) {
-                            // Older relays have no status endpoint. Still poll for the handshake.
-                            "unknown"
-                        }
-                    if (status == "expired") {
+                    if (relay.invitationStatus(db, c.invite) == "expired") {
                         withdraw(c)
                         forget(c)
                         commit()
@@ -566,13 +556,7 @@ class Messenger(
                     if (
                         c.state?.secret == null &&
                             c.invite.isNotEmpty() &&
-                            provision(
-                                c.origin,
-                                token,
-                                c.invite,
-                                relay.keys.id.take(43),
-                                "cancel",
-                            ) == "claimed"
+                            relay.pair(db, c.invite, "cancel") == "claimed"
                     ) {
                         // A claim raced with cancellation. Wait for the hello so we can
                         // decline without ever sharing a name or an approval.

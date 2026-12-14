@@ -43,4 +43,10 @@
     <string name="handle_bad">Check the handle or shorten your message.</string>
     <string name="handle_again">Look up another handle</string>
     <string name="handle_reply_sent">Reply sent</string>
+    <string name="handle_review">This action was refused. Look up the handle again and review its settings.</string>
+    <string name="handle_pending">Delivery is unconfirmed. Refresh requests to retry the saved reply.</string>
+    <string name="handle_cleanup">Reply sent. Refresh requests to finish removing the request.</string>
+    <string name="handle_finish">Finish removing request</string>
+    <string name="handle_retry">Retry saved reply</string>
+    <string name="topic_invalid">Choose an unused topic name of up to 64 characters.</string>
 </resources>

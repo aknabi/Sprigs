@@ -43,4 +43,10 @@
     <string name="handle_bad">Prüfe den Namen oder kürze deine Nachricht.</string>
     <string name="handle_again">Anderen Namen suchen</string>
     <string name="handle_reply_sent">Antwort gesendet</string>
+    <string name="handle_review">Aktion abgelehnt. Suche den Namen erneut und prüfe die Einstellungen.</string>
+    <string name="handle_pending">Zustellung unklar. Aktualisiere die Anfragen, um die gespeicherte Antwort erneut zu senden.</string>
+    <string name="handle_cleanup">Antwort gesendet. Aktualisiere die Anfragen, um die Anfrage zu entfernen.</string>
+    <string name="handle_finish">Anfrage fertig entfernen</string>
+    <string name="handle_retry">Gespeicherte Antwort erneut senden</string>
+    <string name="topic_invalid">Wähle einen freien Themennamen mit bis zu 64 Zeichen.</string>
 </resources>

@@ -387,16 +387,21 @@ function makeGroup(){
   $('content').append(button(t('Invite','Einladen'),()=>act(()=>select(chat.group(state,input.value.trim(),[...chosen]))),'primary'))
 }
 function newTopic(){
-  const c=current,input=field(t('Topic name','Themenname'))
+  const c=current,input=field(t('Topic name','Themenname'),256)
   const create=button(t('Create topic','Thema erstellen'),()=>{
     const name=chat.topicTitle(input.value)
-    if(!name||[...chat.topics(c).values()].some(v=>v.toLowerCase()===name.toLowerCase()))return input.focus()
+    if(!name||[...chat.topics(c).values()].some(v=>v.toLowerCase()===name.toLowerCase())){
+      input.setCustomValidity(t('Choose an unused topic name of up to 64 characters.','Wähle einen freien Themennamen mit bis zu 64 Zeichen.'))
+      input.reportValidity()
+      return input.focus()
+    }
     const k=crypto.randomUUID()
     chat.draft(c,k,name,'')
     select(c,k)
     save().catch(()=>notice(storageError))
     $('message').focus()
   },'primary')
+  input.oninput=()=>input.setCustomValidity('')
   sheet(topic,input,create)
   input.onkeydown=e=>{if(e.key==='Enter')create.click()}
   input.focus()

@@ -113,3 +113,8 @@
 "handle_reply_sent" = "Antwort gesendet";
 "handle_save" = "Speichern";
 "Choose a shorter, unused topic name (up to 64 characters)." = "Wähle einen freien, kurzen Themennamen (bis zu 64 Zeichen).";
+"handle_review" = "Aktion abgelehnt. Suche den Namen erneut und prüfe die Einstellungen.";
+"handle_pending" = "Zustellung unklar. Aktualisiere die Anfragen, um die gespeicherte Antwort erneut zu senden.";
+"handle_cleanup" = "Antwort gesendet. Aktualisiere die Anfragen, um die Anfrage zu entfernen.";
+"handle_finish" = "Anfrage fertig entfernen";
+"handle_retry" = "Gespeicherte Antwort erneut senden";

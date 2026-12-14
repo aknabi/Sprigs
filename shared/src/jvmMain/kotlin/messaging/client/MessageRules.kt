@@ -1,12 +1,12 @@
 package messaging.client
 
-internal fun topicTitle(raw: String): String? =
+fun topicTitle(raw: String): String? =
     raw.trim().takeIf { it.length in 1..64 && it.lowercase() !in setOf("main", "allgemein") }
 
 internal fun valid(e: Event) =
     try {
         (e.file?.valid() != false) &&
-            e.generation in 0..9007199254740991L &&
+            e.membership in 0..9007199254740991L &&
             e.type.length in 1..12 &&
             e.id.length <= 36 &&
             e.group.length in listOf(0, 36) &&

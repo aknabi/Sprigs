@@ -113,3 +113,8 @@
 "handle_reply_sent" = "Reply sent";
 "handle_save" = "Save";
 "Choose a shorter, unused topic name (up to 64 characters)." = "Choose a shorter, unused topic name (up to 64 characters).";
+"handle_review" = "This action was refused. Look up the handle again and review its settings.";
+"handle_pending" = "Delivery is unconfirmed. Refresh requests to retry the saved reply.";
+"handle_cleanup" = "Reply sent. Refresh requests to finish removing the request.";
+"handle_finish" = "Finish removing request";
+"handle_retry" = "Retry saved reply";

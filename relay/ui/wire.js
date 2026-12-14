@@ -118,17 +118,23 @@ async function device(state){
 }
 export const code=()=>Array.from(random(12),i=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[i%32]).join('')
 const idPattern=/^[\da-f]{32}$/
-export async function pair(state,invitation,create){
+async function rendezvous(state,invitation,action){
   check(/^[A-HJ-NP-Z2-9]{12}$/.test(invitation))
-  const r=await request('/v2/'+(create?'invite':'join'),'POST',{...await device(state),
+  return request('/v2/'+action,'POST',{...await device(state),
     'X-Invitation':invitation,Authorization:'Bearer '+b64(await sum(bin(state.device.pub)))})
+}
+export async function pair(state,invitation,create){
+  state.peers.push(await preparePeer(state,invitation,create))
+}
+async function preparePeer(state,invitation,create){
+  const r=await rendezvous(state,invitation,create?'invite':'join')
   const [v,mine,reader,theirs,writer,...rest]=(await r.text()).trim().split('.')
   check(v==='spr1'&&!rest.length&&idPattern.test(mine)&&idPattern.test(theirs)&&mine!==theirs&&
     reader!==writer&&[reader,writer].every(x=>/^[\w-]{43}$/.test(x)))
   check(!state.peers.some(p=>p.mine===mine))
   const key=await generate(true)
-  state.peers.push({id:crypto.randomUUID(),key,mine,theirs,reader,writer,invitation:create?invitation:'',
-    created:Date.now(),accepted:{},out:[],lines:[],drafts:[],pending:[{id:hex(random(16)),wire:b64(concat([1],bin(key.pub)))}]})
+  return {id:crypto.randomUUID(),key,mine,theirs,reader,writer,invitation:create?invitation:'',
+    created:Date.now(),accepted:{},out:[],lines:[],drafts:[],pending:[{id:hex(random(16)),wire:b64(concat([1],bin(key.pub)))}]}
 }
 async function material(p,id,sending){
   const key=await api.importKey('pkcs8',bin(p.key.secret),dh,false,['deriveBits'])
@@ -318,6 +324,12 @@ export async function verifyDirectory(d,info){
     if(mine.home!==info.home||mine.account!==info.account||mine.owner!==d.signer.pub||mine.box!==d.inbox.pub)throw Error('changed')
     changed=await pinCard(d,mine)||changed
   }else if(Object.values(d.pins).some(p=>p.owner===d.signer.pub))throw Error('changed')
+  for(const [id,pending] of Object.entries(d.replies||{})){
+    if(!info.notes.some(n=>n.id===id&&n.proof===pending.proof)){
+      delete d.replies[id]
+      changed=true
+    }
+  }
   d.home=info.home
   d.account=info.account
   return changed
@@ -338,7 +350,7 @@ async function introKey(local,remote,header){
   return api.deriveKey({name:'HKDF',hash:sha,salt:await sum(utf(header)),info:utf('Sprigs/public-inbox/v1')},
     source,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
 }
-export async function sendIntro(state,info,recipient,kind,text,save,invitation=''){
+async function sealIntro(state,info,recipient,kind,text,invitation=''){
   const d=state.directory,reply=kind==='reply',k=await generate(true)
   if(reply){
     check(recipient.kind!=='reply')
@@ -353,11 +365,14 @@ export async function sendIntro(state,info,recipient,kind,text,save,invitation='
   check(body.length<=1508)
   note.content=b64(await seal(aes,body,utf(header)))
   note.proof=await sign(d.signer,header+'/'+note.content)
-  if(!reply){
-    for(const [id,p] of Object.entries(d.outgoing))if((p.until+86460)*1000<Date.now())delete d.outgoing[id]
-    d.outgoing[note.id]={owner:recipient.owner,name:recipient.name,account:recipient.account,home:recipient.home,until:note.until}
-    await save()
-  }
+  return note
+}
+export async function sendIntro(state,info,recipient,kind,text,save){
+  check(kind==='message'||kind==='request')
+  const d=state.directory,note=await sealIntro(state,info,recipient,kind,text)
+  for(const [id,p] of Object.entries(d.outgoing))if((p.until+86460)*1000<Date.now())delete d.outgoing[id]
+  d.outgoing[note.id]={owner:recipient.owner,name:recipient.name,account:recipient.account,home:recipient.home,until:note.until}
+  await save()
   await names(state,{action:'send',note})
 }
 export async function readIntro(state,info,n){
@@ -379,4 +394,64 @@ export async function readIntro(state,info,n){
   check(typeof body.name==='string'&&body.name.trim()&&body.name.length<=40&&!/[\p{Cc}\p{Cf}]/u.test(body.name)&&typeof body.text==='string'&&body.text.length<=360)
   check(!body.invitation||reply&&n.from===info.home&&/^[A-HJ-NP-Z2-9]{12}$/.test(body.invitation))
   return {name:reply?'@'+sent.name:body.name,text:n.kind==='request'?'':body.text,invitation:body.invitation}
+}
+
+// Keep an unconfirmed reply and its invitation together in the encrypted browser
+// profile. Only publish the new peer after the directory accepts the reply.
+export async function answerIntro(state,info,item,save,{text='',invite=false,retry=false}={}){
+  const original=info.notes.find(n=>n.id===item.id&&n.proof===item.proof)
+  if(!original||original.kind==='reply')throw Error('expired')
+  const replies=state.directory.replies??={}
+  let saved=replies[item.id]
+  if(saved){
+    check(saved.proof===item.proof)
+    if(!retry)throw Error(saved.sent?'cleanup':'pending')
+    await readIntro(state,info,original)
+  }else{
+    check(!retry&&(invite?original.from===info.home:text.trim()))
+    const invitation=invite?code():''
+    const note=await sealIntro(state,info,original,'reply',text,invitation)
+    saved={proof:item.proof,invitation,note,expires:Date.now()+900000}
+    replies[item.id]=saved
+    await save()
+  }
+  if(!saved.sent){
+    if(saved.invitation){
+      if(saved.expires<=Date.now()){
+        const expired=!saved.peer||await (await rendezvous(state,saved.invitation,'invitation-status')).text()==='expired'
+        if(expired){
+          delete replies[item.id]
+          await save()
+          throw Error('expired')
+        }
+      }
+      if(!saved.peer){
+        saved.peer=await preparePeer(state,saved.invitation,true)
+        await save()
+      }
+    }
+    try{await names(state,{action:'send',note:saved.note})}
+    catch(e){
+      if(!['400','403','404','409'].includes(e.message))throw Error('pending')
+      if(saved.peer){
+        try{await rendezvous(state,saved.invitation,'cancel')}
+        catch(err){if(err.message!=='404')throw Error('pending')}
+      }
+      delete replies[item.id]
+      await save()
+      throw e
+    }
+    if(saved.peer){
+      state.peers.push(saved.peer)
+      saved.peerId=saved.peer.id
+      delete saved.peer
+    }
+    saved.sent=true
+    await save()
+  }
+  try{await names(state,{action:'dismiss',id:item.id})}
+  catch(e){if(e.message!=='404')throw Error('cleanup')}
+  delete replies[item.id]
+  await save()
+  return state.peers.find(p=>p.id===saved.peerId)
 }

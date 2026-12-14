@@ -23,7 +23,11 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
     working=true
     try{await fn()}
     catch(e){
-      const errors={'400':labels.invalid,'404':t('No available handle here. Check the spelling or ask for an invitation.','Hier nicht verfügbar. Prüfe den Namen oder bitte um eine Einladung.'),
+      const errors={'400':labels.invalid,
+        '403':t('Action refused. Look up the handle again and review its settings.','Aktion abgelehnt. Suche erneut und prüfe die Einstellungen.'),
+        expired:t('The request or invitation expired.','Anfrage oder Einladung abgelaufen.'),
+        pending:t('Delivery unconfirmed. Reopen requests to retry your saved reply.','Zustellung unklar. Öffne die Anfragen erneut und sende die gespeicherte Antwort.'),
+        cleanup:t('Reply sent. Reopen requests to finish removing the request.','Antwort gesendet. Öffne die Anfragen erneut, um die Anfrage zu entfernen.'),'404':t('No available handle here. Check the spelling or ask for an invitation.','Hier nicht verfügbar. Prüfe den Namen oder bitte um eine Einladung.'),
         '409':t('Already claimed or a request is waiting. Refresh before trying again.','Schon vergeben oder eine Anfrage wartet. Aktualisiere die Ansicht.'),
         '429':t('Too many requests. Please try later.','Zu viele Anfragen. Bitte später versuchen.'),
         '503':labels.offline,changed:t('This identity has changed. Verify it independently.','Diese Identität hat sich geändert. Prüfe sie unabhängig.')}
@@ -85,8 +89,9 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
       })))
     })
   }
-  function compose(title,send,callback){
+  function compose(title,send,callback,draft=''){
     const text=el('textarea')
+    text.value=draft
     text.maxLength=360;text.rows=3;text.placeholder=t('Short message','Kurze Nachricht');text.setAttribute('aria-label',text.placeholder)
     const submit=button(send,()=>run(async()=>{
       const value=text.value.trim()
@@ -96,7 +101,7 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
     sheet(title,txt(t('This stays in Requests. It expires in 24 hours.','Bleibt in den Anfragen und läuft nach 24 Stunden ab.')),text,submit)
     text.focus()
   }
-  function find(value=''){
+  function find(value='',auto=true,draft=''){
     const input=field(t('@handle','@nutzername'),25)
     input.autocapitalize='none';input.spellcheck=false;input.value=value
     const search=button(t('Find','Suchen'),()=>run(async()=>{
@@ -104,17 +109,21 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
       await save()
       if(!modal.open)return
       const submit=async(kind,text)=>{
-        await net.sendIntro(get(),data,card,kind,text,save)
+        try{await net.sendIntro(get(),data,card,kind,text,save)}
+        catch(e){
+          if(e.message==='403'||e.message==='changed')find('@'+name,false,e.message==='403'?text:'')
+          throw e
+        }
         close();notice(t('Request sent','Anfrage gesendet'))
       }
-      const action=card.mode==='public'?button(labels.send,()=>compose('@'+name,labels.send,v=>submit('message',v)),'primary'):
+      const action=card.mode==='public'?button(labels.send,()=>compose('@'+name,labels.send,v=>submit('message',v),value==='@'+name?draft:''),'primary'):
         button(labels.request,()=>run(()=>submit('request','')),'primary')
       sheet('@'+name,scope(data),txt(t('A name alone does not verify a person. Your display name accompanies this request.','Ein Name allein bestätigt keine Identität. Dein Anzeigename wird mitgesendet.')),action)
     }),'primary')
     input.onkeydown=e=>{if(e.key==='Enter')search.click()}
     sheet(labels.find,input,search)
     input.focus()
-    if(value)search.click()
+    if(value&&auto)search.click()
   }
   async function dismiss(n,block=false){
     await net.names(get(),{action:block?'block':'dismiss',id:n.id})
@@ -132,20 +141,22 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
     const intro=txt(body.text||t('Wants to connect','Möchte Kontakt aufnehmen'))
     intro.dir='auto'
     const choices=[]
-    const reply=async(text,invite='')=>{
-      await net.sendIntro(state,data,n,'reply',text,save,invite)
-      await dismiss(n)
+    const reply=async options=>{
+      const peer=await net.answerIntro(state,await prepare(),n,save,options)
+      close()
+      info.notes=info.notes.filter(note=>note.id!==n.id)
+      sidebar()
+      if(peer)select(peer)
     }
-    if(n.kind!=='reply'){
-      choices.push(button(labels.reply,()=>compose(body.name,labels.reply,v=>reply(v)),'primary'))
-      if(n.from===data.home)choices.push(button(t('Invite to private chat','Zum privaten Chat einladen'),()=>run(async()=>{
-        const code=net.code()
-        await net.pair(state,code,true)
-        const peer=state.peers.at(-1)
-        await save()
-        await reply(t('Private invitation · valid for 15 minutes','Private Einladung · 15 Minuten gültig'),code)
-        select(peer)
-      })))
+    const saved=state.directory.replies?.[n.id]
+    if(saved){
+      const label=saved.sent?t('Finish removing request','Anfrage fertig entfernen'):t('Retry saved reply','Gespeicherte Antwort erneut senden')
+      choices.push(button(label,()=>run(()=>reply({retry:true})),'primary'))
+    }else if(n.kind!=='reply'){
+      choices.push(button(labels.reply,()=>compose(body.name,labels.reply,text=>reply({text})),'primary'))
+      if(n.from===data.home)choices.push(button(t('Invite to private chat','Zum privaten Chat einladen'),()=>run(()=>reply({
+        invite:true,text:t('Private invitation · valid for 15 minutes','Private Einladung · 15 Minuten gültig')
+      }))))
     }else if(body.invitation)choices.push(button(t('Use invitation','Einladung verwenden'),()=>run(async()=>{
       await net.pair(state,body.invitation,false)
       const peer=state.peers.at(-1)

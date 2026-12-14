@@ -17,6 +17,7 @@ import messaging.client.*
 private enum class HandleAction {
     REPLY,
     INVITE,
+    RETRY,
     REVIEW,
     BLOCK,
     DISMISS,
@@ -73,13 +74,15 @@ internal fun HandleScreen(vm: ClientModel, state: InboxView) {
                     }
                     Secondary(R.string.first_contacts, !vm.busy) { vm.page(Page.FIRST_CONTACTS) }
                 }
-                Page.FIND_HANDLE -> FindHandle(vm, !vm.busy && info.live)
+                Page.FIND_HANDLE -> FindHandle(vm, info, !vm.busy && info.live)
                 else -> {
                     if (info.notes.isEmpty()) Title(stringResource(R.string.handle_empty))
                     else Small(stringResource(R.string.handle_consent))
                     for (note in info.notes) key(note.id) {
                         RequestCard(note, !vm.busy, info.live) { action, message ->
                             when (action) {
+                                HandleAction.RETRY ->
+                                    refresh({ retryResponse(note) }, R.string.handle_reply_sent)
                                 HandleAction.REPLY ->
                                     refresh(
                                         { replyToRequest(note, message) },
@@ -196,14 +199,17 @@ private fun NoteField(value: String, enabled: Boolean, change: (String) -> Unit)
 }
 
 @Composable
-private fun FindHandle(vm: ClientModel, enabled: Boolean) {
+private fun FindHandle(vm: ClientModel, inbox: HandleInbox, enabled: Boolean) {
     var name by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    var result by remember { mutableStateOf<HandleResult?>(null) }
-    var sent by remember { mutableStateOf(false) }
+    var result by remember(inbox) { mutableStateOf<HandleResult?>(null) }
+    var sent by remember(inbox) { mutableStateOf(false) }
+    LaunchedEffect(vm.error) {
+        if (vm.error == R.string.handle_review || vm.error == R.string.handle_changed) result = null
+    }
     val card = result
-    if (sent) {
-        Title("@" + card!!.name)
+    if (sent && card != null) {
+        Title("@" + card.name)
         Small(stringResource(R.string.handle_sent))
         Primary(R.string.first_contacts, enabled) { vm.page(Page.FIRST_CONTACTS) }
         Secondary(R.string.handle_again, enabled) {
@@ -234,7 +240,7 @@ private fun FindHandle(vm: ClientModel, enabled: Boolean) {
                 if (card.canWrite) R.string.handle_send_note else R.string.handle_send,
                 enabled && (!card.canWrite || note.isNotBlank()),
             ) {
-                val text = note.trim()
+                val text = if (card.canWrite) note.trim() else ""
                 vm.runAction({ introduce(card, text) }) {
                     sent = true
                     note = ""
@@ -261,7 +267,15 @@ private fun RequestCard(
         if (item.text.isNotBlank()) Text(item.text)
         if (item.hasInvitation)
             Primary(R.string.handle_accept, enabled && live) { act(HandleAction.REVIEW, "") }
-        if (!item.isReply) {
+        if (item.pending != null) {
+            Primary(
+                if (item.pending == ReplyStage.CLEANUP) R.string.handle_finish
+                else R.string.handle_retry,
+                enabled && live,
+            ) {
+                act(HandleAction.RETRY, "")
+            }
+        } else if (!item.isReply) {
             NoteField(text, enabled && live) { text = it }
             Primary(R.string.handle_reply, enabled && live && text.isNotBlank()) {
                 act(HandleAction.REPLY, text.trim())

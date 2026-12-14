@@ -56,7 +56,14 @@ extension HandleMode {
       do { try await action() } catch let issue as HandleIssue {
         switch issue {
         case .invalid: self.error = "handle_bad"
-        case .changed: self.error = "handle_changed"
+        case .changed:
+          found = nil
+          self.error = "handle_changed"
+        case .refused:
+          found = nil
+          self.error = "handle_review"
+        case .pending: self.error = "handle_pending"
+        case .cleanup: self.error = "handle_cleanup"
         case .unavailable: self.error = "handle_unavailable"
         case .missing: self.error = "handle_missing"
         case .conflict: self.error = "handle_conflict"
@@ -69,6 +76,7 @@ extension HandleMode {
   }
 
   private func refresh() async throws {
+    if page == .find { found = nil }
     let next = try await directory.inbox()
     if let replyingTo, !next.notes.contains(where: { $0.id == replyingTo }) {
       self.replyingTo = nil
@@ -218,7 +226,7 @@ extension HandleMode {
               ? LocalizedStringKey("handle_send_note") : LocalizedStringKey("handle_send")
           ) {
             run {
-              try await directory.send(to: card, text: text)
+              try await directory.send(to: card, text: card.mode == .public ? text : "")
               text = ""
               sent = true
             }
@@ -240,7 +248,18 @@ extension HandleMode {
           }
           Text(verbatim: item.name).font(.headline)
           if !item.text.isEmpty { Text(verbatim: item.text) }
-          if item.hasInvitation {
+          if let pending = item.pending {
+            Button(
+              pending == .cleanup
+                ? LocalizedStringKey("handle_finish") : LocalizedStringKey("handle_retry")
+            ) {
+              run {
+                try await model.answer(item, .retry)
+                try await refresh()
+                confirmation = "handle_reply_sent"
+              }
+            }.disabled(!data.live)
+          } else if item.hasInvitation {
             Button("handle_accept") {
               run {
                 let code = try await directory.invitation(item)
@@ -255,7 +274,7 @@ extension HandleMode {
               message
               Button("handle_reply") {
                 run {
-                  try await directory.send(reply: item, text: text)
+                  try await model.answer(item, .message(text))
                   replyingTo = nil
                   text = ""
                   try await refresh()
@@ -275,9 +294,7 @@ extension HandleMode {
               if item.canInvite {
                 Button("handle_invite") {
                   run {
-                    let code = DeviceAccess.code()
-                    try await model.pair(nil, creating: code)
-                    try await directory.send(reply: item, invitation: code)
+                    try await model.answer(item, .invite)
                     try await refresh()
                     dismiss()
                   }

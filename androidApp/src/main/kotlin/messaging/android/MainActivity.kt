@@ -289,10 +289,15 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
                 error = R.string.service_paused
             } catch (_: DownloadLimited) {
                 error = R.string.media_limited
+            } catch (issue: ReplyPending) {
+                error =
+                    if (issue.stage == ReplyStage.CLEANUP) R.string.handle_cleanup
+                    else R.string.handle_pending
             } catch (issue: DirectoryFailure) {
                 error =
                     when (issue.status) {
                         400 -> R.string.handle_bad
+                        403 -> R.string.handle_review
                         404 -> R.string.handle_missing
                         409 -> R.string.handle_conflict
                         412 -> R.string.handle_changed

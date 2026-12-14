@@ -6,7 +6,9 @@ internal class GroupDelivery(private val db: Account, private val messages: Mess
 
     private fun enqueue(group: Chat, recipient: String, event: Event) {
         val generation = if (group.owner) group.generations[recipient] ?: 0L else group.generation
-        contact(recipient).queue.add(event.copy(generation = generation))
+        contact(recipient)
+            .queue
+            .add(if (generation == 0L) event else event.copy(generation = generation))
     }
 
     fun distribute(group: Chat, event: Event, except: String = "") {
@@ -69,7 +71,7 @@ internal class GroupDelivery(private val db: Account, private val messages: Mess
         }
         if (group == null || !group.group || group.closed) return
         if (group.owner) fromMember(group, sender, e)
-        else if (group.host == sender.id && group.generation == e.generation) fromOwner(group, e)
+        else if (group.host == sender.id && group.generation == e.membership) fromOwner(group, e)
     }
 
     private fun invitation(previous: Chat?, sender: Contact, e: Event, hidden: Boolean) {
@@ -79,18 +81,18 @@ internal class GroupDelivery(private val db: Account, private val messages: Mess
                 (!previous.group ||
                     previous.host != sender.id ||
                     previous.me != e.author ||
-                    e.generation <= previous.generation)
+                    e.membership <= previous.generation)
         )
             return
         val last = db.departed[e.group]
-        if (last != null && (last.host != sender.id || e.generation <= last.generation)) return
+        if (last != null && (last.host != sender.id || e.membership <= last.generation)) return
 
         val group = previous ?: Chat(e.group, e.title, true).also { db.chats.add(it) }
         db.departed.remove(e.group)
         group.host = sender.id
         group.origin = sender.origin
         group.me = e.author
-        group.generation = e.generation
+        group.generation = e.membership
         group.joined = false
         group.closed = false
         group.hidden = group.hidden || hidden
@@ -100,7 +102,7 @@ internal class GroupDelivery(private val db: Account, private val messages: Mess
 
     private fun fromMember(group: Chat, sender: Contact, e: Event) {
         val member = group.members.firstOrNull { it.id == sender.id } ?: return
-        if (e.generation != (group.generations[sender.id] ?: 0L)) return
+        if (e.membership != (group.generations[sender.id] ?: 0L)) return
         when (e.type) {
             "join" ->
                 if (!member.active) {

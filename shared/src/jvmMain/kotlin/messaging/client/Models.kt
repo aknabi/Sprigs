@@ -266,8 +266,12 @@ internal data class Event(
     val replyTo: String = "",
     var file: Attachment? = null,
     val linkUntil: Long? = null,
-    val generation: Long = 0,
-)
+    val generation: Long? = null,
+) {
+    // Older frames, including ordinary direct messages, omit this field.
+    val membership
+        get() = generation ?: 0L
+}
 
 internal class TopicGrant(val scope: String, val chat: String, val topic: String, val until: Long)
 
