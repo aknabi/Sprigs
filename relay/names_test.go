@@ -350,3 +350,61 @@ func TestRelaySingleWriter(t *testing.T) {
 	}
 	next.Close()
 }
+
+func TestLocalSendCommitsOnlyOnDelivery(t *testing.T) {
+	path := t.TempDir()
+	d, err := openNames(path, "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, _ := makeNameCard(t, d, "one", "pat")
+	from, key := makeNameCard(t, d, "two", "hans")
+	if d.register(target) != 200 {
+		t.Fatal("registration")
+	}
+	n := introduction{Network: target.Network, ID: id, Kind: "request", From: d.self, Account: from.Account, To: d.self, Recipient: target.Account, Target: target.Name, Revision: 1, Sender: from.Owner, Key: from.Box, ReturnKey: from.Box, Until: d.now() + 100, Content: token()}
+	send := func(note introduction, want int) {
+		t.Helper()
+		code, _ := d.action(nil, nameRequest{Action: "send", Note: note}, from.Account)
+		if code != want {
+			t.Fatalf("send returned %d, want %d", code, want)
+		}
+	}
+	n.Proof = signName(t, key, n.message())
+	send(n, 200)
+	send(n, 200)
+	second := n
+	second.ID = "1123456789abcdef0123456789abcdef"
+	second.Proof = signName(t, key, second.message())
+	send(second, 409)
+	d, err = openNames(path, "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.inbox.Replies) != 1 || len(d.inbox.Notes) != 1 || d.inbox.Notes[n.ID] != n {
+		t.Fatal("failed send left an orphaned route or lost the first note")
+	}
+	checkStatus := func(account string, want int) {
+		t.Helper()
+		code, value := d.action(nil, nameRequest{Action: "status"}, account)
+		status := value.(map[string]any)
+		if code != 200 || len(status["notes"].([]introduction)) != want {
+			t.Fatal("incorrect recipient index")
+		}
+		if account == target.Account && *status["mine"].(*nameCard) != target {
+			t.Fatal("missing card")
+		}
+	}
+	checkStatus(target.Account, 1)
+	checkStatus(from.Account, 0)
+	d.path = filepath.Join(path, "missing")
+	if code, _ := d.action(nil, nameRequest{Action: "dismiss", ID: n.ID}, target.Account); code != 503 {
+		t.Fatal("expected storage failure")
+	}
+	checkStatus(target.Account, 1)
+	d.path = path
+	if code, _ := d.action(nil, nameRequest{Action: "dismiss", ID: n.ID}, target.Account); code != 200 {
+		t.Fatal("dismiss")
+	}
+	checkStatus(target.Account, 0)
+}

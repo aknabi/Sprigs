@@ -107,19 +107,21 @@ func (s nameSnapshot) follows(prev nameSnapshot) bool {
 }
 
 type nameDirectory struct {
-	mu         sync.Mutex
-	key        ed25519.PrivateKey
-	self, path string
-	shared     bool
-	trusted    trustChain
-	snapshot   nameSnapshot
-	inbox      introStore
-	now        func() int64
-	client     *http.Client
-	limits     map[string]int
-	window     int64
-	witness    int
-	encoded    []byte
+	mu          sync.Mutex
+	key         ed25519.PrivateKey
+	self, path  string
+	shared      bool
+	trusted     trustChain
+	snapshot    nameSnapshot
+	inbox       introStore
+	byRecipient map[string][]string
+	byAccount   map[string]string
+	now         func() int64
+	client      *http.Client
+	limits      map[string]int
+	window      int64
+	witness     int
+	encoded     []byte
 }
 
 func (d *nameDirectory) account(device string) string {
@@ -132,6 +134,16 @@ func (d *nameDirectory) live() bool {
 	b := d.snapshot.Book
 	return b.Sequence > 0 && b.Until > d.now() && b.Issued <= d.now()+60 && b.Policy == d.trusted.current().id()
 }
+func (d *nameDirectory) installSnapshot(s nameSnapshot, data []byte) {
+	d.snapshot = s
+	d.encoded = data
+	d.byAccount = make(map[string]string)
+	for name, c := range s.Book.Cards {
+		if c.Home == d.self {
+			d.byAccount[c.Account] = name
+		}
+	}
+}
 func (d *nameDirectory) save(s nameSnapshot) error {
 	data := marshal(s)
 	if len(data) > maxDirectory {
@@ -140,8 +152,7 @@ func (d *nameDirectory) save(s nameSnapshot) error {
 	if err := writeNames(filepath.Join(d.path, "snapshot.json"), s); err != nil {
 		return err
 	}
-	d.encoded = data
-	d.snapshot = s
+	d.installSnapshot(s, data)
 	d.trusted = s.Chain
 	return nil
 }
@@ -235,8 +246,7 @@ func openNames(dir, policy, keyPath, restore string) (*nameDirectory, error) {
 		} else if d.trusted.check(snapshot.Chain) != nil {
 			return nil, errTrust
 		}
-		d.snapshot = snapshot
-		d.encoded = marshal(snapshot)
+		d.installSnapshot(snapshot, marshal(snapshot))
 		if restore != "" {
 			if err = writeNames(filepath.Join(path, "snapshot.json"), snapshot); err != nil {
 				return nil, err

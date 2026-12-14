@@ -61,6 +61,14 @@ type introStore struct {
 	Deny    map[string]map[string]bool
 }
 
+// Derived indexes become visible together with the durable snapshot.
+func (d *nameDirectory) installInbox(x introStore) {
+	d.inbox = x
+	d.byRecipient = make(map[string][]string)
+	for id, n := range x.Notes {
+		d.byRecipient[n.Recipient] = append(d.byRecipient[n.Recipient], id)
+	}
+}
 func (d *nameDirectory) loadInbox() error {
 	path := filepath.Join(d.path, "requests.json")
 	err := nameFile(path, &d.inbox)
@@ -75,6 +83,7 @@ func (d *nameDirectory) loadInbox() error {
 	if x.Notes == nil || x.Replies == nil || x.Seen == nil || x.Deny == nil {
 		return errTrust
 	}
+	d.installInbox(x)
 	return nil
 }
 func (d *nameDirectory) staged() introStore {
@@ -107,7 +116,7 @@ func (d *nameDirectory) store(x introStore) int {
 	if err := writeNames(filepath.Join(d.path, "requests.json"), x); err != nil {
 		return 503
 	}
-	d.inbox = x
+	d.installInbox(x)
 	return 200
 }
 func (d *nameDirectory) allowed(n introduction) bool {
@@ -121,8 +130,17 @@ func (d *nameDirectory) receive(n introduction) int {
 	if !d.live() || n.To != d.self || !n.valid(d.trusted.current(), d.now()) || !d.allowed(n) {
 		return 403
 	}
+	return d.deliver(n, false)
+}
+
+// A local sender and receiver share one staged copy and one durable write.
+// For a remote delivery the sender must commit the route before forwarding.
+func (d *nameDirectory) deliver(n introduction, local bool) int {
 	key := n.Sender + "/" + n.ID
 	if d.inbox.Seen[key] > d.now() {
+		if local && n.Kind != "reply" && d.inbox.Replies[n.ID].Digest != hash([]byte(n.message())) {
+			return 409
+		}
 		return 200
 	}
 	if d.inbox.Deny[n.Recipient][n.Sender] || d.inbox.Deny[n.Recipient][n.Account] {
@@ -154,11 +172,16 @@ func (d *nameDirectory) receive(n introduction) int {
 	if _, exists := x.Notes[n.ID]; exists {
 		return 409
 	}
+	if local && n.Kind != "reply" {
+		if code := d.stageRoute(x, n); code != 200 {
+			return code
+		}
+	}
 	x.Notes[n.ID] = n
 	x.Seen[key] = n.Until
 	return d.store(x)
 }
-func (d *nameDirectory) prepare(n introduction, account string) int {
+func (d *nameDirectory) authorizeSend(n introduction, account string) int {
 	if n.From != d.self || n.Account != account || !n.valid(d.trusted.current(), d.now()) || !d.allowed(n) {
 		return 403
 	}
@@ -170,21 +193,34 @@ func (d *nameDirectory) prepare(n introduction, account string) int {
 		if !ok || prior.Kind == "reply" || prior.Until <= d.now() || prior.Recipient != account || prior.From != n.To || prior.Account != n.Recipient || d.snapshot.Book.Cards[prior.Target].Owner != n.Sender {
 			return 403
 		}
-		return 200
+	}
+	return 200
+}
+
+func (d *nameDirectory) prepare(n introduction, account string) int {
+	if code := d.authorizeSend(n, account); code != 200 || n.Kind == "reply" {
+		return code
 	}
 	x := d.staged()
+	if code := d.stageRoute(x, n); code != 200 {
+		return code
+	}
+	return d.store(x)
+}
+
+func (d *nameDirectory) stageRoute(x introStore, n introduction) int {
 	if len(x.Replies) >= 20000 {
 		return 429
 	}
 	route := returnRoute{
 		To: n.To, Recipient: n.Recipient, Owner: d.snapshot.Book.Cards[n.Target].Owner,
-		Account: account, Until: n.Until, Digest: hash([]byte(n.message())),
+		Account: n.Account, Until: n.Until, Digest: hash([]byte(n.message())),
 	}
 	if old, ok := x.Replies[n.ID]; ok && old != route {
 		return 409
 	}
 	x.Replies[n.ID] = route
-	return d.store(x)
+	return 200
 }
 
 type nameRequest struct {
@@ -222,16 +258,14 @@ func (d *nameDirectory) action(r *http.Request, in nameRequest, account string) 
 	switch in.Action {
 	case "status":
 		var mine *nameCard
-		for _, c := range d.snapshot.Book.Cards {
-			if c.Home == d.self && c.Account == account {
-				copy := c
-				mine = &copy
-				break
-			}
+		if name, ok := d.byAccount[account]; ok {
+			c := d.snapshot.Book.Cards[name]
+			mine = &c
 		}
 		notes := []introduction{}
-		for _, n := range d.inbox.Notes {
-			if n.Recipient == account && n.Until > d.now() {
+		now := d.now()
+		for _, id := range d.byRecipient[account] {
+			if n := d.inbox.Notes[id]; n.Until > now {
 				notes = append(notes, n)
 			}
 		}
@@ -318,17 +352,18 @@ func (d *nameDirectory) action(r *http.Request, in nameRequest, account string) 
 		return code, nil
 	case "send":
 		n := in.Note
-		code := d.prepare(n, account)
-		if code != 200 {
-			d.mu.Unlock()
-			return code, nil
-		}
 		if n.To == d.self {
-			code = d.receive(n)
-			d.mu.Unlock()
+			defer d.mu.Unlock()
+			if code := d.authorizeSend(n, account); code != 200 {
+				return code, nil
+			}
+			return d.deliver(n, true), nil
+		}
+		code := d.prepare(n, account)
+		d.mu.Unlock()
+		if code != 200 {
 			return code, nil
 		}
-		d.mu.Unlock()
 		return d.forward(r.Context(), n.To, "send", account, n), nil
 	}
 	d.mu.Unlock()
