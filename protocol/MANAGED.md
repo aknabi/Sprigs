@@ -2,6 +2,19 @@
 
 The managed Go service layers admission on the existing [pair framing](PAIR.md) and [mobile event protocol](MOBILE.md). Encrypted payloads and private keys never belong in the admission database. The relay can correlate sessions and observe sizes and timing. A signed card proves possession of a key. A first encounter still requires a trusted comparison.
 
+## Relay capabilities
+
+Managed relays answer `GET /v3/capabilities` before enrollment with JSON and `Cache-Control: no-store`. There is no authentication header, query string, enrollment nonce, device identifier, search term or provider credential. A shared directory might report the following.
+
+```json
+{"push":["unified","web"],"directory":"shared","peers":["https://community.example"],"chat":"same-relay"}
+```
+
+- `push` lists the configured providers, possibly empty. Only `apns`, `fcm`, `unified` and `web` offer device delivery. `simulated` is test-only. Capabilities are independent of device permission, registration, distributor selection, gateway health and app credentials. Inspect the authenticated [push lease](../docs/PUSH.md#wire-contract-and-failure-handling) separately.
+- `directory` can be `off`, `local`, `shared` or `stale`. Only a current shared directory returns other public origins in `peers`, sorted, excluding the current node. The server reads its signed policy locally. A membership entry records eligibility to exchange introductions. It confers no proof of liveness, recipient policy or individual identity.
+- `chat` is `same-relay`. There is no automatic forwarding of private chats. Clients display peer addresses as text and never follow a discovered origin, forward a session or search another namespace. Discovery is a report from the selected relay. Contact authorization still requires the ordinary protocol.
+- A failed check is unknown. Previous managed builds may return 400 or 404 for this path. Preserve existing message delivery and explicit legacy push settings. A paused relay must receive no checks. Upgrade the relay first.
+
 ## Credentials and ordering
 
 1. A profile holds a P-256 signing key. Each configured relay gets a separate P-256 device key. Each approved pair uses a distinct ECDH key. Keys and capabilities are stored on the endpoint. Public keys for signatures are DER SPKI, signatures are ASN.1 DER and text binary fields use unpadded base64url.

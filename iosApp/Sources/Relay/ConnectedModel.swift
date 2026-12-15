@@ -49,6 +49,10 @@ private struct AccountIndex: Codable {
   @Published private var timers = [String: (until: Date, elapsed: ContinuousClock.Instant)]()
   private(set) var cancellation: UInt64 = 0
 
+  func pushRegistered() async -> Bool {
+    guard let access else { return false }
+    return (try? await access.pushRegistered()) == true
+  }
   func registerPush(_ token: String?) async throws {
     guard let access else { throw DeviceError.unavailable }
     try await access.setPush(token)

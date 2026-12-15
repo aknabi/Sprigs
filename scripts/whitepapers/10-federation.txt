@@ -16,11 +16,11 @@ An operator leaves|Independent installations can continue|Data with no surviving
 A distributor may pin current and backup public keys for the exact Android default hostname. This requires controlled rotation and device testing. A new domain owner can obtain valid HTTPS credentials. Avoid revisiting a lost browser origin, which can serve replacement code with access to local storage.
 
 Two ways to cross services
-Participating services already forward encrypted first messages and one reply. For full conversations, start with clients that can write to two authorized mailboxes. Later, paired relays could forward ongoing traffic under explicit policy. A signed contact card could carry keys and routes without any directory.
+Check which relays share requests before joining. A lookup shows where a handle lives. Participating services forward an encrypted introduction and one reply. Private chat requires a common relay today. A future client could use two authorized mailboxes for the same conversation.
 Authorize routes in advance|Bind signed endpoints and per-service capabilities to the verified identity. Include sequence numbers and expiry. Reject a rollback or a change that lacks proof. Require policy permission at each end.
 Make repeated delivery safe|Preserve stable event IDs and deduplicate replies, moves, recalls and deletion markers. Keep encrypted file copies available on independent storage. Never reuse one service’s credentials on another.
 Prove the hard case|Lose the primary during a group update and restore from a stale backup. Test permanent loss, new installs, expired routes, conflicting identities and a company profile with no allowed alternative.
-The alpha can isolate failures. It cannot yet move an existing private chat across providers or rescue a single-route conversation automatically. A corporate policy that forbids another route should hold the message and tell the sender why.
+Android can reconnect eligible conversations manually. The alpha cannot rescue a single-route conversation automatically. A corporate policy that forbids another route should hold the message and tell the sender why.
 
 docs/CONTINUITY.md|Android pause, optional pins and resilience design
 docs/TESTING.md|Failure and recovery test record

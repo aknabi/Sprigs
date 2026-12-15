@@ -37,7 +37,7 @@ extension HandleMode {
   @State private var data: HandleInbox?
   @State private var mode = HandleMode.closed
   @State private var name = ""
-  @State private var found: HandleCard?
+  @State private var found: HandleMatch?
   @State private var text = ""
   @State private var replyingTo: String?
   @State private var blocking: HandleRequest?
@@ -96,7 +96,7 @@ extension HandleMode {
           if !data.live { Text("handle_unavailable") }
           switch page {
           case .manage: manage(data).disabled(!data.live)
-          case .find: find.disabled(!data.live)
+          case .find: find(data).disabled(!data.live)
           case .requests: requests(data)
           }
         }
@@ -197,7 +197,7 @@ extension HandleMode {
     }.disabled((try? normalizeHandle(name)) == nil || mode == data.mine?.mode)
   }
 
-  @ViewBuilder private var find: some View {
+  @ViewBuilder private func find(_ data: HandleInbox) -> some View {
     if sent {
       Text("handle_sent")
       Button("handle_again") {
@@ -214,11 +214,15 @@ extension HandleMode {
             .disabled((try? normalizeHandle(name)) == nil)
         }
       } footer: {
+        if data.shared { Text("find_shared") } else { Text("find_local") }
         Text("handle_explain")
       }
-      if let card = found {
+      if let found {
+        let card = found.card
         Section {
           Text(verbatim: "@" + card.name).font(.headline)
+          if let origin = found.homeOrigin { Text(verbatim: origin).font(.footnote) }
+          if found.sameRelay { Text("reach_same") } else { Text("reach_other") }
           if card.mode == .public { message } else { Text("handle_requests_help") }
           Text("handle_identity").font(.footnote)
           Button(
@@ -248,6 +252,7 @@ extension HandleMode {
           }
           Text(verbatim: item.name).font(.headline)
           if !item.text.isEmpty { Text(verbatim: item.text) }
+          if !item.isReply && !item.canInvite { Text("reach_other").font(.footnote) }
           if let pending = item.pending {
             Button(
               pending == .cleanup

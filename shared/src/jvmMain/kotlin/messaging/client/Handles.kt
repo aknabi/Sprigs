@@ -25,7 +25,12 @@ class HandleInbox(
     internal val scope: String = "",
 )
 
-class HandleResult internal constructor(internal val binding: Binding) {
+class HandleResult
+internal constructor(
+    internal val binding: Binding,
+    val sameRelay: Boolean,
+    val homeOrigin: String?,
+) {
     val name
         get() = binding.name
 
@@ -412,7 +417,10 @@ internal class HandleClient(
         val name = normalizedHandle(raw)
         val s = status()
         val k = keys(s)
-        val c = json.fromJson(call("lookup", mapOf("name" to name)), Binding::class.java)
+        val reply =
+            com.google.gson.JsonParser.parseString(call("lookup", mapOf("name" to name)))
+                .asJsonObject
+        val c = json.fromJson(reply, Binding::class.java)
         try {
             c.verify()
         } catch (_: Exception) {
@@ -425,7 +433,11 @@ internal class HandleClient(
         if (old != null && !consistent(old, c)) throw DirectoryFailure(412)
         k.pins[name] = c
         save()
-        return HandleResult(c)
+        val local = c.home == s.home
+        val origin =
+            if (local) relay.origin
+            else runCatching { displayOrigin(reply.get("homeOrigin").asString) }.getOrNull()
+        return HandleResult(c, local, origin)
     }
 
     fun send(result: HandleResult, text: String) {

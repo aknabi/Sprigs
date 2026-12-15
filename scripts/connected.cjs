@@ -109,6 +109,15 @@ async function closedBrowser(a,sender){
   await cdp.send('ServiceWorker.enable')
   const endpoint=randomBytes(32).toString('base64url')
   let session
+  await a.click('#settings')
+  await a.locator('.service:visible').getByText('No Web Push here.',{exact:false}).waitFor()
+  assert.equal(await button(a,'Enable Web Push').isVisible(),false)
+  await a.click('#close')
+  // Only the simulated vendor adapter advertises Web Push in this rehearsal.
+  await a.route('**/v3/capabilities',async route=>{
+    const res=await route.fetch()
+    await route.fulfill({json:{...await res.json(),push:['web']}})
+  })
   await a.route('**/v3/push',async route=>{
     const req=route.request()
     session=req.headers()['x-device']

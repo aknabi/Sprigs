@@ -209,6 +209,10 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, dest, 303)
 			return
 		}
+		if r.URL.Path == "/v3/capabilities" {
+			s.describe(w, r)
+			return
+		}
 		if r.URL.Path == "/v3/push" {
 			s.pushAPI(w, r)
 			return

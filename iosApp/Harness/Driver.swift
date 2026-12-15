@@ -117,7 +117,8 @@ struct Driver {
           try await directory.answer(item, .message("Bis später 👋"))
         case "send":
           let alex = try await directory.find("@Alex")
-          try await directory.send(to: alex, text: "Which café?")
+          guard alex.sameRelay, alex.homeOrigin == nil else { throw DeviceError.invalid }
+          try await directory.send(to: alex.card, text: "Which café?")
         case "check":
           let inbox = try await directory.inbox()
           guard let item = inbox.notes.first, item.verified, item.name == "@alex",

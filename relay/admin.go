@@ -234,7 +234,7 @@ type providerInfo struct {
 }
 
 func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
-	stats := map[string]any{"enabled": s.push != nil, "registrations": len(d.Push)}
+	stats := map[string]any{"enabled": s.push != nil, "methods": s.pushProviders(), "registrations": len(d.Push)}
 	d.Push = nil // never expose registration secrets to the console
 	if n := s.push; n != nil {
 		stats["sent"] = n.sent

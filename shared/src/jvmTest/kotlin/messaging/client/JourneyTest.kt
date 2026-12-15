@@ -164,8 +164,19 @@ class JourneyTest {
             val people = People(server)
             with(people) {
                 val (_, remote) = pair(owner, hans)
+                assertEquals(setOf(server.origin), owner.pushOrigins)
+                val before = assertNotNull(owner.relayReport(server.origin))
+                assertEquals("local", before.directory)
+                assertEquals(setOf("simulated"), before.push)
+                assertNull(before.registered)
                 assertFalse(owner.registerPush("simulated", "bad"))
                 assertTrue(owner.registerPush("simulated", encode(random(32))))
+                assertEquals("simulated", owner.relayReport(server.origin, "simulated")?.registered)
+                owner.pauseRelay(server.origin, true)
+                assertTrue(owner.pushOrigins.isEmpty())
+                owner.pauseRelay(server.origin, false)
+                assertEquals(setOf(server.origin), owner.pushOrigins)
+                assertNull(hans.relayReport(server.origin, "simulated")?.registered)
                 server.stop()
                 server.restart()
                 // Sessions expire with the process. A failed operation must not weaken
@@ -176,7 +187,11 @@ class JourneyTest {
                 hans.send(remote, MAIN, "Still connected")
                 hans.sync()
                 assertEquals(1, owner.syncForAlerts().ordinaryCount)
+                // Switching to an unsupported provider still withdraws the previous endpoint.
+                assertTrue(owner.registerPush("fcm", "not-a-token", replacing = true))
+                assertNull(owner.relayReport(server.origin, "simulated")?.registered)
                 assertTrue(owner.registerPush(null))
+                assertNull(owner.relayReport(server.origin, "simulated")?.registered)
             }
         }
     }

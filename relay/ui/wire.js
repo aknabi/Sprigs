@@ -150,8 +150,26 @@ async function device(state){
   if(Date.now()>=expires)check((await enroll(state,{mode:'resume'})).status==='active')
   return {'X-Device':grant}
 }
+export async function capabilities(){
+  const data=await (await request('/v3/capabilities','GET')).json()
+  check(data.chat==='same-relay'&&['off','local','shared','stale'].includes(data.directory))
+  check(Array.isArray(data.push)&&Array.isArray(data.peers)&&data.peers.length<=63)
+  check(data.directory==='shared'||!data.peers.length)
+  data.peers=data.peers.map(displayOrigin)
+  return data
+}
+function displayOrigin(s){
+  check(typeof s==='string'&&s.length<=512&&/^[!-~]+$/.test(s))
+  const url=new URL(s)
+  check(!url.username&&!url.password&&url.pathname==='/'&&!url.search&&!url.hash)
+  check(url.protocol==='https:'||url.protocol==='http:'&&url.hostname==='127.0.0.1')
+  return url.origin
+}
+export async function pushStatus(state){
+  return (await request('/v3/push','GET',await device(state))).json()
+}
 export async function pushKey(state){
-  const {key}=await (await request('/v3/push','GET',await device(state))).json()
+  const {key}=await pushStatus(state)
   check(key&&bin(key).length===65)
   return bin(key)
 }
@@ -388,6 +406,8 @@ export async function lookupName(state,info,name){
   const c=await names(state,{action:'lookup',name})
   check(c.network===info.network&&c.name===name&&['public','requests'].includes(c.mode)&&c.account!==info.account)
   await pinCard(state.directory,c)
+  if(c.home===info.home)c.homeOrigin=location.origin
+  else if(c.homeOrigin)c.homeOrigin=displayOrigin(c.homeOrigin)
   return c
 }
 const preface=n=>['Sprigs/introduction/v1',n.network,n.id,n.kind,n.from,n.account,n.to,n.recipient,n.target,

@@ -2,6 +2,14 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
+## Checking relay features
+
+The discovery update passed 34 JVM tests and 14 Android tests without skips. The Go, Android, Apple transport and browser checks use disposable identities and relay state. Apple views received syntax checks only. Physical devices and real push providers remain pending.
+
+- Run the Go race tests and the signed push rehearsal below. Check the anonymous report before and after registration. Confirm that registration is visible only to its own session, stale directories return no peers and forwarder secrets are absent.
+- Run the Gradle checks below. The discovery cases cover paused origins, no requests to advertised addresses, a display-only list in the Android preview, unsupported delivery, withdrawal, browser handle exchange and the Swift connected model.
+- Run `node scripts/directory.cjs` with `TEST_RELAY` pointing to the new binary. Three participating nodes and one local installation exercise a shared listing, the legacy fallback, a named destination, private approval and a cross-relay introduction with one reply. The browser only contacts its selected origin. Run `node scripts/connected.cjs` to check the Web Push opt-in, simulation and closed-tab exercise. Use `node scripts/operator.cjs` for console regressions.
+
 ## Push and temporary alerts
 
 15 December 2026 · 0.3.7 alpha · Linux. The full Gradle run passed 33 JVM and 13 Android tests without skips. Android assembled with and without Firebase. Both dependency graphs matched. Swift Crypto compiled the connected model on Linux. Native SwiftUI, AppKit, UIKit, entitlements and vendor delivery require Apple tooling.

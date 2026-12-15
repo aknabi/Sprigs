@@ -8,6 +8,7 @@ Select a person or group to resume your last draft, jump to the newest unread me
 
 ## Start here
 
+- [Check push and contact reach before joining a relay](docs/CONNECTED.md#check-a-relay-before-joining) · [Discovery API](protocol/MANAGED.md#relay-capabilities)
 - [Notifications and emergency cancellation](docs/CONNECTED.md#notifications-and-temporary-alerts) · [Provider setup and simulation](docs/PUSH.md) · [Illustrated push paper](docs/papers/push.html)
 
 - [First-user checklist and hardware roadmap](docs/MVP.md) · [Updated user guide](docs/CONNECTED.md) · [Verification](docs/TESTING.md)

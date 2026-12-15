@@ -25,11 +25,15 @@ struct DeviceProfile: Codable, Sendable {
   let origin: String
   let identity: Data
   let device: Data
+  static func validOrigin(_ origin: String) -> Bool {
+    guard let url = URLComponents(string: origin), let host = url.host, !host.isEmpty,
+      url.user == nil, url.password == nil, url.query == nil, url.fragment == nil, url.path.isEmpty,
+      (1...65535).contains(url.port ?? 443)
+    else { return false }
+    return url.scheme == "https" || (url.scheme == "http" && host == "127.0.0.1")
+  }
   init(name: String, origin: String) throws {
-    guard let url = URLComponents(string: origin), url.host != nil, url.user == nil,
-      url.password == nil, url.query == nil, url.fragment == nil, url.path.isEmpty,
-      url.scheme == "https" || (url.scheme == "http" && url.host == "127.0.0.1"),
-      !name.isEmpty, name.utf8.count <= 120, name.utf16.count <= 40,
+    guard Self.validOrigin(origin), !name.isEmpty, name.utf8.count <= 120, name.utf16.count <= 40,
       name.rangeOfCharacter(from: .controlCharacters) == nil
     else { throw DeviceError.invalid }
     self.origin = origin
@@ -161,7 +165,20 @@ actor DeviceAccess {
     guard result.status == "active" else { throw DeviceError.pending }
     return grant
   }
+  func pushRegistered() async throws -> Bool {
+    guard let data = try await RelayReport.read(profile.origin, grant: session()) else {
+      return false
+    }
+    struct Status: Decodable { let registered: String }
+    return try JSONDecoder().decode(Status.self, from: data).registered == "apns"
+  }
+
   func setPush(_ token: String?) async throws {
+    if token != nil, let info = try await RelayReport.check(profile.origin),
+      !info.push.contains("apns")
+    {
+      throw DeviceError.unavailable
+    }
     guard let url = URL(string: profile.origin + "/v3/push") else { throw DeviceError.invalid }
     var request = URLRequest(url: url, timeoutInterval: 8)
     request.httpMethod = token == nil ? "DELETE" : "POST"

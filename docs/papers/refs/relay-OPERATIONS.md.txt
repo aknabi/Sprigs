@@ -4,7 +4,7 @@ Use one process, one private data directory and synthetic users. Internet deploy
 
 ## Optional push notifications
 
-Start with push disabled. **System → Storage and delivery** shows the gateway and aggregate statistics. Endpoints are private device credentials. Keep the data directory and backups protected. The relay continues to queue mail if a hint fails. There is no public push service in this build.
+Start with push disabled. **System → Storage and delivery** shows the gateway, push options and aggregate statistics. Inspect `GET /v3/capabilities` on your public-facing relay address to see what clients can discover before joining. Keep this read-only route accessible through the reverse proxy. It only reports configured features and the other public origins in a current shared directory. You can enable push with either a local or a shared directory. Use the [user guide](../docs/CONNECTED.md#check-a-relay-before-joining) to explain which services your community can contact. Endpoints are private device credentials. Keep the data directory and backups protected. The relay continues to queue mail if a hint fails. There is no public push service in this build.
 
 For a signed rehearsal without vendor accounts, build the binary or extract the relay package. Set `TEST_RELAY` to its absolute path and run `node scripts/pilot-load.cjs --push` with Node 22 or later. This launches a separate disposable service. To add providers, follow the [gateway guide](../docs/PUSH.md). Set `SPRIGS_PUSH_CONFIG` before using the starter or pass `-push-config` directly. Keep each credential file mode 0600. Reconcile restored memberships before re-enabling delivery after a restore.
 

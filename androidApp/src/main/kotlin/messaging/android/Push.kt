@@ -44,7 +44,10 @@ class UnifiedWake : PushService() {
 internal object Push {
     var provider by mutableStateOf("")
     var ready by mutableStateOf(false)
-    private var next = mutableMapOf<Boolean, Long>()
+
+    private data class Renewal(val origins: Set<String>, val after: Long)
+
+    private val next = mutableMapOf<Boolean, Renewal>()
 
     private fun scope() = CoroutineScope(Delivery.worker)
 
@@ -109,12 +112,15 @@ internal object Push {
     // Called only on Delivery.worker. A provider failure never pauses ordinary messaging.
     fun refresh(c: Context, engine: Messenger, work: Boolean) {
         val now = SystemClock.elapsedRealtime()
-        if (now < (next[work] ?: 0)) return
         val prefs = Delivery.prefs(c)
         val field = "remove." + work
         val name = choice(c)
         if (name.isEmpty() && !prefs.getBoolean(field, false)) return
-        next[work] = now + 60000
+        // An added or resumed relay cannot inherit the previous set's hour-long delay.
+        val origins = engine.pushOrigins
+        val last = next[work]
+        if (last != null && now < last.after && origins == last.origins) return
+        next[work] = Renewal(origins, now + 60000)
         val ok =
             runCatching {
                     val target = store(c).load()?.decodeToString().orEmpty()
@@ -125,6 +131,7 @@ internal object Push {
                         !engine.registerPush(
                             if (register) name else null,
                             target.substringAfter('\n'),
+                            replacing = prefs.getBoolean(field, false),
                         )
                     )
                         return@runCatching false
@@ -132,7 +139,7 @@ internal object Push {
                     register
                 }
                 .getOrDefault(false)
-        if (ok) next[work] = now + 3600000
+        if (ok) next[work] = Renewal(origins, now + 3600000)
         if (work == prefs.getBoolean("work", false)) ready = ok
     }
 }
@@ -152,7 +159,10 @@ internal fun PushChoices() {
                 else -> stringResource(R.string.periodic)
             }
         TextButton({ show = true }) { Text(stringResource(R.string.delivery_method, label)) }
-        if (provider.isNotEmpty() && !Push.ready) Small(stringResource(R.string.push_fallback))
+        if (provider.isNotEmpty())
+            Small(
+                stringResource(if (Push.ready) R.string.feature_review else R.string.push_fallback)
+            )
         if (show)
             AlertDialog(
                 onDismissRequest = { show = false },

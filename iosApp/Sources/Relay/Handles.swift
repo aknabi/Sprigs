@@ -107,6 +107,11 @@ struct HandleRequest: Identifiable, Sendable {
   let verified, isReply, canInvite, hasInvitation: Bool
   fileprivate let proof: String
 }
+struct HandleMatch: Sendable {
+  let card: HandleCard
+  let sameRelay: Bool
+  let homeOrigin: String?
+}
 struct HandleInbox: Sendable {
   let shared, live: Bool
   let mine: HandleCard?
@@ -228,7 +233,7 @@ actor HandleDirectory {
     k.pins[name] = c
     try save(k)
   }
-  func find(_ raw: String) async throws -> HandleCard {
+  func find(_ raw: String) async throws -> HandleMatch {
     try begin()
     defer { busy = false }
     let name = try normalizeHandle(raw)
@@ -241,7 +246,11 @@ actor HandleDirectory {
       throw HandleIssue.invalid
     }
     try pin(c, k)
-    return c
+    struct Hint: Decodable { let homeOrigin: String? }
+    let hint = try? JSONDecoder().decode(Hint.self, from: bytes).homeOrigin
+    let origin = hint.flatMap { RelayReport.validDisplayOrigin($0) ? $0 : nil }
+    return HandleMatch(
+      card: c, sameRelay: c.home == s.home, homeOrigin: c.home == s.home ? nil : origin)
   }
   private func open(_ n: Introduction, _ s: DirectoryStatus) throws -> IntroBody {
     guard let k = store, n.network == s.network, n.recipient == s.account, n.to == s.home,
@@ -303,7 +312,8 @@ actor HandleDirectory {
         canInvite: body != nil && n.kind != "reply" && n.from == s.home,
         hasInvitation: body?.invitation.isEmpty == false, proof: n.proof)
     }
-    return HandleInbox(shared: s.shared, live: s.live, mine: s.mine, notes: notes, scope: s.scope)
+    return HandleInbox(
+      shared: s.shared, live: s.live, mine: s.mine, notes: notes, scope: s.scope)
   }
   func count() async throws -> Int {
     guard store?.active == true else { return 0 }

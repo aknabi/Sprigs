@@ -318,12 +318,20 @@ func (d *nameDirectory) action(r *http.Request, in nameRequest, account string) 
 			d.mu.Unlock()
 			return 429, nil
 		}
-		active := p.Nodes[c.Home] != ""
+		origin := p.Nodes[c.Home]
 		d.mu.Unlock()
-		if !ok || c.Mode == "closed" || !active {
+		if !ok || c.Mode == "closed" || origin == "" {
 			return 404, nil
 		}
-		return 200, c
+		if c.Home == d.self {
+			return 200, c
+		}
+		// This display hint is separate from the signed card. Routing uses the
+		// pinned node ID and the current policy, never a URL from a client.
+		return 200, struct {
+			nameCard
+			HomeOrigin string `json:"homeOrigin"`
+		}{c, origin}
 	case "claim":
 		c := in.Card
 		if c.Home != d.self || c.Account != account || !c.valid(p.Network) {

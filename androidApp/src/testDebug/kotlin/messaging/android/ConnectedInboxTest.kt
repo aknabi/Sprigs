@@ -152,6 +152,56 @@ class ConnectedInboxTest {
     }
 
     @Test
+    fun previewSeparatesSharedRequestsFromDevicePush() {
+        val model = ui.runOnIdle { ViewModelProvider(ui.activity)[ClientModel::class.java] }
+        ui.waitUntil(10000) { model.state != null }
+        java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { server ->
+            val origin = "http://127.0.0.1:" + server.localPort
+            val response =
+                """{"push":["simulated"],"directory":"shared","chat":"same-relay","peers":["https://community.test"]}"""
+            val request =
+                java.util.concurrent.FutureTask {
+                    server.accept().use { socket ->
+                        val input = socket.getInputStream().bufferedReader()
+                        val lines =
+                            generateSequence { input.readLine() }
+                                .takeWhile { it.isNotEmpty() }
+                                .toList()
+                        socket.getOutputStream().bufferedWriter().use {
+                            it.write(
+                                "HTTP/1.1 200 OK\r\nContent-Length: " +
+                                    response.length +
+                                    "\r\nConnection: close\r\n\r\n" +
+                                    response
+                            )
+                        }
+                        lines
+                    }
+                }
+            kotlin.concurrent.thread(isDaemon = true) { request.run() }
+            ui.runOnIdle {
+                ui.activity.setContent {
+                    MaterialTheme(colorScheme = paperColors) {
+                        Column { RelayFeatures(model, origin, false) }
+                    }
+                }
+            }
+            ui.waitUntil(8000) {
+                ui.onAllNodesWithText("See other relays").fetchSemanticsNodes().isNotEmpty()
+            }
+            val headers = request.get(1, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals("GET /v3/capabilities HTTP/1.1", headers.first())
+            assertEquals(false, headers.any { it.startsWith("X-Device:", ignoreCase = true) })
+            ui.onNodeWithText("Test relay · simulated push only").assertIsDisplayed()
+            ui.onNodeWithText("https://community.test").assertDoesNotExist()
+            ui.onNodeWithText("See other relays").performClick()
+            ui.onNodeWithText("https://community.test").assertIsDisplayed()
+            ui.onNodeWithText("Hide relay list").performClick()
+            ui.onNodeWithText("https://community.test").assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun resumingAnOldAddressRequiresExplicitConfirmation() {
         val old =
             RelayView("https://old.example.test", "Previous service", "active", "o", false, true)

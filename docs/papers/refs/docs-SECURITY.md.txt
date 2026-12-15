@@ -2,6 +2,10 @@
 
 **Release decision — sample data only.** No production use, confidential conversations, public relay deployment or claims of production security. The current work is an engineering prototype. The separate design describes intended protections.
 
+## Relay discovery
+
+Checking the selected relay discloses an ordinary network connection to that operator. The anonymous report includes provider types and current public directory peers. No member count, device registration, token, private gateway address, handle search or provider secret belongs in it. The authenticated lease check only reports the caller’s provider. Treat peer addresses and lookup display hints as untrusted text. A dishonest operator can misstate connectivity. Automatic probing could disclose membership or send credentials to other operators, so clients never visit these addresses as a result of discovery. Continue to verify identities and compare safety codes.
+
 ## Notification review · 0.3.7
 
 - **Timing and correlation.** A managed relay stores a device endpoint and can observe delivery timing. A shared endpoint can link otherwise separate services. Use periodic-only Android delivery to avoid this dependency. The gateway gets an endpoint without mailbox authority. Providers are trusted to send the requested silent hints. Protect provider credentials and limit destination hosts. Anyone with provider authority could attempt unsolicited pushes.

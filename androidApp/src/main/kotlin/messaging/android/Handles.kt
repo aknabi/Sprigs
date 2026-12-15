@@ -218,6 +218,7 @@ private fun FindHandle(vm: ClientModel, inbox: HandleInbox, enabled: Boolean) {
             name = ""
         }
     } else {
+        Small(stringResource(if (inbox.shared) R.string.find_shared else R.string.find_local))
         NameField(name, enabled) {
             name = it
             result = null
@@ -226,6 +227,13 @@ private fun FindHandle(vm: ClientModel, inbox: HandleInbox, enabled: Boolean) {
         }
         if (card == null) {
             Small(stringResource(R.string.handle_explain))
+            if (vm.error == R.string.handle_missing || !inbox.shared)
+                TextButton({
+                    vm.sponsorID = ""
+                    vm.page(Page.RELAYS)
+                }) {
+                    Text(stringResource(R.string.relays))
+                }
             val normalized = runCatching { normalizedHandle(name) }.getOrNull()
             Primary(R.string.handle_find, enabled && normalized != null) {
                 var found: HandleResult? = null
@@ -233,6 +241,8 @@ private fun FindHandle(vm: ClientModel, inbox: HandleInbox, enabled: Boolean) {
             }
         } else {
             Title("@" + card.name)
+            card.homeOrigin?.let { Small(it) }
+            Small(stringResource(if (card.sameRelay) R.string.reach_same else R.string.reach_other))
             Small(stringResource(R.string.handle_identity))
             if (card.canWrite) NoteField(note, enabled) { note = it }
             else Small(stringResource(R.string.handle_requests_help))
@@ -265,6 +275,7 @@ private fun RequestCard(
         Small(stringResource(if (item.isReply) R.string.handle_answer else R.string.handle_from))
         Title(item.name)
         if (item.text.isNotBlank()) Text(item.text)
+        if (!item.canInvite && !item.isReply) Small(stringResource(R.string.reach_other))
         if (item.hasInvitation)
             Primary(R.string.handle_accept, enabled && live) { act(HandleAction.REVIEW, "") }
         if (item.pending != null) {

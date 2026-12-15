@@ -90,6 +90,18 @@ internal fun Connect(vm: ClientModel) {
             Option(R.string.invite) { vm.connect(null) }
             Option(R.string.find_handle) { vm.page(Page.FIND_HANDLE) }
             Option(R.string.redeem) { vm.page(Page.ENTER) }
+            vm.state
+                ?.relays
+                ?.firstOrNull { it.selected }
+                ?.let { service ->
+                    Small(service.origin)
+                    TextButton({
+                        vm.sponsorID = ""
+                        vm.page(Page.RELAYS)
+                    }) {
+                        Text(stringResource(R.string.relays))
+                    }
+                }
             HorizontalDivider()
             Option(R.string.new_group) { vm.page(Page.GROUP) }
             if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

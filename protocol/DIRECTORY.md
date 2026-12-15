@@ -10,6 +10,10 @@ The connected Android and Apple clients use the same authenticated POST endpoint
 
 The Android controls live in `androidApp/src/main/kotlin/messaging/android/Handles.kt` with protocol code in `shared/src/jvmMain/kotlin/messaging/client/Handles.kt`. The Apple interface is in `iosApp/Sources/HandleScreens.swift`. The shared Swift transport is in `iosApp/Sources/Relay/Handles.swift`. The [test record](../docs/TESTING.md) separates transport checks from native UI validation.
 
+### Identifying the destination
+
+The [relay report](MANAGED.md#relay-capabilities) lists participating origins before registration. For a successful remote lookup the response also supplies a display-only `homeOrigin` derived from the signed policy for the card’s `home` node. It is an optional assertion by the connected relay outside the owner signature. Never store it as part of the signed binding or follow it as a new destination. The verified home node ID determines whether the contact is local. Local and remote results explain which action the recipient permits and when a common relay is needed. Old servers may omit the origin. A closed or missing handle reveals no extra information.
+
 ### Interrupted requests
 
 A 403 when sending to a selected handle invalidates the displayed result. It can reflect a changed revision or another refusal. A new lookup must verify the binding and show the audience again. The client never resends the draft merely because a lookup succeeds. An unexpected key or service change remains a separate verification failure.

@@ -24,6 +24,10 @@ private struct TestStore: ProfileStorage {
   func person(_ name: String) -> ConnectedModel {
     ConnectedModel { try TestStore(root.appendingPathComponent(name)) }
   }
+  guard let report = try await RelayReport.check(origin), report.directory == "local",
+    report.peers.isEmpty, !report.push.contains("apns"),
+    !DeviceProfile.validOrigin("https://relay.example@different.example")
+  else { throw DeviceError.invalid }
   let pat = person("Pat")
   var hans = person("Hans")
   let alex = person("Alex")

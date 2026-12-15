@@ -274,6 +274,11 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
     }
 
     // Only the worker touches private keys, disk or the network.
+    suspend fun report(origin: String, provider: String): RelayReport? =
+        withContext(worker) {
+            runCatching { engine.relayReport(origin, provider) }.getOrNull()
+        }
+
     fun runAction(block: Messenger.() -> Unit, done: () -> Unit = {}) {
         if (busy) return
         busy = true

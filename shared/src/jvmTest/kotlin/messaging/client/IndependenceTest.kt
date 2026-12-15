@@ -29,6 +29,7 @@ class IndependenceTest {
         restored.restoreDevice(archive.file, archive.recovery)
         for (profile in listOf(restored, Messenger(store))) {
             assertTrue(profile.view().relays.single().paused)
+            assertFailsWith<RelayPaused> { profile.relayReport("https://RELAY.example.test:443/") }
             assertFailsWith<RelayPaused> { profile.discover("https://RELAY.example.test:443/") }
             assertFailsWith<RelayPaused> { profile.enroll("https://relay.example.test.", "open") }
             assertFailsWith<RelayPaused> { profile.invite() }
@@ -40,6 +41,40 @@ class IndependenceTest {
             profile.lock()
             profile.pauseRelay(host, false)
             assertFalse(profile.view().relays.single().paused)
+        }
+    }
+
+    @Test
+    fun comparingRelayAddressesDoesNotJoinOrProbePeers() {
+        val calls = mutableListOf<String>()
+        val relay = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        var data =
+            """{"push":["web"],"chat":"same-relay","directory":"shared","peers":["https://community.test"]}"""
+        relay.createContext("/") { req ->
+            calls.add(req.requestMethod + " " + req.requestURI)
+            if (req.requestHeaders.containsKey("X-Device")) calls.add("unexpected device")
+            val payload = data.encodeToByteArray()
+            req.sendResponseHeaders(200, payload.size.toLong())
+            req.responseBody.use { it.write(payload) }
+        }
+        relay.start()
+        try {
+            val service = "http://127.0.0.1:" + relay.address.port
+            val client = Messenger(Store(), defaultRelay = "https://community.test")
+            client.profile("Birgit")
+            val report = assertNotNull(client.relayReport(service, "web"))
+            assertTrue(report.lists("https://COMMUNITY.test:443"))
+            assertFalse(report.lists("https://community.test.example"))
+            assertEquals("https://community.test", client.view().relays.single().origin)
+            assertEquals(listOf("GET /v3/capabilities"), calls)
+            data = data.replace("https://community.test", "https://community.test@evil.example")
+            assertFails { client.relayReport(service) }
+            client.setPin("204867")
+            client.unlock("204867")
+            assertFails { client.relayReport(service) }
+            assertEquals(2, calls.size)
+        } finally {
+            relay.stop(0)
         }
     }
 
@@ -85,6 +120,8 @@ class IndependenceTest {
                     .status,
             )
             val result = jo.findHandle("@ALEX")
+            assertTrue(result.sameRelay)
+            assertEquals(service.origin, result.homeOrigin)
             assertFalse(result.canWrite)
             assertFails { jo.introduce(result, "Not allowed") }
             jo.introduce(result)

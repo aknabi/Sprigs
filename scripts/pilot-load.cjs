@@ -56,6 +56,9 @@ async function run(){
     await delay(50)
   }
   if(simulate){
+    const features=async()=> (await call('/v3/capabilities')).json()
+    const before=await features()
+    assert.deepEqual(before,{push:['simulated'],directory:'local',peers:[],chat:'same-relay'})
     const a=await enroll(0),b=await enroll(1)
     const code='ABCDEFGHJKLM'
     const sender=await peer(code,a,'invite'),recipient=await peer(code,b,'join')
@@ -65,6 +68,11 @@ async function run(){
     const token=randomBytes(32).toString('base64url')
     const register=value=>push(b,'POST',JSON.stringify({provider:'simulated',token:value}),204)
     await register(token)
+    assert.deepEqual(await features(),before)
+    assert.equal((await (await push(a)).json()).registered,'')
+    const mine=await (await push(b)).json()
+    assert.equal(mine.registered,'simulated')
+    assert.ok(!JSON.stringify(mine).includes(token))
     const envelope='/v1/envelopes/'+randomBytes(16).toString('hex')
     const bytes=randomBytes(1024)
     await call(envelope,'PUT',sender.write,bytes,201)
@@ -79,6 +87,7 @@ async function run(){
     await register(randomBytes(32).toString('base64url'))
     assert.equal(await revision(b),'')
     await push(b,'DELETE',null,204)
+    assert.equal((await (await push(b)).json()).registered,'')
     await call('/v1/envelopes/'+randomBytes(16).toString('hex'),'PUT',sender.write,bytes,201)
     assert.equal((await control('admin',{action:'status'})).push.registrations,0)
     assert.equal(await revision(b),'')

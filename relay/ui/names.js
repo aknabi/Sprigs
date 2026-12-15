@@ -118,10 +118,19 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
       }
       const action=card.mode==='public'?button(labels.send,()=>compose('@'+name,labels.send,v=>submit('message',v),value==='@'+name?draft:''),'primary'):
         button(labels.request,()=>run(()=>submit('request','')),'primary')
-      sheet('@'+name,scope(data),txt(t('A name alone does not verify a person. Your display name accompanies this request.','Ein Name allein bestätigt keine Identität. Dein Anzeigename wird mitgesendet.')),action)
+      const reach=card.home===data.home?
+        t('Same relay. You can start a private chat after both approve.','Gleiches Relay. Nach beiderseitiger Zustimmung könnt ihr privat chatten.'):
+        t('Another relay. You can exchange a request and one reply. For a private chat, choose a relay you both use.','Anderes Relay. Eine Anfrage und eine Antwort sind möglich. Für private Chats wählt ein gemeinsames Relay.')
+      sheet('@'+name,...(card.homeOrigin?[el('small',card.homeOrigin)]:[]),txt(reach),txt(t('A name alone does not verify a person. Your display name accompanies this request.','Ein Name allein bestätigt keine Identität. Dein Anzeigename wird mitgesendet.')),action)
     }),'primary')
     input.onkeydown=e=>{if(e.key==='Enter')search.click()}
-    sheet(labels.find,input,search)
+    const reach=txt(location.host)
+    sheet(labels.find,input,reach,search)
+    net.capabilities().then(data=>{
+      if(data.directory==='local'||data.directory==='shared'){
+        reach.textContent+=data.peers.length?t(' · Shared directory',' · Gemeinsames Verzeichnis'):t(' · Only this relay',' · Nur dieses Relay')
+      }
+    }).catch(()=>{})
     input.focus()
     if(value&&auto)search.click()
   }
@@ -140,6 +149,8 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
     if(!modal.open)return
     const intro=txt(body.text||t('Wants to connect','Möchte Kontakt aufnehmen'))
     intro.dir='auto'
+    if(n.kind!=='reply'&&n.from!==data.home)
+      intro.append(el('small',t(' Another relay · one reply. For private chats, choose a relay you both use.',' Anderes Relay · eine Antwort. Für private Chats wählt ein gemeinsames Relay.')))
     const choices=[]
     const reply=async options=>{
       const peer=await net.answerIntro(state,await prepare(),n,save,options)

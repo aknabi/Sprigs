@@ -599,8 +599,49 @@ async function exportProfile(){
     sheet(label,el('p',t('Save the code separately. Anyone with both can act as you. Close this browser before restoring on this same site. Never run two copies.','Code getrennt aufbewahren. Wer beides hat, kann als du handeln. Browser vor der Wiederherstellung auf derselben Website schließen. Nie zwei Kopien verwenden.')),el('code',code),download)
   }catch{sheet(label,el('p',t('Finish sending and disconnect phone links before exporting.','Beende das Senden und trenne Telefonverknüpfungen vor dem Export.')))}
 }
+// Display only the relay's own report. Never follow a peer URL or send it a handle.
+function serviceSummary(profile,enable){
+  const panel=el('div','','service')
+  panel.setAttribute('role','status')
+  const delivery=el('div',t('Checking relay…','Relay wird geprüft …'))
+  panel.append(delivery)
+  net.capabilities().then(async data=>{
+    const possible=data.push.includes('web')
+    if(enable&&!profile.webPush)enable.hidden=!possible
+    const scope={
+      off:t('Handle search is off.','Namenssuche ist aus.'),
+      stale:t('Handle search is temporarily unavailable.','Namenssuche ist vorübergehend nicht verfügbar.'),
+      local:t('Requests stay on this relay.','Anfragen bleiben auf diesem Relay.'),
+      shared:t('Requests can reach listed relays.','Anfragen erreichen auch aufgeführte Relays.')
+    }
+    const shared=data.directory==='shared'&&data.peers.length>0
+    panel.append(el('div',scope[data.directory==='shared'&&!shared?'local':data.directory]))
+    if(shared){
+      const list=el('details')
+      list.append(el('summary',t('See other relays','Andere Relays anzeigen')))
+      for(const peer of data.peers)list.append(el('div',peer))
+      panel.append(list)
+    }
+    panel.append(el('div',t('Private chats require the same relay.','Private Chats brauchen dasselbe Relay.')))
+    if(!possible||!webPush.supported()||Notification.permission==='denied'){
+      delivery.textContent=!possible?t('No Web Push here. Keep this tab open.','Kein Web Push hier. Lass den Tab offen.'):
+        t('Web Push unavailable in this browser.','Web Push ist in diesem Browser nicht verfügbar.')
+    }else if(!profile?.webPush){
+      delivery.textContent=t('Web Push available · off','Web Push verfügbar · aus')
+    }else{
+      const current=await net.pushStatus(profile).catch(()=>null)
+      delivery.textContent=current?.registered==='web'?t('Web Push registered','Web Push registriert'):
+        t('Web Push unconfirmed. Keep this tab open.','Web Push unbestätigt. Lass den Tab offen.')
+    }
+  }).catch(()=>{
+    delivery.textContent=t('Could not check relay features.','Relay-Funktionen konnten nicht geprüft werden.')
+    if(enable)enable.hidden=false
+  })
+  return panel
+}
 function settings(){
-  sheet(state.name,el('p',location.host),el('p',t('This browser has its own identity. Clearing site data removes its keys and conversation history. Use test data only.','Dieser Browser hat eine eigene Identität. Das Löschen der Websitedaten entfernt Schlüssel und Verlauf. Nur Testdaten verwenden.')))
+  const address=el('p',location.host)
+  sheet(state.name,address,el('p',t('This browser has its own identity. Clearing site data removes its keys and conversation history. Use test data only.','Dieser Browser hat eine eigene Identität. Das Löschen der Websitedaten entfernt Schlüssel und Verlauf. Nur Testdaten verwenden.')))
   $('content').append(button(t('End temporary alerts','Temporäre Hinweise beenden'),()=>{timers.stop();close()}))
   $('content').append(button(handles.labels.manage,handles.manage),button(handles.labels.requests,handles.requests))
   const notifications=state.alerts?t('Turn off alerts and badges','Hinweise und Zähler ausschalten'):t('Turn on alerts and badges','Hinweise und Zähler einschalten')
@@ -616,9 +657,13 @@ function settings(){
     await act(()=>{state.alerts=enabled})
     if(enabled)notice(t('Keep this tab open. Background alerts depend on your browser.','Tab geöffnet lassen. Hintergrundhinweise hängen vom Browser ab.'))
   }))
-  if(state.alerts&&webPush.supported()){
+  let enable
+  if(state.alerts&&(webPush.supported()||state.webPush)){
     const label=state.webPush?t('Turn off Web Push','Web Push ausschalten'):t('Enable Web Push','Web Push aktivieren')
-    $('content').append(button(label,async()=>{
+    enable=el('div','','webOption')
+    enable.hidden=!state.webPush
+    $('content').append(enable)
+    enable.append(button(label,async()=>{
       try{
         if(state.webPush)await webPush.disable(state)
         else await webPush.enable(state)
@@ -627,6 +672,7 @@ function settings(){
       }catch{notice(t('Web Push unavailable. Open-tab alerts still work.','Web Push nicht verfügbar. Hinweise im offenen Tab bleiben aktiv.'))}
     }),el('small',t('Optional when closed. The service receives this browser endpoint. Some browsers may show their own background activity notice.','Optional bei geschlossenem Tab. Der Dienst erhält die Push-Adresse. Der Browser kann eigene Systemhinweise anzeigen.')))
   }
+  address.after(serviceSummary(state,enable))
   $('content').append(button(t('Export browser profile','Browserprofil exportieren'),exportProfile))
   if(navigator.storage?.persist)$('content').append(button(t('Protect against automatic cleanup','Vor automatischem Löschen schützen'),async e=>{
     e.currentTarget.disabled=true
@@ -773,6 +819,7 @@ async function start(){
     return
   }
   $('device').textContent=t('Your keys and history stay in this browser. Use sample data only.','Schlüssel und Verlauf bleiben in diesem Browser. Nur Testdaten verwenden.')
+  $('device').after(serviceSummary())
   const select=$('method')
   const methods=(service.methods||[]).filter(m=>m!=='trusted')
   if(state)methods.unshift('resume')

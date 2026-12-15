@@ -13,7 +13,7 @@ Ordinary message|Generic alert if enabled|Eligible unread count
 Muted topic|Quiet by default|No added count
 Hidden chat|Quiet by default|No added count
 Temporary exception|Generic alert during the window|No added count
-Changing relays does not require a Sprigs-owned notification service. Apple and Google credentials remain tied to their applications. After a provider outage, reopen Sprigs to check the mailbox.
+Check each relay before joining. A relay can share contact requests with other services while offering no push. The app shows compatible providers and checks this device’s registration separately. Reopen Sprigs after an outage.
 
 One hour at the station
 On Android, enable background notifications. Enter the real hidden PIN and open the contact or topic details. A topic exception is the narrower choice. A whole-chat exception includes the other topics in that hidden chat.

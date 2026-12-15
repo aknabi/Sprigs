@@ -1,0 +1,22 @@
+<resources>
+    <string name="feature_check">Checking relay…</string>
+    <string name="feature_unknown">Could not check relay features.</string>
+    <string name="feature_off">Handle search is off.</string>
+    <string name="feature_peers">See other relays</string>
+    <string name="feature_hide">Hide relay list</string>
+    <string name="feature_includes">Includes %1$s for requests.</string>
+    <string name="feature_excludes">%1$s is outside this directory.</string>
+    <string name="feature_simulated">Test relay · simulated push only</string>
+    <string name="feature_distributor">UnifiedPush available · install a distributor to use it</string>
+    <string name="feature_none">No push for this device</string>
+    <string name="feature_disabled">Push available via %1$s · notifications off</string>
+    <string name="feature_registered">Push registered on this device</string>
+    <string name="feature_unconfirmed">Push registration unconfirmed</string>
+    <string name="feature_available">Push available via %1$s</string>
+    <string name="find_local">Requests stay on this relay.</string>
+    <string name="find_shared">Requests can reach other relays in this directory.</string>
+    <string name="reach_same">Same relay. You can start a private chat after both approve.</string>
+    <string name="reach_other">Another relay. You can exchange a request and one reply. For a private chat, choose a relay you both use.</string>
+    <string name="feature_chat">Private chats require the same relay.</string>
+    <string name="feature_review">Check push for each relay under Delivery services.</string>
+</resources>

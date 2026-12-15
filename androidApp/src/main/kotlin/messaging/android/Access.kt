@@ -157,9 +157,14 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
     var info by remember { mutableStateOf<Enrollment?>(null) }
     var adding by remember { mutableStateOf(invite != null) }
     var mode by remember { mutableStateOf(if (invite != null) "trusted" else "") }
+    fun checkService(target: String) {
+        var received: Enrollment? = null
+        vm.runAction({ received = discover(target) }) { if (target == origin) info = received }
+    }
     Header(vm, stringResource(if (sponsor) R.string.sponsor else R.string.relays))
     ScrollForm {
         Small(stringResource(if (sponsor) R.string.sponsor_hint else R.string.relay_hint))
+        if (!sponsor) Small(stringResource(R.string.feature_chat))
         for (r in state.relays) {
             if (sponsor && (r.status != "active" || r.paused)) continue
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -183,22 +188,27 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                     }
                 } else {
                     if (r.selected) Small(stringResource(R.string.default_relay))
+                    if (!r.paused && r.status == "active") RelayFeatures(vm, r.origin, true)
                     if (r.paused) Small(stringResource(R.string.service_paused_short))
                     else if (!r.selected && r.status == "active")
                         TextButton({ vm.runAction({ selectRelay(r.origin) }) }) {
                             Text(stringResource(R.string.use_relay))
                         }
                     else if (r.status != "active")
-                        TextButton({
-                            origin = r.origin
-                            ticket = ""
-                            email = ""
-                            code = ""
-                            adding = true
-                            mode = ""
-                            info = null
-                            result = null
-                        }) {
+                        TextButton(
+                            {
+                                origin = r.origin
+                                ticket = ""
+                                email = ""
+                                code = ""
+                                adding = true
+                                mode = ""
+                                info = null
+                                result = null
+                                checkService(r.origin)
+                            },
+                            enabled = !vm.busy,
+                        ) {
                             Text(stringResource(R.string.check_relay))
                         }
                     DeliveryToggle(r, !vm.busy) {
@@ -228,14 +238,11 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                 }
                 if (info == null)
                     Primary(R.string.check_relay, origin.isNotBlank() && !vm.busy) {
-                        val target = origin
-                        var received: Enrollment? = null
-                        vm.runAction({ received = discover(target) }) {
-                            if (target == origin) info = received
-                        }
+                        checkService(origin)
                     }
                 info?.let { relay ->
                     Text(relay.name, style = MaterialTheme.typography.titleMedium)
+                    RelayFeatures(vm, origin, false)
                     for (method in
                         relay.methods.orEmpty() +
                             listOf("resume").filter {

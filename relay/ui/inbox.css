@@ -21,6 +21,10 @@ label input,label select{display:block;margin-top:6px}
 #first .brand{margin-bottom:46px;font-size:38px}
 #first h1{font-size:clamp(32px,5vw,41px)}
 #first p,p,small{color:var(--soft)}
+.service{border-left:3px solid var(--orange);padding:3px 12px;font-size:.92rem;overflow-wrap:anywhere;line-height:1.55}
+.service summary{cursor:pointer;color:var(--accent);font-weight:550}
+.service details div{font-size:.87rem;color:var(--soft)}
+.webOption button{display:block;width:100%}
 #first form{margin-top:30px}
 #first .primary,#content>button{width:100%}
 #app{display:grid;grid-template-columns:clamp(332px,30%,420px) minmax(0,1fr);height:100dvh}

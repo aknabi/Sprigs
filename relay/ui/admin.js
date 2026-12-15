@@ -650,6 +650,7 @@ function servicePage(){
   const delivery=box(heading(t('Storage and delivery','Speicher und Zustellung'),owner()?clean:null),
     info([[t('Queued messages','Nachrichten in Zustellung'),s.queued+' · '+bytes(s.queuedBytes)],
       [t('Push gateway','Push-Dienst'),s.push?.enabled?t('Enabled','Aktiv'):t('Off','Aus')],
+      s.push?.methods?.length>0&&[t('Push options','Push-Optionen'),s.push.methods.map(v=>({apns:'Apple',fcm:'Firebase',unified:'UnifiedPush',web:'Web Push',simulated:t('Simulation only','Nur Simulation')})[v]).join(', ')],
       s.push?.enabled&&[t('Push registrations','Push-Registrierungen'),s.push.registrations],
       s.push?.enabled&&[t('Accepted / failed / dropped','Angenommen / Fehler / verworfen'),[s.push.sent,s.push.failed,s.push.dropped].join(' / ')],
       [t('Monthly media budget','Monatliches Downloadlimit'),s.mediaTransferLimit?bytes(s.mediaTransferLimit):t('No limit','Kein Limit')],

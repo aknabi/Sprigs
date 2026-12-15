@@ -4,6 +4,12 @@
 
 Push is optional. A new relay starts with it off. A relay stores encrypted mail first. A failed provider cannot prevent submission or consume the stored envelope. To try the entire local exercise without an Apple or Google account, start below. To change the behavior on a phone, see the [user instructions](CONNECTED.md#notifications-and-temporary-alerts).
 
+## Checking a relay
+
+The app can ask the chosen relay about push before registration. Open **Delivery services** on Android, **Delivery service** on Apple or **Settings** in the browser. The [example with Hans](CONNECTED.md#check-a-relay-before-joining) also explains how to check contact reach. The two settings are independent. There is no public Sprigs gateway deployed in the alpha.
+
+An operator can compare `GET /v3/capabilities` with **System → Storage and delivery → Push options**. See the [discovery contract](../protocol/MANAGED.md#relay-capabilities). A forwarder reports its configured provider list. Check the actual gateway, app identifiers, allowed hosts, subscription and device permissions separately. APNs and Firebase credentials must match the installed app. A community operator can use an authorized gateway without receiving the app publisher’s private keys. Do not copy production credentials onto community relays.
+
 ## First rehearsal
 
 From a source checkout with Go 1.24 or newer and Node 22 or newer, run the following in the repository root.
@@ -117,7 +123,7 @@ Web Push requests use a signed VAPID assertion scoped to the endpoint origin. Th
 
 | Request | Successful response |
 | --- | --- |
-| `GET /v3/push` | 200 with the public VAPID `key`, empty if disabled. Only simulation adds a per-device opaque `revision`. |
+| `GET /v3/push` | 200 with the public VAPID `key`, empty if disabled. The `registered` field contains the calling device’s provider for an unexpired, supported registration, otherwise an empty string. Only simulation adds a per-device opaque `revision`. |
 | `POST /v3/push` with `{"provider":"fcm","token":"…"}` | 204 replaces the current device target. Other providers are `apns`, `unified`, `web` and `simulated`. |
 | `DELETE /v3/push` | 204 withdraws the target. Repeating the operation is safe. |
 

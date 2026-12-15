@@ -10,9 +10,13 @@ Use invented names and messages. The two test phones must reach the same [local 
 
 **From an iPhone** use **Phone A** and **Phone B** to switch devices. Tap an Android field, type in the bar below the screen, then tap **Insert**. Allow a few seconds. **Copy code** copies within that Android phone. To use the other phone, make a note of the 12 characters first. Use sample PINs only.
 
+### Check delivery
+
+Open **Delivery services** to check push for this device and see which relays share contact requests. [Check a relay before joining](CONNECTED.md#check-a-relay-before-joining) explains how to reach a friend on another service. An ongoing private chat requires a common relay and both approvals.
+
 ### Connect with someone
 
-1. On each phone choose a display name and tap **Create profile**. People can share a name. There is no public directory or phone number lookup.
+1. On each phone choose a display name and tap **Create profile**. People can share a name. A handle is optional. Phone numbers are never used for lookup.
 2. On A choose **Invite someone**. Share the link privately or give the other person the code. Later, use **+** for another invitation. One other installation can claim it within 15 minutes.
 3. On B choose **Enter a code**, enter the code or link and tap **Request connection**. An invitation link can also open the installed Android app. Both people can see the other's display name at this point.
 4. Compare all eight groups of the longer security code directly with the other person. Stop and decline if any differ. Each person taps **Codes match · Accept**. The conversation opens when both accept.

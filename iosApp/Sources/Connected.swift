@@ -145,6 +145,7 @@ struct AppleFiles: ProfileStorage {
   @State private var groupTitle = ""
   @State private var participants = Set<String>()
   @State private var credits = false
+  @State private var showService = false
   @State private var code = ""
   var body: some View {
     Group {
@@ -160,6 +161,8 @@ struct AppleFiles: ProfileStorage {
             TextField("Your name", text: $name).textFieldStyle(.roundedBorder)
             DisclosureGroup("Delivery service") {
               TextField("Address", text: $relay).textFieldStyle(.roundedBorder)
+              Button("feature_check_action") { showService = true }
+                .disabled(!DeviceProfile.validOrigin(relay))
             }
             if let info = model.registration {
               if info.status == "pending" {
@@ -283,6 +286,7 @@ struct AppleFiles: ProfileStorage {
             .toolbar {
               Menu {
                 NotificationMenu()
+                Button("Delivery service") { showService = true }
                 Button("my_handle") { handlePage = .manage }
                 Button("first_contacts") { handlePage = .requests }
                 if lockEnabled {
@@ -416,6 +420,9 @@ struct AppleFiles: ProfileStorage {
         }
       }
     }.tint(Color(red: 0.80, green: 0.31, blue: 0.04))
+      .sheet(isPresented: $showService) {
+        ServiceSheet(model: model, origin: model.display.isEmpty ? relay : model.serviceOrigin)
+      }
       .task(id: phase) {
         guard phase == .active else { return }
         AppleDelivery.shared.activate()
@@ -425,6 +432,78 @@ struct AppleFiles: ProfileStorage {
           do { try await Task.sleep(for: .seconds(3)) } catch { return }
         }
       }
+  }
+}
+
+@MainActor private struct ServiceSheet: View {
+  let model: ConnectedModel
+  let origin: String
+  @Environment(\.dismiss) private var dismiss
+  @State private var report: RelayReport?
+  @State private var registered = false
+  @State private var checking = true
+
+  private var pushLabel: LocalizedStringKey {
+    guard let report else { return "feature_unknown" }
+    if report.push.contains("simulated") { return "feature_simulated" }
+    if !report.push.contains("apns") { return "feature_none" }
+    if model.display.isEmpty { return "feature_apple" }
+    if !AppleDelivery.shared.enabled { return "feature_disabled" }
+    return registered ? "feature_registered" : "feature_unconfirmed"
+  }
+  var body: some View {
+    NavigationStack {
+      Form {
+        Text(verbatim: origin).font(.footnote).textSelection(.enabled)
+        if checking {
+          ProgressView("feature_check")
+        } else if let report {
+          Label(pushLabel, systemImage: "bell")
+          Section {
+            switch report.directory {
+            case "stale": Text("handle_unavailable")
+            case "off": Text("feature_off")
+            case "shared" where !report.peers.isEmpty:
+              Text("find_shared")
+              if let host = Bundle.main.object(forInfoDictionaryKey: "SprigsRelayHost") as? String,
+                !host.isEmpty, origin.lowercased() != "https://" + host.lowercased()
+              {
+                let starter = "https://" + host
+                let included = report.peers.contains { $0.lowercased() == starter.lowercased() }
+                let format =
+                  included
+                  ? String(localized: "feature_includes") : String(localized: "feature_excludes")
+                Text(verbatim: String(format: format, starter))
+              }
+              DisclosureGroup("feature_peers") {
+                ForEach(report.peers, id: \.self) { Text(verbatim: $0).font(.footnote) }
+              }
+            default: Text("find_local")
+            }
+          } footer: {
+            Text("feature_chat")
+          }
+        } else {
+          Text("feature_unknown")
+          Button("Retry") { checking = true }
+        }
+      }
+      .formStyle(.grouped)
+      .navigationTitle("Delivery service")
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+      }
+    }
+    .frame(minWidth: 300, minHeight: 360)
+    .task(id: checking) {
+      guard checking else { return }
+      report = try? await RelayReport.check(origin)
+      if report?.push.contains("apns") == true, !model.display.isEmpty, AppleDelivery.shared.enabled
+      {
+        registered = await model.pushRegistered()
+      }
+      checking = false
+    }
   }
 }
 

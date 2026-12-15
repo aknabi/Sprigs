@@ -110,7 +110,11 @@ func (s *spool) pushAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "GET" {
-		result := map[string]any{"key": n.service.PublicKey()}
+		registered := ""
+		if l := s.access.Push[id]; l.Until > now && n.service.Valid(l.Target) {
+			registered = l.Provider
+		}
+		result := map[string]any{"key": n.service.PublicKey(), "registered": registered}
 		if n.service.Supports("simulated") {
 			result["revision"] = n.simulated[id]
 		}

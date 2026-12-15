@@ -1,0 +1,22 @@
+<resources>
+    <string name="feature_check">Relay wird geprüft …</string>
+    <string name="feature_unknown">Relay-Funktionen konnten nicht geprüft werden.</string>
+    <string name="feature_off">Namenssuche ist aus.</string>
+    <string name="feature_peers">Andere Relays anzeigen</string>
+    <string name="feature_hide">Relay-Liste schließen</string>
+    <string name="feature_includes">Anfragen auch an %1$s.</string>
+    <string name="feature_excludes">%1$s ist außerhalb dieses Verzeichnisses.</string>
+    <string name="feature_simulated">Test-Relay · nur simuliertes Push</string>
+    <string name="feature_distributor">UnifiedPush verfügbar · Verteiler-App erforderlich</string>
+    <string name="feature_none">Kein Push für dieses Gerät</string>
+    <string name="feature_disabled">Push über %1$s verfügbar · Hinweise aus</string>
+    <string name="feature_registered">Push für dieses Gerät registriert</string>
+    <string name="feature_unconfirmed">Push-Registrierung unbestätigt</string>
+    <string name="feature_available">Push über %1$s verfügbar</string>
+    <string name="find_local">Anfragen bleiben auf diesem Relay.</string>
+    <string name="find_shared">Anfragen können andere Relays in diesem Verzeichnis erreichen.</string>
+    <string name="reach_same">Gleiches Relay. Nach beiderseitiger Zustimmung könnt ihr privat chatten.</string>
+    <string name="reach_other">Anderes Relay. Eine Anfrage und eine Antwort sind möglich. Für private Chats wählt ein gemeinsames Relay.</string>
+    <string name="feature_chat">Private Chats brauchen dasselbe Relay.</string>
+    <string name="feature_review">Prüfe Push für jedes Relay unter Nachrichtendienste.</string>
+</resources>

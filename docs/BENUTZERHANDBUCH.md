@@ -16,6 +16,12 @@ Verwende nur Testnamen und erfundene Nachrichten. Beide Geräte müssen denselbe
 
 Unter deinen Initialen findest du die Gerätesperre und **Verborgene Chats**. Die separate PIN hat 6 bis 12 Ziffern. Zusätzliche, andere PINs öffnen ein leeres Postfach. Es gibt keine PIN-Liste und keine Wiederherstellung. Diese Funktion steuert die Anzeige. Sie bietet keinen verlässlichen Schutz vor Zwang oder einer Untersuchung des Geräts. Verborgene Nachrichten erscheinen weder in der Suche noch in Vorschauen oder Zählern.
 
+## Einen Dienst prüfen
+
+Tippe unter deinen Initialen auf **Nachrichtendienste** und wähle für eine neue Adresse **Dienst prüfen**. Auf Apple-Geräten findest du die Prüfung beim Einrichten und den Dienst im Profilmenü. Im Browser siehst du die Angaben bei der Anmeldung und in den Einstellungen. Push kann verfügbar sein, bevor das Gerät registriert ist. Die Registrierung garantiert keine rechtzeitige Zustellung. Ohne Push prüft Android bei aktivierten Hintergrundhinweisen regelmäßig. Öffne auf Apple-Geräten die App und lass im Browser den Tab offen.
+
+Unter **Andere Relays anzeigen** siehst du, welche Dienste das Verzeichnis nennt. Eine Suche nach @hans bleibt im gewählten Verzeichnis. Prüfe die Adresse beim Treffer. Mit einem anderen Relay im selben Verzeichnis sind eine Anfrage oder eine erlaubte erste Nachricht und eine Antwort möglich. Für einen privaten Chat braucht ihr einen gemeinsamen Dienst und beide müssen zustimmen. Auf Android kannst du einen zweiten Dienst für neue Gespräche auswählen. Bestehende Chats behalten ihren Dienst.
+
 ## Benachrichtigungen und Timer
 
 Unter deinen Initialen aktivierst du **Benachrichtigungen im Hintergrund**. Android prüft das gewählte Profil regelmäßig. Je nach Installation kannst du unter **Zustellung** UnifiedPush oder Firebase auswählen. Der Dienst erhält dann eine Geräteadresse. Die Zustellung kann sich verzögern.

@@ -10,6 +10,31 @@ On Android, create a local profile with a display name. Builds can include a del
 
 On two Android devices, use **Reconnect securely** in an existing contact’s details to renew an eligible connection on the selected service. Both people must enter through that control and compare fresh safety codes. The [continuity guide](CONTINUITY.md) explains how to change services when the old one is gone, including restrictions for active groups and pending messages.
 
+## Check a relay before joining
+
+Suppose a friend runs the Makers relay and Hans uses the service that came with Sprigs. Check two things separately. Can this phone receive push from Makers? Can Makers send a request to Hans?
+
+| Where | How to check |
+| --- | --- |
+| Android | Tap your initials → **Delivery services**. An active relay shows its status. For a new one choose **Add a relay** and **Check service**. |
+| iPhone, iPad and Mac | During setup, expand **Delivery service** and choose **Check service**. Later, choose **Delivery service** in the profile menu. |
+| Browser | Check the sign-up screen or open **Settings**. The browser uses the relay hosting that inbox. |
+
+**Notifications.** Available means the relay offers a compatible option. Registered means the relay currently has a registration for this device. A provider can still delay a wake. Android can check periodically when background notifications are enabled. Without Web Push keep the inbox tab open. Without Apple push open the app to check for messages. A simulated provider can only exercise the test system.
+
+**Finding Hans.** Choose **See other relays** to check whether the directory includes his service. Sprigs compares the list locally with the starter address in configured mobile builds. This check never sends his name to the listed services. **Find by handle** searches the selected directory only. Check the address shown with the result before sending anything. A relay reports its own membership and addresses. Confirm the person separately.
+
+| What you see | What you can do |
+| --- | --- |
+| Same relay | Send what the recipient allows. If they invite you to chat, compare safety codes and both approve. |
+| Another relay in this directory | Send a request, or a first message when allowed. Hans can reply once. Agree on a common relay for an ongoing private chat. |
+| Local requests only or a different directory | Use a relay you both trust. On Android add that service and make it the default for new chats. Existing chats keep their delivery service. |
+| Could not check or temporarily unavailable | Check the address and retry later. An older relay may still deliver messages. A missing result can also mean the person has closed their inbox. |
+
+![A test lookup shows the other relay before Alex sends a message.](screens/cross-relay.png){width=3.45in}
+
+You can use a private invitation on the common relay without reserving a handle. Joining a shared directory never turns on push, opens a private inbox or approves a contact. There is no automatic forwarding through a Sprigs-operated service.
+
 ## Start with two people
 
 A profile lives on a device. You can call yourself Hans even if someone else already uses that name. No public handle, phone number or central password account is required. Signing in to an organization gives that device permission to use its delivery service. It never gives coworkers permission to send you private messages.

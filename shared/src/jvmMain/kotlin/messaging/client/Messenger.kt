@@ -73,6 +73,18 @@ class Messenger(
         commit()
     }
 
+    fun relayReport(raw: String, provider: String = ""): RelayReport? {
+        requireNormal()
+        val origin = checkedOrigin(raw)
+        val info = RelayReport.read(origin) ?: return null
+        val relay = db.relays.find { it.origin == origin && it.status == "active" }
+        if (relay == null || provider !in info.push) return info
+        val registered =
+            runCatching { readInfo(origin, relay.token(db))?.get("registered")?.asString }
+                .getOrNull()
+        return info.withRegistration(registered)
+    }
+
     fun discover(raw: String): Enrollment {
         requireNormal()
         return Relay(checkedOrigin(raw)).start()
@@ -1145,13 +1157,26 @@ class Messenger(
         }
     }
 
-    fun registerPush(provider: String?, target: String = ""): Boolean {
+    private fun pushRoutes() = db.relays.filter { !it.paused && it.status == "active" }
+
+    val pushOrigins: Set<String>
+        get() = if (access == Access.NORMAL) pushRoutes().map { it.origin }.toSet() else emptySet()
+
+    /** True when all eligible routes are synchronized. A skipped route has no push coverage. */
+    fun registerPush(provider: String?, target: String = "", replacing: Boolean = false): Boolean {
         requireNormal()
         var ok = true
-        val active = db.relays.filter { !it.paused && it.status == "active" }
+        val active = pushRoutes()
         if (provider != null && active.isEmpty()) return false
         for (r in active) {
-            if (runCatching { r.push(db, provider, target) }.isFailure) ok = false
+            val result = runCatching {
+                // Older deployments can support push without the discovery endpoint.
+                val supported =
+                    provider == null ||
+                        RelayReport.read(r.origin)?.push?.contains(provider) != false
+                if (supported) r.push(db, provider, target) else if (replacing) r.push(db, null, "")
+            }
+            if (result.isFailure) ok = false
         }
         return ok
     }
