@@ -2,13 +2,17 @@
 
 **Start with [managed relay operations](OPERATIONS.md)** for Android, Apple and the connected browser. This independent Go module supports TLS, per-device membership, multiple enrollment methods, an operator console and temporary encrypted media. Keep it private and use synthetic data. The custom protocol and single-writer snapshots need further work before production.
 
+## Docker setup wizard
+
+For a private managed installation, use the [Compose and Droplet guide](../deploy/DEPLOY.md). From a checkout run `cd deploy`, `bash sprigs start` and `bash sprigs token`. Unlock http://127.0.0.1:8791/admin. Use `bash sprigs start --https` on a fresh dedicated public host with DNS and direct TCP 443. The development images further down use a different entry point and ports.
+
 ## Android invitation mode
 
 From the repository root use `scripts/mobile-relay.sh` to build and start a private service on 127.0.0.1 port 8789. This opts into `-managed -registration open,trusted` and uses its own operator credential and data directory. It supports the [connected app protocol](../protocol/MOBILE.md). See the [Android setup](../docs/ENGINEERING.md#android) for device forwarding. Keep the service on loopback. The standalone defaults below apply without invitation mode.
 
 ## Local process for legacy protocol diagnostics
 
-From this directory with Go 1.24 or newer run
+From this directory with Go 1.26 or newer run
 
 ```sh
 go test -race ./...
@@ -28,6 +32,7 @@ bash scripts/relay-build.sh
 mkdir -p build/docker/data
 cp build/bin/relay-linux-amd64 build/docker/relay
 cp relay/Dockerfile.binary build/docker/Dockerfile
+cp relay/ui/legal/credits.txt build/docker/credits.txt
 cat /usr/share/ca-certificates/mozilla/*.crt > build/docker/ca-certificates.crt
 docker build --network=none -t local-messaging-relay:dev build/docker
 bash scripts/container-smoke.sh
@@ -49,4 +54,4 @@ For a Pi, Mac mini, GCP or DigitalOcean deployment, first meet the [security gat
 
 ## Paired client test
 
-From the repository root, run `bash scripts/relay-lab.sh demo` with Go 1.24+ and Python 3. It starts its own disposable relay on loopback, prints two secret setup strings to your local terminal and waits for Return. Stop any previous instance on port 8787 first. See [device setup](../docs/ENGINEERING.md#two-device-relay-test) and the [encrypted test format](../protocol/PAIR.md). Do not use real conversations.
+From the repository root, run `bash scripts/relay-lab.sh demo` with Go 1.26+ and Python 3. It starts its own disposable relay on loopback, prints two secret setup strings to your local terminal and waits for Return. Stop any previous instance on port 8787 first. See [device setup](../docs/ENGINEERING.md#two-device-relay-test) and the [encrypted test format](../protocol/PAIR.md). Do not use real conversations.

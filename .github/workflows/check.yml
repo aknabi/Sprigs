@@ -29,6 +29,16 @@ jobs:
         run: go vet ./... && go test -race ./... && go build -o ../build/test-relay .
       - run: bash scripts/relay-lab.sh android
       - run: npx playwright install --with-deps chromium
+      - name: Private relay deployment
+        run: |
+          python3 scripts/droplet-test.py
+          export CHROMIUM="$(node -p "require('playwright').chromium.executablePath()")"
+          mkdir -p build/compose-test/data
+          (cd relay && CGO_ENABLED=0 go build -o ../build/compose-test/relay .)
+          cp relay/ui/legal/credits.txt relay/Dockerfile.binary /etc/ssl/certs/ca-certificates.crt build/compose-test/
+          image=$(awk '$1 == "image:" {print $2}' deploy/compose.yaml)
+          docker build --network=none -f build/compose-test/Dockerfile.binary -t "$image" build/compose-test
+          bash scripts/deploy-smoke.sh
       - name: Synthetic people and client flows
         env:
           APP_URL: http://127.0.0.1:3000/

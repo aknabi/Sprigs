@@ -1,7 +1,7 @@
 // Private operator sizing exercise. Starts its own empty loopback service only.
 // 100 throwaway device keys, 50 pairs, concurrent opaque 1 KiB uploads and reads.
 const {spawn}=require('node:child_process')
-const {generateKeyPairSync,sign,randomBytes}=require('node:crypto')
+const {randomBytes}=require('node:crypto')
 const {setTimeout:delay}=require('node:timers/promises')
 const {once}=require('node:events')
 const fs=require('node:fs'),os=require('node:os'),assert=require('node:assert/strict')
@@ -20,25 +20,7 @@ async function control(route,data,status=200){
   if(route==='admin')headers.Authorization='Bearer '+secret
   return (await call('/v3/'+route,'POST',headers,JSON.stringify(data),status)).json()
 }
-async function enroll(index){
-  const {ticket}=await control('admin',{action:'invite'},201)
-  const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'})
-  const key=publicKey.export({format:'der',type:'spki'}).toString('base64url')
-  const {nonce}=await control('nonce',{})
-  const signature=sign('sha256',Buffer.from('Sprigs/access/v1/'+nonce),privateKey).toString('base64url')
-  const {session}=await control('session',{mode:'invite',ticket,key,nonce,signature,name:'Sample '+index})
-  assert.ok(session)
-  return session
-}
-async function peer(code,session,action){
-  const response=await call('/v2/'+action,'POST',{'X-Device':session,'X-Invitation':code,
-    Authorization:'Bearer '+randomBytes(32).toString('base64url')})
-  const [,mine,reader,theirs,writer]=(await response.text()).trim().split('.')
-  return {
-    read:{'X-Device':session,'X-Slot':mine,Authorization:'Bearer '+reader},
-    write:{'X-Device':session,'X-Slot':theirs,Authorization:'Bearer '+writer}
-  }
-}
+const {enroll,peer}=require('./pilot-devices.cjs')(control,call)
 async function run(){
   const socket=net.createServer()
   socket.listen(0,'127.0.0.1')

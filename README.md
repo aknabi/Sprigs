@@ -38,13 +38,15 @@ For ordinary private use, start the managed relay. On Android tap your initials,
 
 ## Run your own relay
 
-The [operator review](relay/REVIEW.md) lists fixes and remaining limitations. The [operator guide](relay/OPERATIONS.md) covers the invitation-only launcher, device approvals, suspension, recovery, company sign-in and Docker. From a source checkout with Go 1.24 or newer run `bash scripts/relay-build.sh` and then `bash scripts/start-relay.sh`. The [console](http://127.0.0.1:8791/admin) and [inbox](http://127.0.0.1:8790/ui/) use separate local ports. See the [desktop](docs/screens/relay-overview.png) and [phone](docs/screens/relay-phone.png) layouts with synthetic devices.
+**[Docker setup and DigitalOcean guide](deploy/DEPLOY.md)** · [PDF](docs/Deployment.pdf) · [See the wizard](docs/screens/deploy-domain.png). In a checkout, run `cd deploy`, then `bash sprigs start` and `bash sprigs token`. Open [the private console](http://127.0.0.1:8791/admin). The wizard starts with ten devices, invitation-only enrollment and seven days of retention. For a fresh Ubuntu 24.04 x86-64 Droplet, run `bash droplet IP` from the extracted deployment ZIP on your computer. Use your own domain and allow direct HTTPS on TCP 443. Only the optional `create` command purchases a server.
+
+The [operator review](relay/REVIEW.md) lists fixes and remaining limitations. The [operator guide](relay/OPERATIONS.md) covers the invitation-only launcher, device approvals, suspension, recovery, company sign-in and Docker. From a source checkout with Go 1.26 or newer run `bash scripts/relay-build.sh` and then `bash scripts/start-relay.sh`. The [console](http://127.0.0.1:8791/admin) and [inbox](http://127.0.0.1:8790/ui/) use separate local ports. See the [desktop](docs/screens/relay-overview.png) and [phone](docs/screens/relay-phone.png) layouts with synthetic devices.
 
 The [server usage panel](relay/OPERATIONS.md#server-usage) shows CPU, memory, free disk and estimated monthly transfers. Set a warning target under **Access & limits**. The estimate includes retries and is separate from billing and enforced download limits.
 
 ## Run the connected client
 
-Use Bash, Go 1.24 or newer and OpenSSL. Run `scripts/mobile-relay.sh` from the repository root. Open [the local inbox](http://127.0.0.1:8789/ui/) in two separate browser profiles, or connect an Android emulator with `adb reverse tcp:8789 tcp:8789`. The app creates an independent identity per browser storage profile. Use **Connect** to exchange an invitation. The [operator review](relay/REVIEW.md) lists fixes and remaining limitations. The [operator guide](relay/OPERATIONS.md) covers private services, company sign-in, Docker and revocation.
+Use Bash, Go 1.26 or newer and OpenSSL. Run `scripts/mobile-relay.sh` from the repository root. Open [the local inbox](http://127.0.0.1:8789/ui/) in two separate browser profiles, or connect an Android emulator with `adb reverse tcp:8789 tcp:8789`. The app creates an independent identity per browser storage profile. Use **Connect** to exchange an invitation. The [operator review](relay/REVIEW.md) lists fixes and remaining limitations. The [operator guide](relay/OPERATIONS.md) covers private services, company sign-in, Docker and revocation.
 
 ## Run the separate browser demo
 
@@ -72,7 +74,7 @@ scripts/apple-build.sh macos
 
 ## Try encrypted messages
 
-Start `scripts/mobile-relay.sh` from the repository root with Go 1.24+ and OpenSSL. Install the Android APK on two test devices. For each device run `adb -s SERIAL reverse tcp:8789 tcp:8789`. Follow the [quick start](docs/USER-GUIDE.md#android-quick-start). See the [development contract](protocol/MOBILE.md) and [technical guide](docs/ENGINEERING.md#android). Keep the HTTP listener on loopback.
+Start `scripts/mobile-relay.sh` from the repository root with Go 1.26+ and OpenSSL. Install the Android APK on two test devices. For each device run `adb -s SERIAL reverse tcp:8789 tcp:8789`. Follow the [quick start](docs/USER-GUIDE.md#android-quick-start). See the [development contract](protocol/MOBILE.md) and [technical guide](docs/ENGINEERING.md#android). Keep the HTTP listener on loopback.
 
 ### Separate transport diagnostics
 

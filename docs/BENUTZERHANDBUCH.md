@@ -1,5 +1,13 @@
 # Sprigs ausprobieren
 
+## Eigenes Relay einrichten
+
+Starte im Ordner **Sprigs-Deploy** mit `bash sprigs start` und zeige mit `bash sprigs token` den privaten Verwaltungsschlüssel an. Öffne [die Verwaltung](http://127.0.0.1:8791/admin) und wähle **Entsperren**. Standardmäßig sind zehn Geräte, sieben Tage Aufbewahrung, 512 MiB Dateispeicher und monatlich 50 GiB für Dateidownloads vorgesehen. Nur eingeladene Geräte können beitreten. Teile Einladungen, niemals den Verwaltungsschlüssel.
+
+Für einen neuen DigitalOcean-Server mit Ubuntu 24.04 x86-64 verwende aus dem entpackten Installationspaket `bash droplet IP` auf deinem Rechner. Ersetze IP durch die IPv4-Adresse. Prüfe den SSH-Fingerabdruck und öffne die Verwaltung über den privaten Tunnel. Leite die eigene Domain direkt auf den Server und öffne TCP 443. Prüfe vor **Relay starten** die Adresse, Dateilimits und Dienste. Diese Einstellungen sind anschließend fest. Mit `bash droplet connect IP` öffnest du den Tunnel erneut.
+
+Sichere auf dem Server in `/opt/sprigs` mit `bash sprigs backup` die Daten. Bewahre Archiv und Schlüssel getrennt außerhalb des Servers auf. Die [Anleitung auf Englisch](../deploy/DEPLOY.md) beschreibt Voraussetzungen, Wiederherstellung und Updates. Verwende nur Testdaten.
+
 ## Serverauslastung prüfen
 
 In der Relay-Verwaltung findest du unter **Übersicht** oder **System** die **Serverauslastung**. Öffne **Nutzungsdetails**, um CPU, RAM, freien Speicher und den geschätzten Datenversand des laufenden UTC-Monats zu prüfen. Host- und Gruppenwerte können weitere Prozesse einschließen.

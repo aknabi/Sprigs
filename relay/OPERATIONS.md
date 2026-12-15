@@ -2,6 +2,14 @@
 
 Use one process, one private data directory and synthetic users. Internet deployment, public enrollment and real company directory integration need a separate review. An operator can revoke delivery, observe metadata or withhold messages. An operator deploying the web client also controls its executable code. Keep access to the management interface on a restricted network.
 
+## Docker and DigitalOcean
+
+For a new installation, use the [illustrated deployment guide](../deploy/DEPLOY.md). In the deployment folder run `bash sprigs start` locally or use `bash droplet IP` from the deployment ZIP for a fresh Ubuntu 24.04 x86-64 server. Unlock the [private console](http://127.0.0.1:8791/admin) with the operator token. The Droplet helper opens an SSH tunnel. Use `bash droplet connect IP` to reconnect later. Check public HTTPS separately before issuing tickets.
+
+The wizard starts with ten devices, one-use invitations, seven days of retention, 512 MiB of file storage and 50 GiB of monthly file downloads. Federation and push start off. Configure optional services before finishing setup. Docker uses a dedicated project and volume. Run `bash sprigs backup` on the host. Secure the resulting archive and key separately off-host. Review the guide before enabling scheduled backups, restoring, upgrading or resizing.
+
+The remaining launcher, flags and manual backup examples describe the standalone service. Do not mix those commands with the wizard’s volume.
+
 ## Optional push notifications
 
 Start with push disabled. **System → Storage and delivery** shows the gateway, push options and aggregate statistics. Inspect `GET /v3/capabilities` on your public-facing relay address to see what clients can discover before joining. Keep this read-only route accessible through the reverse proxy. It only reports configured features and the other public origins in a current shared directory. You can enable push with either a local or a shared directory. Use the [user guide](../docs/CONNECTED.md#check-a-relay-before-joining) to explain which services your community can contact. Endpoints are private device credentials. Keep the data directory and backups protected. The relay continues to queue mail if a hint fails. There is no public push service in this build.
@@ -16,7 +24,7 @@ For a signed rehearsal without vendor accounts, build the binary or extract the 
 bash start-relay.sh
 ```
 
-**From a source checkout**, install Go 1.24 or newer. In the repository root run
+**From a source checkout**, install Go 1.26 or newer. In the repository root run
 
 ```sh
 bash scripts/relay-build.sh
@@ -246,7 +254,7 @@ Stop the writer before creation. The tool takes the relay lock, excludes the loc
 2. Restore to a new private directory on one host. Use the same operator secret. Changing it affects the relay’s ability to reissue pairing capabilities. Never run two writers against the same directory.
 3. Start with the same options. Check the relay name, enabled methods, device and invitation lists, queue totals and recent events before allowing traffic. An old backup can undo revocations or revive redeemed tickets. Revoke lost devices and cancel outstanding invitations again as needed. Clients must authenticate again after restart.
 
-Default limits are 100 devices, 32 connections per device, 256 records per mailbox and 168 hours of retention. Pending and suspended devices count toward capacity. Each connection uses two mailboxes. Retry markers share space with queued messages. Attachments have an 8 MiB limit each and 512 MiB total. The console reports application usage. Monitor free disk on the host as well. A shorter retention setting affects new envelopes and **all** stored attachments. Old envelopes keep their original expiry.
+The standalone defaults are 100 devices, 32 connections per device, 256 records per mailbox and 168 hours of retention. Pending and suspended devices count toward capacity. Each connection uses two mailboxes. Retry markers share space with queued messages. Attachments have an 8 MiB limit each and 512 MiB total by default. Docker setup allows 128 MiB to 64 GiB of file storage. The console reports application usage. Monitor free disk on the host as well. A shorter retention setting affects new envelopes and **all** stored attachments. Old envelopes keep their original expiry.
 
 | Symptom | What to check |
 | --- | --- |

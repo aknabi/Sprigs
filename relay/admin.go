@@ -330,6 +330,7 @@ func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
 		}
 	}
 	d.Pauses = nil
+	d.Installation = nil
 	return map[string]any{
 		"snapshotUsed": snapshotUsed, "snapshotLimit": snapshotLimit,
 		"declined": s.publicIngress.declined.Load(), "peers": peers, "peerRevision": revision,
@@ -337,7 +338,7 @@ func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
 		"push": stats, "publicURL": s.publicURL, "registry": d, "options": options, "providers": providers, "version": d.Policy.fingerprint(),
 		"slots": len(s.slots), "capacity": s.capacity(), "unclaimed": unclaimed, "connections": connections,
 		"forwarding": forwarding, "queued": queued, "queuedBytes": queuedBytes, "expired": expired, "full": full,
-		"mediaTransferred": used, "mediaTransferLimit": limit, "media": media.mediaTotals, "mediaLimit": mediaCapacity, "storageError": err != nil || s.cleanupFailed,
+		"mediaTransferred": used, "mediaTransferLimit": limit, "media": media.mediaTotals, "mediaLimit": s.mediaCapacity(), "storageError": err != nil || s.cleanupFailed,
 		"tls": tls || s.tlsEnabled, "sessions": len(sessions), "now": now, "started": a.started,
 		"mailError": a.mailFailed, "isolated": s.separateAdmin,
 	}

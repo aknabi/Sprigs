@@ -15,6 +15,20 @@ Managed relays answer `GET /v3/capabilities` before enrollment with JSON and `Ca
 - `chat` is `same-relay` by default. A live shared directory with the signed opt-in reports `federated` for [private messaging between homes](FEDERATION.md). A stale report describes the lack of new pairings. Existing routes may continue under a valid delegation. Clients display peer addresses as text and never follow a discovered origin, forward a session or search another namespace. Discovery is a report from the selected relay. Contact authorization still requires the ordinary protocol.
 - A failed check is unknown. Previous managed builds may return 400 or 404 for this path. Preserve existing message delivery and explicit legacy push settings. A paused relay must receive no checks. Upgrade the relay first.
 
+## Docker bootstrap
+
+The dedicated Docker entry point starts a private control listener on container port 8791. Publish it only on host loopback. A same-origin browser can connect over an SSH tunnel. The public delivery process opens its socket only after an operator has saved the initial policy. A 32-byte random owner token resides in the persistent volume. Protect access to Docker as equivalent to access to the owner key.
+
+Before activation, `POST /v3/admin` requires one bearer header, a JSON body up to 8 KiB and no query. The `status` action returns a `setup` object with boolean `https`, `network` and `push` options. The latter two indicate that files exist. The server validates selected files before saving. An example first request for a local test follows.
+
+```json
+{"action":"initialize","settings":{"name":"Friends","domain":"","terms":false,"access":"invite","devices":10,"hours":168,"mediaMiB":512,"downloadsMiB":51200,"transferGiB":0,"network":false,"snapshotsMiB":0,"push":false}}
+```
+
+The only initial admission choices are `invite` and `manual`. Retention is 1–30 whole days. HTTPS mode requires a DNS name and explicit certificate consent. The policy, immutable installation choices and owner digest are committed in one registry write. Success returns 201. Competing initializations during startup receive 409. Ordinary admin actions replace bootstrap after activation. Status omits the private installation record. Missing or mismatched credentials, installation mode or selected service files stop startup. The loopback probe `GET /ready` returns 200 during setup and 204 once listening. It does not check public DNS, issuance or external availability.
+
+HTTPS uses one allowed SNI name and authority, Go autocert with TLS-ALPN-01, TLS 1.2 or newer and persistent certificate state. No plaintext port is required. Public delivery excludes all operator routes. See [deployment and restore](../deploy/DEPLOY.md).
+
 ## Operator usage statistics
 
 Authenticated `POST /v3/admin` with `action=status` includes the following optional fields. They are absent from public capabilities. No separate monitoring port or token is needed.

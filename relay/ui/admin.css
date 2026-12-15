@@ -230,3 +230,33 @@ dialog .sectionHead{margin-bottom:18px}
 @container(max-width:310px){
   .usageGrid{grid-template-columns:minmax(0,1fr)}
 }
+
+#setup{max-width:1000px;margin:auto;padding:0 var(--gutter) 50px}
+.setupHead{display:flex;align-items:center;justify-content:space-between;padding:27px 0;border-bottom:1px solid var(--line)}
+.setupLayout{margin-top:clamp(34px,8vh,92px);display:grid;grid-template-columns:205px minmax(0,1fr);gap:clamp(22px,5vw,68px)}
+.setupSteps{padding:18px 0;list-style:none;margin:0;display:grid;align-content:start;gap:24px}
+.setupSteps li{font-weight:550;color:var(--muted);display:flex;align-items:center;gap:13px}
+.setupSteps span{display:grid;place-items:center;width:34px;height:34px;background:var(--rail);border-radius:50%;font-weight:650;font-size:15px}
+.setupSteps [aria-current]{color:var(--ink);font-weight:700}
+.setupSteps [aria-current] span{background:var(--orange);color:#2c1609}
+.setupSteps .done span{background:var(--mint);color:var(--green)}
+.setupForm{padding:clamp(22px,4vw,42px);display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+.setupForm h1{font-size:clamp(33px,4vw,44px)}
+.setupForm .eyebrow{color:var(--rust)}
+.setupForm .buttons{padding-top:18px;border-top:1px solid var(--line)}
+.setupForm .outline{margin-right:auto}
+.setupForm button{min-width:110px}
+.setupForm dl{row-gap:14px}
+.setupForm .check{font-size:14px}
+.setupForm a{color:var(--rust)}
+.setupExtra[open] summary{margin-bottom:15px}
+.setupPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:end}
+@media(max-width:740px){
+ .setupHead{padding:16px 0}
+ .setupLayout{grid-template-columns:minmax(0,1fr);margin-top:22px;gap:22px}
+ .setupSteps{grid-template-columns:repeat(3,minmax(0,1fr));padding:0;gap:6px}
+ .setupSteps li{flex-direction:column;gap:6px;text-align:center;font-size:13px}
+ .setupForm{padding:19px;gap:17px}
+ .setupPair{gap:10px;font-size:14px}
+ .setupForm button{min-width:0}
+}

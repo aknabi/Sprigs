@@ -1,0 +1,7 @@
+# This mode binds only the HTTPS inbox publicly. Keep setup on host loopback.
+services:
+  relay:
+    command: ["-container", "https"]
+    ports: !override
+      - "127.0.0.1:${SPRIGS_ADMIN_PORT:-8791}:8791"
+      - "${SPRIGS_HTTPS_BIND:-443}:8443"

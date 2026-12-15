@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Upload only deployment files. The operator secret is generated on the server.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+usage(){
+    cat <<'HELP'
+Use a fresh Ubuntu 24.04 x86-64 Droplet and an SSH key.
+  bash droplet IP                  install and open the private SSH tunnel
+  bash droplet connect IP          reconnect to the console
+  bash droplet prepare IP          stage a replacement host for an offline restore
+  bash droplet create NAME REGION SSH_KEY_ID
+                                   optionally create a paid 1 GiB Droplet with doctl
+See DEPLOY.md before creating a server. Only the create command can purchase a server.
+HELP
+}
+valid_ip(){
+    local octet
+    [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
+    for octet in ${1//./ }; do ((10#$octet < 256)) || return 1; done
+}
+package_check(){
+    for file in sprigs compose.yaml compose.https.yaml relay.tar.gz relay.sha256 install-ubuntu.sh backup.py relay-backup.py schedule-backups cloud-init.yaml; do
+        [[ -s $file ]] || { echo "Missing $file. Use the deployment ZIP or run bash scripts/deploy-package.sh in the repository." >&2; exit 1; }
+    done
+    if command -v sha256sum >/dev/null; then sha256sum -c relay.sha256
+    else shasum -a 256 -c relay.sha256; fi
+}
+operation=install
+case ${1:-} in
+  -h|--help|'') usage;exit 0;;
+  connect) [[ $# == 2 ]] || { usage;exit 2; };ip=$2; connect=true;;
+  prepare) [[ $# == 2 ]] || { usage;exit 2; };ip=$2; connect=false; operation=prepare;;
+  create)
+    [[ $# == 4 && $2 =~ ^[a-z][a-z0-9-]{0,61}$ && $3 =~ ^[a-z0-9]+$ && $4 =~ ^[0-9]+$ ]] || { usage; exit 2; }
+    package_check
+    command -v doctl >/dev/null || { echo "Install doctl and configure it for your account first." >&2;exit 1; }
+    echo "This creates one billable DigitalOcean s-1vcpu-1gb server named $2 in $3."
+    echo "Check current pricing first. Charges continue until you destroy the server."
+    read -r -p "Type CREATE to continue: " answer
+    [[ $answer == CREATE ]] || exit 1
+    ip=$(doctl compute droplet create "$2" --region "$3" --image ubuntu-24-04-x64 --size s-1vcpu-1gb \
+      --ssh-keys "$4" --user-data-file cloud-init.yaml --wait --format PublicIPv4 --no-header)
+    echo "Created $2 at $ip. If SSH is not ready yet, retry with bash droplet $ip"
+    connect=false;;
+  *) [[ $# == 1 ]] || { usage; exit 2; };ip=$1;connect=false;;
+esac
+valid_ip "$ip" || { echo "Expected a Droplet IPv4 address." >&2;exit 2; }
+host="root@$ip"
+if ! $connect; then
+    if [[ $1 != create ]]; then package_check; fi
+    if [[ $operation == install ]]; then
+        echo "Point a DNS A record for your relay to $ip. Allow TCP 443, and SSH from your own address."
+    else
+        echo "Keep the replacement server isolated until you verify the restore."
+    fi
+    echo "Verify the SSH host key in your Droplet console when connecting for the first time."
+    ssh -o ConnectionAttempts=15 -o ConnectTimeout=5 "$host" 'set -eu
+        . /etc/os-release
+        test "$ID" = ubuntu && test "$VERSION_ID" = 24.04 && test "$(uname -m)" = x86_64 || { echo "Use Ubuntu 24.04 x86-64" >&2; exit 1; }
+        if command -v cloud-init >/dev/null; then cloud-init status --wait; fi
+        if test -e /opt/sprigs; then
+            test -f /opt/sprigs/.sprigs-deployment || { echo "Existing folder. Verify /opt/sprigs before installation." >&2;exit 1; }
+        else
+            mkdir -m 700 /opt/sprigs
+            touch /opt/sprigs/.sprigs-deployment
+        fi'
+    COPYFILE_DISABLE=1 tar -cf - sprigs compose.yaml compose.https.yaml relay.tar.gz relay.sha256 \
+      install-ubuntu.sh backup.py relay-backup.py schedule-backups | ssh "$host" \
+      "set -eu; cd /opt/sprigs; tar --no-same-owner -xf -; bash install-ubuntu.sh $operation"
+    if [[ $operation == prepare ]]; then
+        echo "Image ready. Follow DEPLOY.md to restore in /opt/sprigs before starting."
+        exit 0
+    fi
+fi
+echo "Open http://127.0.0.1:8791/admin on this computer. Close the tunnel with Ctrl+C."
+echo "Read the operator token below in private and save it in a password manager."
+exec ssh -t -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -L 127.0.0.1:8791:127.0.0.1:8791 \
+  "$host" 'cd /opt/sprigs && bash sprigs token && exec sleep infinity'

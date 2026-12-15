@@ -18,7 +18,7 @@ A wake asks the device to check for mail. The device applies its local visibilit
 
 ## First rehearsal
 
-From a source checkout with Go 1.24 or newer and Node 22 or newer, run the following in the repository root.
+From a source checkout with Go 1.26 or newer and Node 22 or newer, run the following in the repository root.
 
 ```sh
 mkdir -p build

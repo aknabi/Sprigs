@@ -38,6 +38,8 @@ const issues = {
   noVerification:t('Enable email or an identity provider before restricting invitations by email.','Aktiviere zuerst E-Mail oder einen Identitätsanbieter.'),
   invalidEmail:t('Check the email address.','Prüfe die E-Mail-Adresse.'),
   invalidLabel:t('Use a shorter plain-text label.','Wähle einen kürzeren Namen.'),
+  networkConfig:t('Check the signed network, expiry, node key and domain.','Prüfe das signierte Netzwerk, Ablaufdatum, den Knotenschlüssel und die Domain.'),
+  pushConfig:t('Check push.json and its credential files on the server.','Prüfe push.json und die Zugangsdaten auf dem Server.'),
   invalidPolicy:t('Check the relay name, limits and selected methods.','Prüfe den Namen, die Limits und die Zugangswege.'),
   invalidInvite:t('Check the invitation label and lifetime.','Prüfe den Namen und die Gültigkeitsdauer.'),
   deviceLimit:t('The device limit is full. Review pending devices or increase the limit before inviting anyone.','Gerätelimit erreicht. Prüfe offene Anfragen oder erhöhe das Limit vor der nächsten Einladung.'),
@@ -170,6 +172,8 @@ function lock(reason=''){
   close()
   menu(false)
   for(const id of ['body','actions','nav','notice','title','modalHeading','health'])$(id).replaceChildren()
+  $('setup').replaceChildren()
+  $('setup').hidden=true
   panel.hidden=true;gate.hidden=false
   $('secret').value=''
   $('health').title=''
@@ -219,7 +223,15 @@ async function run(action='status',data={},success,auto=false){
     }
     const result=await request('status',{},controller.signal)
     if(serial!==epoch)return
+    if(result.setup){
+      gate.hidden=true
+      startSetup(result.setup)
+      return
+    }
     if(!result.registry)throw Error('offline')
+    $('setup').hidden=true
+    $('setup').replaceChildren()
+    if(location.search==='?setup')history.replaceState(null,'',location.pathname)
     const warmingUp=!snapshot&&result.resources?.cpuScope&&result.resources.cpuPercent==null
     snapshot=result
     if(warmingUp)setTimeout(()=>{if(serial===epoch)refreshUsage()},5200)
@@ -808,16 +820,20 @@ function servicePage(){
   if(s.peers?.length)$('body').append(federationPanel(s))
   $('body').append(div('split',diagnostics,capacity()),delivery,
     box(el('h2','',t('Backup and recovery','Sicherung und Wiederherstellung')),
-      para(t('Stop the relay, then back up the entire private data directory and operator token separately. Restore them together to one host before restarting. Never run two writers against the same directory.','Stoppe das Relay. Sichere Datenverzeichnis und Verwaltungsschlüssel getrennt. Stelle beides gemeinsam auf einem Host wieder her. Nur ein Prozess darf das Verzeichnis nutzen.'))))
+      para(t('For Docker, run bash sprigs backup in the deployment folder and secure backup.key separately. For other installations, stop the relay, then back up the entire private data directory and operator token separately. Restore them together to one host before restarting. Never run two writers against the same directory.','Für Docker nutze bash sprigs backup im Installationsordner und verwahre backup.key separat. Sonst stoppe das Relay. Sichere Datenverzeichnis und Verwaltungsschlüssel getrennt. Stelle beides gemeinsam auf einem Host wieder her. Nur ein Prozess darf das Verzeichnis nutzen.'))))
 }
 
 $('context').textContent=t('Relay administration','Relay-Verwaltung')
 $('nav').setAttribute('aria-label',$('context').textContent)
-$('welcome').textContent=t('Manage this relay','Relay verwalten')
+$('welcome').textContent=location.search==='?setup'?t('Set up your relay','Relay einrichten'):t('Manage this relay','Relay verwalten')
 $('keyLabel').textContent=t('Operator token','Verwaltungsschlüssel')
 $('unlock').textContent=t('Unlock','Entsperren')
 $('helpTitle').textContent=t('Where is my token?','Wo finde ich den Schlüssel?')
-$('helpText').textContent=t('Use your individual token when named operators are enabled. Otherwise use the private -operator-file or RELAY_ADMIN token. A device invitation cannot unlock this console.','Verwende deinen persönlichen Schlüssel oder bei Einzelverwaltung die private Datei aus -operator-file oder den Wert RELAY_ADMIN auf dem Server. Ein Einladungscode gibt keinen Zugriff.')
+$('helpText').textContent=t('In Docker, run bash sprigs token in the deployment folder. Use your individual token when named operators are enabled. Otherwise use the private -operator-file or RELAY_ADMIN token. A device invitation cannot unlock this console.','Für Docker verwende bash sprigs token im Installationsordner. Verwende deinen persönlichen Schlüssel oder bei Einzelverwaltung die private Datei aus -operator-file oder den Wert RELAY_ADMIN auf dem Server. Ein Einladungscode gibt keinen Zugriff.')
+if(location.search==='?setup'){
+  $('helpText').textContent=t('In the deployment folder, run bash sprigs token on the server. Keep this key private. You will need it again to manage the relay.',
+    'Führe auf dem Server im Installationsordner bash sprigs token aus. Bewahre diesen Schlüssel für die spätere Verwaltung sicher auf.')
+}
 $('destination').textContent=location.host
 $('host').append(icon('service'),location.host)
 $('idleText').textContent=t('Locks after 10 minutes of inactivity','Sperre nach 10 Minuten Inaktivität')

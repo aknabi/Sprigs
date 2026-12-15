@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -449,6 +450,10 @@ func lockRelay(path string) (*os.File, error) {
 }
 
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "operator-token" || os.Args[1] == "probe") {
+		containerCommand(os.Args[1])
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "push" {
 		flags := flag.NewFlagSet("push", flag.ExitOnError)
 		config := flags.String("config", "", "private gateway configuration")
@@ -468,6 +473,7 @@ func main() {
 	namePolicy := flag.String("directory", "", "signed public directory policy (default local to this service)")
 	nameSecret := flag.String("directory-key", "", "private directory node key")
 	nameRestore := flag.String("directory-import", "", "restore a signed directory snapshot into a new installation")
+	mode := flag.String("container", "", "Compose deployment inside Docker only (local or https)")
 	addr := flag.String("listen", "127.0.0.1:8787", "HTTP address, local development only")
 	dir := flag.String("data", "data", "exclusive spool directory")
 	invites := flag.Bool("invites", false, "enable local mobile invitation service")
@@ -484,6 +490,15 @@ func main() {
 	adminAddr := flag.String("admin-listen", "", "move management to a separate 127.0.0.1:port listener")
 	pushConfig := flag.String("push-config", "", "optional private wake provider configuration")
 	flag.Parse()
+	if *mode != "" {
+		if (*mode != "local" && *mode != "https") || !present("/.dockerenv") || flag.NFlag() != 1 || flag.NArg() != 0 {
+			log.Fatal("use -container local or -container https only through the dedicated Docker entry point")
+		}
+		*managed = true
+		*dir = "/data"
+		*addr = ":8790"
+		*operatorFile = containerOperator
+	}
 	if !*managed && *pushConfig != "" {
 		log.Fatal("-push-config requires -managed")
 	}
@@ -505,7 +520,7 @@ func main() {
 	if *operatorFile != "" && !*managed {
 		log.Fatal("-operator-file requires -managed")
 	}
-	if (*managed || *invites) && !strings.HasPrefix(*addr, "127.0.0.1:") && (!*managed || *cert == "" || *key == "") {
+	if *mode == "" && (*managed || *invites) && !strings.HasPrefix(*addr, "127.0.0.1:") && (!*managed || *cert == "" || *key == "") {
 		log.Fatal("remote enrollment requires managed mode and TLS")
 	}
 	storageLock, err := lockRelay(*dir)
@@ -525,6 +540,29 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	var gate *setupGate
+	var domain string
+	if *mode != "" {
+		config, setup, err := s.containerSetup(*dir, *mode == "https")
+		if err != nil {
+			log.Fatal(err)
+		}
+		gate = setup
+		domain = config.Domain
+		*monthlyMedia = config.DownloadsMiB
+		*monthlySnapshot = config.SnapshotsMiB
+		if config.Push {
+			*pushConfig = deployPush
+		}
+		if config.Network {
+			*namePolicy = deployNetwork
+			*nameSecret = deployKey
+		}
+		if domain != "" {
+			*addr = ":8443"
+			*publicURL = "https://" + domain
+		}
+	}
 	s.invites = *invites
 	if *monthlyMedia != 0 && !*managed {
 		log.Fatal("-monthly-media-mib requires -managed")
@@ -534,8 +572,8 @@ func main() {
 		log.Fatal(err)
 	}
 	s.publicURL = *publicURL
-	s.separateAdmin = *adminAddr != ""
-	s.tlsEnabled = *cert != "" && *key != ""
+	s.separateAdmin = *adminAddr != "" || gate != nil
+	s.tlsEnabled = domain != "" || *cert != "" && *key != ""
 	if *managed {
 		s.names, err = openNames(*dir, *namePolicy, *nameSecret, *nameRestore)
 		if err != nil {
@@ -565,7 +603,7 @@ func main() {
 	if s.names != nil && s.names.shared {
 		s.startFederation(context.Background())
 	}
-	if s.separateAdmin {
+	if s.separateAdmin && gate == nil {
 		go func() {
 			server := http.Server{Addr: *adminAddr, Handler: s.privateIngress.wrap(http.HandlerFunc(s.managementOnly), true), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 			log.Fatal(server.ListenAndServe())
@@ -583,8 +621,18 @@ func main() {
 		server.Handler = s.traffic.public(server.Handler)
 	}
 	server.ReadHeaderTimeout = 5 * time.Second
-	fmt.Println("development relay", *addr)
-	if *managed {
+	if gate != nil {
+		if domain != "" {
+			server.TLSConfig = deploymentTLS(*dir, domain)
+			server.Handler = deploymentOrigin(domain, server.Handler)
+		} else {
+			server.Handler = localControl(server.Handler)
+		}
+		fmt.Println("Relay configured. Open the private console on port 8791.")
+	} else {
+		fmt.Println("development relay", *addr)
+	}
+	if *managed && gate == nil {
 		prefix := "http://"
 		if s.tlsEnabled {
 			prefix = "https://"
@@ -596,10 +644,17 @@ func main() {
 		}
 	}
 	listen := func() error {
-		if *cert != "" || *key != "" {
-			return server.ListenAndServeTLS(*cert, *key)
+		listener, err := net.Listen("tcp", server.Addr)
+		if err != nil {
+			return err
 		}
-		return server.ListenAndServe()
+		if gate != nil {
+			gate.ready.Store(true)
+		}
+		if domain != "" || *cert != "" || *key != "" {
+			return server.ServeTLS(listener, *cert, *key)
+		}
+		return server.Serve(listener)
 	}
 	if !*managed {
 		log.Fatal(listen())

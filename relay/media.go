@@ -18,6 +18,13 @@ var mediaName = regexp.MustCompile("^[a-f0-9]{64}$")
 const mediaCapacity = 512 << 20
 const maxMediaFiles = 8192
 
+func (s *spool) mediaCapacity() int64 {
+	if s.access != nil && s.access.Installation != nil {
+		return s.access.Installation.MediaMiB << 20
+	}
+	return mediaCapacity
+}
+
 type storageShare struct {
 	bytes int64
 	files int
@@ -159,14 +166,15 @@ func (s *spool) saveMediaLocked(name string, payload []byte, peer string) int {
 	if _, err := os.Stat(path); err == nil {
 		return 204
 	}
-	if totals.Count >= maxMediaFiles || totals.Bytes+int64(len(payload)) > mediaCapacity {
+	capacity := s.mediaCapacity()
+	if totals.Count >= maxMediaFiles || totals.Bytes+int64(len(payload)) > capacity {
 		return 429
 	}
 	if peer != "" {
 		n := int64(len(payload))
 		share := totals.peers[peer].add(n)
 		all := totals.remote.add(n)
-		if share.bytes > mediaCapacity/8 || share.files > maxMediaFiles/8 || all.bytes > mediaCapacity/2 || all.files > maxMediaFiles/2 {
+		if share.bytes > capacity/8 || share.files > maxMediaFiles/8 || all.bytes > capacity/2 || all.files > maxMediaFiles/2 {
 			s.names.peers.limited(peer, s.now().Unix())
 			return 429
 		}

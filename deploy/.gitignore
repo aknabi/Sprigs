@@ -1,0 +1,9 @@
+.mode
+integrations/*
+!integrations/.gitkeep
+backups/
+tmp*/
+*.key
+*.gpg
+*.tar.gz
+*.sha256

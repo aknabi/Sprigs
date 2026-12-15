@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Deliberate opt-in. The copy briefly pauses a running relay once a day.
+set -euo pipefail
+cd /opt/sprigs
+if [[ ${1:-} == disable ]]; then
+    systemctl disable --now sprigs-backup.timer
+    exit 0
+fi
+[[ -s backup.key && -d backups ]] || { echo "First run bash sprigs backup and secure the key off-host." >&2;exit 1; }
+cat >/etc/systemd/system/sprigs-backup.service <<'SERVICE'
+[Unit]
+Description=Sprigs encrypted offline backup
+After=docker.service
+Requires=docker.service
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/sprigs
+ExecStart=/bin/bash sprigs backup --daily
+UMask=0077
+SERVICE
+cat >/etc/systemd/system/sprigs-backup.timer <<'TIMER'
+[Unit]
+Description=Back up Sprigs daily
+[Timer]
+OnCalendar=*-*-* 03:15:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target
+TIMER
+systemctl daemon-reload
+systemctl enable --now sprigs-backup.timer
+systemctl list-timers sprigs-backup.timer

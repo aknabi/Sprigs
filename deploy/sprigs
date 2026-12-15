@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Run in the directory containing compose.yaml. No host Docker socket in the app.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+image=sprigs-relay:0.3.8-setup
+action=${1:-start}
+mode=local
+if [[ -f .mode ]]; then mode=$(cat .mode); fi
+if [[ ( $action == start || $action == update ) && -n ${2:-} ]]; then
+    [[ $2 == --https ]] || { echo "Use bash sprigs start [--https]" >&2; exit 2; }
+    mode=https
+fi
+if [[ $mode != local && $mode != https ]]; then echo "Check .mode" >&2; exit 2; fi
+if [[ -f .mode && $(cat .mode) != "$mode" ]]; then
+    echo "This folder already has a different deployment mode. Use its original settings." >&2; exit 1
+fi
+compose=(docker compose -f compose.yaml)
+if [[ $mode == https ]]; then compose+=(-f compose.https.yaml); fi
+dc(){ "${compose[@]}" "$@"; }
+prepare(){
+    if [[ -f relay.tar.gz ]]; then
+        if command -v sha256sum >/dev/null; then sha256sum -c relay.sha256
+        else shasum -a 256 -c relay.sha256; fi
+        case $(docker version --format '{{.Server.Arch}}') in
+            amd64|x86_64) ;;
+            *) echo "Use the source checkout for a native ARM build." >&2; exit 1;;
+        esac
+        docker load -i relay.tar.gz
+    elif [[ -f ../relay/Dockerfile ]]; then
+        docker build -t "$image" ../relay
+    else
+        echo "Missing deployment image. Use the complete download or a source checkout." >&2; exit 1
+    fi
+    docker image inspect "$image" >/dev/null
+}
+start(){
+    dc config -q
+    if [[ $action != update && -f relay.tar.gz && ! -f .mode ]] || ! docker image inspect "$image" >/dev/null 2>&1; then prepare; fi
+    if [[ ! -d integrations ]]; then mkdir -m 0711 integrations; fi
+    printf '%s\n' "$mode" >.mode
+    dc up -d
+    for ((attempt=0;attempt<30;attempt++)); do
+        if status=$(dc exec -T relay /relay probe 2>/dev/null); then
+            echo "Relay $status. Private console http://127.0.0.1:${SPRIGS_ADMIN_PORT:-8791}/admin"
+            echo "Use bash sprigs token in a private terminal to unlock."
+            return
+        fi
+        sleep 1
+    done
+    echo "Relay not ready. Check bash sprigs logs and the deployment guide." >&2
+    exit 1
+}
+case "$action" in
+    start) start;;
+    prepare) prepare;;
+    status) dc ps; dc exec -T relay /relay probe;;
+    token) dc exec -T relay /relay operator-token;;
+    logs) dc logs --tail 60 relay;;
+    stop) dc stop relay;;
+    update) prepare; start;;
+    backup|restore|verify) python3 backup.py "$@";;
+    *) echo "Use start [--https], prepare, status, token, logs, stop, update, backup, verify or restore." >&2; exit 2;;
+esac

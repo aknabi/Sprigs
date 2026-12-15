@@ -46,13 +46,14 @@ type policy struct {
 	Hours         int      `json:"hours"`
 }
 type registry struct {
-	Pauses      map[string]string     `json:"peerPauses,omitempty"`
-	PeerChanges uint64                `json:"peerChanges,omitempty"`
-	Push        map[string]push.Lease `json:"push,omitempty"`
-	Events      []adminEvent          `json:"events,omitempty"`
-	Policy      policy                `json:"policy"`
-	Devices     map[string]member     `json:"devices"`
-	Invites     map[string]invitation `json:"invitations"`
+	Installation *installation         `json:"installation,omitempty"`
+	Pauses       map[string]string     `json:"peerPauses,omitempty"`
+	PeerChanges  uint64                `json:"peerChanges,omitempty"`
+	Push         map[string]push.Lease `json:"push,omitempty"`
+	Events       []adminEvent          `json:"events,omitempty"`
+	Policy       policy                `json:"policy"`
+	Devices      map[string]member     `json:"devices"`
+	Invites      map[string]invitation `json:"invitations"`
 }
 type lease struct {
 	ID    string
@@ -171,7 +172,7 @@ func (a *admission) allows(method string) bool {
 	return false
 }
 func (a *admission) copy() registry {
-	d := registry{Policy: a.Policy, Devices: make(map[string]member), Invites: make(map[string]invitation), Events: append([]adminEvent(nil), a.Events...)}
+	d := registry{Installation: a.Installation, Policy: a.Policy, Devices: make(map[string]member), Invites: make(map[string]invitation), Events: append([]adminEvent(nil), a.Events...)}
 	d.PeerChanges = a.PeerChanges
 	d.Pauses = make(map[string]string, len(a.Pauses))
 	for k, v := range a.Pauses {

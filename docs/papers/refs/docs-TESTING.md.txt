@@ -2,6 +2,26 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
+## Docker setup and Droplet deployment
+
+0.3.8 alpha · The [deployment guide](../deploy/DEPLOY.md) covers local, self-hosted and DigitalOcean installations. Tests used disposable Linux Docker projects, temporary keys, synthetic devices and local browser profiles.
+
+- [Go tests](../relay/deploy_test.go) cover credentials, request origins, rejected limits, domain validation, required consent, concurrent setup, saved policy, owner identity and mode protection. Race tests and vet passed.
+- The [offline Droplet rehearsal](../scripts/droplet-test.py) restricts its command search path to test doubles and local utilities. It checked the optional purchase gate, address validation, file allowlist, SSH forwarding, reconnect and recovery paths, installer commands and checksum refusal. Parsed the cloud-init YAML locally. Real doctl, SSH, cloud-init, package repositories, systemd scheduling and DigitalOcean infrastructure were outside this test.
+- The [Compose test](../scripts/deploy-smoke.sh) loaded the extracted release image. [Chromium](../scripts/deploy-ui.cjs) exercised English and German setup, including 320-pixel layout, the invalid-domain error, defaults, custom storage and transfer warning, review, launch and lock. Two synthetic keys redeemed invitations, paired and exchanged a 1 KiB opaque envelope. The operator, two devices, queued envelope and a pending invitation survived update, restart and restore. Tested both manual and daily backup commands, integrity verification and refusal to overwrite an existing volume.
+- Ran the same local setup, delivery, TLS and recovery flow on a second image built from Go source. The cloud build proxy required a temporary BuildKit trust mount during module download. The distributed image instead uses the reviewed Debian trust bundle. Inspection of its layers found only the matching relay executable, public CA bundle and credits.
+- The HTTPS test used a private test certificate in the persistent ACME cache. It verified the TLS hostname, HTTP authority, inbox, discovery, restart and separation of admin routes. It did not contact a public CA. Live public DNS, issuance, renewal, cost and sizing under sustained traffic still need a real pilot.
+- Rechecked the standalone management console, managed Docker TLS service, simulated push and cross-relay messaging with three homes. GitHub Actions now includes the offline installer and Compose tests. No hosted CI run was performed here.
+
+For a release rehearsal use the repository root, an isolated Docker context, the [reviewed build environment](DEPENDENCIES.md), Compose v2.24.4+, OpenSSL, curl, unzip, GnuPG, Python 3, Node 22+, Playwright and Chromium. Set `CHROMIUM` if needed. The script uses loopback ports 19390, 19391 and 19443 and removes only its disposable projects. Image export updates local development tags.
+
+```sh
+(cd relay && go test -race -count=1 ./... && go vet ./...)
+python3 scripts/droplet-test.py
+bash scripts/deploy-package.sh
+bash scripts/deploy-smoke.sh --package
+```
+
 ## Server usage panel
 
 0.3.8 alpha · Updated embedded console. Tests used a disposable data directory on Linux. No cloud account was used.

@@ -18,7 +18,8 @@ Apple and browser builds
 
 Go relay
   Go runtime, standard library, bundled golang.org/x packages and
-  golang.org/x/crypto v0.36.0 and golang.org/x/oauth2 v0.28.0.
+  golang.org/x/crypto v0.61.0, golang.org/x/net v0.64.0,
+  golang.org/x/text v0.45.0 and golang.org/x/oauth2 v0.28.0.
   BSD 3-Clause, The Go Authors. See the Go license and patent grant.
   github.com/coreos/go-oidc/v3 v3.15.0, Apache License 2.0.
   github.com/go-jose/go-jose/v4 v4.0.5, Apache License 2.0.

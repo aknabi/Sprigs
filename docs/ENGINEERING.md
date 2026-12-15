@@ -37,7 +37,7 @@ Use JDK 17, Android SDK 36, Build Tools 35.0.0 and the included Gradle wrapper. 
 ./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
 ```
 
-The launcher uses `org.example.messaging.preview`, API 26 or newer. Run the following in a terminal at the repository root with Bash, Go 1.24+ and OpenSSL.
+The launcher uses `org.example.messaging.preview`, API 26 or newer. Run the following in a terminal at the repository root with Bash, Go 1.26+ and OpenSSL.
 
 ```sh
 scripts/mobile-relay.sh

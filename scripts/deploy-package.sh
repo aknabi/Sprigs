@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Build the deployable x86-64 ZIP without publishing an image or any credentials.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dest=build/deployment
+mkdir -p "$dest" build/legal
+image=$(awk '$1 == "image:" {print $2}' deploy/compose.yaml)
+grep -Fxq "image=$image" deploy/sprigs
+case ${1:-} in
+  '') bash scripts/relay-package.sh ;;
+  --built) python3 scripts/licenses.py ;; # The current checkout was just built by relay-package.sh
+  *) echo "Use deploy-package.sh [--built]" >&2; exit 2 ;;
+esac
+docker tag local-messaging-relay:alpha "$image"
+docker save "$image" | gzip -n >"$dest/relay.tar.gz"
+(cd "$dest" && sha256sum relay.tar.gz >relay.sha256)
+# Match the published CA bundle in scripts/relay-package.sh. Never install
+# these historical source files as a system trust store.
+sourcefile=build/legal/debian-ca.tar.xz
+if [[ ! -s $sourcefile ]]; then
+    curl -fsSL --proto '=https' -o "$sourcefile" \
+      'https://deb.debian.org/debian/pool/main/c/ca-certificates/ca-certificates_20250419+deb13u1.tar.xz'
+fi
+echo "1b2e3d0b90cfc62ac8033d64e18ea4649fbb2a01c937c9ac9d36e762da6b9446  $sourcefile" | sha256sum -c -
+python3 - <<'PY'
+from pathlib import Path
+import tarfile
+import zipfile
+
+dest = Path("build/deployment")
+archive = dest / "Sprigs-Deploy.zip"
+prefix = "Sprigs-Deploy/"
+with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
+    # Explicit list. Never archive a working deployment directory.
+    for name in ("sprigs", "droplet", "install-ubuntu.sh", "compose.yaml", "compose.https.yaml",
+                 "schedule-backups", "backup.py", "cloud-init.yaml", ".gitignore", "integrations/.gitkeep"):
+        z.write(Path("deploy") / name, prefix + name)
+    z.write("scripts/relay-backup.py", prefix + "relay-backup.py")
+    z.write("docs/Deployment.pdf", prefix + "Start here.pdf")
+    guide = Path("deploy/DEPLOY.md").read_text().replace("](../", "](")
+    z.writestr(prefix+"DEPLOY.md", guide)
+    for name in ("relay.tar.gz", "relay.sha256"):
+        z.write(dest / name, prefix + name)
+    for name in ("NOTICE", "LICENSE", "LICENSING.md", "docs/DEPENDENCIES.md", "docs/RESILIENCE.md",
+                 "docs/PUSH.md", "protocol/FEDERATION.md", "protocol/DIRECTORY.md", "protocol/MANAGED.md",
+                 "relay/OPERATIONS.md", "relay/ui/legal/credits.txt", "docs/screens/deploy-domain.png",
+                 "docs/screens/deploy-access.png", "docs/screens/deploy-review.png"):
+        z.write(name, prefix + name)
+    for path in [*Path("LICENSES").rglob("*"), *Path("relay/ui/fonts").glob("*-OFL.txt")]:
+        if path.is_file():
+            z.write(path, prefix + str(path))
+    with tarfile.open("build/legal/debian-ca.tar.xz") as source:
+        for name in ("certdata.txt", "nssckbi.h"):
+            z.writestr(prefix + "sources/mozilla/" + name, source.extractfile("ca-certificates/mozilla/" + name).read())
+with zipfile.ZipFile(archive) as check:
+    assert check.testzip() is None
+print(archive)
+PY
