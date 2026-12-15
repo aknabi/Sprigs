@@ -1,6 +1,6 @@
 # Handles and public message requests
 
-**Sprigs 0.3.5 · Go, Android, SwiftUI and connected browser**
+**Sprigs 0.3.7 · Go, Android, SwiftUI and connected browser**
 
 An ordinary user creates a display name as before. No lookup is needed to chat by invitation. Each managed relay has a private namespace by default. A group of operators can explicitly join a shared namespace. One string such as @hans is unique inside it. There is no assumption that unrelated private services agree on that string. A shared namespace can span multiple servers and survive the loss of the founding domain.
 
@@ -18,7 +18,7 @@ The [relay report](MANAGED.md#relay-capabilities) lists participating origins be
 
 A 403 when sending to a selected handle invalidates the displayed result. It can reflect a changed revision or another refusal. A new lookup must verify the binding and show the audience again. The client never resends the draft merely because a lookup succeeds. An unexpected key or service change remains a separate verification failure.
 
-To reply, re-read status, match the request ID and proof, check its lifetime, then verify and decrypt it. Save the exact signed envelope, any invitation code and the prepared route in encrypted client storage. A same-service invitation becomes visible as a private request only after the send succeeds. A definite refusal triggers cancellation when the code is unclaimed. An ambiguous response leaves the original answer available for an explicit retry. Once delivery is confirmed, finish installation and dismissal without sending again. Retry while the original request is live. A deleted or expired request cannot authorize a new reply.
+To reply, re-read status, match the request ID and proof, check its lifetime, then verify and decrypt it. Save the exact signed envelope, any invitation code and the prepared route in encrypted client storage. An invitation becomes visible as a private request only after the send succeeds. A definite refusal triggers cancellation when the code is unclaimed. An ambiguous response leaves the original answer available for an explicit retry. Once delivery is confirmed, finish installation and dismissal without sending again. Retry while the original request is live. A deleted or expired request cannot authorize a new reply.
 
 A local send stages the note, replay marker and reply route in one snapshot under the directory lock. A refusal discards that staged change. For remote delivery the initiating service commits the return route before forwarding. There is no cross-service transaction. Recipient and local-card indexes are derived from persisted state at startup and after commits. The file format is unchanged.
 
@@ -28,7 +28,7 @@ A local send stages the note, replay marker and reply route in one snapshot unde
 - Open **My handle** in your profile or browser settings. Each client generates a P-256 signing key and a distinct P-256 inbox agreement key. Android stores them in the selected service entry in its encrypted profile. Apple uses an authenticated file with the installation’s device-only Keychain-backed file key. The browser uses its encrypted local profile. The public inbox does not reuse private conversation keys. Each device account can reserve one name. There is no release or reassignment endpoint. The original signing key, inbox key, device account and home node must agree to update its policy.
 - **Closed** reserves the name. Ordinary lookup returns the same response as a missing name. **Connection requests only** permits a short introduction with a display name. **Public inbox** also permits the first message. Shared directories replicate the public record even when closed. A holder can close an inbox without giving away the name. Key loss currently requires a new identity and different handle.
 - **Find by handle** resolves the exact name. In the browser the user can also type @hans in the existing code field. There is no approximate match or silent fallback into a different namespace. Each client verifies the owner signature and stores the highest accepted revision. A different owner, delivery key, account or home, a conflicting same-revision record or an older revision stops the flow. The clients pin the directory and their own route locally. The first lookup trusts the selected service for completeness and the initial answer. The browser trusts its serving relay to verify the registry and provide executable code. Compromise of that origin remains a serious threat.
-- An admitted user of any participating relay can write to a public inbox without publishing a handle. Public refers to that network. Anonymous internet users cannot POST plaintext into a mailbox. A request permits one encrypted reply. Same-service users can separately exchange a 15-minute invitation and compare safety codes before both approve private messaging. Cross-service requests and a reply work today. Regular private conversations still need a common service.
+- An admitted user of any participating relay can write to a public inbox without publishing a handle. Public refers to that network. Anonymous internet users cannot POST plaintext into a mailbox. A request permits one encrypted reply. Participants on the same service or in a [federated network](FEDERATION.md) may use that reply for a 15-minute invitation. Each person compares safety codes and approves before exchanging private messages. Without federation, a shared directory only permits introductions and one reply between services.
 
 ## Operating the service
 
@@ -53,6 +53,8 @@ Collect the public strings in A, B and C for three nodes and R1, R2 and R3 for t
   -nodes "$A=https://a.example.org,$B=https://b.example.net,$C=https://c.example.com" \
   -primary "$A" -roots "$R1,$R2,$R3" -threshold 2
 ```
+
+For private messaging between relays, upgrade every node and add `-federation` to the creation command. Existing networks need a signed [policy update](FEDERATION.md#operator-setup). Confirm that all operators consent to the new traffic and metadata.
 
 Each signer independently checks the exact public keys, origins, namespace, threshold and expiration against the agreed values. Pass only the resulting JSON file to the next signer. Each of two custodians runs the signing command on their own copy of the preceding signed file with their own key. Inspect the final quorum and compare the displayed initial root fingerprint via an independent channel before provisioning each machine.
 

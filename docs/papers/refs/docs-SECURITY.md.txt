@@ -2,6 +2,15 @@
 
 **Release decision — sample data only.** No production use, confidential conversations, public relay deployment or claims of production security. The current work is an engineering prototype. The separate design describes intended protections.
 
+## Federation review
+
+The [protocol](../protocol/FEDERATION.md) adds a second operator to delivery. Each node signs the current policy hash, sender account, destination node, direction, pair, short expiry and payload digests. The receiving relay must find an existing matching inbox and an active local recipient. It checks twice around body transfer. Only a verified receipt for that attempt lets the sender release the queued bytes. A repeated claim, envelope or attachment is handled idempotently within the retry window. Test coverage is recorded in [federation checks](TESTING.md#federated-private-messaging).
+
+- **Consent and credentials.** Enrollment stays local. A shared directory alone grants no permission to forward private mail. Neither a public handle nor a group grants permission to start a direct chat. Each device verifies the reply and the normal peer handshake. Users must compare safety codes over a trusted channel. A dishonest operator can fabricate delivery claims or try to substitute a peer before that check.
+- **Metadata.** Both homes learn pseudonymous identifiers, routing links, sizes, media digests and timing. A signed receipt proves the other key answered. It cannot prove durable storage by a dishonest operator or that the person opened the message. Push subscriptions stay at home. Hidden chats generate no user-visible alert by default. Traffic analysis remains possible.
+- **Availability and operations.** A signed policy selects the only allowed origins. Restrict signing authority, DNS changes and outbound access. Disable redirects and header logging. Keep keys offline where possible. One service can still delay a route, exhaust storage or spend the media budget through retries. Monitor queue counts and renew the signed policy well before expiry. Removing an operator from a policy takes effect as nodes adopt the update. A disconnected pair of nodes can use an older delegation until it expires.
+- **Remaining work.** Exercise revocation during long transfers, compromised operators, retention under storage pressure, backup rollback, independent HTTPS sites and real devices. End-to-end encryption still lacks forward secrecy. This first-party review does not certify the protocol.
+
 ## Relay discovery
 
 Checking the selected relay discloses an ordinary network connection to that operator. The anonymous report includes provider types and current public directory peers. No member count, device registration, token, private gateway address, handle search or provider secret belongs in it. The authenticated lease check only reports the caller’s provider. Treat peer addresses and lookup display hints as untrusted text. A dishonest operator can misstate connectivity. Automatic probing could disclose membership or send credentials to other operators, so clients never visit these addresses as a result of discovery. Continue to verify identities and compare safety codes.

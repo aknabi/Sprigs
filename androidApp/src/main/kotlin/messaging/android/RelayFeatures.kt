@@ -46,6 +46,12 @@ internal fun RelayFeatures(vm: ClientModel, origin: String, active: Boolean) {
                     }
                 )
             )
+            Small(
+                stringResource(
+                    if (shared && info.federated) R.string.feature_federated
+                    else R.string.feature_chat
+                )
+            )
             val starter = BuildConfig.DEFAULT_RELAY
             if (shared && starter.startsWith("https://") && origin.trimEnd('/') != starter)
                 Small(

@@ -17,7 +17,8 @@ struct RelayReport: Decodable, Sendable {
   static func check(_ origin: String) async throws -> RelayReport? {
     guard let data = try await read(origin) else { return nil }
     let report = try JSONDecoder().decode(Self.self, from: data)
-    guard report.chat == "same-relay",
+    guard
+      report.chat == "same-relay" || (report.directory == "shared" && report.chat == "federated"),
       ["off", "stale", "local", "shared"].contains(report.directory),
       report.directory == "shared" || report.peers.isEmpty, report.peers.count <= 63,
       report.peers.allSatisfy(validDisplayOrigin)

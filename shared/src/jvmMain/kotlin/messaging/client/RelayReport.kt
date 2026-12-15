@@ -17,25 +17,28 @@ internal constructor(
     val directory: String,
     val peers: List<String>,
     val push: Set<String>,
+    val federated: Boolean,
     val registered: String? = null,
 ) {
     fun lists(origin: String) = peers.any { endpoint(it) == endpoint(origin) }
 
     internal fun withRegistration(provider: String?) =
-        RelayReport(directory, peers, push, provider?.takeIf { it in push })
+        RelayReport(directory, peers, push, federated, provider?.takeIf { it in push })
 
     internal companion object {
         fun read(origin: String): RelayReport? {
             val obj = readInfo(origin) ?: return null
             val directory = obj.get("directory").asString
             require(directory in setOf("local", "shared", "stale", "off"))
-            require(obj.get("chat").asString == "same-relay")
+            val chat = obj.get("chat").asString
+            require(chat == "same-relay" || chat == "federated" && directory == "shared")
             val peers = obj.getAsJsonArray("peers").map { displayOrigin(it.asString) }
             require(peers.size <= 63 && (directory == "shared" || peers.isEmpty()))
             return RelayReport(
                 directory,
                 peers,
                 obj.getAsJsonArray("push").map { it.asString }.toSet(),
+                chat == "federated",
             )
         }
     }

@@ -186,3 +186,5 @@
 "feature_chat" = "Private Chats brauchen dasselbe Relay.";
 "feature_check_action" = "Dienst prüfen";
 "feature_apple" = "Apple Push verfügbar";
+"feature_federated" = "Private Chats sind zwischen diesen Relays möglich.";
+"reach_federated" = "Anderes Relay. Nach beiderseitiger Zustimmung könnt ihr eure eigenen Relays behalten.";

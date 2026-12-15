@@ -19,4 +19,6 @@
     <string name="reach_other">Anderes Relay. Eine Anfrage und eine Antwort sind möglich. Für private Chats wählt ein gemeinsames Relay.</string>
     <string name="feature_chat">Private Chats brauchen dasselbe Relay.</string>
     <string name="feature_review">Prüfe Push für jedes Relay unter Nachrichtendienste.</string>
+    <string name="feature_federated">Private Chats sind zwischen diesen Relays möglich.</string>
+    <string name="reach_federated">Anderes Relay. Nach beiderseitiger Zustimmung könnt ihr eure eigenen Relays behalten.</string>
 </resources>

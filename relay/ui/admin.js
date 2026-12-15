@@ -637,10 +637,11 @@ function servicePage(){
   if(s.storageError)$('body').append(warning(issues.storage))
   if(s.mailError)$('body').append(warning(t('The latest verification email could not be sent. Check SMTP on the server.','Die letzte Bestätigungsmail konnte nicht versendet werden. Prüfe SMTP.')))
   if(s.directoryExpiry&&s.directoryExpiry-s.now<30*86400)
-    $('body').append(warning(t('Renew the signed directory policy. Expired policies pause name lookup and new requests.','Verzeichnisrichtlinie erneuern. Bei Ablauf pausieren Suche und neue Anfragen.')))
+    $('body').append(warning(t('Renew the signed directory policy. Expired policies pause lookup, requests and delivery between relays.','Verzeichnisrichtlinie erneuern. Bei Ablauf pausieren Suche, Anfragen und die Zustellung zwischen Relays.')))
   const directory={local:t('This service only','Nur dieser Dienst'),issuer:t('Shared directory · primary','Gemeinsames Verzeichnis · primär'),mirror:t('Shared directory · mirror','Gemeinsames Verzeichnis · Kopie'),stale:t('Updates needed','Aktualisierung erforderlich')}
   const diagnostics=box(el('h2','',t('Relay status','Relay-Status')),
     info([[t('Handles','Nutzernamen'),directory[s.directory]||words.none],s.directoryExpiry&&[t('Directory policy expires','Verzeichnisrichtlinie endet'),date(s.directoryExpiry)],s.directoryExpiry&&[t('Directory version / revision','Verzeichnisversion / Stand'),s.checkpoint],s.publicURL&&[t('Relay address','Relay-Adresse'),s.publicURL],[t('Started','Gestartet'),date(s.started)],[t('Last refresh','Letzte Aktualisierung'),date(s.now)],
+      [t('Private chats','Private Chats'),s.federation?t('Across participating relays','Zwischen teilnehmenden Relays'):t('This relay only','Nur dieses Relay')],
       [t('Relay transport','Transport'),s.tls?'HTTPS':'HTTP'],[t('Administration','Verwaltung'),admin],
       [t('Email delivery','E-Mail-Versand'),check(s.options.includes('email'))],
       [t('Identity providers','Identitätsanbieter'),Object.keys(s.providers).map(method).join(', ')||words.none]]),
@@ -649,6 +650,7 @@ function servicePage(){
     verbs.cleanup,()=>run('cleanup',{},t('Cleanup completed.','Bereinigung beendet.'))),'outline')
   const delivery=box(heading(t('Storage and delivery','Speicher und Zustellung'),owner()?clean:null),
     info([[t('Queued messages','Nachrichten in Zustellung'),s.queued+' · '+bytes(s.queuedBytes)],
+      (s.federation||s.forwarding)&&[t('Waiting for other relays','Warten auf andere Relays'),s.forwarding],
       [t('Push gateway','Push-Dienst'),s.push?.enabled?t('Enabled','Aktiv'):t('Off','Aus')],
       s.push?.methods?.length>0&&[t('Push options','Push-Optionen'),s.push.methods.map(v=>({apns:'Apple',fcm:'Firebase',unified:'UnifiedPush',web:'Web Push',simulated:t('Simulation only','Nur Simulation')})[v]).join(', ')],
       s.push?.enabled&&[t('Push registrations','Push-Registrierungen'),s.push.registrations],

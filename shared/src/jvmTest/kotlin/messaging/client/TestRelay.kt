@@ -12,10 +12,13 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.test.*
 
-internal class TestRelay(registration: String = "open", simulatePush: Boolean = false) :
-    AutoCloseable {
+internal class TestRelay(
+    registration: String = "open",
+    simulatePush: Boolean = false,
+    val port: Int = ServerSocket(0).use { it.localPort },
+    directory: List<String> = emptyList(),
+) : AutoCloseable {
     private val path = Files.createTempDirectory("independent-relay").toFile()
-    val port = ServerSocket(0).use { it.localPort }
     val origin = "http://127.0.0.1:$port"
     private val launcher =
         ProcessBuilder(
@@ -30,6 +33,7 @@ internal class TestRelay(registration: String = "open", simulatePush: Boolean = 
             )
             .apply {
                 environment()["RELAY_ADMIN"] = UUID.randomUUID().toString()
+                command().addAll(directory)
                 if (simulatePush) {
                     val config = Files.createTempFile(path.toPath(), "push", ".json")
                     Files.writeString(config, """{"simulated":true}""")
@@ -116,5 +120,58 @@ internal fun Process.stopPeer() {
     if (!waitFor(5, TimeUnit.SECONDS)) {
         destroyForcibly()
         check(waitFor(5, TimeUnit.SECONDS)) { "Peer failed to stop" }
+    }
+}
+
+internal fun twoHomes(run: (TestRelay, TestRelay) -> Unit) {
+    val dir = Files.createTempDirectory("signed-policy").toFile()
+    try {
+        fun cli(vararg args: String): String {
+            val process =
+                ProcessBuilder(listOf(System.getenv("SPRIGS_GO_TEST_RELAY"), "directory") + args)
+                    .directory(dir)
+                    .redirectError(ProcessBuilder.Redirect.INHERIT)
+                    .start()
+            check(process.waitFor(10, TimeUnit.SECONDS) && process.exitValue() == 0)
+            return process.inputStream.bufferedReader().readText().trim()
+        }
+        val (a, b) =
+            ServerSocket(0).use { x -> ServerSocket(0).use { y -> x.localPort to y.localPort } }
+        val root = cli("key", "-key", "root")
+        val alice = cli("key", "-key", "a")
+        val mina = cli("key", "-key", "b")
+        cli(
+            "create",
+            "-file",
+            "net",
+            "-federation",
+            "-roots",
+            root,
+            "-primary",
+            alice,
+            "-nodes",
+            "$alice=http://127.0.0.1:$a,$mina=http://127.0.0.1:$b",
+        )
+        cli("sign", "-file", "net", "-key", "root")
+        fun home(port: Int, key: String) =
+            TestRelay(
+                port = port,
+                directory =
+                    listOf(
+                        "-directory",
+                        dir.resolve("net").path,
+                        "-directory-key",
+                        dir.resolve(key).path,
+                    ),
+            )
+        home(a, "a").use { first ->
+            first.ready()
+            home(b, "b").use { second ->
+                second.ready()
+                run(first, second)
+            }
+        }
+    } finally {
+        dir.deleteRecursively()
     }
 }

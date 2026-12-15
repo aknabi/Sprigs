@@ -78,6 +78,98 @@ class IndependenceTest {
         }
     }
 
+    private fun exchange(process: Process, work: ((String) -> Unit) -> Unit) {
+        val commands = process.outputStream.bufferedWriter()
+        val output = process.inputStream.bufferedReader()
+        try {
+            work { cmd ->
+                if (cmd.isNotEmpty()) {
+                    commands.write(cmd + "\n")
+                    commands.flush()
+                }
+                assertEquals(
+                    "ok",
+                    output.peerLine(cmd.ifEmpty { "startup" }),
+                    "Native interop step " + cmd,
+                )
+            }
+        } finally {
+            runCatching { commands.close() }
+            if (!process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) process.stopPeer()
+        }
+    }
+
+    @Test
+    fun federatedSwift() = twoHomes { left, right ->
+        val alex = Messenger(Store(), left.port).apply { profile("Alex") }
+        alex.claimHandle("alex", "requests")
+        fun until(condition: () -> Boolean) {
+            repeat(80) {
+                if (condition()) return
+                Thread.sleep(100)
+            }
+            fail("Timed out waiting for a federated message")
+        }
+        until {
+            runCatching {
+                    java.net
+                        .URL(right.origin + "/directory/v1/snapshot")
+                        .readText()
+                        .isNotBlank()
+                }
+                .getOrDefault(false)
+        }
+        exchange(
+            ProcessBuilder(System.getenv("SPRIGS_SWIFT_PEER"), "handles", right.origin)
+                .redirectError(ProcessBuilder.Redirect.INHERIT)
+                .start()
+        ) { step ->
+            step("claim")
+            val target = alex.findHandle("mina")
+            assertTrue(target.federated && !target.sameRelay)
+            step("remote-request")
+            val request = alex.handleInbox().notes.single()
+            assertTrue(request.canInvite)
+            val id = alex.inviteFromRequest(request)
+            step("invitation")
+            until {
+                alex.sync()
+                step("sync")
+                alex.view().requests.single().fingerprint != null
+            }
+            step("compare " + alex.view().requests.single().fingerprint)
+            alex.sync()
+            assertTrue(alex.view().chats.isEmpty())
+            alex.approve(id)
+            until {
+                alex.sync()
+                step("sync")
+                alex.view().chats.isNotEmpty()
+            }
+            step("remote-ready")
+            val topic = alex.send(id, MAIN, "Thursday?", "Drinks")
+            alex.attach(
+                id,
+                topic,
+                "android.bin",
+                "application/octet-stream",
+                "From Android".encodeToByteArray(),
+            )
+            alex.sync()
+            step("remote-reply")
+            until {
+                alex.sync()
+                alex.view().chats.single().topic(topic).posts.size == 3
+            }
+            val answer = alex.view().chats.single().topic(topic).posts.last()
+            assertEquals("apple.bin", answer.text)
+            assertEquals("From Apple", alex.download(id, topic, answer.id).decodeToString())
+            println(
+                "PASS Kotlin and Swift federation, approvals, topic and two-way encrypted attachments"
+            )
+        }
+    }
+
     @Test
     fun nativeHandles() {
         TestRelay().use { service ->
@@ -183,27 +275,6 @@ class IndependenceTest {
             println(
                 "PASS native handle claims, consent, hidden and paused isolation, invitations, stale policy and block"
             )
-            fun exchange(process: Process, work: ((String) -> Unit) -> Unit) {
-                val commands = process.outputStream.bufferedWriter()
-                val output = process.inputStream.bufferedReader()
-                try {
-                    work { cmd ->
-                        if (cmd.isNotEmpty()) {
-                            commands.write(cmd + "\n")
-                            commands.flush()
-                        }
-                        assertEquals(
-                            "ok",
-                            output.peerLine(cmd.ifEmpty { "startup" }),
-                            "Native interop step " + cmd,
-                        )
-                    }
-                } finally {
-                    runCatching { commands.close() }
-                    if (!process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS))
-                        process.stopPeer()
-                }
-            }
             System.getenv("SPRIGS_SWIFT_PEER")?.let { swift ->
                 exchange(
                     ProcessBuilder(swift, "handles", service.origin)

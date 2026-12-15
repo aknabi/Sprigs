@@ -54,6 +54,7 @@ private func hex(_ bytes: Data) -> String {
 private struct Packet: Codable, Sendable {
   let id: String
   let bytes: Data
+  var media: String?
 }
 
 private struct Upload: Codable, Sendable {
@@ -67,6 +68,7 @@ private struct Mailboxes: Sendable {
   let access: DeviceAccess?
   let mine: String
   let theirs: String
+  private let federated: Bool
   private let reader: String
   private let writer: String
   private let base: URL
@@ -85,7 +87,8 @@ private struct Mailboxes: Sendable {
     self.access = access
     let fields = code.trimmingCharacters(in: .whitespacesAndNewlines)
       .components(separatedBy: ".")
-    try check(fields.count == 5 && fields[0] == "spr1" && (1...65535).contains(port))
+    federated = fields.first == "sprf"
+    try check(fields.count == 5 && (fields[0] == "spr1" || federated) && (1...65535).contains(port))
     mine = fields[1]
     reader = fields[2]
     theirs = fields[3]
@@ -115,6 +118,12 @@ private struct Mailboxes: Sendable {
     request.setValue(put ? theirs : mine, forHTTPHeaderField: "X-Slot")
     if put {
       request.httpBody = packet?.bytes
+      if federated, let hash = packet?.media {
+        try check(
+          hash.utf8.count == 64
+            && hash.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) })
+        request.setValue(hash, forHTTPHeaderField: "X-Media")
+      }
       request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
     } else if method == "POST" {
       request.setValue(packet?.id, forHTTPHeaderField: "X-Envelope-ID")
@@ -260,7 +269,7 @@ actor RelayPeer {
     try await flush()
   }
 
-  func send(topic: String, body: String) async throws {
+  func send(topic: String, body: String, media: String? = nil) async throws {
     guard !busy else { throw PeerError.busy }
     busy = true
     defer { busy = false }
@@ -268,8 +277,10 @@ actor RelayPeer {
     try check(topic.utf8.count <= 128 && (1...16384).contains(body.utf8.count))
     try check(!body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     let payload = Data([2, UInt8(topic.utf8.count)]) + Data(topic.utf8) + Data(body.utf8)
+    var packet = try seal(payload)
+    packet.media = media
     pending = Upload(
-      packet: try seal(payload), text: PeerText(outgoing: true, topic: topic, body: body))
+      packet: packet, text: PeerText(outgoing: true, topic: topic, body: body))
     state.pending = true
     try await flush()
   }

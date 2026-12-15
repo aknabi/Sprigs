@@ -47,7 +47,7 @@ Keep first use to one display name. In the inbox, show people and groups. Offer 
 
 ## Public names
 
-The Go service, Android, SwiftUI and connected browser implement [optional private or mirrored handle lookup](../protocol/DIRECTORY.md). Before public launch, complete Apple platform validation and add user key recovery, independently witnessed consistency checks, documented reservation and appeal rules, scale testing and external review. A shared directory can change its writer without transferring private chat storage.
+The Go service, Android, SwiftUI and connected browser implement [optional private or mirrored handle lookup](../protocol/DIRECTORY.md). The [federation extension](../protocol/FEDERATION.md) adds signed delivery between approved homes. Before public launch, complete Apple platform validation and add user key recovery, independently witnessed consistency checks, documented reservation and appeal rules, scale testing and external review. A shared directory can change its writer without transferring private chat storage.
 
 ## Next engineering tasks
 

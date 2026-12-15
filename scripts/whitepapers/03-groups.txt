@@ -6,7 +6,7 @@ The owner has two approved direct connections. Alex and Sam share a group. The m
 There are three separate decisions. The owner chooses whom to invite, the invited person chooses whether to join, and each pair decides whether to talk privately.
 
 Where the owner fits
-The current owner selects approved contacts on the same delivery service. The owner’s device maintains the roster and forwards encrypted copies over its individual connections. Each accepted member can contribute to Main or a shared topic. A returning member accepts a fresh invitation and skips messages sent while away.
+The owner selects approved contacts. On a federated network they can each have a different home relay. The owner’s device maintains the roster and forwards encrypted copies over its individual connections. Each accepted member can contribute to Main or a shared topic. A returning member accepts a fresh invitation and skips messages sent while away.
 Consider a group of four. If a member writes, the message travels to the owner, who can read it and sends a separate copy to each of the two remaining members. The owner is a trusted participant. While that device is offline, other people may wait even when the relay is working.
 Action|Who decides|What it grants
 Invite another member|Owner|An invitation, pending that person’s choice

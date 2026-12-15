@@ -16,7 +16,7 @@ May I write?|Hans’s inbox policy|Closed, introductions only, or public request
 A name reservation is a public commitment in a shared directory. Closing the inbox hides the name from ordinary search but its binding remains in shared snapshots. A private invitation still works without a handle. Public prominence needs independent verification and a fair claim process.
 
 A name anyone can message
-Hans can allow any admitted user in the same directory to send a short first message. Alex needs no public handle. The introduction appears in Requests for up to 24 hours. Hans can reply once, dismiss or block. Only same-service participants can proceed to private chat through an invitation and mutual approval.
+Hans can allow any admitted user in the same directory to send a short first message. Alex needs no public handle. The introduction appears in Requests for up to 24 hours. Hans can reply once, dismiss or block. Hans can also use his reply for an invitation. On a federated network both people can approve a private chat and keep their own relays.
 Limit abuse|Accept short text only at first. Use a separate public identity and mailbox, sender quotas, recipient caps, no automatic previews and a queue that can close. New keys are cheap, so per-key limits alone are insufficient.
 Protect a known contact|Preserve the verified key when a handle expires or is reassigned. Require evidence from the prior key or a separately verified recovery. Warn on changes. Never retarget old chats.
 Govern the namespace|Publish reservation, renewal, recovery, appeals and anti-squatting rules. Independent custodians should sign checkpoints and monitor a public change log for conflicting views. Retain the last trusted state during outages.

@@ -481,7 +481,11 @@ struct AppleFiles: ProfileStorage {
             default: Text("find_local")
             }
           } footer: {
-            Text("feature_chat")
+            if report.chat == "federated" {
+              Text("feature_federated")
+            } else {
+              Text("feature_chat")
+            }
           }
         } else {
           Text("feature_unknown")

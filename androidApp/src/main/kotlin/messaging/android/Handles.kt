@@ -242,7 +242,15 @@ private fun FindHandle(vm: ClientModel, inbox: HandleInbox, enabled: Boolean) {
         } else {
             Title("@" + card.name)
             card.homeOrigin?.let { Small(it) }
-            Small(stringResource(if (card.sameRelay) R.string.reach_same else R.string.reach_other))
+            Small(
+                stringResource(
+                    when {
+                        card.sameRelay -> R.string.reach_same
+                        card.federated -> R.string.reach_federated
+                        else -> R.string.reach_other
+                    }
+                )
+            )
             Small(stringResource(R.string.handle_identity))
             if (card.canWrite) NoteField(note, enabled) { note = it }
             else Small(stringResource(R.string.handle_requests_help))

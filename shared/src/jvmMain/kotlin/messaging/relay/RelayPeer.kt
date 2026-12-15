@@ -55,7 +55,7 @@ private fun hmac(key: ByteArray, data: ByteArray) =
         doFinal(data)
     }
 
-class Packet(val id: String, val bytes: ByteArray)
+class Packet(val id: String, val bytes: ByteArray, val media: String? = null)
 
 class Upload(
     val packet: Packet,
@@ -71,10 +71,11 @@ private class Mailboxes(code: String, port: Int, origin: String, private val dev
     private val reader: String
     private val writer: String
     private val base = origin + "/v1"
+    private val federated = code.startsWith("sprf.")
 
     init {
         val fields = code.trim().split('.')
-        require(port in 1..65535 && fields.size == 5 && fields[0] == "spr1")
+        require(port in 1..65535 && fields.size == 5 && (fields[0] == "spr1" || federated))
         mine = fields[1]
         reader = fields[2]
         theirs = fields[3]
@@ -100,6 +101,10 @@ private class Mailboxes(code: String, port: Int, origin: String, private val dev
                 connection.setRequestProperty("X-Envelope-ID", checkNotNull(packet).id)
             if (put) {
                 val data = checkNotNull(packet).bytes
+                if (federated && packet.media != null) {
+                    require(packet.media.matches(Regex("[a-f0-9]{64}")))
+                    connection.setRequestProperty("X-Media", packet.media)
+                }
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/octet-stream")
                 connection.setFixedLengthStreamingMode(data.size)
@@ -277,10 +282,10 @@ class RelayPeer(
         }
     }
 
-    private fun seal(data: ByteArray): Packet {
+    private fun seal(data: ByteArray, media: String? = null): Packet {
         val id = randomBytes(16).hex()
         val nonce = randomBytes(12)
-        return Packet(id, byteArrayOf(2) + nonce + crypt(id, nonce, data, true))
+        return Packet(id, byteArrayOf(2) + nonce + crypt(id, nonce, data, true), media)
     }
 
     // Do not change state or show a sent bubble until PUT succeeds. A retry reuses the exact bytes.
@@ -301,13 +306,13 @@ class RelayPeer(
     }
 
     @Synchronized
-    fun send(topic: String, body: String) {
+    fun send(topic: String, body: String, media: String? = null) {
         check(approved && confirmed && pending == null)
         val name = topic.encodeToByteArray(throwOnInvalidSequence = true)
         val text = body.encodeToByteArray(throwOnInvalidSequence = true)
         require(name.size <= 128 && text.size in 1..16384 && body.isNotBlank())
         val payload = byteArrayOf(2, name.size.toByte()) + name + text
-        enqueue(Upload(seal(payload), PeerText(true, topic, body)))
+        enqueue(Upload(seal(payload, media), PeerText(true, topic, body)))
     }
 
     private fun receive(packet: Packet) {

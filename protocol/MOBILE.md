@@ -2,6 +2,8 @@
 
 The Android launcher uses the JVM implementation under `shared/src/jvmMain/kotlin/messaging/client`. Its Compose screens use a serialized worker and a detached inbox projection. The [managed service](MANAGED.md) also supports the real browser and Swift transport. The common sample model and JS demo have separate state. The old [pair test](PAIR.md) verifies a subset of the transport. It cannot join these Android conversations.
 
+For a handle on another service, the [federation extension](FEDERATION.md) replaces the code exchange and slot provisioning in steps 2–4. A `sprf.` setup stays tied to the local authenticated service. Encrypted attachment envelopes add the ciphertext digest as `X-Media`. The user verification and application protocol stay the same.
+
 ## First use and private requests
 
 1. A local profile gets a persistent signing key and a separate device key for each relay. The display name has no uniqueness requirement. A profile starts without contacts, sample data or any network registration. A per-connection P-256 key pair is generated when creating or claiming an invitation.

@@ -1,27 +1,27 @@
-If the original relay disappears
-Failure test and proposal
-A service can go dark, or its domain can come back under a different owner. A resilient messenger must handle both events without giving the new owner a trusted role.
-Alex uses an original service for one conversation and a community service for another. When the original stops, the community still has its own keys, mailboxes and operator. This is independence between services. Android can manually reconnect eligible direct conversations with fresh mutual approval. Automatic failover still needs an authorized second route.
-The solid route through the community service survived the test. The dashed alternate for the original conversation illustrates the next protocol step.
-A second hostname on the same backend is a weak backup. Check the operator, DNS, authentication, power, storage and network behind each route.
+Two relays, one conversation
+Federation · tested alpha
+Alex uses a relay at a makerspace. Hans runs his own. They want to plan drinks on Thursday without asking either operator for another account.
+Hans allows requests at @hans. Alex checks the address, then asks to connect. Hans replies with a private invitation. They compare the safety code in person and both approve. Each app keeps using its own relay. Their conversation can grow from Main into topics, files and a group.
+The dashed lines show how each relay learns which operators it can trust. Sealed messages travel directly between the two homes. The directory writer stays out of that exchange unless it is itself a home.
+A shared directory can offer introductions alone. Operators explicitly authorize private delivery in the signed network policy.
 
-What the shutdown test proved
-Two Go processes ran on different local ports. A client established separate conversations, then the original process stopped. The surviving service carried an existing topic, a new installation’s connection, group replies and an encrypted file. The isolated chat kept its history and pending message.
-The Android engine paused the original origin without contacting it. After restarting the client, the test put an unrelated listener at that address. The listener saw zero requests from the paused profile. A separate positive control checked the listener. Restoration of the original service allowed the held message to arrive once.
-Failure|Current response|Remaining risk
-A service times out|Back off and poll healthy routes first on subsequent passes|The first timeout can still delay a pass
-A domain changes hands|Pause locally and verify before resuming|Other devices and browser origins remain exposed
-A sole route is lost|Keep history and hold pending work|Existing chats have no automatic replacement
-An operator leaves|Independent installations can continue|Data with no surviving copy is lost
-A distributor may pin current and backup public keys for the exact Android default hostname. This requires controlled rotation and device testing. A new domain owner can obtain valid HTTPS credentials. Avoid revisiting a lost browser origin, which can serve replacement code with access to local storage.
+What happens after Send?
+Alex’s app encrypts “Thursday at seven?” and gives it to the makerspace relay. That relay saves the envelope and signs a transfer to Hans’s relay. Hans’s relay verifies the route and contents, stores the envelope and returns a signed receipt. Only then can the makerspace release its queued copy.
+A photo travels as a sealed file. Its decryption key stays inside the encrypted message. Hans retrieves both from his own relay. If that service offers push, it can wake his device. The device decides whether to show an alert. Hidden chats stay silent by default.
+Event|What the system knows|What remains uncertain
+Local acceptance|Alex’s relay has the envelope|Whether the other relay is online
+Signed receipt|Hans’s relay confirmed storage|When his phone will connect
+Device acknowledgment|The client accepted the envelope|Whether Hans has read it
+Relay outage|The sending home retries until expiry|Whether the route will recover in time
+Each operator can see timing, sizes and pseudonymous account and mailbox identifiers. Both homes can delay or drop traffic. A directory cannot verify a person’s identity. Compare all eight safety-code groups through a trusted channel before approving.
 
-Two ways to cross services
-Check which relays share requests before joining. A lookup shows where a handle lives. Participating services forward an encrypted introduction and one reply. Private chat requires a common relay today. A future client could use two authorized mailboxes for the same conversation.
-Authorize routes in advance|Bind signed endpoints and per-service capabilities to the verified identity. Include sequence numbers and expiry. Reject a rollback or a change that lacks proof. Require policy permission at each end.
-Make repeated delivery safe|Preserve stable event IDs and deduplicate replies, moves, recalls and deletion markers. Keep encrypted file copies available on independent storage. Never reuse one service’s credentials on another.
-Prove the hard case|Lose the primary during a group update and restore from a stale backup. Test permanent loss, new installs, expired routes, conflicting identities and a company profile with no allowed alternative.
-Android can reconnect eligible conversations manually. The alpha cannot rescue a single-route conversation automatically. A corporate policy that forbids another route should hold the message and tell the sender why.
+When a service disappears
+We ran three participating Go relays and a separate private service. Browser sessions could reach only their own origins. The two homes held one membership each. Independent Kotlin and Swift clients also exchanged a topic and encrypted files in both directions.
+Stop Hans’s relay|Alex sent two messages. We restarted Alex’s relay while Hans’s was still down. Once both were available, Hans saw each message once, in order. The sender’s queue drained.
+Add Bea on a third relay|Alex invited Hans and Bea to a group. Alex received Bea’s post and his device forwarded it to Hans. Membership created no private connection between Hans and Bea.
+Stop the directory writer|Using current signed copies on the two mirrors, Bea and Hans made a separate request, compared codes, approved and exchanged messages. Neither needed a running central service.
+New requests need a current directory snapshot. Existing chats need both homes and a valid shared policy. Losing a home permanently still requires recovery. The alpha lacks forward secrecy and independent review. Use invented data until real-device and security testing is complete.
 
-docs/CONTINUITY.md|Android pause, optional pins and resilience design
-docs/TESTING.md|Failure and recovery test record
-shared/src/jvmTest/kotlin/messaging/client/IndependenceTest.kt|Executable shutdown scenario
+protocol/FEDERATION.md|Operator setup and signed delivery protocol
+docs/TESTING.md|Browser, Kotlin and Swift verification
+scripts/federation.cjs|Three-person outage and consent test

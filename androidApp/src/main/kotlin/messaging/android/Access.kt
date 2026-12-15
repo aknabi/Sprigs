@@ -164,7 +164,6 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
     Header(vm, stringResource(if (sponsor) R.string.sponsor else R.string.relays))
     ScrollForm {
         Small(stringResource(if (sponsor) R.string.sponsor_hint else R.string.relay_hint))
-        if (!sponsor) Small(stringResource(R.string.feature_chat))
         for (r in state.relays) {
             if (sponsor && (r.status != "active" || r.paused)) continue
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {

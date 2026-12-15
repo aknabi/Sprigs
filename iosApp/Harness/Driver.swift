@@ -89,13 +89,39 @@ struct Driver {
             try await directory.claim("mina", mode: .closed, expected: shown)
             throw DeviceError.invalid
           } catch HandleIssue.changed {}
+        case "remote-request":
+          let alex = try await directory.find("@Alex")
+          guard !alex.sameRelay, alex.federated else { throw DeviceError.invalid }
+          try await directory.send(to: alex.card)
+        case "remote-ready", "remote-reply":
+          guard let peer = connection else { throw DeviceError.invalid }
+          for _ in 0..<80 {
+            try await peer.sync()
+            let v = await peer.view()
+            if v.ready && (command == "remote-ready" || v.direct.count == 2) { break }
+            try await Task.sleep(nanoseconds: 100_000_000)
+          }
+          let v = await peer.view()
+          guard v.ready else { throw DeviceError.invalid }
+          if command == "remote-reply" {
+            let access = DeviceAccess(profile)
+            guard v.direct.first?.body == "Thursday?", let line = v.direct.last,
+              line.title == "Drinks", let file = line.file,
+              try await access.download(file) == Data("From Android".utf8)
+            else { throw DeviceError.invalid }
+            let upload = try await access.upload(
+              Data("From Apple".utf8), type: "application/octet-stream")
+            let reply = ChatEvent(
+              topic: line.topic, title: line.title, body: "apple.bin", writer: profile.name,
+              replyTo: line.id, file: upload)
+            try await peer.send(topic: "", body: reply.encoded(), media: upload.hash)
+          }
         case "invitation":
           guard let item = try await directory.inbox().notes.first, item.hasInvitation else {
             throw DeviceError.invalid
           }
           let access = DeviceAccess(profile)
-          let code = try await directory.invitation(item)
-          let setup = try await access.pair(code, create: false)
+          let setup = try await directory.claimInvitation(item)
           connection = try RelayPeer(setupCode: setup, access: access)
           try await connection?.sync()
           try await directory.dismiss(item)

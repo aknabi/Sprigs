@@ -231,7 +231,9 @@ actor DeviceAccess {
     let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
     return String((0..<12).map { _ in alphabet.randomElement()! })
   }
-  private func invitationRequest(_ code: String, action: String) async throws -> (Data, Int) {
+  private func invitationRequest(_ code: String, action: String, introduction: String? = nil)
+    async throws -> (Data, Int)
+  {
     guard code.count == 12, code.allSatisfy({ "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".contains($0) }),
       let url = URL(string: profile.origin + "/v2/" + action)
     else { throw DeviceError.invalid }
@@ -243,6 +245,12 @@ actor DeviceAccess {
       forHTTPHeaderField: "Authorization")
     request.setValue(try await session(), forHTTPHeaderField: "X-Device")
     request.setValue(code, forHTTPHeaderField: "X-Invitation")
+    if let introduction {
+      guard introduction.utf8.count == 32,
+        introduction.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+      else { throw DeviceError.invalid }
+      request.setValue(introduction, forHTTPHeaderField: "X-Introduction")
+    }
     let (data, reply) = try await network.data(for: request)
     guard let status = (reply as? HTTPURLResponse)?.statusCode else {
       throw DeviceError.unavailable
@@ -259,10 +267,13 @@ actor DeviceAccess {
     let (_, status) = try await invitationRequest(code, action: "cancel")
     guard status == 204 || status == 404 else { throw HandleIssue.pending }
   }
-  func pair(_ code: String, create: Bool) async throws -> String {
-    let (data, status) = try await invitationRequest(code, action: create ? "invite" : "join")
+  func pair(_ code: String, create: Bool, introduction: String? = nil) async throws -> String {
+    let action = (introduction == nil ? "" : "federated-") + (create ? "invite" : "join")
+    let (data, status) = try await invitationRequest(
+      code, action: action, introduction: introduction)
     guard status == 200,
-      let value = String(data: data, encoding: .utf8), value.count < 200
+      let value = String(data: data, encoding: .utf8), value.count < 200,
+      value.hasPrefix(introduction == nil ? "spr1." : "sprf.")
     else { throw DeviceError.unavailable }
     return value
   }

@@ -6,7 +6,7 @@ import (
 )
 
 // Public, read-only hints. No device, enrollment challenge or directory lookup.
-// A directory entry permits introductions only. Private mailboxes are local.
+// Directory membership and permission to forward private mail are distinct.
 type capabilities struct {
 	Push      []string `json:"push"`
 	Directory string   `json:"directory"`
@@ -41,6 +41,9 @@ func (s *spool) describe(w http.ResponseWriter, r *http.Request) {
 			result.Directory = "local"
 		default:
 			result.Directory = "shared"
+			if d.trusted.current().Federation {
+				result.Chat = "federated"
+			}
 			// Only public origins already in the current signed policy. No
 			// usernames, URLs supplied by a caller or outbound reachability checks.
 			for id, origin := range d.trusted.current().Nodes {

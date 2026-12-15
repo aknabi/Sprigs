@@ -332,6 +332,8 @@ function render(scroll=false){
     box.append(el('h2',c.name),el('p',t('Compare all eight groups in person or on a trusted call. Stop if any differ.','Vergleicht alle acht Gruppen über einen vertrauten Kanal. Bei Abweichung abbrechen.')),
       el('code',c.fingerprint))
     box.append(c.approved?el('p',wait):button(t('Codes match · Accept','Codes stimmen überein · Annehmen'),()=>act(()=>net.approve(c)),'primary'))
+  }else if(c.invitation&&c.federated){
+    box.append(el('h2',t('Invitation sent','Einladung gesendet')),el('p',t('Waiting for the other person. The invitation expires in 15 minutes.','Warten auf die andere Person. Die Einladung gilt 15 Minuten.')))
   }else if(c.invitation){
     box.append(el('h2',invite),el('p',t('Share this one-use code privately. It expires in 15 minutes.','Teile diesen Einmalcode privat. Er gilt 15 Minuten.')),
       el('code',c.invitation.match(/.{4}/g).join(' ')),button(t('Copy link','Link kopieren'),async()=>{
@@ -622,7 +624,9 @@ function serviceSummary(profile,enable){
       for(const peer of data.peers)list.append(el('div',peer))
       panel.append(list)
     }
-    panel.append(el('div',t('Private chats require the same relay.','Private Chats brauchen dasselbe Relay.')))
+    panel.append(el('div',shared&&data.chat==='federated'?
+      t('Private chats work across these relays.','Private Chats sind zwischen diesen Relays möglich.'):
+      t('Private chats require the same relay.','Private Chats brauchen dasselbe Relay.')))
     if(!possible||!webPush.supported()||Notification.permission==='denied'){
       delivery.textContent=!possible?t('No Web Push here. Keep this tab open.','Kein Web Push hier. Lass den Tab offen.'):
         t('Web Push unavailable in this browser.','Web Push ist in diesem Browser nicht verfügbar.')

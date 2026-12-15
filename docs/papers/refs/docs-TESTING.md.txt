@@ -2,6 +2,34 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
+## Federated private messaging
+
+The federation build passed 35 JVM tests and 14 Android unit tests with zero skips, both Android build variants, lint, dependency verification, Go vet and race tests. The Swift harness used Swift Crypto on Linux. SwiftUI received syntax checks only. All people, credentials and conversations here are synthetic.
+
+```sh
+mkdir -p build/federation
+(cd relay && go vet ./... && go test -race -count=1 ./... && go build -o ../build/federation/relay .)
+export TEST_RELAY="$PWD/build/federation/relay"
+node scripts/directory.cjs --federation
+node scripts/directory.cjs
+node scripts/connected.cjs
+node scripts/operator.cjs
+```
+
+The browser exercises require Playwright, Chromium and free loopback ports 18931–18934. Run the directory cases sequentially. Run the Gradle environment described below with `SPRIGS_GO_TEST_RELAY` and `SPRIGS_SWIFT_PEER` set. Select `./gradlew :shared:jvmTest --tests '*federatedSwift*'` to isolate the native exchange.
+
+| Exercise | Observed result |
+| --- | --- |
+| [Local launcher](../scripts/start-relay.sh) | Ran the two-home demo with a temporary demo directory. Only Hans reserved a handle. A fresh Alex profile connected, compared codes, approved and exchanged messages. Both processes stopped and restarted with their own original keys, credentials and policy. |
+| [Browser journey](../scripts/federation.cjs) | Each context rejected requests outside its own origin. Alex and Hans each enrolled at one home. The codes matched. One approval left both composers unavailable. They exchanged Main and topic messages, compared 151,000 downloaded bytes and recalled the file. Only Hans’s home sent his simulated push. |
+| Outage | Stopped Hans’s relay. Two messages queued at Alex’s relay. Restarted Alex’s relay, then Hans’s. The forwarding count returned to zero. Hans saw the ordered messages without a duplicate. |
+| Group and writer outage | Alex invited Hans and Bea via separate homes. Both joined. Bea’s message reached both. No private edge appeared between the members. With the writer stopped, Bea and Hans then requested and approved an independent connection via the two mirrors and exchanged messages. |
+| [Native journey](../shared/src/jvmTest/kotlin/messaging/client/IndependenceTest.kt) | Kotlin Alex and Swift Mina enrolled at separate Go processes. They used a handle request, invitation, safety-code comparison, bilateral approval, topic and two-way encrypted file transfer. Both downloaded byte strings matched. |
+| [Go checks](../relay/federation_test.go) | Required signed opt-in and verified renewal and disablement. Rejected unknown senders, wrong accounts, wrong direction, expired or changed policy, unclaimed delivery, suspended or revoked recipients, tampering, conflicting media and unsigned success. Replayed claims and packets did not duplicate mail. |
+| Compatibility | Repeated without the flag. The other service could exchange an introduction and a single reply. The UI offered no remote private invitation. Local pairing, directory recovery, browser push and operator scenarios still passed. |
+
+These checks use loopback processes. Repeat with separately operated HTTPS relays, network loss, slow files, policy updates, provider credentials and physical phones before a public pilot.
+
 ## Checking relay features
 
 The discovery update passed 34 JVM tests and 14 Android tests without skips. The Go, Android, Apple transport and browser checks use disposable identities and relay state. Apple views received syntax checks only. Physical devices and real push providers remain pending.

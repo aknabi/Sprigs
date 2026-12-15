@@ -52,11 +52,20 @@ internal fun provision(
     code: String,
     claimant: String,
     action: String,
+    introduction: String? = null,
 ): String {
     if (!validCode(code)) throw InvalidInvitation()
     require(action in setOf("invite", "join", "cancel", "invitation-status"))
+    val route =
+        if (introduction == null) action
+        else {
+            require(
+                action in setOf("invite", "join") && introduction.matches(Regex("[a-f0-9]{32}"))
+            )
+            "federated-$action"
+        }
     val conn =
-        URL(relayOrigin(origin) + "/v2/$action").openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        URL(relayOrigin(origin) + "/v2/$route").openConnection(Proxy.NO_PROXY) as HttpURLConnection
     try {
         conn.instanceFollowRedirects = false
         conn.useCaches = false
@@ -65,6 +74,7 @@ internal fun provision(
         conn.requestMethod = "POST"
         conn.setRequestProperty("Authorization", "Bearer $claimant")
         conn.setRequestProperty("X-Invitation", code)
+        if (introduction != null) conn.setRequestProperty("X-Introduction", introduction)
         conn.setRequestProperty("X-Device", device)
         val status = conn.responseCode
         if (action == "cancel")
@@ -77,7 +87,10 @@ internal fun provision(
         when (status) {
             200 ->
                 return conn.inputStream.bufferedReader().use {
-                    it.readLine().also { line -> require(line.length < 200) }
+                    it.readLine().also { line ->
+                        require(line.length < 200)
+                        if (introduction != null) require(line.startsWith("sprf."))
+                    }
                 }
             400,
             404,

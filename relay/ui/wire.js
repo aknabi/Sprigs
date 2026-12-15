@@ -152,9 +152,9 @@ async function device(state){
 }
 export async function capabilities(){
   const data=await (await request('/v3/capabilities','GET')).json()
-  check(data.chat==='same-relay'&&['off','local','shared','stale'].includes(data.directory))
+  check(['same-relay','federated'].includes(data.chat)&&['off','local','shared','stale'].includes(data.directory))
   check(Array.isArray(data.push)&&Array.isArray(data.peers)&&data.peers.length<=63)
-  check(data.directory==='shared'||!data.peers.length)
+  check(data.directory==='shared'||(!data.peers.length&&data.chat==='same-relay'))
   data.peers=data.peers.map(displayOrigin)
   return data
 }
@@ -186,22 +186,31 @@ export async function waitForChange(state,revision){
 }
 export const code=()=>Array.from(random(12),i=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[i%32]).join('')
 const idPattern=/^[\da-f]{32}$/
-async function rendezvous(state,invitation,action){
+async function rendezvous(state,invitation,action,intro){
   check(/^[A-HJ-NP-Z2-9]{12}$/.test(invitation))
-  return request('/v2/'+action,'POST',{...await device(state),
+  if(intro)check(idPattern.test(intro))
+  return request('/v2/'+(intro?'federated-':'')+action,'POST',{...await device(state),...(intro?{'X-Introduction':intro}:{}),
     'X-Invitation':invitation,Authorization:'Bearer '+b64(await sum(bin(state.device.pub)))})
 }
-export async function pair(state,invitation,create){
-  state.peers.push(await preparePeer(state,invitation,create))
+export async function pair(state,invitation,create,intro){
+  const peer=await preparePeer(state,invitation,create,intro)
+  if(!state.peers.includes(peer))state.peers.push(peer)
+  return peer
 }
-async function preparePeer(state,invitation,create){
-  const r=await rendezvous(state,invitation,create?'invite':'join')
+async function preparePeer(state,invitation,create,intro){
+  const r=await rendezvous(state,invitation,create?'invite':'join',intro)
   const [v,mine,reader,theirs,writer,...rest]=(await r.text()).trim().split('.')
-  check(v==='spr1'&&!rest.length&&idPattern.test(mine)&&idPattern.test(theirs)&&mine!==theirs&&
+  check(v===(intro?'sprf':'spr1')&&!rest.length&&idPattern.test(mine)&&idPattern.test(theirs)&&mine!==theirs&&
     reader!==writer&&[reader,writer].every(x=>/^[\w-]{43}$/.test(x)))
-  check(!state.peers.some(p=>p.mine===mine))
+  // A retry after saving the connection but losing the dismissal must
+  // preserve the same key and handshake, even if another chat was added.
+  const prior=state.peers.find(p=>p.mine===mine)
+  if(prior){
+    check(intro&&!create&&prior.federated&&!prior.ended&&prior.theirs===theirs&&prior.reader===reader&&prior.writer===writer)
+    return prior
+  }
   const key=await generate(true)
-  return {id:crypto.randomUUID(),key,mine,theirs,reader,writer,invitation:create?invitation:'',
+  return {id:crypto.randomUUID(),key,mine,theirs,reader,writer,federated:!!intro,invitation:create?invitation:'',
     created:Date.now(),accepted:{},out:[],lines:[],drafts:[],pending:[{id:hex(random(16)),wire:b64(concat([1],bin(key.pub)))}]}
 }
 async function material(p,id,sending){
@@ -214,10 +223,10 @@ async function material(p,id,sending){
   const aes=await api.deriveKey({name:'HKDF',hash:sha,salt:bin(p.salt),info:aad},hkdf,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
   return {aes,aad}
 }
-async function queue(p,body,linkScope){
+async function queue(p,body,linkScope,media){
   const id=hex(random(16)),{aes,aad}=await material(p,id,true)
   const wire=b64(concat([2],await seal(aes,body,aad)))
-  p.pending.push({id,wire,linkScope})
+  p.pending.push({id,wire,linkScope,media:p.federated?media:undefined})
 }
 async function introduce(state,p,other){
   check(!p.remote&&other.length===65&&other[0]===4&&p.key.pub!==b64(other))
@@ -271,14 +280,16 @@ export async function sync(state,p,save,onEvent){
       check(ready(p))
       const data=utf(JSON.stringify(p.out[0]))
       check(data.length<=16384)
-      await queue(p,concat([2,0],data),p.out[0].type==='linkSend'?p.out[0].topic:undefined)
+      await queue(p,concat([2,0],data),p.out[0].type==='linkSend'?p.out[0].topic:undefined,p.out[0].file?.hash)
       p.out.shift()
     }
     if(!p.pending.length)return
     await save()
     while(p.pending.length){
-      const {id,wire}=p.pending[0]
-      await request('/v1/envelopes/'+id,'PUT',auth(true),bin(wire))
+      const {id,wire,media}=p.pending[0]
+      const upload=auth(true)
+      if(media&&p.federated){check(/^[a-f0-9]{64}$/.test(media));upload['X-Media']=media}
+      await request('/v1/envelopes/'+id,'PUT',upload,bin(wire))
       p.pending.shift()
       await save()
     }
@@ -462,7 +473,7 @@ export async function readIntro(state,info,n){
   const aes=await introKey(d.inbox,n.key,header)
   const body=JSON.parse(decode(await open(aes,bin(n.content),utf(header))))
   check(typeof body.name==='string'&&body.name.trim()&&body.name.length<=40&&!/[\p{Cc}\p{Cf}]/u.test(body.name)&&typeof body.text==='string'&&body.text.length<=360)
-  check(!body.invitation||reply&&n.from===info.home&&/^[A-HJ-NP-Z2-9]{12}$/.test(body.invitation))
+  check(!body.invitation||reply&&(n.from===info.home||info.federation===true)&&/^[A-HJ-NP-Z2-9]{12}$/.test(body.invitation))
   return {name:reply?'@'+sent.name:body.name,text:n.kind==='request'?'':body.text,invitation:body.invitation}
 }
 
@@ -478,7 +489,7 @@ export async function answerIntro(state,info,item,save,{text='',invite=false,ret
     if(!retry)throw Error(saved.sent?'cleanup':'pending')
     await readIntro(state,info,original)
   }else{
-    check(!retry&&(invite?original.from===info.home:text.trim()))
+    check(!retry&&(invite?(original.from===info.home||info.federation===true):text.trim()))
     const invitation=invite?code():''
     const note=await sealIntro(state,info,original,'reply',text,invitation)
     saved={proof:item.proof,invitation,note,expires:Date.now()+900000}
@@ -496,7 +507,7 @@ export async function answerIntro(state,info,item,save,{text='',invite=false,ret
         }
       }
       if(!saved.peer){
-        saved.peer=await preparePeer(state,saved.invitation,true)
+        saved.peer=await preparePeer(state,saved.invitation,true,original.from===info.home?undefined:original.id)
         await save()
       }
     }

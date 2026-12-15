@@ -19,4 +19,6 @@
     <string name="reach_other">Another relay. You can exchange a request and one reply. For a private chat, choose a relay you both use.</string>
     <string name="feature_chat">Private chats require the same relay.</string>
     <string name="feature_review">Check push for each relay under Delivery services.</string>
+    <string name="feature_federated">Private chats work across these relays.</string>
+    <string name="reach_federated">Another relay. You can chat after both approve and keep your own relays.</string>
 </resources>

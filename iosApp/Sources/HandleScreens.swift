@@ -222,7 +222,13 @@ extension HandleMode {
         Section {
           Text(verbatim: "@" + card.name).font(.headline)
           if let origin = found.homeOrigin { Text(verbatim: origin).font(.footnote) }
-          if found.sameRelay { Text("reach_same") } else { Text("reach_other") }
+          if found.sameRelay {
+            Text("reach_same")
+          } else if found.federated {
+            Text("reach_federated")
+          } else {
+            Text("reach_other")
+          }
           if card.mode == .public { message } else { Text("handle_requests_help") }
           Text("handle_identity").font(.footnote)
           Button(
@@ -267,9 +273,7 @@ extension HandleMode {
           } else if item.hasInvitation {
             Button("handle_accept") {
               run {
-                let code = try await directory.invitation(item)
-                try await model.pair(code)
-                try await directory.dismiss(item)
+                try await model.acceptInvitation(item)
                 try await refresh()
                 dismiss()
               }

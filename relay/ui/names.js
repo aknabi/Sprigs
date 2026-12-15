@@ -120,6 +120,7 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
         button(labels.request,()=>run(()=>submit('request','')),'primary')
       const reach=card.home===data.home?
         t('Same relay. You can start a private chat after both approve.','Gleiches Relay. Nach beiderseitiger Zustimmung könnt ihr privat chatten.'):
+        data.federation===true?t('Another relay. You can chat after both approve and keep your own relays.','Anderes Relay. Nach beiderseitiger Zustimmung könnt ihr eure eigenen Relays behalten.'):
         t('Another relay. You can exchange a request and one reply. For a private chat, choose a relay you both use.','Anderes Relay. Eine Anfrage und eine Antwort sind möglich. Für private Chats wählt ein gemeinsames Relay.')
       sheet('@'+name,...(card.homeOrigin?[el('small',card.homeOrigin)]:[]),txt(reach),txt(t('A name alone does not verify a person. Your display name accompanies this request.','Ein Name allein bestätigt keine Identität. Dein Anzeigename wird mitgesendet.')),action)
     }),'primary')
@@ -149,7 +150,7 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
     if(!modal.open)return
     const intro=txt(body.text||t('Wants to connect','Möchte Kontakt aufnehmen'))
     intro.dir='auto'
-    if(n.kind!=='reply'&&n.from!==data.home)
+    if(n.kind!=='reply'&&n.from!==data.home&&data.federation!==true)
       intro.append(el('small',t(' Another relay · one reply. For private chats, choose a relay you both use.',' Anderes Relay · eine Antwort. Für private Chats wählt ein gemeinsames Relay.')))
     const choices=[]
     const reply=async options=>{
@@ -165,12 +166,11 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
       choices.push(button(label,()=>run(()=>reply({retry:true})),'primary'))
     }else if(n.kind!=='reply'){
       choices.push(button(labels.reply,()=>compose(body.name,labels.reply,text=>reply({text})),'primary'))
-      if(n.from===data.home)choices.push(button(t('Invite to private chat','Zum privaten Chat einladen'),()=>run(()=>reply({
+      if(n.from===data.home||data.federation===true)choices.push(button(t('Invite to private chat','Zum privaten Chat einladen'),()=>run(()=>reply({
         invite:true,text:t('Private invitation · valid for 15 minutes','Private Einladung · 15 Minuten gültig')
       }))))
     }else if(body.invitation)choices.push(button(t('Use invitation','Einladung verwenden'),()=>run(async()=>{
-      await net.pair(state,body.invitation,false)
-      const peer=state.peers.at(-1)
+      const peer=await net.pair(state,body.invitation,false,n.from===data.home?undefined:n.id)
       await save()
       await dismiss(n)
       select(peer)

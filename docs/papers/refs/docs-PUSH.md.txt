@@ -10,6 +10,12 @@ The app can ask the chosen relay about push before registration. Open **Delivery
 
 An operator can compare `GET /v3/capabilities` with **System → Storage and delivery → Push options**. See the [discovery contract](../protocol/MANAGED.md#relay-capabilities). A forwarder reports its configured provider list. Check the actual gateway, app identifiers, allowed hosts, subscription and device permissions separately. APNs and Firebase credentials must match the installed app. A community operator can use an authorized gateway without receiving the app publisher’s private keys. Do not copy production credentials onto community relays.
 
+## Notifications for federated chats
+
+Only the recipient’s home relay can use their push registration. When Alex sends a message to Hans on another relay, Alex’s relay forwards the sealed envelope to Hans’s home. On first acceptance his home can send the same generic wake as for local mail. A retry of that envelope does not trigger a second wake while the retry marker is present. The sender’s service never needs Hans’s provider token. A user on a relay without push must still open the app or rely on supported background checks.
+
+A wake asks the device to check for mail. The device applies its local visibility and mute rules. Hidden conversations stay silent by default. Existing time-limited exceptions and immediate cancellation remain device-local. Neither relay receives the hidden list or exception schedule. See the [federation test](TESTING.md#federated-private-messaging).
+
 ## First rehearsal
 
 From a source checkout with Go 1.24 or newer and Node 22 or newer, run the following in the repository root.

@@ -20,7 +20,9 @@ Unter deinen Initialen findest du die Gerätesperre und **Verborgene Chats**. Di
 
 Tippe unter deinen Initialen auf **Nachrichtendienste** und wähle für eine neue Adresse **Dienst prüfen**. Auf Apple-Geräten findest du die Prüfung beim Einrichten und den Dienst im Profilmenü. Im Browser siehst du die Angaben bei der Anmeldung und in den Einstellungen. Push kann verfügbar sein, bevor das Gerät registriert ist. Die Registrierung garantiert keine rechtzeitige Zustellung. Ohne Push prüft Android bei aktivierten Hintergrundhinweisen regelmäßig. Öffne auf Apple-Geräten die App und lass im Browser den Tab offen.
 
-Unter **Andere Relays anzeigen** siehst du, welche Dienste das Verzeichnis nennt. Eine Suche nach @hans bleibt im gewählten Verzeichnis. Prüfe die Adresse beim Treffer. Mit einem anderen Relay im selben Verzeichnis sind eine Anfrage oder eine erlaubte erste Nachricht und eine Antwort möglich. Für einen privaten Chat braucht ihr einen gemeinsamen Dienst und beide müssen zustimmen. Auf Android kannst du einen zweiten Dienst für neue Gespräche auswählen. Bestehende Chats behalten ihren Dienst.
+Unter **Andere Relays anzeigen** siehst du, welche Dienste das Verzeichnis nennt. Eine Suche nach @hans bleibt im gewählten Verzeichnis. Prüfe die Adresse beim Treffer. Wenn ihr eure eigenen Relays behalten könnt, sende Hans eine Kontaktanfrage. Hans wählt **Zum privaten Chat einladen** anstelle einer Antwort. Öffne die Einladung innerhalb von 15 Minuten. Vergleicht alle acht Gruppen des Sicherheitscodes über einen vertrauten Kanal und stimmt beide zu. Jetzt könnt ihr Themen, Dateien und Gruppen nutzen. Jedes Gerät erhält Push über seinen eigenen Dienst.
+
+Erlaubt das Verzeichnis nur eine Anfrage und eine Antwort, braucht ihr für einen dauerhaften Chat einen gemeinsamen Dienst. Ein separat versandter Code gilt nur beim ursprünglichen Dienst. Auf Android kannst du einen zweiten Dienst für neue Gespräche auswählen. Bestehende Chats behalten ihren Dienst.
 
 ## Benachrichtigungen und Timer
 

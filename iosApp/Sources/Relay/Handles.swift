@@ -75,6 +75,7 @@ private struct IntroBody: Codable { let name, text, invitation: String }
 private struct DirectoryStatus: Decodable {
   let network, home, account: String
   let live, shared: Bool
+  let federation: Bool?
   let mine: HandleCard?
   let notes: [Introduction]
   var scope: String {
@@ -109,7 +110,7 @@ struct HandleRequest: Identifiable, Sendable {
 }
 struct HandleMatch: Sendable {
   let card: HandleCard
-  let sameRelay: Bool
+  let sameRelay, federated: Bool
   let homeOrigin: String?
 }
 struct HandleInbox: Sendable {
@@ -250,7 +251,8 @@ actor HandleDirectory {
     let hint = try? JSONDecoder().decode(Hint.self, from: bytes).homeOrigin
     let origin = hint.flatMap { RelayReport.validDisplayOrigin($0) ? $0 : nil }
     return HandleMatch(
-      card: c, sameRelay: c.home == s.home, homeOrigin: c.home == s.home ? nil : origin)
+      card: c, sameRelay: c.home == s.home, federated: s.federation == true,
+      homeOrigin: c.home == s.home ? nil : origin)
   }
   private func open(_ n: Introduction, _ s: DirectoryStatus) throws -> IntroBody {
     guard let k = store, n.network == s.network, n.recipient == s.account, n.to == s.home,
@@ -283,7 +285,8 @@ actor HandleDirectory {
       body.name.utf16.count <= 40, body.name.rangeOfCharacter(from: .controlCharacters) == nil,
       body.text.utf16.count <= 360,
       body.invitation.isEmpty
-        || (n.kind == "reply" && n.from == s.home && body.invitation.utf8.count == 12
+        || (n.kind == "reply" && (n.from == s.home || s.federation == true)
+          && body.invitation.utf8.count == 12
           && body.invitation.allSatisfy({ "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".contains($0) }))
     else { throw HandleIssue.invalid }
     return IntroBody(
@@ -309,7 +312,7 @@ actor HandleDirectory {
         pending: store?.replies?[n.id]?.stage, id: n.id, name: body?.name ?? "",
         text: body?.text ?? "", verified: body != nil,
         isReply: n.kind == "reply",
-        canInvite: body != nil && n.kind != "reply" && n.from == s.home,
+        canInvite: body != nil && n.kind != "reply" && (n.from == s.home || s.federation == true),
         hasInvitation: body?.invitation.isEmpty == false, proof: n.proof)
     }
     return HandleInbox(
@@ -328,13 +331,15 @@ actor HandleDirectory {
     else { throw HandleIssue.missing }
     return n
   }
-  func invitation(_ item: HandleRequest) async throws -> String {
+  func claimInvitation(_ item: HandleRequest) async throws -> String {
     try begin()
     defer { busy = false }
     let s = try await status()
-    let code = try open(original(item, s), s).invitation
+    let note = try original(item, s)
+    let code = try open(note, s).invitation
     guard !code.isEmpty else { throw HandleIssue.invalid }
-    return code
+    return try await access.pair(
+      code, create: false, introduction: note.from == s.home ? nil : note.id)
   }
   func dismiss(_ item: HandleRequest, block: Bool = false) async throws {
     try begin()
@@ -418,7 +423,9 @@ actor HandleDirectory {
     switch choice {
     case .retry: throw HandleIssue.missing
     case .invite:
-      guard item.canInvite, request.from == s.home else { throw HandleIssue.invalid }
+      guard item.canInvite, request.from == s.home || s.federation == true else {
+        throw HandleIssue.invalid
+      }
       code = DeviceAccess.code()
       text = ""
     case .message(let value):
@@ -445,7 +452,9 @@ actor HandleDirectory {
         }
       }
       if reply.setup == nil {
-        reply.setup = try await access.pair(reply.code, create: true)
+        reply.setup = try await access.pair(
+          reply.code, create: true,
+          introduction: reply.note.to == reply.note.from ? nil : reply.note.target)
         try checkpoint(reply)
       }
     }

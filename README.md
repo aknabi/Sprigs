@@ -30,6 +30,8 @@ Select a person or group to resume your last draft, jump to the newest unread me
 
 ## Handles and message requests
 
+**Chat across relays.** When two operators enable [federation](protocol/FEDERATION.md) in a signed shared directory, Alex can look up @hans, request a connection and exchange messages, topics, attachments and group invitations. Each person stays registered only at home. See the [walkthrough](docs/CONNECTED.md#chat-with-hans-on-another-relay), [illustrated paper](docs/papers/federation.html) and [two-relay tests](docs/TESTING.md#federated-private-messaging). Standalone relays and existing directory policies keep their previous behavior. To try both sides on one Mac or Linux machine, run `bash start-relay.sh --federation-demo` from the extracted [relay package](protocol/FEDERATION.md#local-rehearsal).
+
 For ordinary private use, start the managed relay. On Android tap your initials, on Apple open the profile menu, or in the connected browser use Settings. Choose **My handle** to reserve a name. The default allows nobody to contact you. To find someone, choose **+ → Find by handle** on mobile or **Connect → Find by handle** in the browser. See [message requests](docs/CONNECTED.md#handles-and-message-requests). Shared directories require an explicit operator decision. The [directory manual](protocol/DIRECTORY.md) explains signed claims, cross-service requests, independent mirrors and recovery. The [white paper sources](scripts/whitepapers/README.md) include instructions for rebuilding the static collection.
 
 ## Run your own relay

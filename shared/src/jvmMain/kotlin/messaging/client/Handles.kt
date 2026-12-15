@@ -30,6 +30,7 @@ internal constructor(
     internal val binding: Binding,
     val sameRelay: Boolean,
     val homeOrigin: String?,
+    val federated: Boolean,
 ) {
     val name
         get() = binding.name
@@ -172,6 +173,7 @@ private class Status(
     val account: String,
     val shared: Boolean,
     val live: Boolean,
+    val federation: Boolean,
     val mine: Binding?,
     val notes: List<Introduction>,
 ) {
@@ -437,7 +439,7 @@ internal class HandleClient(
         val origin =
             if (local) relay.origin
             else runCatching { displayOrigin(reply.get("homeOrigin").asString) }.getOrNull()
-        return HandleResult(c, local, origin)
+        return HandleResult(c, local, origin, !local && s.federation)
     }
 
     fun send(result: HandleResult, text: String) {
@@ -562,7 +564,7 @@ internal class HandleClient(
         )
         require(
             body.invitation.isEmpty() ||
-                sent != null && s.home == n.from && validCode(body.invitation)
+                sent != null && (s.home == n.from || s.federation) && validCode(body.invitation)
         )
         return IntroBody(
             sent?.let { "@" + it.name } ?: body.name,
@@ -591,7 +593,7 @@ internal class HandleClient(
                             body.name,
                             body.text,
                             n.kind == "reply",
-                            n.kind != "reply" && n.from == s.home,
+                            n.kind != "reply" && (n.from == s.home || s.federation),
                             body.invitation.isNotEmpty(),
                             true,
                             n.proof,
@@ -650,7 +652,7 @@ internal class HandleClient(
             when (choice) {
                 Answer.Retry -> throw DirectoryFailure(404)
                 Answer.Invite -> {
-                    require(item.canInvite && original.from == s.home)
+                    require(item.canInvite && (original.from == s.home || s.federation))
                     "" to inviteCode()
                 }
                 is Answer.Message -> {
@@ -676,7 +678,9 @@ internal class HandleClient(
                 throw InvalidInvitation()
             }
             if (reply.setup.isEmpty()) {
-                reply.setup = relay.pair(profile, reply.code, "invite")
+                val introduction =
+                    reply.envelope.target.takeIf { reply.envelope.from != reply.envelope.to }
+                reply.setup = relay.pair(profile, reply.code, "invite", introduction)
                 save()
             }
         }
@@ -712,10 +716,11 @@ internal class HandleClient(
         return n
     }
 
-    fun code(item: FirstContact): String {
+    fun join(item: FirstContact): String {
         val s = status()
         val n = original(s, item)
-        return open(s, n).invitation.also { require(validCode(it)) }
+        val code = open(s, n).invitation.also { require(validCode(it)) }
+        return relay.pair(profile, code, "join", n.id.takeIf { n.from != s.home })
     }
 
     fun dismiss(item: FirstContact, block: Boolean) {

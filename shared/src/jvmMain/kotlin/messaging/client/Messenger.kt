@@ -273,7 +273,9 @@ class Messenger(
                             c.name,
                             c.phase,
                             c.state?.fingerprint,
-                            c.invite.takeIf { it.isNotEmpty() && now() < c.expires },
+                            c.invite.takeIf {
+                                it.isNotEmpty() && !c.setup.startsWith("sprf.") && now() < c.expires
+                            },
                             c.expires,
                             route(c.origin).paused,
                             c.origin in unavailable,
@@ -336,7 +338,11 @@ class Messenger(
 
     fun acceptInvitation(item: FirstContact): String {
         val service = directory()
-        val id = connect(service.code(item))
+        val setup = service.join(item)
+        val id =
+            db.contacts.firstOrNull { it.setup == setup && !it.removed }?.id
+                ?: install(setup, "", 0)
+        commit()
         service.dismiss(item, false)
         requestProcessed()
         return id
@@ -672,7 +678,10 @@ class Messenger(
                 if (c.removed || c.state?.ended == true) continue
                 if (c.approving && c.state?.approved == false) peer.approve()
                 if (c.phase == Phase.CONNECTED) {
-                    while (c.queue.isNotEmpty()) peer.send("", json.toJson(c.queue.first()))
+                    while (c.queue.isNotEmpty()) {
+                        val event = c.queue.first()
+                        peer.send("", json.toJson(event), event.file?.hash)
+                    }
                 }
             } catch (e: VaultFailure) {
                 throw e

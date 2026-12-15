@@ -12,7 +12,7 @@ Use invented names and messages. The two test phones must reach the same [local 
 
 ### Check delivery
 
-Open **Delivery services** to check push for this device and see which relays share contact requests. [Check a relay before joining](CONNECTED.md#check-a-relay-before-joining) explains how to reach a friend on another service. An ongoing private chat requires a common relay and both approvals.
+Open **Delivery services** to check push for this device and see which relays share contact requests. [Check a relay before joining](CONNECTED.md#check-a-relay-before-joining) explains how to reach a friend on another service. If the lookup says you can keep your own relays, ask to connect to **@hans**. Hans chooses **Invite to private chat**. Open the invitation within 15 minutes, compare the safety code and both approve. [Follow the illustrated steps](CONNECTED.md#chat-with-hans-on-another-relay). The code exercise below uses a single relay.
 
 ### Connect with someone
 

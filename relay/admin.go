@@ -263,6 +263,7 @@ func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
 	connections := map[string]int{}
 	queued, full, expired, unclaimed := 0, 0, 0, 0
 	var queuedBytes int64
+	var forwarding int
 	for _, box := range s.slots {
 		if box.ReadID != "" {
 			connections[box.ReadID]++
@@ -279,6 +280,9 @@ func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
 			}
 			if len(e.Bytes) > 0 {
 				queued++
+				if box.Remote != nil && box.WriteID != "" {
+					forwarding++
+				}
 				queuedBytes += int64(len(e.Bytes))
 			} else if lastAck < 0 {
 				lastAck = live
@@ -299,10 +303,10 @@ func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
 		directoryExpiry = s.names.expiry()
 	}
 	return map[string]any{
-		"directory": directoryState, "directoryExpiry": directoryExpiry, "checkpoint": checkpoint,
+		"federation": s.names != nil && s.names.chatEnabled(), "directory": directoryState, "directoryExpiry": directoryExpiry, "checkpoint": checkpoint,
 		"push": stats, "publicURL": s.publicURL, "registry": d, "options": options, "providers": providers, "version": d.Policy.fingerprint(),
 		"slots": len(s.slots), "capacity": s.capacity(), "unclaimed": unclaimed, "connections": connections,
-		"queued": queued, "queuedBytes": queuedBytes, "expired": expired, "full": full,
+		"forwarding": forwarding, "queued": queued, "queuedBytes": queuedBytes, "expired": expired, "full": full,
 		"mediaTransferred": used, "mediaTransferLimit": limit, "media": media, "mediaLimit": mediaCapacity, "storageError": err != nil || s.cleanupFailed,
 		"tls": tls || s.tlsEnabled, "sessions": len(sessions), "now": now, "started": a.started,
 		"mailError": a.mailFailed, "isolated": s.separateAdmin,

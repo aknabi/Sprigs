@@ -49,6 +49,12 @@ A local address such as `127.0.0.1` always points to the device using it. For pe
 
 The default is **This service only**. Registered users can optionally claim a name in the connected browser. The service never publishes its local directory. Leave the default for a family or private organization. A shared directory connects multiple operators through an explicit trust agreement. Follow the [directory operating guide](../protocol/DIRECTORY.md) to create it, inspect custodian signatures and restore a failed writer. In **System**, watch policy expiry and the directory version. Protect the entire data directory, including `names/`, and any separately supplied node key. Run a single writer per data set. Never share a live data store between servers.
 
+### Private chat across relays
+
+Leave a private installation on its default settings. To allow private chat between members of different services in one signed directory, follow [operator setup](../protocol/FEDERATION.md#operator-setup). Enable federation only after updating all nodes. No extra Sprigs service or relay-to-relay user account is required. Each operator controls their own admissions and push service.
+
+Check **System → Private chats** and **Storage and delivery → Waiting for other relays**. The second count is part of the total queue and includes pending handshakes. If it stays high, check both homes’ clocks, signed policy version and expiry, HTTPS route, free space, body size and media allowance. A failed transfer holds later messages on that route until retry or expiry. Encrypted files use storage at both homes. Allow for outbound transfer attempts at the sender as well as downloads by the recipient.
+
 ### Credits and service retirement
 
 Open **System** → **Licenses and credits**. The embedded file at `/ui/legal/credits.txt` works from the local service. Keep the [required notices](../docs/DEPENDENCIES.md) and matching certificate sources with any redistribution. The portable relay package includes the source data for its bundled Mozilla trust anchors under `sources/mozilla/`.

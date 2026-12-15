@@ -12,7 +12,7 @@ On two Android devices, use **Reconnect securely** in an existing contact’s de
 
 ## Check a relay before joining
 
-Suppose a friend runs the Makers relay and Hans uses the service that came with Sprigs. Check two things separately. Can this phone receive push from Makers? Can Makers send a request to Hans?
+Suppose a friend runs the Makers relay and Hans uses the service that came with Sprigs. Check two things separately. Can this phone receive push from Makers? Can you start a private chat with Hans and keep the Makers relay?
 
 | Where | How to check |
 | --- | --- |
@@ -27,13 +27,28 @@ Suppose a friend runs the Makers relay and Hans uses the service that came with 
 | What you see | What you can do |
 | --- | --- |
 | Same relay | Send what the recipient allows. If they invite you to chat, compare safety codes and both approve. |
-| Another relay in this directory | Send a request, or a first message when allowed. Hans can reply once. Agree on a common relay for an ongoing private chat. |
+| Another relay · you can keep your own relays | Ask to connect. Hans can invite you to a private chat. Neither person needs to register anywhere else. |
+| Another relay · one reply | You can exchange an introduction and one reply. For continuing chat, choose a service you both use or ask your operators about federation. |
 | Local requests only or a different directory | Use a relay you both trust. On Android add that service and make it the default for new chats. Existing chats keep their delivery service. |
 | Could not check or temporarily unavailable | Check the address and retry later. An older relay may still deliver messages. A missing result can also mean the person has closed their inbox. |
 
-![A test lookup shows the other relay before Alex sends a message.](screens/cross-relay.png){width=3.45in}
+## Chat with Hans on another relay
 
-You can use a private invitation on the common relay without reserving a handle. Joining a shared directory never turns on push, opens a private inbox or approves a contact. There is no automatic forwarding through a Sprigs-operated service.
+**Try it locally.** On a Mac or Linux computer, extract the relay package and run `bash start-relay.sh --federation-demo`. Open the two printed inbox addresses in separate tabs on that computer. Use Hans at port 8794 and Alex at 8792. They have separate browser storage. Registration is open to other users of that computer, so use invented details. Stop both with Ctrl+C. Restarting keeps the demo data.
+
+1. Hans opens **My handle** on his own service, claims **@hans** and allows connection requests. You can leave your own handle blank.
+2. On your relay choose **Find by handle**, enter **@hans** and check the service shown. Look for the message saying you can keep your own relays. Select **Ask to connect**. If Hans allows a public first message, send a short introduction.
+3. Hans opens **Message requests** and chooses **Invite to private chat**. A plain reply uses up the one reply. If that happens, send a fresh request.
+4. Within 15 minutes, open the invitation in **Message requests**. Choose **Use invitation** in the browser or **Review invitation** on mobile. Compare all eight groups of the safety code in person or on a trusted call. Stop if anything differs. Each of you must approve.
+5. Open **Main** or start **Drinks next week** as a topic. Attachments, replies and recall work in the same conversation. Each device checks its own relay for messages and push support.
+
+![Alex looks up Hans and checks the address before sending a request.](screens/federated-lookup.png){width=3.45in}
+
+![Alex and Hans arrange a meeting through two different services.](screens/federation-chat.png){width=5.6in}
+
+**If delivery pauses**, keep the original chat. Your relay holds accepted messages while the other relay is offline, up to its retention limit. Sent means your relay accepted the message. It does not confirm that Hans received or opened it. An invitation needs both relays reachable to set up the connection. For a sustained outage, check with your operator.
+
+**If you only have a code or link**, use it on the service where it was created. For another service, start from the handle as described above. No central Sprigs account is needed. Independent directories can have different people called @hans.
 
 ## Start with two people
 
@@ -51,7 +66,7 @@ On Android, the code disappears after 15 minutes. If the other person used it in
 
 ## Handles and message requests
 
-You can exchange invitation codes without ever choosing a handle. To try the directory with a friend, start on the same delivery service and use invented names.
+You can exchange invitation codes without ever choosing a handle. Use invented names on a single service or two services in a shared directory.
 
 | Task | Android | iPhone, iPad and Mac | Browser |
 | --- | --- | --- | --- |
@@ -76,7 +91,7 @@ If a handle changes its contact settings while you are writing, look it up again
 
 **If a reply is interrupted.** Refresh or reopen **Message requests**. Choose **Retry saved reply** to try the same reply and invitation again. If you see **Finish removing request**, the reply was sent. That button only finishes the remaining steps. Do this before the request expires.
 
-**Moving to a private chat.** On the same service choose **Invite to private chat** instead of replying. The other person opens **Review invitation** within 15 minutes. Compare the full safety codes outside Sprigs. Both people must approve. Across participating services you can exchange a request and reply. A full private chat still needs a common service.
+**Moving to a private chat.** When offered, choose **Invite to private chat** instead of replying. The other person opens the invitation within 15 minutes. Compare the full safety codes outside Sprigs. Both people must approve. If the button is missing, check the [relay options](#check-a-relay-before-joining).
 
 See the [directory guide](../protocol/DIRECTORY.md) for what each operator can see and the [security review](SECURITY.md) for remaining risks.
 
@@ -96,7 +111,7 @@ Use a short, unused topic name of up to 64 characters. Some emoji take two or mo
 
 ### Make a group
 
-Use **+ → New group** on Android or **Connect → New group** in the browser. Choose approved contacts on the same delivery service. The owner invites people and each invited person decides whether to join. Existing members do not vote. New members get future messages. No one gains a private conversation by joining.
+Use **+ → New group** on Android or **Connect → New group** in the browser. Choose approved contacts connected through the service you use for the group. With federation, members can each use a different relay. The owner invites people and each invited person decides whether to join. Existing members do not vote. New members get future messages. No one gains a private conversation by joining.
 
 If the owner removes you and invites you back, accept the new invitation to rejoin. History kept on your device stays available. You receive new group messages after acceptance and skip messages sent while away. Both you and the owner need the updated app. Choosing **Delete for me** as owner still lets the original author move or recall the message for other members.
 

@@ -61,8 +61,8 @@ internal class Relay(val origin: String, val keys: SigningKey = SigningKey.gener
     @Transient private var retryAt = 0L
     @Transient private var failures = 0
 
-    fun pair(profile: Account, code: String, action: String) =
-        provision(origin, token(profile), code, keys.id.take(43), action)
+    fun pair(profile: Account, code: String, action: String, introduction: String? = null) =
+        provision(origin, token(profile), code, keys.id.take(43), action, introduction)
 
     fun invitationStatus(profile: Account, code: String) =
         try {

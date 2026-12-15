@@ -6,6 +6,7 @@ const {setTimeout:delay}=require('node:timers/promises')
 const os=require('node:os'),fs=require('node:fs'),assert=require('node:assert/strict')
 const path=require('node:path')
 const relay=process.env.TEST_RELAY||'build/continuity/relay'
+const federation=process.argv.includes('--federation')
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sprigs-names-'))
 const f=name=>path.join(dir,name)
 const cli=(...args)=>execFileSync(relay,['directory',...args],{encoding:'utf8'}).trim()
@@ -33,6 +34,7 @@ async function stop(i){
 }
 async function start(i,policy='net'){
  const args=['-managed','-registration','open','-data',f('data'+i),'-listen',hosts[i].slice(7)]
+ if(federation)args.push('-push-config',f('push.json'))
  if(i<3)args.push('-directory',f(policy),'-directory-key',f('abc'[i]))
  procs[i]=spawn(relay,args,{env:{...process.env,RELAY_ADMIN:operator[i]},stdio:['ignore','ignore','inherit']})
  await wait(async()=>procs[i].exitCode===null&&(await fetch(hosts[i]+'/healthz')).ok)
@@ -40,10 +42,14 @@ async function start(i,policy='net'){
 }
 async function person(i,name,width=390){
  const p=await browser.newPage({locale:'en-GB',viewport:{width,height:844}})
- p.setDefaultTimeout(7500)
+ p.setDefaultTimeout(federation?18000:7500)
  p.on('pageerror',e=>errors.push(e.message))
  p.on('response',r=>{if(r.status()>=400)console.log(r.status(),new URL(r.url()).pathname)})
- await p.route(/^https?:/,route=>new URL(route.request().url()).origin===hosts[i]?route.continue():route.abort())
+ await p.route(/^https?:/,route=>{
+  if(new URL(route.request().url()).origin===hosts[i])return route.continue()
+  errors.push('client tried another origin')
+  return route.abort()
+ })
  await p.goto(hosts[i]+'/ui/')
  await p.locator('#first .service').getByText(i===3?'Requests stay on this relay.':'Requests can reach listed relays.').waitFor()
  if(i===0){
@@ -88,7 +94,8 @@ async function inbox(p){
 }
 async function run(){
  fs.mkdirSync('build/papers',{recursive:true})
- cli('create','-file',f('net'),'-nodes',config([0,1,2]),'-roots',roots.join(','),'-threshold','2','-primary',nodes[0])
+ if(federation)fs.writeFileSync(f('push.json'),'{"simulated":true}',{mode:0o600})
+ cli('create',...(federation?['-federation']:[]),'-file',f('net'),'-nodes',config([0,1,2]),'-roots',roots.join(','),'-threshold','2','-primary',nodes[0])
  approve('net')
  await start(0)
  await start(1)
@@ -96,6 +103,11 @@ async function run(){
  assert.equal((await fetch(hosts[3]+'/directory/v1/snapshot')).status,404)
  assert.equal((await fetch(hosts[0]+'/v3/names',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"action":"status"}'})).status,401)
  browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox']})
+ if(federation){
+  await require('./federation.cjs')({person,hosts,claim,click,inbox,closed,find,visible,wait,stop,start,f,operator})
+  assert.deepEqual(errors,[])
+  return
+ }
  const hans=await person(1,'Hans'),alex=await person(0,'Alex',1100),local=await person(3,'Sam')
  await claim(hans,'@Hans','public')
  // Verify local trust decisions against a synthetic directory record offline.
@@ -200,6 +212,7 @@ async function run(){
  assert(!snapshot.includes(body)&&!snapshot.includes('Alex')&&!snapshot.includes('Greetings'))
  await inbox(hans)
  await visible(hans,body)
+ assert.equal(await hans.getByRole('button',{name:'Invite to private chat'}).count(),0)
  await hans.screenshot({path:'build/papers/intro.png'})
  assert.equal(await hans.locator('#message').isVisible(),false)
  await click(hans,'Reply once')

@@ -13,7 +13,7 @@ Invitation|Friends or a private pilot|Expiry, intended recipient and redemption
 Manual approval|A small trusted roster|Compare the full device ID independently
 Sponsorship|An already approved contact|Match the signed profile to the ticket
 Email or identity provider|A managed organization|Verified account, policy and current authorization
-A replaceable default simplifies setup. On Android, keep company traffic on a separate service. Never route work messages through a personal fallback.
+For chat across services, operators enable federation in their signed directory policy. Each home admits its own devices, holds mail and provides its own push service. Keep restricted networks separate.
 
 The operator’s first rehearsal
 Start a disposable installation on a private host. The launcher binds delivery and management to different loopback ports. Protect the operator file as a high-value secret. Use a private tunnel for remote management. Keep registration restricted and use synthetic accounts until an independent review.
@@ -23,5 +23,5 @@ Plan the exit|Publish a retirement notice through an independent channel. Give p
 The current Go implementation uses a single-process development spool. Do not mount that store behind multiple writers. Transactional storage, load tests, recovery drills and external security review are prerequisites for public operation.
 
 relay/OPERATIONS.md|Private setup and the management console
-protocol/MANAGED.md|Admission and management contracts
+protocol/FEDERATION.md|Enabling private chat between relays
 docs/SECURITY.md|Operator trust and residual risks

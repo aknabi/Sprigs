@@ -186,7 +186,9 @@ private struct AccountIndex: Codable {
     index.contacts[i] = entry
     do { try persist() } catch { failed = true }
   }
-  func invitation(_ id: String) -> String? { index.contacts.first { $0.id == id }?.invitation }
+  func invitation(_ id: String) -> String? {
+    index.contacts.first { $0.id == id && !$0.route.hasPrefix("sprf.") }?.invitation
+  }
   func action(_ work: @escaping @MainActor () async throws -> Void) {
     guard !busy, !unavailable else { return }
     busy = true
@@ -231,6 +233,12 @@ private struct AccountIndex: Codable {
       ?? DeviceAccess.code()
     let setup = try await access.pair(code, create: text == nil)
     try await install(setup, invitation: text == nil ? code : nil)
+  }
+  func acceptInvitation(_ item: HandleRequest) async throws {
+    guard let directory else { throw DeviceError.invalid }
+    let setup = try await directory.claimInvitation(item)
+    try await install(setup, invitation: nil)
+    try await directory.dismiss(item)
   }
   func answer(_ request: HandleRequest, _ choice: HandleAnswer) async throws {
     guard let directory else { throw DeviceError.invalid }
@@ -342,7 +350,7 @@ private struct AccountIndex: Codable {
       return
     }
     guard let peer = peers[id] else { throw DeviceError.invalid }
-    try await peer.send(topic: "", body: event.encoded())
+    try await peer.send(topic: "", body: event.encoded(), media: event.file?.hash)
     views[id] = await peer.view()
   }
   private func preferences(_ id: String) -> ChatSettings { index.settings?[id] ?? ChatSettings() }
@@ -432,7 +440,7 @@ private struct AccountIndex: Codable {
     for key in book.groups.keys {
       while let next = group(key)?.outbox.first(where: { $0.to == id }) {
         if busy || Task.isCancelled { return }
-        try await peer.send(topic: "", body: next.event.encoded())
+        try await peer.send(topic: "", body: next.event.encoded(), media: next.event.file?.hash)
         index.book?.groups[key]?.outbox.removeAll { $0.token == next.token }
         try persist()
       }

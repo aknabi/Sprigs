@@ -12,6 +12,7 @@ import (
 // Ephemeral rendezvous for an isolated development relay. No name or address book.
 type pairInfo struct {
 	Other, Creator, Claim string
+	Lookup                string `json:",omitempty"`
 	Expiry                int64
 }
 
@@ -46,6 +47,18 @@ func (s *spool) pair(w http.ResponseWriter, r *http.Request, raw, caller string)
 		return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 	}
 	a, b := hash([]byte(derive("a")))[:32], hash([]byte(derive("b")))[:32]
+	if s.names != nil && s.names.shared {
+		for key, box := range s.slots {
+			if box.Pair != nil && box.Pair.Lookup == a && box.Pair.Creator == caller {
+				if r.URL.Path != "/v2/cancel" && r.URL.Path != "/v2/invitation-status" {
+					w.WriteHeader(409)
+					return
+				}
+				a, b = key, box.Pair.Other
+				break
+			}
+		}
+	}
 	first, second := s.slots[a], s.slots[b]
 	if r.URL.Path == "/v2/invitation-status" {
 		// Only a creator can distinguish a live invitation from an unknown one.

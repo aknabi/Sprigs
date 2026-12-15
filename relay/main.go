@@ -32,18 +32,21 @@ const lifetime = 7 * 24 * time.Hour
 var validID = regexp.MustCompile("^[0-9a-f]{32}$")
 
 type record struct {
+	Media  string `json:",omitempty"`
 	ID     string
 	Bytes  []byte
 	Digest string
 	Until  int64
 }
 type slot struct {
+	Remote                *remoteRoute `json:",omitempty"`
 	ReadID, WriteID       string
 	Pair                  *pairInfo `json:",omitempty"`
 	Reader, Writer, Owner string    // token hashes only
 	Messages              []record
 }
 type spool struct {
+	federation                               *federation
 	push                                     *notifications
 	signals                                  map[string]*wakeSignal
 	operators                                []operator
@@ -187,6 +190,16 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.access != nil {
+		if s.federation != nil {
+			switch r.URL.Path {
+			case "/federation/v1/forward":
+				s.receiveRemote(w, r)
+				return
+			case "/v2/federated-invite", "/v2/federated-join":
+				s.federatedPair(w, r)
+				return
+			}
+		}
 		if s.names != nil {
 			if strings.HasPrefix(r.URL.Path, "/directory/v1/") {
 				s.names.public(w, r)
@@ -368,43 +381,12 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(204)
 	case r.Method == "PUT":
-		h := hash(body)
-		for _, e := range messages {
-			if e.ID == id {
-				if e.Digest != h {
-					w.WriteHeader(409)
-				} else {
-					w.WriteHeader(204)
-				}
-				return
-			}
-		}
-		// Retain the newest retry markers separately from the live queue.
-		if s.invites && len(messages) >= 256 {
-			kept := make([]record, 0, len(messages))
-			for i, e := range messages {
-				if len(e.Bytes) > 0 || i >= len(messages)-128 {
-					kept = append(kept, e)
-				}
-			}
-			messages = kept
-		}
-		if (!s.invites && len(messages) >= 32) || len(messages) >= 256 {
-			w.WriteHeader(429)
+		media := r.Header.Get("X-Media")
+		if len(r.Header.Values("X-Media")) > 1 || media != "" && (clone.Remote == nil || !mediaName.MatchString(media)) {
+			w.WriteHeader(400)
 			return
 		}
-		ttl := lifetime
-		if s.access != nil {
-			ttl = time.Duration(s.access.Policy.Hours) * time.Hour
-		}
-		clone.Messages = append(messages, record{ID: id, Bytes: body, Digest: h, Until: s.now().Add(ttl).Unix()})
-		if s.commit(slotID, &clone) != nil {
-			fail()
-			return
-		}
-		s.signal(clone.ReadID)
-		s.queueHint(clone.ReadID)
-		w.WriteHeader(201)
+		w.WriteHeader(s.enqueueLocked(slotID, id, body, media, 0, nil))
 	case r.Method == "GET":
 		for _, e := range messages {
 			if len(e.Bytes) > 0 {
@@ -553,6 +535,9 @@ func main() {
 			log.Fatal(err)
 		}
 		s.enablePush(g, context.Background())
+	}
+	if s.names != nil && s.names.shared {
+		s.startFederation(context.Background())
 	}
 	if s.separateAdmin {
 		go func() {

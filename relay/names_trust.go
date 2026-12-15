@@ -133,14 +133,15 @@ func nameVerify(pub, domain string, v any, proof string) bool {
 }
 
 type delegation struct {
-	Network   string            `json:"network"`
-	Version   uint64            `json:"version"`
-	Previous  string            `json:"previous"`
-	Expires   int64             `json:"expires"`
-	Roots     []string          `json:"roots"`
-	Threshold int               `json:"threshold"`
-	Primary   string            `json:"primary"`
-	Nodes     map[string]string `json:"nodes"`
+	Network    string            `json:"network"`
+	Version    uint64            `json:"version"`
+	Previous   string            `json:"previous"`
+	Expires    int64             `json:"expires"`
+	Roots      []string          `json:"roots"`
+	Threshold  int               `json:"threshold"`
+	Primary    string            `json:"primary"`
+	Nodes      map[string]string `json:"nodes"`
+	Federation bool              `json:"federation,omitempty"`
 	// The approved content digest of the final checkpoint on a primary change.
 	Handover string `json:"handover,omitempty"`
 }
@@ -223,6 +224,7 @@ func directoryCLI(args []string) error {
 	fs := flag.NewFlagSet("directory", flag.ContinueOnError)
 	file := fs.String("file", "network.json", "public policy file")
 	secret := fs.String("key", "", "private key path")
+	federation := fs.Bool("federation", false, "authorize private chat delivery between participating nodes")
 	nodes := fs.String("nodes", "", "comma-separated relayPublicKey=https://host entries")
 	roots := fs.String("roots", "", "comma-separated offline public keys")
 	quorum := fs.Int("threshold", 0, "offline signatures required")
@@ -272,6 +274,11 @@ func directoryCLI(args []string) error {
 		if _, err := os.Stat(*file); !os.IsNotExist(err) {
 			return errors.New("choose a new output file")
 		}
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "federation" {
+				p.Federation = *federation
+			}
+		})
 		if *nodes != "" {
 			p.Nodes = map[string]string{}
 			for _, node := range strings.Split(*nodes, ",") {
@@ -341,6 +348,7 @@ func directoryCLI(args []string) error {
 		}
 		p := chain.current()
 		fmt.Printf("Network %s\nRoot %s\nVersion %d, quorum %d/%d, nodes %d, expires %s\n", p.Network, chain[0].Policy.id(), p.Version, p.Threshold, len(p.Roots), len(p.Nodes), time.Unix(p.Expires, 0).UTC())
+		fmt.Printf("Federated private chats %t\n", p.Federation)
 		return nil
 	}
 	return errTrust

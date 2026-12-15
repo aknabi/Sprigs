@@ -279,7 +279,7 @@ func (d *nameDirectory) action(r *http.Request, in nameRequest, account string) 
 			}
 			return notes[i].Until > notes[j].Until
 		})
-		data := map[string]any{"network": p.Network, "home": d.self, "account": account, "shared": d.shared, "live": d.live(), "mine": mine, "notes": notes}
+		data := map[string]any{"network": p.Network, "home": d.self, "account": account, "shared": d.shared, "federation": d.shared && p.Federation && d.live(), "live": d.live(), "mine": mine, "notes": notes}
 		d.mu.Unlock()
 		return 200, data
 	case "dismiss", "block":

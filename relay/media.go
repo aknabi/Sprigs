@@ -109,27 +109,29 @@ func (s *spool) media(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
+	w.WriteHeader(s.saveMediaLocked(name, payload))
+}
+
+// Both local and federated uploads are checked for length and digest by the caller.
+func (s *spool) saveMediaLocked(name string, payload []byte) int {
+	root := filepath.Join(filepath.Dir(s.file), "attachments")
+	path := filepath.Join(root, name)
 	totals, err := s.mediaUsage(true)
 	if err != nil {
-		w.WriteHeader(503)
-		return
+		return 503
 	}
 	if os.MkdirAll(root, 0700) != nil {
-		w.WriteHeader(503)
-		return
+		return 503
 	}
 	if _, err := os.Stat(path); err == nil {
-		w.WriteHeader(204)
-		return
+		return 204
 	}
 	if totals.Bytes+int64(len(payload)) > mediaCapacity {
-		w.WriteHeader(429)
-		return
+		return 429
 	}
 	f, err := os.CreateTemp(root, ".upload-")
 	if err != nil {
-		w.WriteHeader(503)
-		return
+		return 503
 	}
 	defer os.Remove(f.Name())
 	_, err = f.Write(payload)
@@ -140,8 +142,7 @@ func (s *spool) media(w http.ResponseWriter, r *http.Request) {
 		err = e
 	}
 	if err != nil || os.Rename(f.Name(), path) != nil {
-		w.WriteHeader(503)
-		return
+		return 503
 	}
-	w.WriteHeader(201)
+	return 201
 }

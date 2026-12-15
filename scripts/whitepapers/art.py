@@ -117,17 +117,18 @@ def diagram(slug, caption):
         line('M320 168 V101',orange,False,True)
         box(320,200,'Operator console','Access and limits',1,208)
     elif slug=='federation':
-        person(58,99,'Alex','A')
-        box(320,59,'Original relay','Offline',0,192)
-        box(320,186,'Community relay','Available',2,192)
-        box(542,59,'Hans','Waiting',0)
-        box(542,186,'Mina','Delivered',1)
-        line('M86 99 L220 59 M417 59 H462',dim,True)
-        line('M140 64 l28 28 M168 64 l-28 28',orange)
-        flow(86,109,219,186)
-        flow(417,186,459,186)
-        flow(402,156,482,93,True)
-        text(325,121,'Future alternate',15,orange)
+        box(320,39,'Signed directory','Keys and approved origins',0,235)
+        line('M245 68 L188 105 M395 68 L452 105',dim,True)
+        person(43,139,'Alex','A')
+        person(597,139,'Hans','H')
+        box(182,139,'Makers relay','Alex joins here',1,148)
+        box(458,139,'Hans’s relay','Hans joins here',2,148)
+        for left,right in [(73,105),(258,381),(535,565)]:
+            flow(left,131,right,131)
+            flow(right,147,left,147)
+        text(320,116,'Sealed mail',15)
+        text(320,174,'Receipts',15,dim)
+        text(320,221,'Each phone connects only to its own relay.',17,green)
     elif slug=='directory':
         for i in range(5):
             x=55+46*i
