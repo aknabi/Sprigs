@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"sort"
 	"time"
 )
 
@@ -43,6 +44,53 @@ func firstLive(box *slot, now int64) (record, bool) {
 	return record{}, false
 }
 
+// Choose one waiting mailbox per home before giving any home a second
+// turn. The cursors advance even when one slot always has more data.
+type dispatchOrder struct {
+	lastHome string
+	lastSlot map[string]string
+	running  map[string]int
+}
+
+func (order *dispatchOrder) take(waiting map[string][]attempt, capacity int) []attempt {
+	if order.lastSlot == nil {
+		order.lastSlot = map[string]string{}
+	}
+	if order.running == nil {
+		order.running = map[string]int{}
+	}
+	homes := make([]string, 0, len(waiting))
+	for home, jobs := range waiting {
+		if len(jobs) == 0 {
+			continue
+		}
+		homes = append(homes, home)
+		sort.Slice(jobs, func(i, j int) bool { return jobs[i].slot < jobs[j].slot })
+	}
+	sort.Strings(homes)
+	start := sort.Search(len(homes), func(i int) bool { return homes[i] > order.lastHome })
+	var selected []attempt
+	for pass := 0; pass < maxPeerWorkers; pass++ {
+		for i := range homes {
+			if len(selected) == capacity {
+				return selected
+			}
+			home := homes[(start+i)%len(homes)]
+			jobs := waiting[home]
+			if len(jobs) == 0 || order.running[home] >= maxPeerWorkers {
+				continue
+			}
+			n := sort.Search(len(jobs), func(i int) bool { return jobs[i].slot > order.lastSlot[home] }) % len(jobs)
+			selected = append(selected, jobs[n])
+			order.lastSlot[home] = jobs[n].slot
+			order.lastHome = home
+			order.running[home]++
+			waiting[home] = append(jobs[:n], jobs[n+1:]...)
+		}
+	}
+	return selected
+}
+
 // One scheduler owns the retry map. Healthy pairs keep moving while another
 // home is offline. Startup scans durable outboxes even without a client poll.
 func (s *spool) dispatchOutboxes(ctx context.Context) {
@@ -55,6 +103,7 @@ func (s *spool) dispatchOutboxes(ctx context.Context) {
 	defer tick.Stop()
 	state := map[string]retryState{}
 	running := 0
+	var order dispatchOrder
 	for {
 		select {
 		case <-ctx.Done():
@@ -63,6 +112,7 @@ func (s *spool) dispatchOutboxes(ctx context.Context) {
 		case <-s.federation.wake:
 		case res := <-done:
 			running--
+			order.running[res.job.route.Node]--
 			id := res.job.slot
 			if res.ok && s.retireOutbound(res.job) {
 				delete(state, id)
@@ -80,6 +130,8 @@ func (s *spool) dispatchOutboxes(ctx context.Context) {
 				delete(state, id)
 			}
 		}
+		waiting := map[string][]attempt{}
+		now := s.now().Unix()
 		for id, box := range s.slots {
 			if box.Remote == nil || box.WriteID == "" || state[id].busy || time.Now().Before(state[id].after) ||
 				s.access.Devices[box.WriteID].State != "active" {
@@ -89,20 +141,27 @@ func (s *spool) dispatchOutboxes(ctx context.Context) {
 			if local == nil || local.Pair != nil && local.Pair.Claim == "" {
 				continue
 			}
-			e, ok := firstLive(box, s.now().Unix())
+			e, ok := firstLive(box, now)
 			if !ok {
 				delete(state, id)
 				continue
 			}
+			home := box.Remote.Node
+			waiting[home] = append(waiting[home], attempt{id, box.WriteID, *box.Remote, e})
+		}
+		for home, jobs := range waiting {
+			policy, ok := s.names.chatPolicy(jobs[0].route)
+			if !ok || !s.names.peers.canSchedule(home, policy.Nodes[home], now) {
+				delete(waiting, home)
+			}
+		}
+		for _, job := range order.take(waiting, cap(done)-running) {
 			running++
-			state[id] = retryState{busy: true, delay: state[id].delay}
+			state[job.slot] = retryState{busy: true, delay: state[job.slot].delay}
 			go func(job attempt) {
 				status := s.postRemote(ctx, job.device, job.slot, job.route, job.entry)
 				done <- result{job, status == 200}
-			}(attempt{id, box.WriteID, *box.Remote, e})
-			if running >= cap(done) {
-				break
-			}
+			}(job)
 		}
 		s.mu.Unlock()
 	}

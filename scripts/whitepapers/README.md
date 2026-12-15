@@ -16,4 +16,6 @@ node scripts/print-papers.cjs
 
 Set CHROMIUM to the local browser executable if needed. The print script uses an isolated browser and intercepts the requests to load the local publication. It checks widths, calculator examples and print height, then writes three-page PDFs under `docs/papers/pdf/`. Inspect the screenshots under `build/papers/` and review the PDFs before committing. Update the counts, dates and version text in the templates if the collection changes. Commit source, generated pages, references and PDFs together.
 
+The final section includes all remaining entries after the first three groups. Keep each article to three printed pages.
+
 The original prose and illustrations are © 2026 Sprigs contributors under CC BY 4.0. Scripts are Apache-2.0. See [licensing](../../LICENSING.md) for attribution and other rights.

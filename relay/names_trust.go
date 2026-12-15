@@ -225,6 +225,7 @@ func directoryCLI(args []string) error {
 	file := fs.String("file", "network.json", "public policy file")
 	secret := fs.String("key", "", "private key path")
 	federation := fs.Bool("federation", false, "authorize private chat delivery between participating nodes")
+	remove := fs.String("remove-node", "", "exclude a relay public key on a signed policy update")
 	nodes := fs.String("nodes", "", "comma-separated relayPublicKey=https://host entries")
 	roots := fs.String("roots", "", "comma-separated offline public keys")
 	quorum := fs.Int("threshold", 0, "offline signatures required")
@@ -234,6 +235,9 @@ func directoryCLI(args []string) error {
 	out := fs.String("out", "", "new policy file")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
+	}
+	if *remove != "" && (args[0] != "update" || *nodes != "") {
+		return errTrust
 	}
 	if fs.NArg() != 0 || *days < 1 || *days > 3650 {
 		return errTrust
@@ -288,6 +292,18 @@ func directoryCLI(args []string) error {
 				}
 				p.Nodes[k] = v
 			}
+		}
+		if *remove != "" {
+			if p.Nodes[*remove] == "" {
+				return errTrust
+			}
+			updated := map[string]string{}
+			for id, host := range p.Nodes {
+				if id != *remove {
+					updated[id] = host
+				}
+			}
+			p.Nodes = updated
 		}
 		if *roots != "" {
 			p.Roots = strings.Split(*roots, ",")

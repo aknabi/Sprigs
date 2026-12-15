@@ -88,7 +88,7 @@ def make(i):
 <section id="practice">{page(num,3)}<div class="kicker">In practice</div>
 <h2>{esc(close[0])}</h2><p>{esc(close[1])}</p><ol class="steps">{steps}</ol>
 <p class="limit">{esc(close[-1])}</p><div id="sources">{sources(refs)}</div>
-<div class="fine">Sprigs 0.3.7 alpha · 15 December 2026 · Use synthetic test data only.<br>© 2026 Sprigs contributors · CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/</div></section>
+<div class="fine">Sprigs 0.3.8 alpha · 15 December 2026 · Use synthetic test data only.<br>© 2026 Sprigs contributors · CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/</div></section>
 <a href="{s}.html" class="next"><b>Next &nbsp; / &nbsp; {n}</b>{esc(f[0])} →</a></article></main>'''+foot()
     (OUT/(slug+'.html')).write_text(html)
 
@@ -104,10 +104,12 @@ def home():
     for i in range(3):
         html+=f'<path stroke="#d44f12" d="M{110+i*14} 85 Q{180+i*14} 160 {110+i*14} 235"/>'
     html+='''<circle cx="52" cy="160" r="32" fill="#d64e0e" stroke="none"/><path d="M37 169Q37 146 69 143Q66 172 42 173L33 182M40 172L59 153" fill="#fff5df" stroke="#fff5df" stroke-width="3"/><path stroke="#d64e0e" d="M40 172L59 153"/><circle cx="348" cy="98" r="11" fill="#d64e0e" stroke="none"/><circle cx="348" cy="222" r="11" fill="#215c51" stroke="none"/></g></svg></section>
-<div class="bar" id="papers"><strong>16 papers · 48 pages</strong><span>15 December 2026 &nbsp; / &nbsp; Alpha research</span></div>'''
+<div class="bar" id="papers"><strong>PAPER_COUNT papers · PAGE_COUNT pages</strong><span>15 December 2026 &nbsp; / &nbsp; Alpha research</span></div>'''
+    html=html.replace('PAPER_COUNT',str(len(entries))).replace('PAGE_COUNT',str(len(entries)*3))
     for group,g in enumerate(groups):
         html+=f'<section class="collection"><h2>{g}</h2><div>'
-        for num,slug,front,*_ in entries[4*group:4*group+4]:
+        end=4*group+4 if group<len(groups)-1 else len(entries)
+        for num,slug,front,*_ in entries[4*group:end]:
             html+=f'<div class="entry"><a href="papers/{slug}.html"><b>{num}</b><span>{esc(front[0])}<small>{esc(front[1])}</small></span></a><a class="get" download href="papers/pdf/{slug}.pdf" aria-label="Download {esc(front[0])} as PDF">PDF ↓</a></div>'
         html+='</div></section>'
     html+='<p class="notice">These papers distinguish tested alpha behavior from proposed designs. Use invented messages and identities until independent security review is complete.</p></main>'+foot('papers/')

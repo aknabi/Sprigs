@@ -47,7 +47,7 @@ func (s *spool) describe(w http.ResponseWriter, r *http.Request) {
 			// Only public origins already in the current signed policy. No
 			// usernames, URLs supplied by a caller or outbound reachability checks.
 			for id, origin := range d.trusted.current().Nodes {
-				if id != d.self {
+				if id != d.self && !d.peers.blocked(id, origin) {
 					result.Peers = append(result.Peers, origin)
 				}
 			}

@@ -1,6 +1,6 @@
 # Sprigs private chat across relays
 
-**0.3.7 alpha · Operator and protocol guide**
+**0.3.8 alpha · Operator and protocol guide**
 
 Alex registers at Makers. Hans registers at his own relay. To start, Hans allows requests at @hans. Alex finds him in the shared directory and sends a request. Hans uses the single encrypted reply to invite Alex to chat. After they compare the eight safety-code groups and approve, the two services exchange sealed messages directly.
 
@@ -35,6 +35,10 @@ Check the proposed JSON offline, especially the new flag, origins, keys, previou
 
 The default is off. Updates preserve the previous setting if the flag is omitted. To disable, repeat the signed update with `-federation=false`. A disabled policy, missing node or expired delegation stops further forwarding once enforced. Update both homes promptly. Old copies keep their authority until replaced or expired. Already accepted inbox mail remains subject to local retention. Unexpired outbox mail can retry after restoration. Disabling federation does not erase previously delivered copies.
 
+## Local containment and recovery
+
+A node now enforces [resource and trust controls](../docs/RESILIENCE.md#implemented-safeguards) on top of signed network membership. A locally paused home is excluded from new discovery hints and authenticated directed traffic. A paused writer suspends new shared lookups and introductions. Separate verified routes remain usable while their common policy is valid. The shared public snapshot is unchanged. For policy-wide membership removal see [emergency peer isolation](../relay/OPERATIONS.md#emergency-peer-isolation).
+
 ## How a connection is established
 
 1. Each app uses only its selected home for directory and mailbox operations. The [introduction protocol](DIRECTORY.md) supplies a verified request and encrypted reply route. New pairings require a live signed snapshot and the federation flag on the trusted delegation. The authenticated status response includes `federation`. Absence means no new federated invitation.
@@ -61,7 +65,7 @@ Alex’s app       Makers relay       Hans’s relay       Hans’s app
 - The sender uploads encrypted media to their own home first. For a federated sender slot only, `X-Media` on the envelope PUT identifies the SHA-256 digest of that sealed blob. The receiving home verifies both digests, installs the file before publishing the envelope and serves it to the recipient through ordinary local media access. The secret file key stays inside the encrypted event. A retry of a known ID must match both digests.
 - The [relay protocol](../relay/federation.go) uses an octet-stream POST with a base64url JSON `Sprigs-Transit` header and Ed25519 `Sprigs-Proof`. The signed structure binds policy digest, From, To, Account, Slot, Other, Nonce, Until, ID, Digest, Media, Length and Expires in Go declaration order. The signing prefix is `Sprigs/directory/v1/transit` followed by a newline. A claim has no message ID, payload or message expiry. A transfer has a 32-hex ID, a bounded envelope followed by optional sealed media and a signed expiry. Each attempt uses a new nonce and a 45-second transport lifetime. Receivers accept at most 60 seconds ahead.
 - Both before reading the body and before storage, check the exact authorized node, account, direction, policy, active local recipient and claim. A signed request alone cannot create a new destination. `Sprigs-Receipt` signs the request hash and HTTP status under the separate `transit-receipt` domain. A verified 200 acknowledges storage or an identical retry. The sender retains a retry marker. Client acknowledgments are separate. No stage confirms a human read.
-- The [dispatcher](../relay/federation_queue.go) rescans durable outboxes on startup. It runs up to four transfers, one at a time per outgoing slot in order. A failed transfer backs off from one second to a minute and can hold later packets on that slot until success or expiry. Either home can cap retention. Forwarded files count against the sending home’s optional media allowance per attempt. Local downloads consume the recipient home’s allowance. A slow connection, unavailable file or exhausted budget may prevent delivery before expiry.
+- The [dispatcher](../relay/federation_queue.go) rescans durable outboxes on startup. It runs up to four transfers, one at a time per outgoing slot in order. A rotating schedule limits a home to two workers and admits one recovery attempt after three consecutive transport failures and a 30-second hold. A failed transfer backs off from one second to a minute and can hold later packets on that slot until success or expiry. Either home can cap retention. Forwarded files count against the sending home’s optional media allowance per attempt. Local downloads consume the recipient home’s allowance. A slow connection, unavailable file or exhausted budget may prevent delivery before expiry.
 - Only a new incoming envelope triggers the normal local wake path. [Push registrations](../docs/PUSH.md#notifications-for-federated-chats) and visibility preferences stay local. Owner-mediated groups use independent accepted connections. Joining a group grants no direct connection to fellow members.
 
 ## Trust and outage limits

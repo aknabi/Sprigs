@@ -42,7 +42,7 @@ func (s *spool) resolvePair(r *http.Request, code, id string, create bool) (remo
 	account := d.account(device)
 	n, ok := d.inbox.Notes[id]
 	if !ok || n.To != d.self || n.Recipient != account || n.From == d.self || p.Nodes[n.From] == "" ||
-		n.Network != p.Network || n.Until <= d.now() || create == (n.Kind == "reply") ||
+		d.peers.blocked(n.From, p.Nodes[n.From]) || n.Network != p.Network || n.Until <= d.now() || create == (n.Kind == "reply") ||
 		d.inbox.Deny[account][n.Account] || d.inbox.Deny[account][n.Sender] {
 		return remotePair{}, 404
 	}

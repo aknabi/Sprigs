@@ -56,6 +56,7 @@ func (p policy) fingerprint() string {
 }
 
 type adminCommand struct {
+	PeerRevision                      string
 	Action, ID, Email, Label, Version string
 	Policy                            policy
 	Hours                             int
@@ -95,6 +96,16 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch cmd.Action {
+	case "pausePeer", "resumePeer":
+		switch s.changePeer(cmd, d, op.Name, now) {
+		case 200:
+			respond(w, 200, map[string]bool{"ok": true})
+		case 503:
+			reject(503, "storage")
+		default:
+			reject(409, "changed")
+		}
+		return
 	case "policy":
 		cmd.Policy.Name = strings.TrimSpace(cmd.Policy.Name)
 		if !a.validPolicy(cmd.Policy) {
@@ -264,6 +275,7 @@ func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
 	queued, full, expired, unclaimed := 0, 0, 0, 0
 	var queuedBytes int64
 	var forwarding int
+	byPeer := map[string]int{}
 	for _, box := range s.slots {
 		if box.ReadID != "" {
 			connections[box.ReadID]++
@@ -282,6 +294,7 @@ func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
 				queued++
 				if box.Remote != nil && box.WriteID != "" {
 					forwarding++
+					byPeer[box.Remote.Node]++
 				}
 				queuedBytes += int64(len(e.Bytes))
 			} else if lastAck < 0 {
@@ -297,17 +310,26 @@ func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
 	media, err := s.mediaUsage(false)
 	used, limit := s.budget.totals(s.now())
 	directoryState, checkpoint := "disabled", ""
-	var directoryExpiry int64
+	var directoryExpiry, snapshotUsed, snapshotLimit int64
+	var peers []peerReport
+	var revision string
 	if s.names != nil {
 		directoryState, checkpoint = s.names.status(), s.names.summary()
 		directoryExpiry = s.names.expiry()
+		if s.names.shared {
+			peers, revision = s.names.peerReports(d, byPeer, now)
+			snapshotUsed, snapshotLimit = s.names.snapshotBudget.totals(s.now())
+		}
 	}
+	d.Pauses = nil
 	return map[string]any{
+		"snapshotUsed": snapshotUsed, "snapshotLimit": snapshotLimit,
+		"declined": s.publicIngress.declined.Load(), "peers": peers, "peerRevision": revision,
 		"federation": s.names != nil && s.names.chatEnabled(), "directory": directoryState, "directoryExpiry": directoryExpiry, "checkpoint": checkpoint,
 		"push": stats, "publicURL": s.publicURL, "registry": d, "options": options, "providers": providers, "version": d.Policy.fingerprint(),
 		"slots": len(s.slots), "capacity": s.capacity(), "unclaimed": unclaimed, "connections": connections,
 		"forwarding": forwarding, "queued": queued, "queuedBytes": queuedBytes, "expired": expired, "full": full,
-		"mediaTransferred": used, "mediaTransferLimit": limit, "media": media, "mediaLimit": mediaCapacity, "storageError": err != nil || s.cleanupFailed,
+		"mediaTransferred": used, "mediaTransferLimit": limit, "media": media.mediaTotals, "mediaLimit": mediaCapacity, "storageError": err != nil || s.cleanupFailed,
 		"tls": tls || s.tlsEnabled, "sessions": len(sessions), "now": now, "started": a.started,
 		"mailError": a.mailFailed, "isolated": s.separateAdmin,
 	}

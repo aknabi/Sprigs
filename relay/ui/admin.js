@@ -322,7 +322,12 @@ function overview(){
     metric('pending',t('Pending requests','Offene Anfragen'),pending.length,pending.length?words.pending:t('All reviewed','Alle geprüft')),
     metric('invitations',t('Invitations','Einladungen'),invites().length,t('Unused tickets','Ungenutzte Codes')),
     metric('queue',t('Queued messages','In Zustellung'),s.queued,bytes(s.queuedBytes)+t(' encrypted',' verschlüsselt'))))
-  if(used>=p.members||s.slots>=s.capacity||s.full||s.storageError||s.mailError||(s.mediaTransferLimit&&s.mediaTransferred>=s.mediaTransferLimit*.9)||s.media.bytes>=s.mediaLimit){
+  if(s.peers?.some(p=>['limited','backoff','held','paused'].includes(p.state))){
+    const notice=warning(t('Some relay connections are on hold or limited. ','Einige Relay-Verbindungen sind pausiert oder begrenzt. '))
+    notice.append(btn(t('Review relays','Relays prüfen'),()=>go('service'),'text'))
+    body.append(notice)
+  }
+  if((s.snapshotLimit&&s.snapshotUsed>=s.snapshotLimit*.9)||used>=p.members||s.slots>=s.capacity||s.full||s.storageError||s.mailError||(s.mediaTransferLimit&&s.mediaTransferred>=s.mediaTransferLimit*.9)||s.media.bytes>=s.mediaLimit){
     body.append(warning(t('A limit or service issue needs attention. ','Ein Limit oder Dienst erfordert Aufmerksamkeit. ')))
     body.lastChild.append(btn(pages.service,()=>go('service'),'text'))
   }
@@ -597,6 +602,7 @@ const eventText={
   revoke:t('Access revoked','Zugang gesperrt'),label:t('Label updated','Name geändert'),
   issued:t('Invitation created','Einladung erstellt'),cancel:t('Invitation cancelled','Einladung zurückgezogen'),
   redeemed:t('Invitation used','Einladung eingelöst'),policy:t('Settings changed','Einstellungen geändert'),
+  pausePeer:t('Relay paused','Relay pausiert'),resumePeer:t('Relay pause removed','Relay-Pause aufgehoben'),
   cleanup:t('Cleanup completed','Bereinigung beendet')
 }
 const events=()=>[...(snapshot.registry.events||[])].reverse()
@@ -626,13 +632,48 @@ function exportLog(){
   link.click()
   setTimeout(()=>URL.revokeObjectURL(url),2000)
 }
+function federationPanel(s){
+  const status={
+    allowed:t('Allowed','Zugelassen'),paused:t('Paused here','Hier pausiert'),
+    backoff:t('Retrying later','Späterer Versuch'),limited:t('Limit reached','Limit erreicht'),
+    held:t('Address paused','Adresse pausiert'),retired:t('Removed · pause retained','Entfernt · Pause bleibt bestehen')
+  }
+  const panel=box(el('h2','',t('Other relays','Andere Relays')),
+    small(t('Pauses apply only here. Queued mail can resume until it expires. Refusal counts reset at restart.',
+      'Pausen gelten nur hier. Nachrichten können bis zum Ablauf weitergeleitet werden. Ablehnungen werden beim Neustart zurückgesetzt.')))
+  for(const p of s.peers){
+    const paused=['paused','retired'].includes(p.state)
+    const label=paused?t('Remove pause','Pause aufheben'):t('Pause relay','Relay pausieren')
+    const summary=div('peerIdentity',bold(p.origin),sub((p.writer?t('Directory writer · ','Verzeichnisleitung · '):'')+status[p.state]),
+      small(t('Queued ','Wartend ')+number(p.queued)+' · '+t('Refused ','Abgelehnt ')+number(p.denied)))
+    if(p.state==='backoff')summary.append(small(p.retryAt>s.now?t('Next attempt after ','Neuer Versuch nach ')+date(p.retryAt):t('Waiting for next delivery','Nächste Zustellung abwarten')))
+    const key=el('details','',el('summary','',t('Public key','Öffentlicher Schlüssel')),code(p.key))
+    summary.append(key)
+    const change=()=>{
+      const message=paused?
+        t('Unexpired mail may leave this relay immediately if the signed policy still permits this key. Check the operator and key first.',
+          'Gültige Nachrichten können sofort weitergeleitet werden, wenn der Schlüssel noch zugelassen ist. Prüfe zuerst Betreiber und Schlüssel.'):
+        t('Stop exchanging private mail and requests with this relay. This also pauses connections to its address. Already delivered copies remain.',
+          'Private Nachrichten und Anfragen mit diesem Relay werden angehalten. Dies gilt auch für seine Adresse. Zugestellte Kopien bleiben erhalten.')
+      const body=stack(bold(p.origin),el('code','dialogCode',p.key),para(message))
+      if(p.writer&&!paused)body.append(warning(t('Pausing the writer also suspends shared lookup and new requests until trust is restored.',
+        'Eine Pause der Verzeichnisleitung stoppt auch die gemeinsame Suche und neue Anfragen, bis das Vertrauen wiederhergestellt ist.')))
+      ask(label+'?',body,label,()=>run(paused?'resumePeer':'pausePeer',{id:p.key,peerRevision:s.peerRevision},
+        paused?t('Pause removed.','Pause aufgehoben.'):t('Relay paused here.','Relay hier pausiert.')),true)
+    }
+    panel.append(div('peerLine',summary,owner()&&p.state!=='held'?btn(label,change,paused?'outline':'danger'):null))
+  }
+  return panel
+}
 function servicePage(){
   const s=snapshot
   const admin=s.isolated?t('Separate local port','Separater lokaler Port'):t('Shared with relay','Gemeinsamer Port')
   const check=k=>k?t('Configured','Konfiguriert'):t('Not configured','Nicht konfiguriert')
   const limits=devices().filter(m=>m.state!=='revoked').length>=policy().members||s.slots>=s.capacity||s.media.bytes>=s.mediaLimit||s.full
+  if(s.snapshotLimit&&s.snapshotUsed>=s.snapshotLimit*.9)
+    $('body').append(warning(t('The directory download budget is nearly used up. Check mirror freshness.','Das Downloadlimit des Verzeichnisses ist fast erreicht. Prüfe die Aktualität der Kopien.')))
   if(s.mediaTransferLimit&&s.mediaTransferred>=s.mediaTransferLimit*.9)
-    $('body').append(warning(t('Media downloads are near or at the monthly limit. Text still works.','Das monatliche Downloadlimit ist fast oder ganz erreicht. Text bleibt verfügbar.')))
+    $('body').append(warning(t('Media traffic is near or at the monthly limit. An undelivered file may hold later messages in the same queue.','Das monatliche Medienlimit ist fast oder ganz erreicht. Eine ausstehende Datei kann spätere Nachrichten derselben Warteschlange aufhalten.')))
   if(limits)$('body').append(warning(t('A device, connection, queue or attachment limit is full. Check capacity below.','Ein Limit für Geräte, Verbindungen, Warteschlangen oder Anhänge ist erreicht.')))
   if(s.storageError)$('body').append(warning(issues.storage))
   if(s.mailError)$('body').append(warning(t('The latest verification email could not be sent. Check SMTP on the server.','Die letzte Bestätigungsmail konnte nicht versendet werden. Prüfe SMTP.')))
@@ -649,12 +690,14 @@ function servicePage(){
   const clean=btn(verbs.cleanup,()=>ask(verbs.cleanup+'?',para(t('Removes expired data and permanently revoked mailboxes. Active conversations and suspended devices keep their unexpired data.','Entfernt abgelaufene Daten und gesperrte Postfächer. Gültige Daten aktiver und pausierter Geräte bleiben.')),
     verbs.cleanup,()=>run('cleanup',{},t('Cleanup completed.','Bereinigung beendet.'))),'outline')
   const delivery=box(heading(t('Storage and delivery','Speicher und Zustellung'),owner()?clean:null),
-    info([[t('Queued messages','Nachrichten in Zustellung'),s.queued+' · '+bytes(s.queuedBytes)],
+    info([[t('Requests limited since startup','Begrenzte Anfragen seit Start'),number(s.declined||0)],
+      [t('Queued messages','Nachrichten in Zustellung'),s.queued+' · '+bytes(s.queuedBytes)],
       (s.federation||s.forwarding)&&[t('Waiting for other relays','Warten auf andere Relays'),s.forwarding],
       [t('Push gateway','Push-Dienst'),s.push?.enabled?t('Enabled','Aktiv'):t('Off','Aus')],
       s.push?.methods?.length>0&&[t('Push options','Push-Optionen'),s.push.methods.map(v=>({apns:'Apple',fcm:'Firebase',unified:'UnifiedPush',web:'Web Push',simulated:t('Simulation only','Nur Simulation')})[v]).join(', ')],
       s.push?.enabled&&[t('Push registrations','Push-Registrierungen'),s.push.registrations],
       s.push?.enabled&&[t('Accepted / failed / dropped','Angenommen / Fehler / verworfen'),[s.push.sent,s.push.failed,s.push.dropped].join(' / ')],
+      s.peerRevision&&[t('Monthly directory downloads','Monatliche Verzeichnisdownloads'),s.snapshotLimit?bytes(s.snapshotUsed)+' / '+bytes(s.snapshotLimit):t('No limit','Kein Limit')],
       [t('Monthly media budget','Monatliches Downloadlimit'),s.mediaTransferLimit?bytes(s.mediaTransferLimit):t('No limit','Kein Limit')],
       [t('Full queues','Volle Warteschlangen'),s.full],[t('Unclaimed connections','Unbestätigte Verbindungen'),s.unclaimed],
       [t('Stored attachments','Gespeicherte Anhänge'),s.media.count],[t('Expired records and files','Abgelaufene Einträge und Dateien'),s.expired+s.media.expired],
@@ -665,6 +708,7 @@ function servicePage(){
   credits.target='_blank'
   credits.rel='noopener noreferrer'
   diagnostics.append(credits)
+  if(s.peers?.length)$('body').append(federationPanel(s))
   $('body').append(div('split',diagnostics,capacity()),delivery,
     box(el('h2','',t('Backup and recovery','Sicherung und Wiederherstellung')),
       para(t('Stop the relay, then back up the entire private data directory and operator token separately. Restore them together to one host before restarting. Never run two writers against the same directory.','Stoppe das Relay. Sichere Datenverzeichnis und Verwaltungsschlüssel getrennt. Stelle beides gemeinsam auf einem Host wieder her. Nur ein Prozess darf das Verzeichnis nutzen.'))))

@@ -1,6 +1,6 @@
 # Sprigs without a permanent operator
 
-**0.3.7 alpha · 15 December 2026**
+**0.3.8 alpha · 15 December 2026**
 
 A friend, company or community should be able to run Sprigs even after the original operator disappears. A fork must be able to start with a clean installation, no connection to a project website and no permission from an existing relay. Losing a domain is more dangerous than a temporary outage because a new owner may obtain a valid HTTPS certificate.
 
@@ -11,6 +11,10 @@ The app can use an independently operated Go relay. There is no mandatory Sprigs
 The [optional directory](../protocol/DIRECTORY.md) already supports shared names, signed policies, independent mirrors and a custodian-approved writer change. With [federation](../protocol/FEDERATION.md) enabled, the two homes exchange encrypted envelopes directly. New connections require a current signed directory snapshot, valid for up to 72 hours from issue. Established routes can keep working without a fresh snapshot while the two homes agree on a valid signed policy. If the policy expires, forwarding pauses. The sender’s relay retries accepted mail until expiry, including after a restart. Both homes are still required for delivery. A recovered directory can find a surviving mailbox. It cannot restore a lost mailbox or move an existing private chat.
 
 Android now retries unavailable services less often and polls working services first on subsequent syncs. A first timeout can still delay a pass. A rejected mailbox does not by itself mark the entire service unavailable. The [shutdown test](TESTING.md) covers a live second relay, an existing topic, a new installation, a group and an encrypted file.
+
+### If a peer is no longer trusted
+
+Use the [local isolation procedure](../relay/OPERATIONS.md#emergency-peer-isolation). Pausing the writer disables new shared lookups locally. Other established routes can continue under a valid delegation. For lost keys, distribute a new signed policy. Check local pauses, provider grants, month-to-date meters and signed policy versions against a trusted record before enabling any restored service.
 
 ### If a service disappears
 

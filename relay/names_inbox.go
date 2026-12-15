@@ -160,14 +160,24 @@ func (d *nameDirectory) deliver(n introduction, local bool) int {
 		r.Consumed = true
 		x.Replies[n.Target] = r
 	}
-	count := 0
+	count, homeTotal, homeRecipient := 0, 0, 0
 	for _, old := range x.Notes {
+		if old.From == n.From {
+			homeTotal++
+			if old.Recipient == n.Recipient && old.Kind != "reply" {
+				homeRecipient++
+			}
+		}
 		if old.Recipient == n.Recipient {
 			count++
 			if n.Kind != "reply" && old.Kind != "reply" && (old.Sender == n.Sender || old.Account == n.Account) {
 				return 409
 			}
 		}
+	}
+	if !local && (homeTotal >= 1000 || n.Kind != "reply" && homeRecipient >= 10) {
+		d.peers.limited(n.From, d.now())
+		return 429
 	}
 	if count >= 40 || len(x.Notes) >= 10000 || len(x.Seen) >= 50000 || !d.limit("received/"+n.Recipient, 30) {
 		return 429
@@ -185,7 +195,7 @@ func (d *nameDirectory) deliver(n introduction, local bool) int {
 	return d.store(x)
 }
 func (d *nameDirectory) authorizeSend(n introduction, account string) int {
-	if n.From != d.self || n.Account != account || !n.valid(d.trusted.current(), d.now()) || !d.allowed(n) {
+	if d.peers.blocked(n.To, d.trusted.current().Nodes[n.To]) || n.From != d.self || n.Account != account || !n.valid(d.trusted.current(), d.now()) || !d.allowed(n) {
 		return 403
 	}
 	if !d.limit("sent/"+account, 8) {
@@ -320,7 +330,7 @@ func (d *nameDirectory) action(r *http.Request, in nameRequest, account string) 
 		}
 		origin := p.Nodes[c.Home]
 		d.mu.Unlock()
-		if !ok || c.Mode == "closed" || origin == "" {
+		if !ok || c.Mode == "closed" || origin == "" || d.peers.blocked(c.Home, origin) {
 			return 404, nil
 		}
 		if c.Home == d.self {

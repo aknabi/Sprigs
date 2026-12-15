@@ -129,6 +129,20 @@ def diagram(slug, caption):
         text(320,116,'Sealed mail',15)
         text(320,174,'Receipts',15,dim)
         text(320,221,'Each phone connects only to its own relay.',17,green)
+    elif slug=='resilience':
+        box(115,60,'Hans’s relay','Paused by owner',1,184)
+        box(115,184,'Bea’s relay','Allowed',2,184)
+        line('M209 60 H286 M335 60 H401',dim,True)
+        line('M300 48 l24 24 M324 48 l-24 24',orange)
+        text(310,102,'Mail waits',15,orange)
+        flow(211,184,401,184)
+        text(307,168,'Mail arrives',15,green)
+        rect(406,23,214,199,paper,dim)
+        text(513,58,'Alex’s relay',20)
+        text(513,86,'Local controls',16,dim)
+        line('M430 112 H596',dim,True)
+        text(513,153,'One home paused',16,orange)
+        text(513,188,'Other chats open',16,green)
     elif slug=='directory':
         for i in range(5):
             x=55+46*i

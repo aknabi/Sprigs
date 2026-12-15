@@ -1,0 +1,27 @@
+When a relay loses trust
+Security and resilience · tested alpha
+Hans and Bea use different services. Alex’s operator needs to pause contact with Hans’s service. Can Alex still talk to Bea?
+In a private rehearsal, an owner paused one relay, restarted the local service and checked the decision again. A message from Bea still arrived. Hans’s message waited until the owner removed the pause. It arrived once. Both changes appeared in the activity log.
+The owner makes one local decision. Other operators can reach their own conclusions while the network’s custodians review the incident.
+A signed key identifies a participating relay. Its operator can still make mistakes, withhold messages or lose control of that key.
+
+What a relay can protect
+Each home has its own admission policy and storage. A peer can carry an encrypted envelope only along an agreed route. Both people compare safety codes and approve before chatting. The implementation separates processing time, storage and transfer allowances so one peer has a limited share.
+Repeated connection failures cause a temporary hold. A later delivery tests the route. An owner’s pause lasts through restarts and requires a separate decision to remove. A locally paused directory writer also interrupts new lookups. Other approved routes can keep working under a current signed policy.
+Boundary|Decision maker|Scope
+Personal contact|The user|Approve, decline or block a person
+Peer relay|Local owner|Pause directed exchanges with a key and address
+Network membership|Offline custodians|Sign a new policy and distribute it
+Notification delivery|Gateway operator|Withdraw one forwarding credential
+These controls protect different things. A compromised web host could change the code a browser runs. Both home operators see timing, sizes and routing links. A dishonest peer can acknowledge a message and then discard it.
+
+A practical rehearsal
+Start with invented names and files. Ask one operator to manage the test and a second to check the outcome. Keep an independent contact channel available. Record what worked and how long recovery took.
+Check the scope|Verify the full public key and address. Pause only the intended home. Confirm another route still carries messages. Check that the pause survives a restart and that a viewer cannot remove it.
+Protect recovery|For a lost key, have custodians sign its removal. Confirm every surviving home adopted the change. Review separate push grants, backup age and the queued messages that could leave when service resumes.
+Plan for upstream outages|Check your network provider’s filtering and billing alerts. The relay limits application work after a request arrives. Only upstream controls can protect a connection that is already saturated.
+A hundred simulated devices completed a local delivery exercise. Internet capacity, real push providers and mobile endpoints still require independent tests. Use sample data until the protocol and deployment receive external review.
+
+docs/RESILIENCE.md|Risk register, resource limits and incident checklist
+relay/OPERATIONS.md|Local isolation and signed key removal
+docs/TESTING.md|Reproducible tests and remaining gates

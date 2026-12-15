@@ -49,6 +49,10 @@ Keep first use to one display name. In the inbox, show people and groups. Offer 
 
 The Go service, Android, SwiftUI and connected browser implement [optional private or mirrored handle lookup](../protocol/DIRECTORY.md). The [federation extension](../protocol/FEDERATION.md) adds signed delivery between approved homes. Before public launch, complete Apple platform validation and add user key recovery, independently witnessed consistency checks, documented reservation and appeal rules, scale testing and external review. A shared directory can change its writer without transferring private chat storage.
 
+## Federation security and resilience · 0.3.8
+
+The [review and release plan](RESILIENCE.md) records the first-party assessment and the scope of local containment. The [test record](TESTING.md#resilience-and-isolation) covers the operator rehearsal, isolated resource limits and the 100-device check. Remaining gates include independent security review, real endpoints and providers, off-host audit, internet-facing capacity controls and independent recovery exercises.
+
 ## Next engineering tasks
 
 1. Run the native CI workflow on a Mac and Linux runner. Verify the iPhone simulator and Mac targets, then test on real iOS and Android hardware.

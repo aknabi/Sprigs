@@ -46,6 +46,8 @@ type slot struct {
 	Messages              []record
 }
 type spool struct {
+	publicIngress, privateIngress            ingress
+	mediaSources                             map[string]string
 	federation                               *federation
 	push                                     *notifications
 	signals                                  map[string]*wakeSignal
@@ -77,6 +79,14 @@ func openSpool(dir, admin string) (*spool, error) {
 		return nil, err
 	}
 	s := &spool{slots: make(map[string]*slot), file: filepath.Join(dir, "spool.json"), admin: hash([]byte(admin)), now: time.Now}
+	if err := nameFile(filepath.Join(dir, "media-sources.json"), &s.mediaSources); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	for key, peer := range s.mediaSources {
+		if !mediaName.MatchString(key) || !canonical(peer, 32) {
+			return nil, errors.New("invalid media attribution")
+		}
+	}
 	data, err := os.ReadFile(s.file)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -333,8 +343,8 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// An authenticated idle poll does not need to scan every mailbox.
 	// The minute timer still collects expired invitations and revoked pairs.
-	if r.Method == "GET" && len(box.Messages) == 0 && box.ReadID != "" && box.WriteID != "" &&
-		s.access != nil && s.access.Devices[box.WriteID].State != "revoked" {
+	if r.Method == "GET" && len(box.Messages) == 0 && box.ReadID != "" && s.access != nil &&
+		(box.Remote != nil && (box.Pair == nil || box.Pair.Claim != "") || box.WriteID != "" && s.access.Devices[box.WriteID].State != "revoked") {
 		w.WriteHeader(204)
 		return
 	}
@@ -465,6 +475,7 @@ func main() {
 	key := flag.String("key", "", "TLS private key")
 	operatorList := flag.String("operators", "", "private JSON file of named console operators, requires -admin-listen")
 	operatorFile := flag.String("operator-file", "", "private operator token file, generated for a fresh managed relay")
+	monthlySnapshot := flag.Int64("monthly-snapshot-mib", 0, "cap shared directory snapshot downloads per UTC month in MiB, 0 disables")
 	monthlyMedia := flag.Int64("monthly-media-mib", 0, "cap attachment downloads per UTC month in MiB, 0 disables")
 	publicURL := flag.String("public-url", "", "optional client-facing HTTPS origin for sharing invitations")
 	adminAddr := flag.String("admin-listen", "", "move management to a separate 127.0.0.1:port listener")
@@ -475,6 +486,9 @@ func main() {
 	}
 	if !*managed && (*namePolicy != "" || *nameSecret != "" || *nameRestore != "") {
 		log.Fatal("directory requires managed mode")
+	}
+	if *monthlySnapshot != 0 && *namePolicy == "" {
+		log.Fatal("-monthly-snapshot-mib requires a shared directory")
 	}
 	if *adminAddr != "" && (!*managed || !strings.HasPrefix(*adminAddr, "127.0.0.1:")) {
 		log.Fatal("use -managed and a 127.0.0.1:port for the management listener")
@@ -524,7 +538,10 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		go s.names.background()
+		s.names.snapshotBudget, err = openTransferBudget(*dir, "snapshot-transfer.json", *monthlySnapshot)
+		if err != nil {
+			log.Fatal(err)
+		}
 		if err := s.manage(*name, *methods); err != nil {
 			log.Fatal(err)
 		}
@@ -536,12 +553,15 @@ func main() {
 		}
 		s.enablePush(g, context.Background())
 	}
+	if s.names != nil {
+		go s.names.background()
+	}
 	if s.names != nil && s.names.shared {
 		s.startFederation(context.Background())
 	}
 	if s.separateAdmin {
 		go func() {
-			server := http.Server{Addr: *adminAddr, Handler: http.HandlerFunc(s.managementOnly), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+			server := http.Server{Addr: *adminAddr, Handler: s.privateIngress.wrap(http.HandlerFunc(s.managementOnly), true), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 			log.Fatal(server.ListenAndServe())
 		}()
 	}
@@ -552,7 +572,7 @@ func main() {
 			}
 		}
 	}()
-	server := http.Server{Addr: *addr, Handler: s, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+	server := http.Server{Addr: *addr, Handler: s.publicIngress.wrap(s, false), ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	server.ReadHeaderTimeout = 5 * time.Second
 	fmt.Println("development relay", *addr)
 	if *managed {

@@ -15,6 +15,12 @@ Managed relays answer `GET /v3/capabilities` before enrollment with JSON and `Ca
 - `chat` is `same-relay` by default. A live shared directory with the signed opt-in reports `federated` for [private messaging between homes](FEDERATION.md). A stale report describes the lack of new pairings. Existing routes may continue under a valid delegation. Clients display peer addresses as text and never follow a discovered origin, forward a session or search another namespace. Discovery is a report from the selected relay. Contact authorization still requires the ordinary protocol.
 - A failed check is unknown. Previous managed builds may return 400 or 404 for this path. Preserve existing message delivery and explicit legacy push settings. A paused relay must receive no checks. Upgrade the relay first.
 
+## Peer administration
+
+Authenticated `status` includes `peers`, `peerRevision`, `declined`, `snapshotUsed` and `snapshotLimit`. The latter two are measured in bytes when metering is enabled. Public discovery omits paused remote origins. The separate public listing never includes the local pause reason. Console rows contain the public node key, origin, writer flag, local state, outgoing queue count, recent capacity refusals since startup and an optional recovery time. Allowed means eligible by local controls. It does not assert liveness.
+
+Only an owner may submit `pausePeer` or `resumePeer` to the normal administrator action endpoint. Supply `id` with the exact peer key and the last `peerRevision`. A stale revision or unavailable target returns 409. Refresh before deciding again. A successful write atomically commits the local key and origin decision, incremented revision and operator event to the registry. A write failure returns 503. Active outbound work is cancelled on pause where possible. Any accepted or already transmitted bytes can persist. The private operator listener uses a separate request allowance.
+
 ## Credentials and ordering
 
 1. A profile holds a P-256 signing key. Each configured relay gets a separate P-256 device key. Each approved pair uses a distinct ECDH key. Keys and capabilities are stored on the endpoint. Public keys for signatures are DER SPKI, signatures are ASN.1 DER and text binary fields use unpadded base64url.

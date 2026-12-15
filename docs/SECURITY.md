@@ -1,6 +1,12 @@
-# Sprigs security review · 0.3.7 alpha
+# Sprigs security review · 0.3.8 alpha
 
 **Release decision — sample data only.** No production use, confidential conversations, public relay deployment or claims of production security. The current work is an engineering prototype. The separate design describes intended protections.
+
+## Resilience review · 0.3.8
+
+The [threat assessment, plan and implementation record](RESILIENCE.md) covers the trust boundaries, failure modes, prioritized findings, code changes, resource ceilings and outstanding gates. Local owners can pause a home, custodians can prepare a signed key removal, and the delivery service now separates capacity between peers. A separate push gateway can revoke a relay’s grant independently. See the [operator procedure](../relay/OPERATIONS.md#emergency-peer-isolation) and [verification record](TESTING.md#resilience-and-isolation).
+
+These measures do not make a hostile web origin safe, guarantee that a remote home retains mail, prevent link saturation or cap the entire hosting bill. Continue to restrict access and use invented messages.
 
 ## Federation review
 

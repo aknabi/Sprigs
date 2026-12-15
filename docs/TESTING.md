@@ -2,6 +2,36 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
+## Resilience and isolation
+
+0.3.8 alpha · Controlled Linux rehearsal using only disposable keys, profiles and services. The [assessment](RESILIENCE.md) and [operating procedure](../relay/OPERATIONS.md#emergency-peer-isolation) describe limits and recovery.
+
+| Check | Result and boundary |
+| --- | --- |
+| [Go isolation tests](../relay/resilience_test.go) | Independent incoming and outgoing limits, rotating worker selection, controlled-time backoff, single recovery attempt, pause cancellation, key and origin checks, failed storage, stale owner edits, viewer refusal, persistence, signed removal and directory cache and budget rollover passed. Queue and file shares use local fixtures. |
+| [Gateway](../relay/push/clients_test.go) | Two synthetic credentials could send a wake using a mock transport. Removing one left the other valid. Invalid configurations and exhausted credential windows were refused. No real provider tokens, devices or requests were involved. |
+| [Operator and chat](../scripts/federation.cjs) | While Alex’s relay paused Hans’s home, Bea’s service still delivered. The pause survived restart, discovery omitted the paused origin, removal resumed the queued message once and both changes appeared in the operator audit. The 390-pixel console had no horizontal overflow. Repeated the entire federation run with Go race instrumentation and saw no race report. |
+| Regression | Go vet and race tests passed. Repeated directory admission, outage, signed succession, local private pairing, browser notifications, attachments, recall, owner-mediated groups and management regressions. The local push simulation and encrypted recovery checks passed. |
+| Native | 35 JVM and 14 Android unit tests passed with no skips. Android built with and without Firebase, runtime licenses matched, lint and APK v2 signature verification passed. Kotlin and Swift exchanged encrypted files across separate Go services. Swift models ran on Linux and Apple UI source was parsed. |
+| Local sizing | 100 synthetic device keys, 50 pairs, one 1 KiB envelope each. All were fetched and acknowledged. Zero remained queued. One run measured 271 ms for the concurrent phase, 216 ms median and 253 ms p95. This exercise uses a single loopback home. It establishes neither internet throughput nor DDoS capacity. |
+
+Reproduce from the project root using the existing Go, Playwright and Python test prerequisites. These scripts create disposable local services. Use the Gradle setup below for native checks.
+
+```sh
+mkdir -p build/resilience
+(cd relay && go vet ./... && go test -race -count=1 ./... && go build -o ../build/resilience/relay . && go build -race -o ../build/resilience/relay-race .)
+export TEST_RELAY="$PWD/build/resilience/relay"
+TEST_RELAY="$PWD/build/resilience/relay-race" node scripts/directory.cjs --federation
+node scripts/directory.cjs
+node scripts/connected.cjs
+node scripts/operator.cjs
+node scripts/pilot-load.cjs --push
+python3 scripts/recovery-test.py
+node scripts/pilot-load.cjs
+```
+
+Outstanding controls require a separate deployment rehearsal with authorized hosts, edge limits, separate networks, real phones, provider accounts, long interruptions and offline recovery. No traffic was directed at an external service for these checks.
+
 ## Federated private messaging
 
 The federation build passed 35 JVM tests and 14 Android unit tests with zero skips, both Android build variants, lint, dependency verification, Go vet and race tests. The Swift harness used Swift Crypto on Linux. SwiftUI received syntax checks only. All people, credentials and conversations here are synthetic.

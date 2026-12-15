@@ -1,4 +1,4 @@
-# Operating the managed relay · 0.3.7 alpha
+# Operating the managed relay · 0.3.8 alpha
 
 Use one process, one private data directory and synthetic users. Internet deployment, public enrollment and real company directory integration need a separate review. An operator can revoke delivery, observe metadata or withhold messages. An operator deploying the web client also controls its executable code. Keep access to the management interface on a restricted network.
 
@@ -54,6 +54,30 @@ The default is **This service only**. Registered users can optionally claim a na
 Leave a private installation on its default settings. To allow private chat between members of different services in one signed directory, follow [operator setup](../protocol/FEDERATION.md#operator-setup). Enable federation only after updating all nodes. No extra Sprigs service or relay-to-relay user account is required. Each operator controls their own admissions and push service.
 
 Check **System → Private chats** and **Storage and delivery → Waiting for other relays**. The second count is part of the total queue and includes pending handshakes. If it stays high, check both homes’ clocks, signed policy version and expiry, HTTPS route, free space, body size and media allowance. A failed transfer holds later messages on that route until retry or expiry. Encrypted files use storage at both homes. Allow for outbound transfer attempts at the sender as well as downloads by the recipient.
+
+## Emergency peer isolation
+
+1. Open **System → Other relays** as the owner. Match the address and full public key using a trusted channel. **Allowed** describes policy only. **Retrying later** means automatic recovery is pending. **Limit reached** indicates a local resource refusal. Counts reset at restart.
+2. Select **Pause relay** and confirm the key. This records the pause and operator together. It stops directed exchanges with that key and its stored address on this installation, including introductions and peer snapshot pulls. Other trusted peers can continue. Pausing the writer also closes new shared lookups until a trusted writer is available. Public snapshots can still be downloaded anonymously. A local pause does not change any other operator’s policy.
+3. Check **Activity**, restart if needed, and confirm the entry is still **Paused here**. A replacement key at the stored origin also remains on hold. Preserve an encrypted backup. Keep the pause until you have verified the operator, key, policy and any queued mail that could resume. A retired key can retain a pause so a restored policy cannot silently re-enable it.
+4. To resume, select **Remove pause**. Unexpired work can leave immediately. A previous automatic hold or retry can still delay a transfer. If the private node key is compromised, keep the pause. Revoke any separate push grant and rotate operator and identity-provider credentials as appropriate.
+
+![An owner pauses Hans’s home while another relay remains available.](../docs/screens/relay-isolation.png){width=6in}
+
+### Network-wide key removal
+
+The custodians can prepare a successor policy excluding one node. Start with the latest verified policy, confirm the entire node public key and use a new output file. In the example, `PEER` contains that key.
+
+```sh
+./relay directory update -file network.json -out successor.json -remove-node "$PEER"
+./relay directory sign -file successor.json -key custodian.key
+# Obtain the remaining required custodian signatures before inspection.
+./relay directory inspect -file successor.json
+```
+
+Check the proposed origins, keys, expiry, previous digest and quorum offline. Distribute the verified policy to the remaining operators. Bring the writer up first, then check every mirror. Divergent policy versions can temporarily hold delivery. Removal is effective on adoption. Older disconnected copies can continue until expiry. A primary must be replaced with a verified checkpoint using [directory succession](../protocol/DIRECTORY.md) before or during removal. Never sign a writer replacement based on an unverified last snapshot.
+
+For the incident checklist, upgrade and downgrade cautions, service profiles, resource limits and remaining risks see [resilience review](../docs/RESILIENCE.md). Keep management behind a local listener and protect external access independently.
 
 ### Credits and service retirement
 
@@ -140,11 +164,13 @@ Use `bash scripts/managed-smoke.sh` for a disposable trusted TLS check with no p
 
 ## Control download costs
 
-For a small invitation-only pilot, add `-monthly-media-mib 51200` to the managed command above to allow 50 GiB of encrypted attachment downloads across all devices each UTC calendar month. The flag is optional. Its default of zero disables metering. Restart with the same data directory to change the allowance. Use **Access & limits** to limit admissions and connections independently.
+For a small invitation-only pilot, add `-monthly-media-mib 51200` to the managed command above to allow 50 GiB of encrypted attachment downloads and outbound peer transfers each UTC calendar month. The flag is optional. Its default of zero disables metering. Restart with the same data directory to change the allowance. Use **Access & limits** to limit admissions and connections independently.
 
-**Overview** shows download usage when enabled. **System** warns at 90%. The relay reserves each requested file’s full encrypted size before streaming. Repeated, interrupted and group downloads each count. If a file exceeds the remaining budget, the relay returns HTTP 429. A smaller file can still fit. Uploads and text continue under their own limits. Media can expire before the next month. An unreadable meter prevents startup and a reservation that cannot be persisted fails with 503.
+**Overview** shows download usage when enabled. **System** warns at 90%. The relay reserves each requested file’s full encrypted size before streaming. Repeated, interrupted and group downloads each count. If a file exceeds the remaining budget, the relay returns HTTP 429. A smaller file can still fit. One destination can consume half the allowance, and peer forwarding together can consume three quarters. A waiting attachment can delay later text in the same mailbox. Other mailboxes continue under their own limits. Media can expire before the next month. An unreadable meter prevents startup and a reservation that cannot be persisted fails with 503.
 
-Back up `media-transfer.json` with the rest of the state. Removing it or restoring stale data can undercount this month’s traffic. Traffic during an interval with metering disabled is outside the allowance. Keep the host clock accurate and use one writer. This limit excludes ordinary API traffic, unsolicited requests, network overhead and other hosting charges. Set provider alerts and monitor actual outbound bytes separately. See the [hosting comparison](../docs/APP-REVIEW.md).
+For a shared directory, `-monthly-snapshot-mib 10240` sets a separate example cap of 10 GiB per UTC month for outgoing snapshot bodies. The default is zero, which disables this monthly cap. Conditional cache hits use no body allowance. Check the directory budget under **System**. If exhausted, mirrors may become stale and new requests may pause. Leave capacity for updates. The in-memory minute limit operates regardless of the monthly setting.
+
+Back up `media-transfer.json`, `snapshot-transfer.json` and `media-sources.json` when present, with the rest of the state. Removing a ledger or restoring stale data can undercount this month’s traffic. Traffic during an interval with metering disabled is outside the allowance. Keep the host clock accurate and use one writer. This limit excludes ordinary API traffic, unsolicited requests, network overhead and other hosting charges. Set provider alerts and monitor actual outbound bytes separately. See the [hosting comparison](../docs/APP-REVIEW.md).
 
 ## Delegating access
 

@@ -16,6 +16,10 @@ Verwende nur Testnamen und erfundene Nachrichten. Beide Geräte müssen denselbe
 
 Unter deinen Initialen findest du die Gerätesperre und **Verborgene Chats**. Die separate PIN hat 6 bis 12 Ziffern. Zusätzliche, andere PINs öffnen ein leeres Postfach. Es gibt keine PIN-Liste und keine Wiederherstellung. Diese Funktion steuert die Anzeige. Sie bietet keinen verlässlichen Schutz vor Zwang oder einer Untersuchung des Geräts. Verborgene Nachrichten erscheinen weder in der Suche noch in Vorschauen oder Zählern.
 
+## Wenn ein Relay pausiert ist
+
+Nachrichten zu einem pausierten Relay können bis zur Freigabe warten oder ablaufen. Andere Kontakte sind weiterhin erreichbar, solange ihre Dienste funktionieren. Behalte dein Profil und frage bei deinem eigenen Betreiber nach. Die Freigabe eines Relays ersetzt niemals die Zustimmung beider Kontakte.
+
 ## Einen Dienst prüfen
 
 Tippe unter deinen Initialen auf **Nachrichtendienste** und wähle für eine neue Adresse **Dienst prüfen**. Auf Apple-Geräten findest du die Prüfung beim Einrichten und den Dienst im Profilmenü. Im Browser siehst du die Angaben bei der Anmeldung und in den Einstellungen. Push kann verfügbar sein, bevor das Gerät registriert ist. Die Registrierung garantiert keine rechtzeitige Zustellung. Ohne Push prüft Android bei aktivierten Hintergrundhinweisen regelmäßig. Öffne auf Apple-Geräten die App und lass im Browser den Tab offen.

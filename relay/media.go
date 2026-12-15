@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,17 +16,39 @@ const mediaLimit = 8*1024*1024 + 28
 var mediaName = regexp.MustCompile("^[a-f0-9]{64}$")
 
 const mediaCapacity = 512 << 20
+const maxMediaFiles = 8192
 
+type storageShare struct {
+	bytes int64
+	files int
+}
+
+func (s storageShare) add(n int64) storageShare { return storageShare{s.bytes + n, s.files + 1} }
+
+type mediaInventory struct {
+	mediaTotals
+	sources map[string]string
+	remote  storageShare
+	peers   map[string]storageShare
+}
 type mediaTotals struct {
 	Count   int   `json:"count"`
 	Bytes   int64 `json:"bytes"`
 	Expired int   `json:"expired"`
 }
 
+func (s *spool) saveMediaSources(sources map[string]string) error {
+	if err := writeNames(filepath.Join(filepath.Dir(s.file), "media-sources.json"), sources); err != nil {
+		return err
+	}
+	s.mediaSources = maps.Clone(sources)
+	return nil
+}
+
 // A status request must not delete attachments. Removal is reserved for
 // scheduled cleanup, uploads and explicit maintenance.
-func (s *spool) mediaUsage(prune bool) (mediaTotals, error) {
-	var totals mediaTotals
+func (s *spool) mediaUsage(prune bool) (mediaInventory, error) {
+	totals := mediaInventory{sources: map[string]string{}, peers: map[string]storageShare{}}
 	root := filepath.Join(filepath.Dir(s.file), "attachments")
 	files, err := os.ReadDir(root)
 	if os.IsNotExist(err) {
@@ -55,8 +78,18 @@ func (s *spool) mediaUsage(prune bool) (mediaTotals, error) {
 			}
 			totals.Expired++
 		}
+		if peer := s.mediaSources[f.Name()]; peer != "" {
+			totals.sources[f.Name()] = peer
+			totals.peers[peer] = totals.peers[peer].add(info.Size())
+			totals.remote = totals.remote.add(info.Size())
+		}
 		totals.Count++
 		totals.Bytes += info.Size()
+	}
+	if prune && len(totals.sources) != len(s.mediaSources) {
+		if err := s.saveMediaSources(totals.sources); err != nil {
+			return totals, err
+		}
 	}
 	return totals, nil
 }
@@ -109,11 +142,11 @@ func (s *spool) media(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
-	w.WriteHeader(s.saveMediaLocked(name, payload))
+	w.WriteHeader(s.saveMediaLocked(name, payload, ""))
 }
 
 // Both local and federated uploads are checked for length and digest by the caller.
-func (s *spool) saveMediaLocked(name string, payload []byte) int {
+func (s *spool) saveMediaLocked(name string, payload []byte, peer string) int {
 	root := filepath.Join(filepath.Dir(s.file), "attachments")
 	path := filepath.Join(root, name)
 	totals, err := s.mediaUsage(true)
@@ -126,8 +159,25 @@ func (s *spool) saveMediaLocked(name string, payload []byte) int {
 	if _, err := os.Stat(path); err == nil {
 		return 204
 	}
-	if totals.Bytes+int64(len(payload)) > mediaCapacity {
+	if totals.Count >= maxMediaFiles || totals.Bytes+int64(len(payload)) > mediaCapacity {
 		return 429
+	}
+	if peer != "" {
+		n := int64(len(payload))
+		share := totals.peers[peer].add(n)
+		all := totals.remote.add(n)
+		if share.bytes > mediaCapacity/8 || share.files > maxMediaFiles/8 || all.bytes > mediaCapacity/2 || all.files > maxMediaFiles/2 {
+			s.names.peers.limited(peer, s.now().Unix())
+			return 429
+		}
+		totals.sources[name] = peer
+	}
+	// Publish attribution first. A failed file write can leave one inert index
+	// entry. Only actual, retained files count and the next write reconciles it.
+	if peer != "" || len(totals.sources) != len(s.mediaSources) {
+		if err := s.saveMediaSources(totals.sources); err != nil {
+			return 503
+		}
 	}
 	f, err := os.CreateTemp(root, ".upload-")
 	if err != nil {

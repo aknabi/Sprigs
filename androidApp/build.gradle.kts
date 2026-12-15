@@ -92,8 +92,8 @@ android {
                 }
             }
         }
-        versionCode = 9
-        versionName = "0.3.7-alpha"
+        versionCode = 10
+        versionName = "0.3.8-alpha"
         manifestPlaceholders["relayNetwork"] =
             if (relayPins == null) "@xml/relay_network" else "@xml/pinned_relay_network"
         buildConfigField("String", "DEFAULT_RELAY", "\"$starterRelay\"")

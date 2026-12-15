@@ -45,11 +45,13 @@ type policy struct {
 	Hours         int      `json:"hours"`
 }
 type registry struct {
-	Push    map[string]push.Lease `json:"push,omitempty"`
-	Events  []adminEvent          `json:"events,omitempty"`
-	Policy  policy                `json:"policy"`
-	Devices map[string]member     `json:"devices"`
-	Invites map[string]invitation `json:"invitations"`
+	Pauses      map[string]string     `json:"peerPauses,omitempty"`
+	PeerChanges uint64                `json:"peerChanges,omitempty"`
+	Push        map[string]push.Lease `json:"push,omitempty"`
+	Events      []adminEvent          `json:"events,omitempty"`
+	Policy      policy                `json:"policy"`
+	Devices     map[string]member     `json:"devices"`
+	Invites     map[string]invitation `json:"invitations"`
 }
 type lease struct {
 	ID    string
@@ -108,6 +110,14 @@ func (s *spool) manage(name, methods string) error {
 	if !a.validPolicy(a.Policy) {
 		return errors.New("invalid policy or missing identity provider")
 	}
+	for key, origin := range a.Pauses {
+		if !canonical(key, 32) || origin == "" {
+			return errors.New("invalid paused peer registry")
+		}
+	}
+	if s.names != nil {
+		s.names.peers.install(a.Pauses)
+	}
 	s.access = a
 	s.invites = true
 	return a.save(a.registry)
@@ -158,6 +168,11 @@ func (a *admission) allows(method string) bool {
 }
 func (a *admission) copy() registry {
 	d := registry{Policy: a.Policy, Devices: make(map[string]member), Invites: make(map[string]invitation), Events: append([]adminEvent(nil), a.Events...)}
+	d.PeerChanges = a.PeerChanges
+	d.Pauses = make(map[string]string, len(a.Pauses))
+	for k, v := range a.Pauses {
+		d.Pauses[k] = v
+	}
 	d.Push = make(map[string]push.Lease, len(a.Push))
 	for k, v := range a.Push {
 		d.Push[k] = v
@@ -286,6 +301,10 @@ func (s *spool) control(w http.ResponseWriter, r *http.Request) {
 		a.attempts = map[string]int{}
 	}
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if _, known := a.attempts[ip]; !known && len(a.attempts) >= 4096 {
+		w.WriteHeader(429)
+		return
+	}
 	a.attempts[ip]++
 	if a.attempts[ip] > 180 || len(a.challenges) > 4096 {
 		w.WriteHeader(429)

@@ -209,3 +209,8 @@ dialog .sectionHead{margin-bottom:18px}
   :root{color-scheme:dark;--paper:#1e1b18;--rail:#27231f;--panel:#2e2925;--line:#4b443d;--ink:#fff8ee;--muted:#d0c5ba;--peach:#57351f;--rust:#ffad7e;--hover:#443b32;--red:#ffb5ab;--rose:#53251d;--green:#99dfbd;--mint:#233b30;--honey:#483319;--gold:#ffd291}
   input:not([type=checkbox]),select{border-color:#807369}
 }
+
+.peerLine{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:16px;flex-wrap:wrap}
+.peerIdentity{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.peerIdentity summary{cursor:pointer;font-size:14px;color:var(--muted)}
+.peerIdentity code{user-select:all;white-space:normal}

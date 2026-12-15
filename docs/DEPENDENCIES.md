@@ -1,6 +1,6 @@
 # Sprigs · Third-party software and credits
 
-**0.3.7 alpha · 15 December 2026**
+**0.3.8 alpha · 15 December 2026**
 
 Sprigs contributors license their own work under the [project terms](../LICENSING.md). Third-party licenses travel with their components. Keep [LICENSE](../LICENSE), [NOTICE](../NOTICE), the [license directory](../LICENSES/) and [bundled credits](../relay/ui/legal/credits.txt) with source distributions. When distributing binaries, include the applicable license texts and notices even if you rename the project or remove the settings screen.
 

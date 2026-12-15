@@ -1,6 +1,6 @@
 # First-user release checklist
 
-This is the working checklist for the 0.3.7 alpha. Use synthetic identities until the security and device gates pass. Each feature change should include a user instruction, its security limits and a repeatable check in the same commit.
+This is the working checklist for the 0.3.8 alpha. Use synthetic identities until the security and device gates pass. Each feature change should include a user instruction, its security limits and a repeatable check in the same commit.
 
 | Area | In this tree | Required before a real pilot |
 | --- | --- | --- |
@@ -8,6 +8,7 @@ This is the working checklist for the 0.3.7 alpha. Use synthetic identities unti
 | Privacy | Android hidden inbox, separate encrypted history, additional PINs, silence, biometric UI gate | Check real keyboards, backgrounding, notification history, caches, timing, work profiles and key release. Protect any remaining queued plaintext. |
 | Messaging | Topics, drafts, search, local message management and owner-mediated groups | Complete platform parity. Deliver group messages independently of the owner with authenticated membership changes. Never give members direct contact privileges. |
 | Delivery | [Gateway, simulator and alerts](PUSH.md), Android time limits, alternate PIN and emergency stop, Web Push and APNs client source | Run end-to-end trials with live providers, phones, locks, launcher badges and watches. Verify default silence, authorized windows and cancellation. |
+| Service isolation | [Local pause, peer quotas, fair delivery, separate push grants and recovery](RESILIENCE.md) | Rehearse upstream filtering, cost alarms, directory succession, stale restores and emergencies on the intended infrastructure. |
 | Federation | [Signed opt-in between homes](../protocol/FEDERATION.md), browser and native transport tests with separate memberships, offline queue and mirror-only chat | Test independent HTTPS hosts, mobile networks, policy rollover, prolonged outages and media limits. Verify devices and operator procedures. |
 | Recovery | Android manual direct reconnection and encrypted device moves, same-site browser restore, limited live browser link, independent service selection | Test separate per-device keys, revocation, offline sync and approved secondary routes after permanently disabling the original host. Never sync hidden history. |
 | Operations | Self-hostable managed Go relay, private registration, [named operator roles, encrypted offline backups](../relay/OPERATIONS.md), signed directory and mirrors | Repeat the [100-device exercise](TESTING.md#local-pilot-sizing-check) and recovery drill on the intended host. Verify provider sign-in and mail using real configuration. Verify MFA integration, durable external audit logging and root recovery. |

@@ -1,4 +1,4 @@
-# Sprigs 0.3.7 · Push notifications
+# Sprigs 0.3.8 · Push notifications
 
 **Operator and developer guide · 15 December 2026**
 
@@ -71,7 +71,7 @@ Only allow exact, trusted HTTPS push hosts, including the port when it is presen
 
 ### Separate gateway
 
-To isolate provider credentials, add `secret` to the provider configuration above. Generate a different high-entropy secret for each trust boundary, for example with `openssl rand -hex 32`. Run `build/relay push -config /private/push-gateway.json -listen 127.0.0.1:8792`. The private listener accepts only `POST /wake` with the matching bearer secret and a validated target. It permits up to 16 concurrent requests. For another host use an authenticated TLS reverse proxy and network restrictions. Never expose the loopback HTTP listener directly.
+To isolate provider credentials, add `secret` to the provider configuration above. Generate a different high-entropy secret for each trust boundary, for example with `openssl rand -hex 32`. Run `build/relay push -config /private/push-gateway.json -listen 127.0.0.1:8792`. The private listener accepts only `POST /wake` with the matching bearer secret and a validated target. It permits four concurrent requests and 240 attempts per minute per credential, up to 16 concurrent requests overall. For another host use an authenticated TLS reverse proxy and network restrictions. Never expose the loopback HTTP listener directly.
 
 The relay uses a separate configuration. List only providers supported by the gateway. When forwarding Web Push, supply the matching VAPID public key as `publicVAPID`, the uncompressed 65-byte P-256 point encoded as unpadded base64url. The relay never needs the gateway’s Apple, VAPID or Google private keys.
 
@@ -83,7 +83,30 @@ The relay uses a separate configuration. List only providers supported by the ga
 }
 ```
 
-A shared gateway sees the endpoint and timing. It accepts requests from a trusted relay. There is no public relay registration service or dependency on a Sprigs domain. Before allowing unrelated operators, provision separate authenticated ingress, per-operator quotas and incident handling. The current secret represents a single trust boundary.
+A shared gateway sees the endpoint and timing. It accepts requests from a trusted relay. There is no public relay registration service or dependency on a Sprigs domain. For a single operator the existing secret represents a single trust boundary.
+
+### Independent gateway grants
+
+When several trusted operators share one private gateway, replace the gateway-side `secret` with a `clients` array. Use a different high-entropy secret for each relay, transmitted privately. Store only its SHA-256 digest in the gateway configuration. Each forwarding relay uses its own original secret in the relay-side file. Only explicitly listed, configured providers are authorized. Do not mix the two authorization modes.
+
+```json
+{
+  "unifiedHosts": ["push.example.org"],
+  "clients": [
+    {"name": "makers", "sha256": "REPLACE_WITH_64_HEX_DIGITS", "providers": ["unified"]},
+    {"name": "friends", "sha256": "REPLACE_WITH_A_DIFFERENT_DIGEST", "providers": ["unified"]}
+  ]
+}
+```
+
+Generate each private token on a secure host. For example, run the following in a private directory with a fresh filename. Use the printed digest in the gateway file. Put only the contents of the private file in the corresponding relay’s `secret` field. Never commit or log it.
+
+```sh
+umask 077
+python3 -c 'import hashlib,secrets; t=secrets.token_hex(32); open("makers.token","x").write(t); print(hashlib.sha256(t.encode()).hexdigest())'
+```
+
+The gateway supports up to 64 distinct named grants. To revoke one, remove its entry and restart the gateway. Other credentials stay valid. A federation pause has no effect on a separately configured push grant. Keep the gateway’s network access private and protect its provider hosts and credentials. A grant authorizes provider requests and does not prove that the relay owns a given subscription. Use separate gateway instances for unrelated trust boundaries.
 
 ## Client provisioning
 

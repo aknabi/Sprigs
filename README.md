@@ -1,4 +1,4 @@
-# Sprigs · 0.3.7 alpha
+# Sprigs · 0.3.8 alpha
 
 Select a person or group to resume your last draft, jump to the newest unread message or open **Main**, in that order. Each **topic** has its own history, draft and unread count. The project is organized for one Git repository with independent app, relay and firmware builds.
 
@@ -7,6 +7,8 @@ Select a person or group to resume your last draft, jump to the newest unread me
 ![The connected web client showing a test group and separate topics](docs/screens/connected.png)
 
 ## Start here
+
+- [Federation risk assessment and implementation plan](docs/RESILIENCE.md) · [Isolate a relay](relay/OPERATIONS.md#emergency-peer-isolation) · [Illustrated resilience paper](docs/papers/resilience.html) · [Checks and remaining work](docs/TESTING.md#resilience-and-isolation)
 
 - [Check push and contact reach before joining a relay](docs/CONNECTED.md#check-a-relay-before-joining) · [Discovery API](protocol/MANAGED.md#relay-capabilities)
 - [Notifications and emergency cancellation](docs/CONNECTED.md#notifications-and-temporary-alerts) · [Provider setup and simulation](docs/PUSH.md) · [Illustrated push paper](docs/papers/push.html)

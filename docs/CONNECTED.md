@@ -1,4 +1,4 @@
-# Sprigs 0.3.7 · Getting started
+# Sprigs 0.3.8 · Getting started
 
 **15 December 2026 · Test build**
 
@@ -47,6 +47,8 @@ Suppose a friend runs the Makers relay and Hans uses the service that came with 
 ![Alex and Hans arrange a meeting through two different services.](screens/federation-chat.png){width=5.6in}
 
 **If delivery pauses**, keep the original chat. Your relay holds accepted messages while the other relay is offline, up to its retention limit. Sent means your relay accepted the message. It does not confirm that Hans received or opened it. An invitation needs both relays reachable to set up the connection. For a sustained outage, check with your operator.
+
+**If one relay is paused**, conversations with people elsewhere can still work. Messages to that home may wait on the device or relay, then arrive after service resumes. Expired messages may never arrive. Avoid creating a second profile or sharing an invitation code to work around a pause. Check with your own operator through a trusted channel. If lookup is unavailable, existing conversations can continue when both homes still trust each other.
 
 **If you only have a code or link**, use it on the service where it was created. For another service, start from the handle as described above. No central Sprigs account is needed. Independent directories can have different people called @hans.
 

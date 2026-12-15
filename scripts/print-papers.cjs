@@ -19,7 +19,7 @@ const assert=require('node:assert/strict')
    for(const width of [320,390,768,1280]){
     await p.setViewportSize({width,height:900})
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),file+' overflows at '+width)
-    if((width===390||width===1280)&&['index','lora','directory','sprigs','push'].includes(slug))await p.screenshot({path:shots+'/'+slug+width+'.png'})
+    if((width===390||width===1280)&&['index','lora','directory','sprigs','push','resilience'].includes(slug))await p.screenshot({path:shots+'/'+slug+width+'.png'})
    }
    if(slug==='index')continue
    if(slug==='hosting'||slug==='lora'){

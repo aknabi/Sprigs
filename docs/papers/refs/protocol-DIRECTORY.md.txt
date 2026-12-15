@@ -1,6 +1,6 @@
 # Handles and public message requests
 
-**Sprigs 0.3.7 · Go, Android, SwiftUI and connected browser**
+**Sprigs 0.3.8 · Go, Android, SwiftUI and connected browser**
 
 An ordinary user creates a display name as before. No lookup is needed to chat by invitation. Each managed relay has a private namespace by default. A group of operators can explicitly join a shared namespace. One string such as @hans is unique inside it. There is no assumption that unrelated private services agree on that string. A shared namespace can span multiple servers and survive the loss of the founding domain.
 
@@ -99,6 +99,10 @@ Restart the primary with the signed next file. Mirrors can discover the new chai
 
 4. Obtain quorum signatures and inspect the new file. Start B with its existing private storage and key and the signed successor policy. A new directory node can import a verified checkpoint once into empty storage with `-directory-import final.json`. This restores the public ledger only. Keep the existing private service data for membership, requests and delivery.
 5. Check the version on C, resolve a known handle, send a test request and claim a new name. A missing custodian quorum freezes changes. There is no bypass key. Independently transferring a public directory does not recover the inboxes, private device keys or history of a lost service.
+
+## Removing an operator
+
+A local owner can pause a peer even while the signed directory still lists it. This excludes the peer from local reachability hints and directed operations. Anonymous public snapshots retain the shared record. Use [the emergency procedure](../relay/OPERATIONS.md#emergency-peer-isolation) for `directory update -remove-node`. Removing a node does not free its names for someone else. The signed history and existing bindings are preserved. See [limits by peer](../docs/RESILIENCE.md#implemented-safeguards).
 
 ## Protocol and limits
 

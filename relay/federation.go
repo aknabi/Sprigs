@@ -48,8 +48,14 @@ func (s *spool) enqueueLocked(slotID, id string, body []byte, media string, dead
 			}
 		}
 	}
+	if !s.queueFits(&clone, len(body)) {
+		if clone.Remote != nil {
+			s.names.peers.limited(clone.Remote.Node, s.now().Unix())
+		}
+		return 429
+	}
 	if len(blob) > 0 {
-		if status := s.saveMediaLocked(media, blob); status != 201 && status != 204 {
+		if status := s.saveMediaLocked(media, blob, clone.Remote.Node); status != 201 && status != 204 {
 			return status
 		}
 	}
@@ -74,6 +80,27 @@ func (s *spool) enqueueLocked(slotID, id string, body []byte, media string, dead
 	return 201
 }
 
+// Limit live payloads across all mailboxes. Acknowledged retry markers
+// remain subject to the existing per-mailbox count and expiry bounds.
+func (s *spool) queueFits(dest *slot, size int) bool {
+	if s.access == nil {
+		return true
+	}
+	total, remote, peer := size, size, size
+	for _, box := range s.slots {
+		for _, m := range box.Messages {
+			total += len(m.Bytes)
+			if dest.Remote != nil && box.Remote != nil {
+				remote += len(m.Bytes)
+				if dest.Remote.Node == box.Remote.Node {
+					peer += len(m.Bytes)
+				}
+			}
+		}
+	}
+	return total <= 64<<20 && (dest.Remote == nil || remote <= 32<<20 && peer <= 8<<20)
+}
+
 func (s *spool) mediaPath(digest string) string {
 	return filepath.Join(filepath.Dir(s.file), "attachments", digest)
 }
@@ -85,7 +112,7 @@ func (d *nameDirectory) chatPolicy(remote remoteRoute) (delegation, bool) {
 	defer d.mu.Unlock()
 	p := d.trusted.current()
 	return p, d.shared && p.Federation && p.Network == remote.Network && p.Expires > d.now() &&
-		p.Nodes[d.self] != "" && remote.Node != d.self && p.Nodes[remote.Node] != ""
+		p.Nodes[d.self] != "" && remote.Node != d.self && p.Nodes[remote.Node] != "" && !d.peers.blocked(remote.Node, p.Nodes[remote.Node])
 }
 func (d *nameDirectory) authorizes(remote remoteRoute, policy string) bool {
 	p, ok := d.chatPolicy(remote)
@@ -134,21 +161,36 @@ func (s *spool) postRemote(ctx context.Context, device, slotID string, route rem
 	if !m.valid(d.now()) {
 		return 503
 	}
+	size := int64(len(e.Bytes))
+	if e.Media != "" {
+		st, err := os.Stat(s.mediaPath(e.Media))
+		if err != nil || !st.Mode().IsRegular() || st.Size() > mediaLimit {
+			return 503
+		}
+		size += st.Size()
+	}
+	permit, status := d.peers.begin(ctx, route.Node, p.Nodes[route.Node], outgoingMail, size, d.now())
+	if status != 200 {
+		return status
+	}
+	attempted, authenticated := false, false
+	defer func() { permit.finish(d.now(), attempted, authenticated) }()
 	body := e.Bytes
 	if e.Media != "" {
-		payload, err := s.outboundMedia(e.Media)
+		payload, err := s.outboundMedia(e.Media, route.Node)
 		if err != nil {
 			return 503
 		}
 		body = append(bytes.Clone(body), payload...)
 	}
-	req, err := http.NewRequestWithContext(ctx, "POST", p.Nodes[route.Node]+"/federation/v1/forward", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(permit.ctx, "POST", p.Nodes[route.Node]+"/federation/v1/forward", bytes.NewReader(body))
 	if err != nil {
 		return 503
 	}
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("Sprigs-Transit", name64.EncodeToString(marshal(m)))
 	req.Header.Set("Sprigs-Proof", nameSign(d.key, "transit", m))
+	attempted = true
 	res, err := d.client.Do(req)
 	if err != nil {
 		return 503
@@ -157,6 +199,7 @@ func (s *spool) postRemote(ctx context.Context, device, slotID string, route rem
 	if !nameVerify(route.Node, "transit-receipt", m.receipt(res.StatusCode), res.Header.Get("Sprigs-Receipt")) {
 		return 503
 	}
+	authenticated = true
 	switch res.StatusCode {
 	case 200, 403, 404, 409, 429:
 		return res.StatusCode
@@ -164,7 +207,7 @@ func (s *spool) postRemote(ctx context.Context, device, slotID string, route rem
 	return 503
 }
 
-func (s *spool) outboundMedia(key string) ([]byte, error) {
+func (s *spool) outboundMedia(key, peer string) ([]byte, error) {
 	f, err := os.Open(s.mediaPath(key))
 	if err != nil {
 		return nil, err
@@ -178,7 +221,11 @@ func (s *spool) outboundMedia(key string) ([]byte, error) {
 		return nil, errTrust
 	}
 	data, err := io.ReadAll(io.LimitReader(f, mediaLimit+1))
-	if err != nil || len(data) > mediaLimit || hash(data) != key || s.budget.reserve(s.now(), int64(len(data))) != 200 {
+	if err != nil || len(data) > mediaLimit || hash(data) != key {
+		return nil, errTrust
+	}
+	if s.budget.reserveFor(s.now(), int64(len(data)), peer) != 200 {
+		s.names.peers.limited(peer, s.now().Unix())
 		return nil, errTrust
 	}
 	return data, nil
@@ -191,10 +238,36 @@ func (s *spool) receiveRemote(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "POST" || r.URL.RawQuery != "" || r.Header.Get("Content-Type") != "application/octet-stream" ||
 		len(r.Header.Values("Sprigs-Transit")) != 1 || len(r.Header.Values("Sprigs-Proof")) != 1 || err != nil ||
 		len(raw) > 2048 || decodeNames(raw, &m) != nil || !m.valid(d.now()) || m.To != d.self ||
-		!nameVerify(m.From, "transit", m, r.Header.Get("Sprigs-Proof")) {
+		!canonical(m.From, 32) {
 		w.WriteHeader(403)
 		return
 	}
+	d.mu.Lock()
+	p := d.trusted.current()
+	ok := d.shared && p.Federation && p.Expires > d.now() && p.Nodes[m.From] != "" && m.From != d.self && !d.peers.blocked(m.From, p.Nodes[m.From])
+	d.mu.Unlock()
+	if !ok || p.id() != m.Policy || !nameVerify(m.From, "transit", m, r.Header.Get("Sprigs-Proof")) {
+		w.WriteHeader(403)
+		return
+	}
+	limit := m.Length
+	if m.Media != "" {
+		limit += mediaLimit
+	}
+	size := r.ContentLength
+	if size < 0 {
+		size = int64(limit)
+	}
+	if size < int64(m.Length) || size > int64(limit) {
+		w.WriteHeader(400)
+		return
+	}
+	permit, status := d.peers.begin(r.Context(), m.From, p.Nodes[m.From], incomingMail, size, d.now())
+	if status != 200 {
+		w.WriteHeader(status)
+		return
+	}
+	defer permit.finish(0, false, false)
 	select {
 	case s.federation.incoming <- struct{}{}:
 		defer func() { <-s.federation.incoming }()
@@ -204,20 +277,20 @@ func (s *spool) receiveRemote(w http.ResponseWriter, r *http.Request) {
 	}
 	// Check the route before accepting any large upload and again after reading.
 	s.mu.Lock()
-	status := s.allowRemote(m)
+	status = s.allowRemote(m)
 	s.mu.Unlock()
 	if status == 200 {
-		limit := m.Length
-		if m.Media != "" {
-			limit += mediaLimit
-		}
 		payload, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(limit)))
 		if err != nil || len(payload) < m.Length || !m.claim() && hash(payload[:m.Length]) != m.Digest ||
 			m.Media != "" && (len(payload) < m.Length+29 || hash(payload[m.Length:]) != m.Media) {
 			status = 400
 		} else {
 			s.mu.Lock()
-			status = s.applyRemote(m, payload)
+			if permit.ctx.Err() != nil {
+				status = 403
+			} else {
+				status = s.applyRemote(m, payload)
+			}
 			s.mu.Unlock()
 		}
 	}

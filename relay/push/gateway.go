@@ -9,7 +9,6 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -42,6 +41,7 @@ type APNS struct {
 	Sandbox                     bool
 }
 type Config struct {
+	Clients                []Client
 	APNS                   *APNS
 	FirebaseFile           string
 	WebHosts, UnifiedHosts []string
@@ -107,6 +107,9 @@ func Open(path string) (*Gateway, error) {
 var ident = regexp.MustCompile("^[A-Za-z0-9._-]{1,200}$")
 
 func New(c Config) (*Gateway, error) {
+	if len(c.Clients) > 0 && (c.Simulated || c.Forward != "") {
+		return nil, invalid
+	}
 	if c.Simulated && (c.APNS != nil || c.FirebaseFile != "" || len(c.WebHosts) > 0 || len(c.UnifiedHosts) > 0) {
 		return nil, invalid
 	}
@@ -183,6 +186,11 @@ func New(c Config) (*Gateway, error) {
 	}
 	if len(c.UnifiedHosts) > 0 {
 		g.allowed["unified"] = true
+	}
+	if len(c.Clients) > 0 {
+		if _, err := g.grants(); err != nil {
+			return nil, err
+		}
 	}
 	if len(g.allowed) == 0 {
 		return nil, invalid
@@ -359,15 +367,22 @@ func (g *Gateway) Send(ctx context.Context, t Target) Result {
 
 // Handler is only for a private gateway. Never accept arbitrary notification text.
 func (g *Gateway) Handler() (http.Handler, error) {
-	if g.cfg.Forward != "" || len(g.cfg.Secret) < 32 || g.cfg.Simulated {
+	grants, err := g.grants()
+	if err != nil {
 		return nil, invalid
 	}
 	limit := make(chan struct{}, 16)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "POST" || r.URL.RequestURI() != "/wake" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+g.cfg.Secret)) != 1 {
+		client := authorize(r, grants)
+		if r.Method != "POST" || r.URL.RequestURI() != "/wake" || client == nil {
 			w.WriteHeader(403)
 			return
 		}
+		if !client.enter(time.Now()) {
+			w.WriteHeader(429)
+			return
+		}
+		defer client.leave()
 		select {
 		case limit <- struct{}{}:
 			defer func() { <-limit }()
@@ -380,6 +395,10 @@ func (g *Gateway) Handler() (http.Handler, error) {
 		d.DisallowUnknownFields()
 		if d.Decode(&t) != nil || d.Decode(&struct{}{}) != io.EOF || !g.Valid(t) {
 			w.WriteHeader(400)
+			return
+		}
+		if !client.providers[t.Provider] {
+			w.WriteHeader(403)
 			return
 		}
 		switch g.Send(r.Context(), t) {

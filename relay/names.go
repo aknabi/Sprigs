@@ -107,21 +107,24 @@ func (s nameSnapshot) follows(prev nameSnapshot) bool {
 }
 
 type nameDirectory struct {
-	mu          sync.Mutex
-	key         ed25519.PrivateKey
-	self, path  string
-	shared      bool
-	trusted     trustChain
-	snapshot    nameSnapshot
-	inbox       introStore
-	byRecipient map[string][]string
-	byAccount   map[string]string
-	now         func() int64
-	client      *http.Client
-	limits      map[string]int
-	window      int64
-	witness     int
-	encoded     []byte
+	snapshotBudget                *mediaBudget
+	snapshotMinute, snapshotBytes int64
+	peers                         peerControls
+	mu                            sync.Mutex
+	key                           ed25519.PrivateKey
+	self, path                    string
+	shared                        bool
+	trusted                       trustChain
+	snapshot                      nameSnapshot
+	inbox                         introStore
+	byRecipient                   map[string][]string
+	byAccount                     map[string]string
+	now                           func() int64
+	client                        *http.Client
+	limits                        map[string]int
+	window                        int64
+	witness                       int
+	encoded                       []byte
 }
 
 func (d *nameDirectory) account(device string) string {
@@ -132,7 +135,9 @@ func (d *nameDirectory) account(device string) string {
 func (d *nameDirectory) writer() bool { return d.trusted.current().Primary == d.self }
 func (d *nameDirectory) live() bool {
 	b := d.snapshot.Book
-	return b.Sequence > 0 && b.Until > d.now() && b.Issued <= d.now()+60 && b.Policy == d.trusted.current().id()
+	p := d.trusted.current()
+	return b.Sequence > 0 && b.Until > d.now() && b.Issued <= d.now()+60 && b.Policy == p.id() &&
+		!d.peers.blocked(p.Primary, p.Nodes[p.Primary])
 }
 func (d *nameDirectory) installSnapshot(s nameSnapshot, data []byte) {
 	d.snapshot = s
@@ -313,11 +318,19 @@ func (d *nameDirectory) register(c nameCard) int {
 		return 429
 	}
 	cards := map[string]nameCard{}
+	sameHome := 0
 	for k, x := range d.snapshot.Book.Cards {
+		if x.Home == c.Home {
+			sameHome++
+		}
 		if k != c.Name && (x.Owner == c.Owner || x.Account == c.Account) {
 			return 409
 		}
 		cards[k] = x
+	}
+	if !exists && c.Home != d.self && sameHome >= 2000 {
+		d.peers.limited(c.Home, d.now())
+		return 429
 	}
 	cards[c.Name] = c
 	if err := d.publish(cards); err != nil {
@@ -332,6 +345,10 @@ func (d *nameDirectory) acceptSnapshot(s nameSnapshot) error {
 	if !d.shared || s.validate(d.trusted) != nil || !s.follows(d.snapshot) || s.Book.Until <= d.now() || s.Book.Issued > d.now()+60 || s.Chain.current().Nodes[d.self] == "" {
 		return errTrust
 	}
+	policy := s.Chain.current()
+	if d.peers.blocked(policy.Primary, policy.Nodes[policy.Primary]) {
+		return errTrust
+	}
 	if s.Book.Policy == d.snapshot.Book.Policy && s.Book.Sequence == d.snapshot.Book.Sequence {
 		return nil
 	}
@@ -342,7 +359,24 @@ func (d *nameDirectory) acceptSnapshot(s nameSnapshot) error {
 }
 func (d *nameDirectory) fetch(ctx context.Context, address string) (nameSnapshot, error) {
 	var s nameSnapshot
-	req, err := http.NewRequestWithContext(ctx, "GET", address+"/directory/v1/snapshot", nil)
+	d.mu.Lock()
+	key := ""
+	for id, host := range d.trusted.current().Nodes {
+		if host == address {
+			key = id
+			break
+		}
+	}
+	d.mu.Unlock()
+	if key == "" || key == d.self {
+		return s, errTrust
+	}
+	permit, status := d.peers.begin(ctx, key, address, pullingSnapshot, 0, d.now())
+	if status != 200 {
+		return s, errTrust
+	}
+	defer permit.finish(0, false, false)
+	req, err := http.NewRequestWithContext(permit.ctx, "GET", address+"/directory/v1/snapshot", nil)
 	if err != nil {
 		return s, err
 	}
@@ -460,8 +494,13 @@ func (d *nameDirectory) forward(ctx context.Context, to, op, account string, v a
 	if !d.shared || !ok || to == d.self || p.Nodes[to] == "" {
 		return 503
 	}
+	permit, status := d.peers.begin(ctx, to, p.Nodes[to], outgoingDirectory, 0, d.now())
+	if status != 200 {
+		return status
+	}
+	defer permit.finish(0, false, false)
 	msg := nodeRequest{p.id(), d.self, to, d.now() + 45, op, account, marshal(v)}
-	req, err := http.NewRequestWithContext(ctx, "POST", p.Nodes[to]+"/directory/v1/forward", strings.NewReader(string(marshal(nodeWire{msg, nameSign(d.key, "forward", msg)}))))
+	req, err := http.NewRequestWithContext(permit.ctx, "POST", p.Nodes[to]+"/directory/v1/forward", strings.NewReader(string(marshal(nodeWire{msg, nameSign(d.key, "forward", msg)}))))
 	if err != nil {
 		return 503
 	}
@@ -497,6 +536,22 @@ func (d *nameDirectory) dispatch(msg nodeRequest) int {
 	}
 	return 400
 }
+
+// Cap anonymous snapshot egress. Matching ETags cost no body allowance.
+func (d *nameDirectory) reserveSnapshot(size int64) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if minute := d.now() / 60; minute != d.snapshotMinute {
+		d.snapshotMinute = minute
+		d.snapshotBytes = 0
+	}
+	if size < 0 || size > (128<<20)-d.snapshotBytes {
+		return false
+	}
+	d.snapshotBytes += size
+	return true
+}
+
 func (d *nameDirectory) public(w http.ResponseWriter, r *http.Request) {
 	if !d.shared || r.URL.RawQuery != "" {
 		http.NotFound(w, r)
@@ -515,6 +570,10 @@ func (d *nameDirectory) public(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(304)
 			return
 		}
+		if !d.reserveSnapshot(int64(len(data))) || d.snapshotBudget.reserve(time.Unix(d.now(), 0), int64(len(data))) != 200 {
+			w.WriteHeader(429)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(data)
 		return
@@ -531,11 +590,17 @@ func (d *nameDirectory) public(w http.ResponseWriter, r *http.Request) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	p := d.trusted.current()
-	if !d.live() || p.Nodes[msg.From] == "" || msg.From == d.self || msg.Network != p.id() || msg.To != d.self || msg.Until <= d.now() || msg.Until > d.now()+60 ||
+	if !d.live() || p.Nodes[msg.From] == "" || msg.From == d.self || d.peers.blocked(msg.From, p.Nodes[msg.From]) || msg.Network != p.id() || msg.To != d.self || msg.Until <= d.now() || msg.Until > d.now()+60 ||
 		!canonical(msg.Account, 32) || !nameVerify(msg.From, "forward", msg, input.Proof) {
 		w.WriteHeader(403)
 		return
 	}
+	permit, status := d.peers.begin(r.Context(), msg.From, p.Nodes[msg.From], incomingDirectory, 0, d.now())
+	if status != 200 {
+		w.WriteHeader(status)
+		return
+	}
+	defer permit.finish(0, false, false)
 	code := 429
 	if d.limit("forward/"+msg.From+"/"+msg.Account, 12) {
 		code = d.dispatch(msg)
