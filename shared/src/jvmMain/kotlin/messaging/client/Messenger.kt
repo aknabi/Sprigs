@@ -10,6 +10,7 @@ class Messenger(
     private val port: Int = 8789,
     defaultRelay: String = "http://127.0.0.1:$port",
     private val now: () -> Long = System::currentTimeMillis,
+    private val alerts: AlertWindows = AlertWindows(wall = now),
 ) {
     private var db =
         try {
@@ -147,14 +148,16 @@ class Messenger(
         check(db.name.isEmpty() && db.contacts.isEmpty())
         val restored = Archive.open(bytes, recovery)
         restored.deviceLock = false
+        endTemporaryAlerts()
         db = restored
         prepareRoutes()
         commit()
     }
 
     private var revision = 0L
+    private var lastAlertEpoch = alerts.generation()
     val revisionNumber
-        get() = revision
+        get() = if (lastAlertEpoch != alerts.generation()) -1L else revision
 
     private var unavailable = emptySet<String>()
     private var access = Access.NORMAL
@@ -195,6 +198,7 @@ class Messenger(
     private fun requireNormal() = check(access == Access.NORMAL)
 
     fun view(): InboxView {
+        lastAlertEpoch = alerts.generation()
         val chats =
             db.chats
                 .mapNotNull { c ->
@@ -212,7 +216,10 @@ class Messenger(
                     result.topics.addAll(rows)
                     // Detach UI state from the writer even when a background poll arrives.
                     json.fromJson(json.toJson(result), Chat::class.java).also {
+                        if (c.hidden) it.alertUntil = alerts.until(c.id, null)
                         it.topics.forEach { topic ->
+                            if (c.hidden || topic.hidden || topic.muted)
+                                topic.alertUntil = alerts.until(c.id, topic.id)
                             if (topic.alias.isNotBlank()) topic.title = topic.alias
                         }
                         it.deliveryPaused = db.relays.any { r -> r.paused && r.origin == c.origin }
@@ -500,6 +507,7 @@ class Messenger(
         requireNormal()
         val c = contact(id)
         check(db.chats.none { it.id == id && it.hidden })
+        alerts.forget(id)
         c.blocked = block
         withdraw(c)
         commit()
@@ -1077,10 +1085,82 @@ class Messenger(
         commit()
     }
 
+    fun temporaryAlerts(
+        chat: String,
+        topic: String?,
+        hours: Int,
+        expectedEpoch: Long = alerts.generation(),
+    ) {
+        if (hours > 0 && expectedEpoch != alerts.generation()) return
+        val c = chat(chat)
+        check(allowed(c))
+        if (topic == null) check(c.hidden && access == Access.HIDDEN)
+        else {
+            val t = c.topic(topic)
+            check(visible(c, t) && (t.muted || c.hidden || t.hidden))
+            check(!c.hidden || alerts.until(chat, null) == 0L)
+        }
+        alerts.change(chat, topic, hours, expectedEpoch)
+        revision++
+    }
+
+    fun endTemporaryAlerts() {
+        alerts.cancel()
+        revision++
+    }
+
+    // Notifications never require opening hidden bodies. Compare identifiers across the
+    // whole chat so edits, moves, recalls and replays cannot masquerade as new posts.
+    fun syncForAlerts(): DeliveryDecision {
+        requireNormal()
+        val previous =
+            db.chats.associate { c ->
+                c.id to c.topics.flatMap { t -> t.posts.map { it.id } }.toSet()
+            }
+        val epoch = alerts.generation()
+        sync()
+        var count = 0
+        var ordinary = false
+        val temporary = mutableListOf<Pair<Chat, Topic>>()
+        for (c in db.chats) {
+            if (!allowed(c) || route(c.origin).paused) continue
+            for (t in c.topics) {
+                val regular = !c.hidden && !t.hidden && !t.muted
+                if (regular) count += t.unread
+                if (
+                    t.posts.none {
+                        !it.mine &&
+                            it.unread &&
+                            !it.recalled &&
+                            previous[c.id]?.contains(it.id) != true
+                    }
+                )
+                    continue
+                if (regular) ordinary = true else if (alerts.active(c, t) > 0) temporary.add(c to t)
+            }
+        }
+        return DeliveryDecision(if (ordinary) count else 0) {
+            if (epoch != alerts.generation()) 0L
+            else temporary.map { (c, t) -> alerts.active(c, t) }.filter { it > 0 }.minOrNull() ?: 0L
+        }
+    }
+
+    fun registerPush(provider: String?, target: String = ""): Boolean {
+        requireNormal()
+        var ok = true
+        val active = db.relays.filter { !it.paused && it.status == "active" }
+        if (provider != null && active.isEmpty()) return false
+        for (r in active) {
+            if (runCatching { r.push(db, provider, target) }.isFailure) ok = false
+        }
+        return ok
+    }
+
     fun mute(chat: String, topic: String) {
         val c = chat(chat)
         val t = c.topic(topic)
         check(visible(c, t))
+        if (t.muted && !t.hidden && !c.hidden) alerts.change(chat, topic, 0)
         t.muted = !t.muted
         commit()
     }
@@ -1128,6 +1208,7 @@ class Messenger(
         }
         db.pins.attempts = 0
         db.pins.nextTry = 0
+        if (!main) endTemporaryAlerts()
         access = if (main) Access.HIDDEN else Access.EMPTY
         try {
             commit()
@@ -1153,11 +1234,13 @@ class Messenger(
                 replacement(c.id)?.let { withdraw(it) }
                 stopLinks(c.id)
             }
+            alerts.forget(chat)
             c.hidden = !c.hidden
         } else {
             val t = c.topic(topic)
             check(!c.hidden && t.id != MAIN && visible(c, t))
             if (!t.hidden) stopLinks(c.id, t.id)
+            alerts.change(chat, topic, 0)
             t.hidden = !t.hidden
         }
         commit()

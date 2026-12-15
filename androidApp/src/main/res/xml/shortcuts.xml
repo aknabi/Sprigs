@@ -1,0 +1,7 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="stopTimers" android:shortcutShortLabel="@string/stop_short"
+        android:shortcutLongLabel="@string/stop_timers" android:icon="@drawable/mark">
+        <intent android:action="messaging.android.END_ALERTS"
+            android:targetPackage="@string/app_package" android:targetClass="messaging.android.EndAlertsActivity"/>
+    </shortcut>
+</shortcuts>

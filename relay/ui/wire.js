@@ -96,6 +96,8 @@ const moveContext=()=>concat(moveHeader,utf(location.origin))
 export async function exportProfile(state){
   check(state.registered)
   const copy=structuredClone(state)
+  delete copy.alerts
+  delete copy.webPush
   for(const p of copy.peers){
     check(!p.pending.length&&!p.out.length&&!p.link)
     delete p.offer
@@ -118,6 +120,7 @@ export async function importProfile(file,code){
   for(const pair of [state.identity,state.device])await checkSignature(pair.pub,challenge,await sign(pair,challenge))
   check((await enroll(state,{mode:'resume'})).status==='active')
   delete state.alerts
+  delete state.webPush
   return state
 }
 async function request(path,method='POST',headers={},body){
@@ -146,6 +149,15 @@ export async function enroll(state,fields={}){
 async function device(state){
   if(Date.now()>=expires)check((await enroll(state,{mode:'resume'})).status==='active')
   return {'X-Device':grant}
+}
+export async function pushKey(state){
+  const {key}=await (await request('/v3/push','GET',await device(state))).json()
+  check(key&&bin(key).length===65)
+  return bin(key)
+}
+export async function pushTarget(state,endpoint){
+  const headers={...await device(state),'Content-Type':'application/json'}
+  await request('/v3/push',endpoint?'POST':'DELETE',headers,endpoint?JSON.stringify({provider:'web',token:endpoint}):undefined)
 }
 export async function waitForChange(state,revision){
   const headers={...await device(state),'X-Revision':revision}

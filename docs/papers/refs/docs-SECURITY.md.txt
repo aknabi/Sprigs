@@ -1,6 +1,13 @@
-# Sprigs security review · 0.3.6 alpha
+# Sprigs security review · 0.3.7 alpha
 
 **Release decision — sample data only.** No production use, confidential conversations, public relay deployment or claims of production security. The current work is an engineering prototype. The separate design describes intended protections.
+
+## Notification review · 0.3.7
+
+- **Timing and correlation.** A managed relay stores a device endpoint and can observe delivery timing. A shared endpoint can link otherwise separate services. Use periodic-only Android delivery to avoid this dependency. The gateway gets an endpoint without mailbox authority. Providers are trusted to send the requested silent hints. Protect provider credentials and limit destination hosts. Anyone with provider authority could attempt unsolicited pushes.
+- **Temporary exceptions.** Android requires the authenticated hidden view to grant a hidden exception. It inspects message identifiers and local metadata while the protected bodies remain sealed. Device-only timer records live in a separate Keystore-encrypted file. They are excluded from profile export. Both clocks, the boot counter and a cancellation generation constrain permission. The lock-screen control and launcher action deliberately allow cancellation without authentication. Another person may silence these alerts. Normal alerts are left alone.
+- **Disclosure.** A temporary alert intentionally reveals activity. It omits contact, message, topic, count and deep link. A generic message, timing, icon, system log, accessibility tool or watch can still disclose activity. Android asks for device-local delivery and suppresses channel badges. Verify actual OEM and wearable behavior. Cancellation cannot erase prior observations or recall an in-flight wake.
+- **Provider limits.** A browser may show its own activity notice even when the worker suppresses an alert. There is no browser or Apple hidden inbox. iOS avoids opening inaccessible storage and skips cold background access with app lock. Signed entitlements, live provider behavior and hardware remain unverified. Read [configuration, trust and recovery](PUSH.md) before testing.
 
 ## 0.3.6 review and release risks
 

@@ -57,6 +57,130 @@ class JourneyTest {
             People(it).block()
         }
 
+    @Test
+    fun temporaryAlertsRemainLocalAndNeverContributeToTheBadge() = scenario {
+        val (local, remote) = pair(owner, hans)
+        val topic = hans.send(remote, MAIN, "Planning", "Meet up")
+        syncAll()
+        owner.setPin("123456")
+        owner.unlock("123456")
+        owner.addAlternate("654321")
+        owner.lock()
+        owner.hide(local, topic)
+        assertFails { owner.temporaryAlerts(local, topic, 1) }
+        fun deliver(): DeliveryDecision {
+            hans.send(remote, topic, "At the station")
+            hans.sync()
+            return owner.syncForAlerts()
+        }
+        assertEquals(0L, deliver().temporaryMillis())
+        assertTrue(owner.unlock("123456"))
+        assertFails { owner.temporaryAlerts(local, null, 1) }
+        assertFails { owner.temporaryAlerts(local, topic, 2) }
+        owner.temporaryAlerts(local, topic, 1)
+        owner.lock()
+        assertTrue(owner.view().chats.single().topics.none { it.id == topic })
+        val result = deliver()
+        assertEquals(0, result.ordinaryCount)
+        assertTrue(result.temporaryMillis() > 0)
+        assertEquals(0L, owner.syncForAlerts().temporaryMillis())
+        val transfer = owner.exportProtectedDevice("123456")
+        val restored = Messenger(Store(), server.port)
+        restored.restoreDevice(transfer.file, transfer.recovery)
+        assertTrue(restored.unlock("123456"))
+        assertEquals(0L, restored.view().chats.single().topic(topic).alertUntil)
+        assertTrue(owner.unlock("654321"))
+        assertTrue(owner.view().chats.isEmpty())
+        assertEquals(0L, result.temporaryMillis())
+        owner.lock()
+        assertEquals(0L, deliver().temporaryMillis())
+        assertTrue(owner.unlock("123456"))
+        owner.temporaryAlerts(local, topic, 1)
+        owner.lock()
+        clock += 3600000
+        assertEquals(0L, deliver().temporaryMillis())
+        hans.send(remote, MAIN, "Hello")
+        hans.sync()
+        assertEquals(1, owner.syncForAlerts().ordinaryCount)
+    }
+
+    @Test
+    fun expiryRebootAndEmergencyStopWinOverPendingDelivery() = scenario {
+        val windows = Store()
+        var elapsed = 30L
+        var boot = 5
+        var epoch = 1L
+        fun open() =
+            Messenger(
+                store,
+                server.port,
+                now = { clock },
+                alerts = AlertWindows(windows, { epoch }, { clock }, { elapsed }, { boot }),
+            )
+        owner = open()
+        val (id, remote) = pair(owner, hans)
+        fun incoming(): DeliveryDecision {
+            hans.send(remote, MAIN, "Incoming")
+            hans.sync()
+            return owner.syncForAlerts()
+        }
+        assertFails { owner.temporaryAlerts(id, MAIN, 1) }
+        owner.mute(id, MAIN)
+        for (h in listOf(1, 4, 12, 24)) {
+            owner.temporaryAlerts(id, MAIN, h)
+            owner = open()
+            val decision = incoming()
+            assertEquals(0, decision.ordinaryCount)
+            assertEquals(h * 3600000L, decision.temporaryMillis())
+            elapsed += h * 3600000L
+            assertEquals(0L, decision.temporaryMillis())
+        }
+        owner.temporaryAlerts(id, MAIN, 12)
+        val pending = incoming()
+        epoch++
+        assertEquals(0L, pending.temporaryMillis())
+        owner.temporaryAlerts(id, MAIN, 1, epoch - 1)
+        assertEquals(0L, incoming().temporaryMillis())
+        owner.temporaryAlerts(id, MAIN, 24)
+        boot++
+        owner = open()
+        assertEquals(0L, incoming().temporaryMillis())
+        owner.temporaryAlerts(id, MAIN, 1)
+        owner.setPin("123456")
+        owner.hide(id)
+        assertEquals(0L, incoming().temporaryMillis())
+        owner.unlock("123456")
+        owner.temporaryAlerts(id, null, 1)
+        owner.lock()
+        assertTrue(incoming().temporaryMillis() > 0)
+        owner.endTemporaryAlerts()
+        assertEquals(0L, incoming().temporaryMillis())
+    }
+
+    @Test
+    fun signedAndroidRegistrationAndRenewalSurviveRelayRestart() {
+        TestRelay(simulatePush = true).use { server ->
+            server.ready()
+            val people = People(server)
+            with(people) {
+                val (_, remote) = pair(owner, hans)
+                assertFalse(owner.registerPush("simulated", "bad"))
+                assertTrue(owner.registerPush("simulated", encode(random(32))))
+                server.stop()
+                server.restart()
+                // Sessions expire with the process. A failed operation must not weaken
+                // authentication.
+                owner.sync()
+                hans.sync()
+                assertTrue(owner.registerPush("simulated", encode(random(32))))
+                hans.send(remote, MAIN, "Still connected")
+                hans.sync()
+                assertEquals(1, owner.syncForAlerts().ordinaryCount)
+                assertTrue(owner.registerPush(null))
+            }
+        }
+    }
+
     private fun Messenger.groupView(id: String) = view().chats.single { it.id == id }
 
     private fun Messenger.posts(id: String) = groupView(id).topic(MAIN).posts

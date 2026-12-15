@@ -2,6 +2,17 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
+## Push and temporary alerts
+
+15 December 2026 · 0.3.7 alpha · Linux. The full Gradle run passed 33 JVM and 13 Android tests without skips. Android assembled with and without Firebase. Both dependency graphs matched. Swift Crypto compiled the connected model on Linux. Native SwiftUI, AppKit, UIKit, entitlements and vendor delivery require Apple tooling.
+
+- Build the Go executable and run the [signed two-device simulation](PUSH.md#first-rehearsal). Run `go vet ./...` and `go test -race -count=1 ./...` in `relay`. Cases cover binding to the caller, rejection of extra fields, profile renewal after restart, expiry, suspension, configuration, redaction, data-only requests, gateway bearer checks and permanent provider errors. Test secrets are generated locally.
+- With the environment below, run `./gradlew -Pandroid :shared:jvmTest :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug :androidApp:verifyRuntimeLicenses`. Journey cases exercise muted and hidden topics, a hidden contact, encrypted delivery, all four durations, cancellation between decision and display, alternate access, same-boot process recreation, reboot and export. The Android tests use Robolectric API 35 for the timer dialog and notification channel. The dialog offers only the four fixed choices for a topic or contact. It checks timeout, local-only flag, generic body, badge suppression and the emergency shortcut preserving an ordinary notification.
+- The three-person Swift journey also verifies ordinary, muted and temporary decisions, a clean stop and cold-start suppression of older unread posts. Run the separate Firebase build from [client provisioning](PUSH.md#android-build). No live credentials are required to compile.
+- Set `TEST_RELAY` to the binary and run `node scripts/connected.cjs`. The real Chromium worker handles a synthetic push after the tab leaves the inbox. Only the vendor subscription and wake event are simulated. The test verifies one generic alert and subsequent conversation recovery. The open-tab exercise also starts and ends a muted timer. Run `node scripts/operator.cjs` and `node scripts/directory.cjs` to cover management and contact handshakes.
+
+Pending hardware checks include revoked permissions, locked background execution, killed apps, slow networks, watch and launcher history, power limits, clock changes, distribution signing, live APNs, FCM, UnifiedPush and browser subscriptions. These simulations do not establish reliable delivery or forensic concealment.
+
 ## First-user verification · 0.3.6
 
 The Linux regression run passed the Swift host model and conversation rules, managed Kotlin/Swift media and group replies, Android debug assembly, lint and dependency checks, the two Android screen clients, Chromium browser profiles, operator access controls, directory recovery, Go vet and race tests. Docker checks covered an isolated TLS container and invitation-only startup. Android lint reported two dependency update warnings. Physical iOS, Android and macOS verification, external identity providers, remote uptime and an independent audit are still outstanding. See the [new test cases](#036-first-user-regression-cases).

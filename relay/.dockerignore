@@ -5,3 +5,5 @@
 !go.sum
 !ui
 !ui/**
+!push
+!push/*.go

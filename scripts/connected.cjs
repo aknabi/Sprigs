@@ -10,7 +10,8 @@ const dir=fs.mkdtempSync(os.tmpdir()+'/managed-chat-')
 const address='127.0.0.1:'+(process.env.TEST_RELAY_PORT||'18861')
 const host='http://'+address
 const token=randomBytes(32).toString('hex')
-const relay=spawn(process.env.TEST_RELAY||'build/interop/mobile-relay',['-managed','-registration','open,trusted,invite','-data',dir,'-listen',address],{env:{...process.env,RELAY_ADMIN:token},stdio:['ignore','ignore','inherit']})
+fs.writeFileSync(dir+'/push.json','{"simulated":true}',{mode:0o600})
+const relay=spawn(process.env.TEST_RELAY||'build/interop/mobile-relay',['-managed','-push-config',dir+'/push.json','-registration','open,trusted,invite','-data',dir,'-listen',address],{env:{...process.env,RELAY_ADMIN:token},stdio:['ignore','ignore','inherit']})
 const errors=[]
 let browser,swift
 const button=(p,name)=>p.getByRole('button',{name,exact:true})
@@ -97,6 +98,53 @@ async function apple(a){
   assert.equal((await ask('restart'))[4],'See you then')
   console.log('PASS Swift and browser exchange encrypted topic messages, match safety codes and reload')
 }
+// Real service worker, encrypted vault and relay. Emulate only the browser vendor subscription
+// and its delivery, keeping the entire test inside the disposable loopback network.
+async function closedBrowser(a,sender){
+  const cdp=await a.context().newCDPSession(a)
+  let registrationId
+  cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations})=>{
+    for(const entry of registrations)if(entry.scopeURL===host+'/ui/')registrationId=entry.registrationId
+  })
+  await cdp.send('ServiceWorker.enable')
+  const endpoint=randomBytes(32).toString('base64url')
+  let session
+  await a.route('**/v3/push',async route=>{
+    const req=route.request()
+    session=req.headers()['x-device']
+    if(req.method()==='GET')return route.fulfill({json:{key:Buffer.alloc(65,4).toString('base64url')}})
+    if(req.method()==='POST'){
+      assert.deepEqual(req.postDataJSON(),{provider:'web',token:'https://test.invalid/'+endpoint})
+      return route.continue({postData:JSON.stringify({provider:'simulated',token:endpoint})})
+    }
+    await route.continue()
+  })
+  await a.evaluate(id=>{
+    PushManager.prototype.subscribe=async()=>({endpoint:'https://test.invalid/'+id,unsubscribe:async()=>true})
+  },endpoint)
+  await a.click('#settings')
+  await click(a,'Enable Web Push')
+  await a.locator('#sheet').waitFor({state:'hidden'})
+  assert.ok(registrationId&&session)
+  // Exit the inbox and release the exclusive writer. Keep the CDP target on a static asset.
+  await a.goto(host+'/ui/mark.svg')
+  const revision=async()=> (await (await fetch(host+'/v3/push',{headers:{'X-Device':session}})).json()).revision
+  const old=await revision()
+  await send(sender,'Closed inbox wake test')
+  for(let i=0;i<80&&old===await revision();i++)await delay(60)
+  assert.notEqual(await revision(),old)
+  await cdp.send('ServiceWorker.deliverPushMessage',{origin:host,registrationId,data:''})
+  let notices=[]
+  for(let i=0;i<100&&!notices.length;i++){
+    await delay(100)
+    notices=await a.evaluate(async()=> (await (await navigator.serviceWorker.ready).getNotifications()).map(n=>[n.title,n.body]))
+  }
+  assert.deepEqual(notices,[['Sprigs','New message']])
+  await a.goto(host+'/ui/')
+  await nav(a,'Book club')
+  await line(a,'Closed inbox wake test').waitFor()
+  console.log('PASS closed inbox worker opened sealed storage, filtered and delivered one generic notification')
+}
 async function run(){
   browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
   for(let i=0;i<40;i++){try{if((await fetch(host+'/healthz')).ok)break}catch{}await delay(100)}
@@ -133,6 +181,15 @@ async function run(){
   await a.click('#info')
   await click(a,'Mute topic')
   await a.click('#info')
+  await click(a,'Temporary alerts')
+  await click(a,'For 1 hour')
+  await a.click('#info')
+  await a.getByText('Temporary alerts until ',{exact:false}).waitFor()
+  await a.click('#close')
+  await a.click('#settings')
+  await click(a,'End temporary alerts')
+  await a.click('#info')
+  await button(a,'Temporary alerts').waitFor()
   await send(b,'Quiet while muted')
   await count.waitFor()
   assert.ok(!(await a.title()).startsWith('('))
@@ -291,6 +348,7 @@ async function run(){
   await send(restored,'Back after the move')
   await line(a,'Back after the move').waitFor()
   console.log('PASS encrypted profile export, wrong code rejection, restored group and fresh delivery')
+  await closedBrowser(a,restored)
   const admin=await browser.newPage()
   await localOnly(admin)
   await admin.goto(host+'/ui/admin.html')

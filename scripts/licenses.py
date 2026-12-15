@@ -20,7 +20,8 @@ SECTIONS = [
     ("DM Sans", "relay/ui/fonts/dm-sans-OFL.txt"),
     ("Newsreader", "relay/ui/fonts/newsreader-OFL.txt"),
     ("Documentation and artwork", "LICENSES/CC-BY-4.0.txt"),
-    ("Android dependency graph, Apache-2.0", "LICENSES/android-runtime.txt"),
+    ("Android dependency graph, default build", "LICENSES/android-runtime.txt"),
+    ("Protocol Buffers", "LICENSES/third-party/Protobuf-LICENSE.txt"),
     ("Container trust data", "LICENSES/third-party/MPL-2.0.txt"),
 ]
 

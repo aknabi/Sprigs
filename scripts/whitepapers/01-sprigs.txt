@@ -13,7 +13,7 @@ Hans|Most recently edited draft, then newest unread, then Main|Other drafts and 
 Unread count|Newest unread message across visible topics|An unfinished reply elsewhere
 Topic list|The selected conversation, including Main|The same connection and membership
 Move message|An eligible topic in this chat|The original topic, even when empty
-An unread total represents what remains to be read. An alert answers a different question about what may interrupt the person. A muted topic still contributes to the visible inbox total. A hidden topic contributes to neither.
+An unread total represents what remains to be read. An alert answers a different question about what may interrupt the person. A muted topic still contributes to the visible inbox total. A hidden topic contributes to neither by default. A local timer can permit a generic alert.
 
 A first conversation
 Alex creates a local profile. A build may include the address of a delivery service, and an organization may issue a ticket. The service authorizes a device. Alex still chooses who may start a private conversation. Only the participants compare the safety code and approve the connection.

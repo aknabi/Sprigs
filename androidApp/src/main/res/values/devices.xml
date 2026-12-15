@@ -1,7 +1,7 @@
 <resources>
     <string name="alerts">Background notifications</string>
     <string name="alert_body">New messages</string>
-    <string name="alert_hint">Check periodically when the app is closed. No message previews.</string>
+    <string name="alert_hint">Generic alerts with periodic checks. Push shares a device endpoint with your active services.</string>
     <string name="qr">Show or hide QR code</string>
     <string name="transfer">Transfer device</string>
     <string name="restore">Restore a device</string>

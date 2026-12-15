@@ -49,6 +49,28 @@ private struct TestStore: ProfileStorage {
     try await p.approve(reverse)
     await sync()
   }
+  guard let hansID = pat.contacts.first(where: { pat.views[$0]?.name == "Hans" }),
+    let patID = hans.contacts.first
+  else { throw DeviceError.invalid }
+  func deliver(_ message: String) async throws -> ConnectedModel.Alert? {
+    try await pat.send(hansID, "main", "", message)
+    await pat.poll()
+    return await hans.checkAlerts()
+  }
+  guard try await deliver("First") == (.ordinary(1)) else { throw DeviceError.invalid }
+  hans.toggleMute(patID, "main")
+  guard try await deliver("Quiet") == nil, hans.badge == 0 else { throw DeviceError.invalid }
+  hans.temporary(patID, "main", hours: 1)
+  guard case .temporary = try await deliver("Here"), hans.badge == 0 else {
+    throw DeviceError.invalid
+  }
+  hans.stopTimers()
+  guard try await deliver("End") == nil else { throw DeviceError.invalid }
+  hans = person("Hans")
+  guard await hans.checkAlerts() == nil, hans.muted(patID, "main") else {
+    throw DeviceError.invalid
+  }
+  print("PASS Swift ordinary, mute, temporary, emergency cancellation and cold wake")
   try pat.createGroup("Picnic", Set(pat.contacts))
   await sync()
   guard let group = pat.selected, hans.group(group)?.joined == false else {

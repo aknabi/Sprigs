@@ -20,6 +20,8 @@ fi
 root=${SPRIGS_RELAY_HOME:-"$HOME/.sprigs/friends"}
 printf 'Private operator file: %s/operator\n' "$root"
 printf 'Open the console in your browser and paste the token from that file. Keep this terminal open. Stop with Ctrl+C.\n'
-exec "$relay" -managed -name Friends -registration invite \
+push=()
+if [[ -n ${SPRIGS_PUSH_CONFIG:-} ]]; then push=(-push-config "$SPRIGS_PUSH_CONFIG"); fi
+exec "$relay" "${push[@]}" -managed -name Friends -registration invite \
     -data "$root/data" -operator-file "$root/operator" \
     -listen 127.0.0.1:8790 -admin-listen 127.0.0.1:8791

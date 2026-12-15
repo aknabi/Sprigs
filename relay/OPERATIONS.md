@@ -1,6 +1,12 @@
-# Operating the managed relay · 0.3.3 alpha
+# Operating the managed relay · 0.3.7 alpha
 
 Use one process, one private data directory and synthetic users. Internet deployment, public enrollment and real company directory integration need a separate review. An operator can revoke delivery, observe metadata or withhold messages. An operator deploying the web client also controls its executable code. Keep access to the management interface on a restricted network.
+
+## Optional push notifications
+
+Start with push disabled. **System → Storage and delivery** shows the gateway and aggregate statistics. Endpoints are private device credentials. Keep the data directory and backups protected. The relay continues to queue mail if a hint fails. There is no public push service in this build.
+
+For a signed rehearsal without vendor accounts, build the binary or extract the relay package. Set `TEST_RELAY` to its absolute path and run `node scripts/pilot-load.cjs --push` with Node 22 or later. This launches a separate disposable service. To add providers, follow the [gateway guide](../docs/PUSH.md). Set `SPRIGS_PUSH_CONFIG` before using the starter or pass `-push-config` directly. Keep each credential file mode 0600. Reconcile restored memberships before re-enabling delivery after a restore.
 
 ## Start a private relay
 

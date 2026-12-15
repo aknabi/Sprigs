@@ -35,6 +35,12 @@ internal fun Details(vm: ClientModel, state: InboxView) {
         Text(t.label(), fontWeight = FontWeight.Bold)
         TopicOptions(vm, c, t)
         Option(if (t.muted) R.string.unmute else R.string.mute) { vm.perform { mute(c.id, t.id) } }
+        if (c.hidden) TimerOption(vm, c, null)
+        if (
+            (c.hidden || t.hidden || t.muted) &&
+                (!c.hidden || c.alertUntil <= System.currentTimeMillis())
+        )
+            TimerOption(vm, c, t)
         if (!c.hidden && t.id != MAIN) {
             Option(if (vm.hidden) R.string.unhide_topic else R.string.hide_topic) { vm.hide(true) }
         }

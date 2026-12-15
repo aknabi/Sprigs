@@ -1,0 +1,19 @@
+import * as net from './wire.js'
+import * as chat from './conversations.js'
+
+// Called by the open inbox or its service worker, under the same exclusive lock.
+export async function receiveMail(state,save){
+  let offline=false,changed=chat.expireLinks(state)
+  for(const p of state.peers){
+    const previous=Object.keys(p.accepted).length
+    try{
+      await net.sync(state,p,save,(src,e)=>chat.receive(state,src,e))
+      if(previous!==Object.keys(p.accepted).length){
+        if(p.ended)chat.detach(state,p)
+        changed=true
+      }
+    }catch{offline=true}
+  }
+  if(changed)await save()
+  return {changed,offline}
+}

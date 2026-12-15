@@ -22,7 +22,7 @@ origin="https://$(docker port "$instance" 8787/tcp |head -1)"
 curl --retry-connrefused --retry 5 --silent --show-error --fail --cacert "$temp/server.crt" \
     -H 'Content-Type: application/json' --data '{}' "$origin/v3/nonce" > "$temp/nonce"
 grep -q '"methods":\["invite"\]' "$temp/nonce"
-for route in ui/ ui/admin.html ui/inbox.js; do
+for route in ui/ ui/admin.html ui/inbox.js ui/wake-worker.js ui/mail.js ui/notifications.js ui/manifest.webmanifest; do
     curl -fsS --cacert "$temp/server.crt" "$origin/$route" -o /dev/null
 done
 curl -fsS --cacert "$temp/server.crt" "$origin/ui/legal/credits.txt" | cmp - relay/ui/legal/credits.txt

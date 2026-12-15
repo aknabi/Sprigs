@@ -12,7 +12,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.test.*
 
-internal class TestRelay(registration: String = "open") : AutoCloseable {
+internal class TestRelay(registration: String = "open", simulatePush: Boolean = false) :
+    AutoCloseable {
     private val path = Files.createTempDirectory("independent-relay").toFile()
     val port = ServerSocket(0).use { it.localPort }
     val origin = "http://127.0.0.1:$port"
@@ -27,7 +28,14 @@ internal class TestRelay(registration: String = "open") : AutoCloseable {
                 "-data",
                 path.path,
             )
-            .apply { environment()["RELAY_ADMIN"] = UUID.randomUUID().toString() }
+            .apply {
+                environment()["RELAY_ADMIN"] = UUID.randomUUID().toString()
+                if (simulatePush) {
+                    val config = Files.createTempFile(path.toPath(), "push", ".json")
+                    Files.writeString(config, """{"simulated":true}""")
+                    command().addAll(listOf("-push-config", config.toString()))
+                }
+            }
     private var process = launcher.start()
 
     fun spool() = path.resolve("spool.json").readText()

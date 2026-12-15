@@ -1,0 +1,28 @@
+Push notifications, privacy and independence
+Delivery design · alpha
+A phone can learn that mail is waiting without sending a name, conversation title or message preview through the notification provider.
+Imagine meeting Hans at a station. You want to hear from him for the next hour while keeping the rest of the conversation private. Sprigs separates two decisions. The network can ask the phone to check for mail. Only the phone decides whether an arrival deserves an interruption.
+The relay stores ciphertext. The gateway sends a wake-up. A local rule decides whether to show a generic alert.
+A missed wake can delay delivery. The encrypted message stays in the mailbox until acknowledgment or expiry.
+
+What crosses the network?
+An operator can run the Go gateway alongside the relay or on a separate private host. It needs a provider endpoint and credentials. It has no mailbox read key. The provider can still observe delivery timing and associate events with an installation.
+Android can use UnifiedPush, an optional Firebase build or periodic checks. Apple uses background pushes. Web Push uses an empty request signed with VAPID. The local simulator exercises dispatch without vendor accounts.
+Local rule|What appears|App badge
+Ordinary message|Generic alert if enabled|Eligible unread count
+Muted topic|Quiet by default|No added count
+Hidden chat|Quiet by default|No added count
+Temporary exception|Generic alert during the window|No added count
+Changing relays does not require a Sprigs-owned notification service. Apple and Google credentials remain tied to their applications. After a provider outage, reopen Sprigs to check the mailbox.
+
+One hour at the station
+On Android, enable background notifications. Enter the real hidden PIN and open the contact or topic details. A topic exception is the narrower choice. A whole-chat exception includes the other topics in that hidden chat.
+Set a limit|Choose 1, 4, 12 or 24 hours. Android stores the permission separately on this installation. The app can check incoming posts while the protected history remains sealed.
+End it quickly|Hold the app icon and choose End temporary alerts. The same action is always available in Settings and on the app lock screen. Entering an alternate PIN also ends every window.
+Check the result|Send another sample message. Confirm that there is no alert, badge change or visible draft. Repeat after a reboot, a missed connection and a device transfer. Check notification history and any connected watch.
+A generic alert reveals activity. An operating system or watch can keep a record after cancellation. A silent wake may arrive late or never arrive. Real devices and independent security review remain essential before private use.
+
+docs/PUSH.md|Gateway, clients and setup instructions
+docs/CONNECTED.md|User guide and emergency cancellation
+docs/TESTING.md|Synthetic delivery and release checks
+https://www.rfc-editor.org/rfc/rfc8030|Web Push delivery protocol

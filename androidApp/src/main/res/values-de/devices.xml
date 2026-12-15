@@ -1,7 +1,7 @@
 <resources>
     <string name="alerts">Benachrichtigungen im Hintergrund</string>
     <string name="alert_body">Neue Nachrichten</string>
-    <string name="alert_hint">Regelmäßig im Hintergrund prüfen. Keine Nachrichtenvorschau.</string>
+    <string name="alert_hint">Allgemeine Hinweise und regelmäßige Prüfung. Push teilt eine Geräteadresse mit aktiven Diensten.</string>
     <string name="qr">QR-Code ein- oder ausblenden</string>
     <string name="transfer">Gerät wechseln</string>
     <string name="restore">Gerät wiederherstellen</string>

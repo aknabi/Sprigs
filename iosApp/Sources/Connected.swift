@@ -87,7 +87,7 @@ struct AppleFiles: ProfileStorage {
       if success {
         if change { enabled.toggle() }
         authorized = true
-        if model == nil { model = ConnectedModel { try AppleFiles() } }
+        if model == nil { model = AppleDelivery.shared.model() }
       }
     }
   }
@@ -102,6 +102,7 @@ struct AppleFiles: ProfileStorage {
         VStack {
           Image(systemName: "lock.fill")
           Button("Unlock your inbox") { authenticate() }.disabled(prompt != nil)
+          Button("End temporary alerts") { AppleDelivery.shared.stop() }
         }
       }
     }.overlay {
@@ -116,7 +117,7 @@ struct AppleFiles: ProfileStorage {
         authorized = false
         model?.selected = nil
       } else if value == .active && !enabled && model == nil {
-        model = ConnectedModel { try AppleFiles() }
+        model = AppleDelivery.shared.model()
       }
     }
     .alert("Authentication failed", isPresented: $denied) { Button("Done") {} }
@@ -281,6 +282,7 @@ struct AppleFiles: ProfileStorage {
             .searchable(text: $query, prompt: "Search chats and topics")
             .toolbar {
               Menu {
+                NotificationMenu()
                 Button("my_handle") { handlePage = .manage }
                 Button("first_contacts") { handlePage = .requests }
                 if lockEnabled {
@@ -416,7 +418,9 @@ struct AppleFiles: ProfileStorage {
     }.tint(Color(red: 0.80, green: 0.31, blue: 0.04))
       .task(id: phase) {
         guard phase == .active else { return }
+        AppleDelivery.shared.activate()
         while !Task.isCancelled {
+          AppleDelivery.shared.renew()
           await model.poll()
           do { try await Task.sleep(for: .seconds(3)) } catch { return }
         }
@@ -468,6 +472,29 @@ struct AppleFiles: ProfileStorage {
               systemImage: model.archived(id, k)
                 ? "archivebox" : (topic == k ? "checkmark" : "bubble.left"))
           }
+        }
+        Divider()
+        if model.muted(id, topic) {
+          Button("Unmute") {
+            model.toggleMute(id, topic)
+            AppleDelivery.shared.clearTemporary()
+          }
+          if let end = model.until(id, topic) {
+            Text(end, style: .time)
+            Button("Turn off temporary alerts") {
+              model.temporary(id, topic, hours: 0)
+              AppleDelivery.shared.clearTemporary()
+            }
+          } else {
+            Menu("Temporary alerts") {
+              Button("For 1 hour") { model.temporary(id, topic, hours: 1) }
+              Button("For 4 hours") { model.temporary(id, topic, hours: 4) }
+              Button("For 12 hours") { model.temporary(id, topic, hours: 12) }
+              Button("For 24 hours") { model.temporary(id, topic, hours: 24) }
+            }.disabled(!AppleDelivery.shared.enabled)
+          }
+        } else {
+          Button("Mute") { model.toggleMute(id, topic) }
         }
         if topic != "main" {
           Divider()

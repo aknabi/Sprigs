@@ -649,6 +649,9 @@ function servicePage(){
     verbs.cleanup,()=>run('cleanup',{},t('Cleanup completed.','Bereinigung beendet.'))),'outline')
   const delivery=box(heading(t('Storage and delivery','Speicher und Zustellung'),owner()?clean:null),
     info([[t('Queued messages','Nachrichten in Zustellung'),s.queued+' · '+bytes(s.queuedBytes)],
+      [t('Push gateway','Push-Dienst'),s.push?.enabled?t('Enabled','Aktiv'):t('Off','Aus')],
+      s.push?.enabled&&[t('Push registrations','Push-Registrierungen'),s.push.registrations],
+      s.push?.enabled&&[t('Accepted / failed / dropped','Angenommen / Fehler / verworfen'),[s.push.sent,s.push.failed,s.push.dropped].join(' / ')],
       [t('Monthly media budget','Monatliches Downloadlimit'),s.mediaTransferLimit?bytes(s.mediaTransferLimit):t('No limit','Kein Limit')],
       [t('Full queues','Volle Warteschlangen'),s.full],[t('Unclaimed connections','Unbestätigte Verbindungen'),s.unclaimed],
       [t('Stored attachments','Gespeicherte Anhänge'),s.media.count],[t('Expired records and files','Abgelaufene Einträge und Dateien'),s.expired+s.media.expired],

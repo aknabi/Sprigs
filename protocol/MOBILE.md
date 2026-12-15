@@ -47,3 +47,7 @@ Android supports multiple delivery services and a separate Work profile. Each es
 ## Manual direct renewal in Android 0.3.6
 
 At 15,000 accepted packets the details screen warns of the 16,384 limit. Both parties explicitly start a new invitation on the selected route. A staged connection references the existing contact and suspends the old channel. Check the signed profile against the previous public key before allowing approval. Only after both approvals can the new setup, key agreement and replay ledger replace the old transport. Preserve the local chat ID, topic IDs, hidden state, drafts and history. Earlier files retain their original source service. Reject pending sends, active browser links and dependencies on group delivery. Cancellation discards staging. This cannot retrieve unread packets from a lost service, recover a lost identity or guarantee simultaneous cutover during a network failure.
+
+## Notification exceptions
+
+The Android installation stores endpoint and timer records separately from the account. Neither is serialized into an identity transfer or linked-topic event. A grant belongs to one local chat and optionally a topic. It requires a visible, muted topic or authenticated access to its hidden scope. No timer operation uses a remote sender timestamp. Acceptance time on the receiving device governs eligibility. Android compares the wall and elapsed clocks, boot counter and local cancellation generation before posting. Ordinary counts exclude hidden and muted topics. See [push delivery](../docs/PUSH.md).

@@ -29,7 +29,7 @@ People should be able to chat before learning about topics. **Main** is always a
 
 1. **Before using sensitive messages**, obtain independent protocol and implementation review. The alpha lacks forward secrecy. A group owner currently forwards messages and must sync. The web origin supplies executable code and can compromise browser-held data. A separately built native app offers a different trust boundary.
 2. **Before inviting the public**, test sustained connections, offline retries, abuse controls, backups and restoration with the expected number of peers and attachment sizes. Measure response time, memory, disk writes and outbound bytes. The JSON snapshot writer can bottleneck. A device limit gives no performance guarantee.
-3. **Before claiming everyday parity**, validate delivery states and notifications on physical devices. Android uses periodic background checks. Immediate push, an independently authenticated group protocol, complete native Apple features and concurrent multi-device accounts remain open. Check large type, screen readers and folded and unfolded layouts on actual hardware. Hidden content must stay silent everywhere.
+3. **Before claiming everyday parity**, validate delivery states and notifications on physical devices. Android can use a push gateway with periodic checks as a fallback. Live provider testing, an independently authenticated group protocol, complete native Apple features and concurrent multi-device accounts remain open. Check large type, screen readers and folded and unfolded layouts on actual hardware. Hidden activity must stay silent by default, with no preview or badge during a timed exception.
 
 ## Cloudflare and cost control
 

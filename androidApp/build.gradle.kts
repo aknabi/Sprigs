@@ -70,7 +70,11 @@ relayPins?.let { keys ->
     }
 }
 
+val withFirebase = providers.gradleProperty("sprigsFirebase").orNull == "true"
 android {
+    if (withFirebase) {
+        sourceSets.getByName("main").java.srcDir("src/firebase/kotlin")
+    } else sourceSets.getByName("main").java.srcDir("src/free/kotlin")
     namespace = "messaging.android"
     compileSdk = 36
     sourceSets.getByName("main").assets.srcDir(rootProject.file("relay/ui/legal"))
@@ -78,12 +82,25 @@ android {
         applicationId = "org.example.messaging.preview"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.3.6-alpha"
+        manifestPlaceholders["firebaseEnabled"] = withFirebase.toString()
+        if(withFirebase) {
+            for ((label,resource) in mapOf("sprigsAppId" to "google_app_id","sprigsSenderId" to "gcm_defaultSenderId","sprigsApiKey" to "google_api_key","sprigsProjectId" to "project_id")) {
+                val value=providers.gradleProperty(label).orNull
+                if(value!=null) {
+                    require(value.matches(Regex("[a-zA-Z0-9._:-]+")))
+                    resValue("string",resource,value)
+                }
+            }
+        }
+        versionCode = 9
+        versionName = "0.3.7-alpha"
         manifestPlaceholders["relayNetwork"] =
             if (relayPins == null) "@xml/relay_network" else "@xml/pinned_relay_network"
         buildConfigField("String", "DEFAULT_RELAY", "\"$starterRelay\"")
         if (providers.gradleProperty("isolatedTest").isPresent) applicationIdSuffix = ".qa"
+    }
+    applicationVariants.all {
+        resValue("string","app_package",applicationId)
     }
     buildFeatures {
         compose = true
@@ -98,6 +115,8 @@ android {
 kotlin { jvmToolchain(17) }
 dependencies {
     implementation(project(":shared"))
+    implementation("org.unifiedpush.android:connector:3.3.6")
+    if (withFirebase) implementation("com.google.firebase:firebase-messaging:25.0.1")
     implementation("com.google.zxing:core:3.5.3")
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.activity:activity-compose:1.11.0")
@@ -116,8 +135,9 @@ val verifyRuntimeLicenses by tasks.registering {
     group = "verification"
     doLast {
         val review = rootProject.file("LICENSES")
-        val expected = review.resolve("android-runtime.txt").readLines()
-        val hashes = review.resolve("android-artifacts.sha256").readLines()
+        val prefix=if(withFirebase)"android-firebase" else "android"
+        val expected = review.resolve("$prefix-runtime.txt").readLines()
+        val hashes = review.resolve("$prefix-artifacts.sha256").readLines()
         for (variant in listOf("debug", "release")) {
             val graph = configurations.getByName(variant + "RuntimeClasspath")
             val resolved = graph.incoming.resolutionResult.allComponents

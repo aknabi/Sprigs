@@ -21,3 +21,11 @@ __pycache__/
 *.token
 backup.key
 operators.json
+# Push credentials and local test deployments
+*.p8
+*.pem
+google-services.json
+*firebase-adminsdk*.json
+firebase-service-account.json
+push.json
+push-gateway.json

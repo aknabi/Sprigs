@@ -1,0 +1,20 @@
+<resources>
+    <string name="stop_short">End timers</string>
+    <string name="stop_timers">End temporary alerts</string>
+    <string name="temporary">Temporary alerts</string>
+    <string name="until">%1$s until %2$s</string>
+    <plurals name="alert_hours">
+        <item quantity="one">For %1$d hour</item>
+        <item quantity="other">For %1$d hours</item>
+    </plurals>
+    <string name="timer_chat">Temporary alerts for this chat</string>
+    <string name="timer_topic">Temporary alerts for this topic</string>
+    <string name="timer_info">Show a generic alert without a badge. Your phone may keep a record. Hold the app icon to end all temporary alerts.</string>
+    <string name="timer_off">Turn off</string>
+    <string name="alert_first">Enable background notifications in Settings first.</string>
+    <string name="delivery_method">Delivery · %1$s</string>
+    <string name="periodic">Periodic checks only</string>
+    <string name="method">Notification delivery</string>
+    <string name="push_disclosure">Active services receive a device endpoint and can observe delivery timing. Message contents stay private.</string>
+    <string name="push_fallback">Using periodic checks until push is available.</string>
+</resources>

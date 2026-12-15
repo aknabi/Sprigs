@@ -102,6 +102,37 @@ class ConnectedInboxTest {
     }
 
     @Test
+    fun timerMenuOffersOnlyFixedDurationsAndTheGlobalStopHasNoIndicator() {
+        val chat = Chat("id", "Sample").apply { hidden = true }
+        ui.runOnIdle {
+            val model = ViewModelProvider(ui.activity)[ClientModel::class.java]
+            Delivery.prefs(ui.activity).edit().putBoolean("delivery", true).apply()
+            org.robolectric.Shadows.shadowOf(ui.activity.application)
+                .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+            ui.activity.setContent {
+                MaterialTheme(colorScheme = paperColors) {
+                    Column(Modifier.fillMaxSize()) {
+                        EndAlerts()
+                        TimerOption(model, chat, null)
+                        TimerOption(model, chat, chat.topic(MAIN))
+                    }
+                }
+            }
+        }
+        for (scope in listOf("chat", "topic")) {
+            ui.onNodeWithText("Temporary alerts for this $scope").performClick()
+            for (duration in listOf("1 hour", "4 hours", "12 hours", "24 hours")) ui.onNodeWithText(
+                    "For $duration"
+                )
+                .assertIsDisplayed()
+            ui.onNodeWithText("Always").assertDoesNotExist()
+            ui.onNodeWithText("Cancel").performClick()
+        }
+        repeat(2) { ui.onNodeWithText("End temporary alerts").assertIsDisplayed().performClick() }
+        ui.onNodeWithText("End temporary alerts").assertIsDisplayed()
+    }
+
+    @Test
     fun settingsShowBundledLicenseTextWithoutAConnection() {
         val view = InboxView("Alex", emptyList(), emptyList(), false, false, Access.NORMAL, true, 1)
         ui.runOnIdle {

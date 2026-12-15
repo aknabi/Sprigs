@@ -12,13 +12,11 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import messaging.client.Vault
 
-/**
- * The only persistent copy of an installation, excluded from Android backup and device transfer.
- */
-internal class DeviceVault(context: Context, work: Boolean = false) : Vault {
+/** Installation-local encrypted storage, excluded from Android backup and device transfer. */
+internal class DeviceVault(context: Context, work: Boolean = false, purpose: String = "") : Vault {
     private val file =
-        AtomicFile(File(context.noBackupFilesDir, if (work) "work.v1" else "account.v1"))
-    private val alias = if (work) "messaging.work.v1" else "messaging.device.v1"
+        AtomicFile(File(context.noBackupFilesDir, purpose + if (work) "work.v1" else "account.v1"))
+    private val alias = purpose + if (work) "messaging.work.v1" else "messaging.device.v1"
     private val prefix = byteArrayOf(0x53, 0x50, 1)
     private val key: SecretKey by lazy {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

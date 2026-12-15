@@ -41,10 +41,13 @@ targets:
     settings:
       base:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        CODE_SIGN_ENTITLEMENTS: "$(SPRIGS_PUSH_ENTITLEMENTS)"
+        SPRIGS_APNS_ENVIRONMENT: production
       configs:
         Debug:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEBUG"
           INFOPLIST_FILE: Lab.plist
+          SPRIGS_APNS_ENVIRONMENT: development
   MessengerMac:
     templates: [AppleClient]
     platform: macOS
@@ -52,4 +55,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.example.messaging.preview.mac
         ENABLE_APP_SANDBOX: YES
-        CODE_SIGN_ENTITLEMENTS: Mac.entitlements
+        CODE_SIGN_ENTITLEMENTS: "$(SPRIGS_MAC_ENTITLEMENTS)"
+        SPRIGS_MAC_ENTITLEMENTS: Mac.entitlements
+        SPRIGS_APNS_ENVIRONMENT: production
+      configs:
+        Debug:
+          SPRIGS_APNS_ENVIRONMENT: development

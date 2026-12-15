@@ -18,7 +18,7 @@ The service can observe timing, sizes and repeated requests for a blob. An encry
 A failure should stay local
 On a constrained route, hold media for an approved higher-capacity connection. Sending a private file through an unapproved public service would violate the person’s delivery choice. A radio-only message should clearly explain why its attachment is waiting.
 Handle interrupted downloads|Test a dropped connection, a corrupted byte, the wrong key and an expired object. Show explicit retry or expiry. Never display partial unauthenticated content.
-Respect the conversation|A hidden attachment must produce no alert, badge, automatic gallery copy or external thumbnail. Include the operating system’s file picker and preview caches in the privacy review.
+Respect the conversation|Hidden files never add a badge, gallery copy or external thumbnail. They stay silent unless a timer allows a generic alert. Include the operating system’s file picker and preview caches in the privacy review.
 Define recall honestly|Stop offering a recalled file and revoke future access where possible. A recipient who already downloaded a file or retained its key can keep a copy. Recall cannot guarantee erasure.
 The connected browser has exercised attachment delivery and recall. A two-relay test also exchanged an encrypted group file while the original service was offline. Real camera, audio, permissions and external file-handling paths still need device tests.
 

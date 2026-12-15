@@ -31,7 +31,13 @@ def diagram(slug, caption):
         dot(x,y,28,orange)
         text(x,y+7,initial,22,paper)
         text(x,y+52,name,18)
-    if slug=='sprigs':
+    if slug=='push':
+        triple(('Relay','Stores ciphertext'),('Gateway','Wake only',1),('Phone','Check locally',2),62)
+        line('M550 91 V123 H166 V157',orange,False,True)
+        line('M550 123 H475 V157',orange,False,True)
+        box(166,188,'Keep silent','Default for hidden chats',0,251)
+        box(475,188,'New message','Temporary · no badge',1,251)
+    elif slug=='sprigs':
         person(72,113,'Hans','H')
         line('M101 113 H195 M195 39 V210',ink)
         for i,(name,status) in enumerate([('Main','Hello!'),('Drinks','2 unread'),('AI','1 unread'),('Jobs','Draft')]):

@@ -47,3 +47,18 @@ Container certificate data
   Match its ca-certificates version with the corresponding package sources
   at https://gitlab.alpinelinux.org/alpine/aports/-/tree/master/main/ca-certificates
   and record that version and source when distributing a new image.
+
+Android push support
+UnifiedPush Android connector 3.3.6 by S1m, UnifiedPush contributors
+https://codeberg.org/UnifiedPush/android-connector
+Tink 1.24.0 and Error Prone annotations by Google, JSR-305 and Gson
+use Apache 2.0. UnifiedPush uses Apache 2.0. Protobuf Java 4.33.6 uses
+the BSD license reproduced below. See the default dependency graph.
+
+The optional Firebase distribution additionally uses Firebase Messaging,
+Google DataTransport, Google Play services and related dependencies listed
+in LICENSES/android-firebase-runtime.txt. Google Play services components
+are governed by the Google APIs and Android SDK terms. Review those terms
+before distributing this variant. They are excluded from the default APK.
+https://developers.google.com/terms
+https://developer.android.com/studio/terms

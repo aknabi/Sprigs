@@ -7,6 +7,7 @@ const {once}=require('node:events')
 const fs=require('node:fs'),os=require('node:os'),assert=require('node:assert/strict')
 const net=require('node:net')
 const dir=fs.mkdtempSync(os.tmpdir()+'/sprigs-pilot-')
+const simulate=process.argv.includes('--push')
 const secret=randomBytes(32).toString('hex')
 let relay,base
 async function call(path,method='GET',headers={},body,want=200){
@@ -46,12 +47,43 @@ async function run(){
   base='http://'+address
   socket.close()
   await once(socket,'close')
+  if(simulate)fs.writeFileSync(dir+'/push.json',JSON.stringify({simulated:true}),{mode:0o600})
   relay=spawn(process.env.TEST_RELAY||'build/bin/relay-linux-amd64',['-managed','-registration','invite',
-    '-data',dir,'-listen',address],{env:{RELAY_ADMIN:secret},stdio:['ignore','ignore','inherit']})
+    ...(simulate?['-push-config',dir+'/push.json']:[]),'-data',dir,'-listen',address],{env:{RELAY_ADMIN:secret},stdio:['ignore','ignore','inherit']})
   for(let i=0;i<80;i++){
     if(relay.exitCode!==null)throw Error('Relay exited')
     if(await call('/healthz','GET',{},null,204).catch(()=>false))break
     await delay(50)
+  }
+  if(simulate){
+    const a=await enroll(0),b=await enroll(1)
+    const code='ABCDEFGHJKLM'
+    const sender=await peer(code,a,'invite'),recipient=await peer(code,b,'join')
+    const push=(session,method='GET',body,status=200)=>call('/v3/push',method,{'X-Device':session},body,status)
+    const revision=async s=>(await (await push(s)).json()).revision
+    await push(secret,'GET',null,401)
+    const token=randomBytes(32).toString('base64url')
+    const register=value=>push(b,'POST',JSON.stringify({provider:'simulated',token:value}),204)
+    await register(token)
+    const envelope='/v1/envelopes/'+randomBytes(16).toString('hex')
+    const bytes=randomBytes(1024)
+    await call(envelope,'PUT',sender.write,bytes,201)
+    for(let i=0;i<60&&!await revision(b);i++)await delay(20)
+    const first=await revision(b)
+    assert.equal(first.length,43)
+    assert.equal(await revision(a),'')
+    const status=await control('admin',{action:'status'})
+    assert.ok(!JSON.stringify(status).includes(token))
+    assert.equal(status.push.sent,1)
+    assert.deepEqual(Buffer.from(await (await call('/v1/envelopes','GET',recipient.read)).arrayBuffer()),bytes)
+    await register(randomBytes(32).toString('base64url'))
+    assert.equal(await revision(b),'')
+    await push(b,'DELETE',null,204)
+    await call('/v1/envelopes/'+randomBytes(16).toString('hex'),'PUT',sender.write,bytes,201)
+    assert.equal((await control('admin',{action:'status'})).push.registrations,0)
+    assert.equal(await revision(b),'')
+    console.log('PASS simulated recipient wake, opaque payload, authentication, admin redaction, rotation and withdrawal')
+    return
   }
   const peers=[]
   for(let i=0;i<50;i++){

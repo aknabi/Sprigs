@@ -1,3 +1,5 @@
+import {receiveMail} from './mail.js'
+import {webPush,temporary} from './notifications.js'
 import {attachmentMenu} from './capture.js'
 import {directory} from './names.js'
 import * as net from './wire.js'
@@ -7,6 +9,7 @@ const $=id=>document.getElementById(id)
 const product=document.title
 const de=navigator.language.startsWith('de')
 const t=(en,other)=>de?other:en
+const timers=temporary(product,t)
 const main=t('Main','Allgemein'),request=t('Request connection','Kontakt anfragen')
 const invite=t('Invite someone','Jemanden einladen'),group=t('New group','Neue Gruppe')
 const connect=t('Connect','Verbinden'),topic=t('New topic','Neues Thema')
@@ -213,7 +216,13 @@ function updateBadge(){
     try{
       desktopAlert=new Notification(product,{body:t('New messages','Neue Nachrichten'),tag:'inbox'})
       desktopAlert.onclick=()=>{window.focus();desktopAlert.close()}
-    }catch{/* Mobile browsers can require a service worker. Keep the badge. */}
+    }catch{
+      // Some mobile browsers only expose notifications through a worker.
+      if(state.webPush)navigator.serviceWorker.getRegistration('./').then(reg=>{
+        if(reg&&document.hidden&&state.alerts&&chat.alertCount(state)>0)
+          return reg.showNotification(product,{body:t('New message','Neue Nachricht'),tag:'inbox'})
+      }).catch(()=>{})
+    }
   }
   lastCount=count
 }
@@ -332,17 +341,8 @@ function render(scroll=false){
   jumpState()
 }
 async function refresh(){
-  let offline=false,changed=chat.expireLinks(state)
-  for(const p of state.peers){
-    const previous=Object.keys(p.accepted).length
-    try{
-      await net.sync(state,p,save,(src,e)=>chat.receive(state,src,e))
-      if(previous!==Object.keys(p.accepted).length){
-        if(p.ended)chat.detach(state,p)
-        changed=true
-      }
-    }catch{offline=true}
-  }
+  const before=timers.snapshot(state)
+  const {offline,changed}=await receiveMail(state,save)
   if(changed){
     if($('sheet').open&&current?.link&&!current.offer)close()
     if(current?.linked&&current.ended){
@@ -351,8 +351,8 @@ async function refresh(){
       $('sheetTitle').textContent=''
       $('message').value=''
     }
-    await save()
     render()
+    timers.notify(state,before)
     if(current&&$('sheet').open&&$('sheet').dataset.topics===current.id)showTopics(current)
   }
   if(offline)notice(again)
@@ -374,7 +374,13 @@ function act(fn){
 function createInvitation(){
   act(async()=>{await net.pair(state,net.code(),true);select(state.peers.at(-1))})
 }
-const handles=directory({get:()=>state,save,el,field,sheet,button,t,notice,close,select,sidebar})
+// Directory invitations queue a handshake just like a pasted code. Flush it now,
+// even when no incoming envelope can wake the other side yet.
+function startPeer(peer){
+  select(peer)
+  actions=actions.then(refresh).catch(()=>notice(storageError))
+}
+const handles=directory({get:()=>state,save,el,field,sheet,button,t,notice,close,select:startPeer,sidebar})
 function openConnect(){
   const input=field(t('Invitation code or link','Einladungscode oder Link'),160)
   const add=async code=>{
@@ -459,7 +465,19 @@ function topicOptions(c,k){
   options.append(button(c.muted?.[k]?t('Unmute topic','Thema aktivieren'):t('Mute topic','Thema stummschalten'),()=>act(()=>{
     c.muted??={}
     c.muted[k]=!c.muted[k]
+    timers.stop(c,k)
   })))
+  if(c.muted?.[k]&&!c.linked&&state.alerts){
+    const until=timers.until(c,k)
+    if(until){
+      options.append(el('small',t('Temporary alerts until ','Temporäre Hinweise bis ')+new Date(until).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})),
+        button(t('Turn off temporary alerts','Temporäre Hinweise ausschalten'),()=>{timers.stop(c,k);close()}))
+    }else{
+      const label=t('Temporary alerts','Temporäre Hinweise')
+      options.append(button(label,()=>sheet(label,el('p',t('Keep this tab open. No badge or message preview.','Tab geöffnet lassen. Kein Zähler und keine Vorschau.')),
+        ...[1,4,12,24].map(h=>button(t('For '+h+(h===1?' hour':' hours'),'Für '+h+(h===1?' Stunde':' Stunden')),()=>{timers.start(c,k,h);close()})))))
+    }
+  }
   options.append(button(c.pinned?t('Unpin chat','Chat lösen'):t('Pin chat','Chat anheften'),()=>act(()=>{c.pinned=!c.pinned})))
   const rename=t('Rename for me','Für mich umbenennen')
   if(k!=='main'){
@@ -583,6 +601,7 @@ async function exportProfile(){
 }
 function settings(){
   sheet(state.name,el('p',location.host),el('p',t('This browser has its own identity. Clearing site data removes its keys and conversation history. Use test data only.','Dieser Browser hat eine eigene Identität. Das Löschen der Websitedaten entfernt Schlüssel und Verlauf. Nur Testdaten verwenden.')))
+  $('content').append(button(t('End temporary alerts','Temporäre Hinweise beenden'),()=>{timers.stop();close()}))
   $('content').append(button(handles.labels.manage,handles.manage),button(handles.labels.requests,handles.requests))
   const notifications=state.alerts?t('Turn off alerts and badges','Hinweise und Zähler ausschalten'):t('Turn on alerts and badges','Hinweise und Zähler einschalten')
   $('content').append(button(notifications,async()=>{
@@ -590,9 +609,24 @@ function settings(){
     if(enabled&&window.Notification?.permission==='default'){
       await Notification.requestPermission().catch(()=>{})
     }
+    if(!enabled){
+      timers.stop()
+      if(state.webPush)await webPush.disable(state)
+    }
     await act(()=>{state.alerts=enabled})
     if(enabled)notice(t('Keep this tab open. Background alerts depend on your browser.','Tab geöffnet lassen. Hintergrundhinweise hängen vom Browser ab.'))
   }))
+  if(state.alerts&&webPush.supported()){
+    const label=state.webPush?t('Turn off Web Push','Web Push ausschalten'):t('Enable Web Push','Web Push aktivieren')
+    $('content').append(button(label,async()=>{
+      try{
+        if(state.webPush)await webPush.disable(state)
+        else await webPush.enable(state)
+        await save()
+        close()
+      }catch{notice(t('Web Push unavailable. Open-tab alerts still work.','Web Push nicht verfügbar. Hinweise im offenen Tab bleiben aktiv.'))}
+    }),el('small',t('Optional when closed. The service receives this browser endpoint. Some browsers may show their own background activity notice.','Optional bei geschlossenem Tab. Der Dienst erhält die Push-Adresse. Der Browser kann eigene Systemhinweise anzeigen.')))
+  }
   $('content').append(button(t('Export browser profile','Browserprofil exportieren'),exportProfile))
   if(navigator.storage?.persist)$('content').append(button(t('Protect against automatic cleanup','Vor automatischem Löschen schützen'),async e=>{
     e.currentTarget.disabled=true
@@ -692,7 +726,14 @@ function inbox(){
     }finally{polling=false}
   }
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden){desktopAlert?.close();markVisible();void checkMail()}
+    if(!document.hidden){
+      desktopAlert?.close()
+      if(state.webPush)navigator.serviceWorker?.getRegistration('./').then(async reg=>{
+        if(reg)for(const item of await reg.getNotifications({tag:'inbox'}))item.close()
+      }).catch(()=>{})
+      markVisible()
+      void checkMail()
+    }
   })
   // Wait off the writer queue so sending and reading remain responsive.
   async function listen(){
@@ -713,6 +754,11 @@ function inbox(){
       }
     }
   }
+  navigator.serviceWorker?.addEventListener('message',e=>{if(e.data==='wake')void checkMail()})
+  const renew=()=>{if(state.alerts&&state.webPush)webPush.renew(state).catch(()=>{})}
+  renew()
+  const refreshTimer=setInterval(renew,12*3600000)
+  window.addEventListener('pagehide',()=>{timers.stop();clearInterval(refreshTimer)},{once:true})
   void listen()
 }
 async function start(){

@@ -1,8 +1,10 @@
 # Sprigs · Third-party software and credits
 
-**0.3.3 alpha · 14 December 2026**
+**0.3.7 alpha · 15 December 2026**
 
 Sprigs contributors license their own work under the [project terms](../LICENSING.md). Third-party licenses travel with their components. Keep [LICENSE](../LICENSE), [NOTICE](../NOTICE), the [license directory](../LICENSES/) and [bundled credits](../relay/ui/legal/credits.txt) with source distributions. When distributing binaries, include the applicable license texts and notices even if you rename the project or remove the settings screen.
+
+The [optional Firebase graph](../LICENSES/android-firebase-runtime.txt) has 154 module versions and [116 external archives](../LICENSES/android-firebase-artifacts.sha256). Its Google Play services components have additional provider terms. Keep the default distribution Google messaging SDK free. Before distributing an optional Firebase APK, review the SDK agreements and supply variant-specific notices. The optional build was compiled for testing and is excluded from the downloadable APK. The Go gateway reuses the existing OAuth module and standard library.
 
 ## Finding the credits
 
@@ -14,9 +16,9 @@ Sprigs contributors license their own work under the [project terms](../LICENSIN
 
 ### Android and Kotlin
 
-The [Android inventory](../LICENSES/android-runtime.txt) records 100 unique module versions for each of the debug and release runtime graphs. This includes platforms, aliases and metadata. The [archive manifest](../LICENSES/android-artifacts.sha256) identifies the 66 external AAR and JAR inputs by SHA-256. The rest of the compiled app includes first-party code and platform tooling.
+The [Android inventory](../LICENSES/android-runtime.txt) records 104 unique module versions for each of the debug and release runtime graphs. This includes platforms, aliases and metadata. The [archive manifest](../LICENSES/android-artifacts.sha256) identifies the 70 external AAR and JAR inputs by SHA-256. The rest of the compiled app includes first-party code and platform tooling.
 
-The reviewed module declarations use Apache-2.0. They cover AndroidX, Compose, Material, Kotlin, kotlinx, Google libraries, JSpecify and ZXing. The review included parent POMs for ListenableFuture and ZXing Core, plus a search for embedded licenses and notices in the archives and their nested JARs. The shared [Apache text](../LICENSE) and [Kotlin notice](../LICENSES/third-party/Kotlin-NOTICE.txt) are included. Android simulation and test tools such as Robolectric are outside the runtime inventory.
+The default graph adds the Apache-2.0 UnifiedPush connector 3.3.6, Tink 1.24.0 and Protobuf Java 4.33.6 under its [BSD license](../LICENSES/third-party/Protobuf-LICENSE.txt). The other reviewed module declarations use Apache-2.0. They cover AndroidX, Compose, Material, Kotlin, kotlinx, Google libraries, JSpecify and ZXing. The review included parent POMs for ListenableFuture and ZXing Core, plus a search for embedded licenses and notices in the archives and their nested JARs. The shared [Apache text](../LICENSE) and [Kotlin notice](../LICENSES/third-party/Kotlin-NOTICE.txt) are included. Android simulation and test tools such as Robolectric are outside the runtime inventory.
 
 ### Go and Docker
 

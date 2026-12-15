@@ -1,0 +1,20 @@
+<resources>
+    <string name="stop_short">Timer beenden</string>
+    <string name="stop_timers">Temporäre Hinweise beenden</string>
+    <string name="temporary">Temporäre Hinweise</string>
+    <string name="until">%1$s bis %2$s</string>
+    <plurals name="alert_hours">
+        <item quantity="one">Für %1$d Stunde</item>
+        <item quantity="other">Für %1$d Stunden</item>
+    </plurals>
+    <string name="timer_chat">Temporäre Hinweise für diesen Chat</string>
+    <string name="timer_topic">Temporäre Hinweise für dieses Thema</string>
+    <string name="timer_info">Allgemeiner Hinweis ohne Zähler. Das Gerät kann Hinweise speichern. Halte das App-Symbol gedrückt, um alle temporären Hinweise zu beenden.</string>
+    <string name="timer_off">Ausschalten</string>
+    <string name="alert_first">Aktiviere zuerst Benachrichtigungen im Hintergrund in den Einstellungen.</string>
+    <string name="delivery_method">Zustellung · %1$s</string>
+    <string name="periodic">Nur regelmäßig prüfen</string>
+    <string name="method">Benachrichtigungen</string>
+    <string name="push_disclosure">Aktive Dienste erhalten eine Geräteadresse und sehen Zustellzeiten. Inhalte bleiben privat.</string>
+    <string name="push_fallback">Regelmäßige Prüfung, bis Push verfügbar ist.</string>
+</resources>

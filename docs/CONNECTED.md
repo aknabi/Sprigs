@@ -1,6 +1,6 @@
-# Sprigs 0.3.6 · Getting started
+# Sprigs 0.3.7 · Getting started
 
-**14 December 2026 · Test build**
+**15 December 2026 · Test build**
 
 Use invented names, messages, PINs and files. The encryption protocol is experimental. It has no forward secrecy or independent security review. A person controlling the relay can see delivery metadata. A compromised web host could change the code your browser runs.
 
@@ -93,16 +93,35 @@ On Android tap **+** beside the message field. Select a photo or video, choose a
 
 Files must be between 1 byte and 8 MiB. Downloads expire with the service’s retention period, normally seven days. In a browser, choose **+** and select a photo or file, use the camera on supported phones, or record a voice message. Listen before sending or discard it. Switching tabs cancels an active recording. The audio format depends on your browser. If the service reaches its monthly download limit, text still works. Ask your operator about availability before a file expires. Only download files you trust. Saving a copy places it outside the app’s privacy controls.
 
-## Alerts in an open browser
+## Notifications and temporary alerts
 
-In **Settings**, choose **Turn on alerts and badges**. Allow notifications if your browser offers them. The tab title and supported app badges show unread, unmuted messages. A background alert says only that there are new messages. Keep the tab open. Your browser may suspend it, and some mobile browsers cannot display these alerts. Contact requests, linked phone topics and muted topics stay out of the system count. Mute a topic or pin a chat in its details. Muted topics still show unread counts in the inbox.
+**To end all temporary alerts now**, hold the Android app icon and choose **End temporary alerts** (some launchers shorten this to **End timers**). You can also tap your initials and choose **End temporary alerts**, or use that button on the app lock screen. No PIN, confirmation, network or list of active timers is required. The action always looks the same. It leaves regular notifications enabled. Other devices keep their own settings.
+
+### Android
+
+1. Tap your initials and enable **Background notifications**. Grant notification permission. The selected profile checks periodically, usually every 15 minutes or later. When available, choose **Delivery** to select a UnifiedPush distributor, Firebase in a configured build, or periodic checks only. The phone shares its push endpoint with enrolled, active services when push is enabled. Choose periodic checks if you prefer to avoid that link.
+2. For a hidden chat, open **Hidden chats** with the real PIN, select the chat, then open its details. Choose **Temporary alerts for this topic** for a narrow exception, or **Temporary alerts for this chat** for all topics of a hidden contact or group. A chat timer replaces narrower timers there. For an ordinary muted topic use the same topic action in details.
+3. Choose **1, 4, 12 or 24 hours**. Check the end time in details. Use **Turn off** there to end one permission. **End temporary alerts** ends all of them across the personal and work profiles on this installation. A successful alternate PIN entry does the same. An Android reboot cancels all remaining timers. Switching apps seals hidden history without ending the timer.
+4. While Sprigs is in the background, an eligible temporary alert displays only the app name and a generic message. It adds no badge count. Tap to open Sprigs normally. The alert never opens a hidden topic or bypasses the PIN. Use Android notification channel settings for sound and vibration. Launcher behavior can vary.
+
+An exception applies when a new message reaches the device during the window. An earlier offline message could arrive during that time. A delayed wake after expiry cannot trigger a temporary alert. Normal delivery and unread history continue. Cancellation attempts to remove the current temporary notification. A notification log, accessory or another person may already have seen it. Leave timers off when any indication of activity would be unsafe.
+
+### Apple
+
+In the profile menu choose **Turn on notifications** and grant permission. In a muted topic menu, **Temporary alerts** offers the four durations. **End temporary alerts** is in the profile menu and on the app lock screen. On iPhone the app icon also has a quick action after activation. Apple timers end if the process exits. Signed Apple builds and real provider delivery still require testing. Apple devices do not yet have the Android hidden inbox. Background delivery can be deferred while the phone is locked or the application has been force-closed.
+
+### Browser
+
+In **Settings** choose **Turn on alerts and badges**. Ordinary unmuted messages count toward the tab title and supported app badges. Mute a topic or pin a chat in its details. Muted topics still show unread counts in the inbox. With desktop notification permission, choose **Temporary alerts** on a muted topic to allow a generic alert while this tab stays open. Use **Settings → End temporary alerts** to stop every timer. Closing or reloading ends them.
+
+With a compatible browser and a configured relay, choose **Enable Web Push** for closed-tab checks. Mobile browsers may require installing the site. To stop it, use **Turn off Web Push**. Some browsers show their own background activity notification. Linked phone topics and connection requests stay out of app notification counts. The browser has no hidden inbox. See the [provider guide](PUSH.md) for limitations.
 
 ## Privacy on Android
 
 - **Lock when I leave** uses Android biometrics or the device screen lock. Turn it on under your initials. It gates the screen. The running app can still use its keys.
 - **Hide topic** hides a named topic. **Hide conversation** hides the entire person or group. Open **Hidden chats** under your initials to see hidden items with your separate 6–12 digit PIN. Leaving the hidden inbox or switching apps closes it.
 - An additional PIN opens an empty hidden inbox. You can add further PINs without seeing a list or setup indicator. There is no forgotten-PIN reset. On Android, the real PIN also unlocks the encrypted hidden history. After upgrading an older profile, enter it once to enable that protection. Use a long, unique PIN. It cannot guarantee concealment during an inspection of the device, a backup or another participant’s screen.
-- Hidden chats contribute no alert, visible search result, ordinary unread count or notification badge. Muted topics still count in the inbox. Under your initials, **Background notifications** enables periodic checks for the selected profile. Android schedules them roughly every 15 minutes or later. A generic notification carries the unmuted count. Launcher badge behavior depends on the device. Instant push is unavailable.
+- Hidden chats stay silent by default. They never contribute a visible search result, ordinary unread count or notification badge. Only an explicit temporary exception permits a generic alert.
 
 ## Personal and work delivery
 

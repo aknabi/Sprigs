@@ -12,7 +12,7 @@ The shared model computes each destination from the active profile and viewer’
 
 Draft order is local and independent of message IDs. Reopening a draft leaves its priority unchanged. Sending or clearing it reveals the next most recent draft. Sample drafts disappear on reload. Android launcher drafts survive process restart. Message order follows local arrival order, independent of the displayed clock. Recalled, locally deleted, pre-join and suppressed messages are ineligible. Closed conversations supply no draft or unread destination.
 
-The name shows `unread`, the total across all visible branches, including muted ones. `badgeUnread` omits muted branches. Hidden branches never contribute a count, draft indicator or destination. Android supports in-app alerts in the foreground. Optional periodic Android notifications use the filtered projection. A separately encrypted hidden store is still planned.
+The name shows `unread`, the total across all visible branches, including muted ones. `badgeUnread` omits muted branches. Hidden branches never contribute a count, draft indicator or destination. Android supports in-app alerts in the foreground. Push hints and periodic checks use the same background decision. Android compares the new posts with the pre-sync identifiers after the sealed inbox commit. It rechecks boot, elapsed time, expiry and cancellation before an exceptional alert. See the [delivery guide](PUSH.md).
 
 ## Components and trust boundaries
 

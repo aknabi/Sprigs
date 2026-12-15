@@ -190,6 +190,9 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.Devices[cmd.ID] = m
+		if m.State != "active" {
+			delete(d.Push, cmd.ID)
+		}
 		d.recordBy(op.Name, now, cmd.Action, cmd.ID, "")
 	case "cleanup":
 		if s.purgeLocked() != nil {
@@ -213,6 +216,9 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 	if cmd.Action == "revoke" || cmd.Action == "suspend" || cmd.Action == "deny" {
 		s.signal(cmd.ID)
 		delete(s.signals, cmd.ID)
+		if s.push != nil {
+			delete(s.push.simulated, cmd.ID)
+		}
 		for k, v := range a.sessions {
 			if v.ID == cmd.ID {
 				delete(a.sessions, k)
@@ -228,6 +234,13 @@ type providerInfo struct {
 }
 
 func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
+	stats := map[string]any{"enabled": s.push != nil, "registrations": len(d.Push)}
+	d.Push = nil // never expose registration secrets to the console
+	if n := s.push; n != nil {
+		stats["sent"] = n.sent
+		stats["failed"] = n.failed
+		stats["dropped"] = n.dropped
+	}
 	a := s.access
 	options := []string{"invite", "trusted", "manual", "open"}
 	if a.mailer != nil {
@@ -287,7 +300,7 @@ func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
 	}
 	return map[string]any{
 		"directory": directoryState, "directoryExpiry": directoryExpiry, "checkpoint": checkpoint,
-		"publicURL": s.publicURL, "registry": d, "options": options, "providers": providers, "version": d.Policy.fingerprint(),
+		"push": stats, "publicURL": s.publicURL, "registry": d, "options": options, "providers": providers, "version": d.Policy.fingerprint(),
 		"slots": len(s.slots), "capacity": s.capacity(), "unclaimed": unclaimed, "connections": connections,
 		"queued": queued, "queuedBytes": queuedBytes, "expired": expired, "full": full,
 		"mediaTransferred": used, "mediaTransferLimit": limit, "media": media, "mediaLimit": mediaCapacity, "storageError": err != nil || s.cleanupFailed,

@@ -14,9 +14,17 @@ Verwende nur Testnamen und erfundene Nachrichten. Beide Geräte müssen denselbe
 
 Über den Namen oben im Chat kannst du suchen, stummschalten, verbergen, entfernen oder blockieren. Entfernen und Blockieren löschen den lokalen Verlauf mit allen Themen und beenden die Verbindung. Blockieren weist auch weitere Anfragen dieses Profils ab. Eine neue Installation hat eine andere Identität. Die Freigabe über dein Profil stellt den Verlauf nicht wieder her.
 
-Unter deinen Initialen findest du die Gerätesperre und **Verborgene Chats**. Die separate PIN hat 6 bis 12 Ziffern. Zusätzliche, andere PINs öffnen ein leeres Postfach. Es gibt keine PIN-Liste und keine Wiederherstellung. Diese Funktion steuert die Anzeige. Sie bietet keinen verlässlichen Schutz vor Zwang oder einer Untersuchung des Geräts. Verborgene Nachrichten bleiben in der normalen Ansicht ohne Vorschau, Treffer, Zähler und Hinweis.
+Unter deinen Initialen findest du die Gerätesperre und **Verborgene Chats**. Die separate PIN hat 6 bis 12 Ziffern. Zusätzliche, andere PINs öffnen ein leeres Postfach. Es gibt keine PIN-Liste und keine Wiederherstellung. Diese Funktion steuert die Anzeige. Sie bietet keinen verlässlichen Schutz vor Zwang oder einer Untersuchung des Geräts. Verborgene Nachrichten erscheinen weder in der Suche noch in Vorschauen oder Zählern.
 
-Die App speichert verschlüsselte Testdaten auf diesem Gerät und synchronisiert im Vordergrund. Stummgeschaltete Themen zählen weiter als ungelesen. Aktiviere unter deinen Initialen **Benachrichtigungen im Hintergrund** für regelmäßige Prüfungen des gewählten Profils. Android bestimmt den Zeitpunkt. Verborgene Nachrichten bleiben stumm und erhöhen keinen Zähler. Bei unterstützten Geräten zeigt die Benachrichtigung die Anzahl der nicht stummgeschalteten ungelesenen Nachrichten.
+## Benachrichtigungen und Timer
+
+Unter deinen Initialen aktivierst du **Benachrichtigungen im Hintergrund**. Android prüft das gewählte Profil regelmäßig. Je nach Installation kannst du unter **Zustellung** UnifiedPush oder Firebase auswählen. Der Dienst erhält dann eine Geräteadresse. Die Zustellung kann sich verzögern.
+
+Verborgene Chats bleiben standardmäßig stumm. Öffne sie mit der echten PIN und wähle in den Details **Temporäre Hinweise für dieses Thema** oder **Temporäre Hinweise für diesen Chat**. Wähle 1, 4, 12 oder 24 Stunden. Stummgeschaltete sichtbare Themen bieten dieselbe Ausnahme. Ein Hinweis zeigt weder Namen noch Inhalt und erhöht keinen Zähler. Er kann in der Systemchronik sichtbar bleiben.
+
+**Temporäre Hinweise beenden** ist immer im Menü und auf dem Sperrbildschirm der App verfügbar. Halte alternativ das App-Symbol gedrückt und wähle **Timer beenden**. Du brauchst keine PIN. Eine alternative PIN oder ein Neustart beendet ebenfalls alle Android-Timer auf diesem Gerät. Reguläre Hinweise bleiben aktiv.
+
+Im Browser sind Timer auf den geöffneten Tab beschränkt. Web Push für geschlossene Tabs ist optional. Apple unterstützt Timer für stummgeschaltete Themen im laufenden Prozess. Die verborgene Ansicht gibt es derzeit nur auf Android.
 
 ## Unterbrochene Anfragen und neue Einladungen
 

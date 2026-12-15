@@ -1,6 +1,6 @@
 """Generate native display labels from the single common Kotlin name."""
 from pathlib import Path
-import re
+import re, json
 root = Path(__file__).resolve().parents[1]
 src = (root / "shared/src/commonMain/kotlin/messaging/Prototype.kt").read_text()
 name = re.search(r'const val PRODUCT_NAME = "([^"]+)"',src).group(1)
@@ -16,3 +16,10 @@ for page in ('index.html', 'admin.html'):
         html = re.sub(r'<title>[^<]+</title>', f'<title>{name}</title>', html)
     path.write_text(html)
 (root / 'relay/ui/mark.svg').write_bytes((root / 'web/mark.svg').read_bytes())
+
+ui=root/'relay/ui'
+manifest=ui/'manifest.webmanifest'
+fields=json.loads(manifest.read_text())
+fields['name']=fields['short_name']=name
+manifest.write_text(json.dumps(fields,separators=(',',':'))+'\n')
+(ui/'brand.js').write_text('export const product='+json.dumps(name)+'\n')

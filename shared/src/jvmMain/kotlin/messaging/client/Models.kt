@@ -146,6 +146,7 @@ class Post(
 )
 
 class Topic(val id: String = MAIN, var title: String = "") {
+    @Transient var alertUntil = 0L
     internal var sealedTitle: String? = null
     internal var alias = ""
     var archived = false
@@ -169,6 +170,7 @@ class Member(val id: String = "", val name: String = "", var active: Boolean = f
 
 class Chat(val id: String = "", var name: String = "", val group: Boolean = false) {
     var hidden = false
+    @Transient var alertUntil = 0L
     @Transient var deliveryPaused = false
     @Transient var deliveryOffline = false
     @Transient var safety = ""

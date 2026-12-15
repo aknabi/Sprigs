@@ -70,6 +70,7 @@ internal fun Locked(vm: ClientModel, unlock: () -> Unit) {
         Brand(true)
         ErrorLine(vm)
         Primary(R.string.unlock, action = unlock)
+        EndAlerts()
     }
 }
 
@@ -274,6 +275,7 @@ internal fun Settings(vm: ClientModel, state: InboxView, auth: (() -> Unit) -> U
                 val value = name
                 vm.runAction({ profile(value) })
             }
+        EndAlerts()
         Option(R.string.my_handle) { vm.page(Page.MY_HANDLE) }
         Option(R.string.first_contacts) { vm.page(Page.FIRST_CONTACTS) }
         Option(R.string.relays) {

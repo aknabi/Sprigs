@@ -195,6 +195,7 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
                             val next =
                                 withContext(worker) {
                                     engine.sync()
+                                    Push.refresh(getApplication<Application>(), engine, work)
                                     engine.pollIntroductions()
                                     if (engine.revisionNumber != before) engine.view() else null
                                 }
@@ -552,7 +553,9 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Delivery.foreground = true
+        Push.start(applicationContext)
         getSystemService(android.app.NotificationManager::class.java).cancel(300)
+        Delivery.clearTemporary(this)
         model.resume()
     }
 

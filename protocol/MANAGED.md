@@ -44,3 +44,7 @@ The current protocol lacks forward secrecy, post-compromise recovery and indepen
 ## Device wake-up hints
 
 The connected browser sends `GET /v3/wait` with its ordinary `X-Device` session. A 204 response supplies an opaque random `X-Revision`. Sending that value back waits up to ten seconds or until storage accepts a new envelope addressed to the device. Two waits per device are allowed. The relay rechecks the session after waking. Revoking or suspending a device terminates its waits. Restart discards cursors. Hints contain no mailbox capability, message, sender or count. The client must still fetch, authenticate, save and acknowledge normally. It calculates notifications locally. This works only while the browser can run the open page.
+
+## Device push registration
+
+`/v3/push` is separate from the open-tab wait. The [wire contract](../docs/PUSH.md#wire-contract-and-failure-handling) defines authenticated GET, POST and DELETE, token renewal, revocation and expiry. One provider target is bound to the calling device. The relay accepts no requested alert body or chat settings. A committed new envelope alone can queue a hint. A hint has no read or acknowledgment authority. The optional gateway can fail without changing mailbox semantics.

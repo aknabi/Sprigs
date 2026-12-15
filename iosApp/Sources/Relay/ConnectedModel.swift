@@ -10,6 +10,7 @@ protocol ProfileStorage: Sendable {
 }
 
 private struct ChatSettings: Codable {
+  var muted: Set<String>?
   var seen = Set<String>()
   var removed = Set<String>()
   var aliases = [String: String]()
@@ -45,6 +46,75 @@ private struct AccountIndex: Codable {
   @Published var unavailable = false
   @Published var busy = false
   private var polling = false
+  @Published private var timers = [String: (until: Date, elapsed: ContinuousClock.Instant)]()
+  private(set) var cancellation: UInt64 = 0
+
+  func registerPush(_ token: String?) async throws {
+    guard let access else { throw DeviceError.unavailable }
+    try await access.setPush(token)
+  }
+  func muted(_ id: String, _ topic: String) -> Bool {
+    preferences(id).muted?.contains(topic) == true
+  }
+  func toggleMute(_ id: String, _ topic: String) {
+    temporary(id, topic, hours: 0)
+    update(id) { settings in
+      var topics = settings.muted ?? []
+      if !topics.insert(topic).inserted { topics.remove(topic) }
+      settings.muted = topics
+    }
+  }
+  func until(_ id: String, _ topic: String) -> Date? {
+    guard let timer = timers[id + "/" + topic], timer.elapsed > .now, timer.until > Date() else {
+      return nil
+    }
+    return timer.until
+  }
+  func temporary(_ id: String, _ topic: String, hours: Int) {
+    guard hours == 0 || ([1, 4, 12, 24].contains(hours) && muted(id, topic)) else { return }
+    let key = id + "/" + topic
+    if hours == 0 {
+      timers[key] = nil
+      cancellation &+= 1
+    } else {
+      timers[key] = (
+        Date().addingTimeInterval(Double(hours * 3600)), .now.advanced(by: .seconds(hours * 3600))
+      )
+    }
+  }
+  func stopTimers() {
+    timers.removeAll()
+    cancellation &+= 1
+  }
+  var badge: Int {
+    ids.filter { views[$0]?.ready == true }.reduce(0) { count, id in
+      count + unread(id).filter { !muted(id, $0.topic) }.count
+    }
+  }
+  enum Alert: Equatable {
+    case ordinary(Int)
+    case temporary(Date, UInt64)
+  }
+  func checkAlerts() async -> Alert? {
+    guard !busy, !polling, !unavailable else { return nil }
+    // Reload persisted rows before the first poll so a cold wake cannot alert on history.
+    for (id, peer) in peers where views[id] == nil { views[id] = await peer.view() }
+    let old = Set(ids.flatMap { id in lines(id).map { id + "/" + $0.id } })
+    let generation = cancellation
+    await poll(background: true)
+    guard !Task.isCancelled else { return nil }
+    var expiry: Date?
+    for id in ids where views[id]?.ready == true {
+      for line in unread(id) where !old.contains(id + "/" + line.id) {
+        if !muted(id, line.topic) { return .ordinary(badge) }
+        if generation == cancellation, let end = until(id, line.topic) {
+          expiry = min(expiry ?? end, end)
+        }
+      }
+    }
+    return expiry.map { .temporary($0, generation) }
+  }
+
   private(set) var directory: HandleDirectory?
   private(set) var serviceOrigin = ""
   @Published var firstContacts = 0
@@ -178,11 +248,11 @@ private struct AccountIndex: Codable {
     selected = item.id
     try await refresh(item.id)
   }
-  func poll() async {
+  func poll(background: Bool = false) async {
     guard !busy, !unavailable, !polling else { return }
     polling = true
     defer { polling = false }
-    if !viewingHandles, let directory, Date() >= nextCount, !Task.isCancelled {
+    if !background, !viewingHandles, let directory, Date() >= nextCount, !Task.isCancelled {
       nextCount = Date().addingTimeInterval(15)
       if let count = try? await directory.count(), !Task.isCancelled { firstContacts = count }
     }

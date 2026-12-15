@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"example.org/messenger/relay/push"
 	"net"
 	"net/http"
 	"os"
@@ -44,6 +45,7 @@ type policy struct {
 	Hours         int      `json:"hours"`
 }
 type registry struct {
+	Push    map[string]push.Lease `json:"push,omitempty"`
 	Events  []adminEvent          `json:"events,omitempty"`
 	Policy  policy                `json:"policy"`
 	Devices map[string]member     `json:"devices"`
@@ -156,6 +158,10 @@ func (a *admission) allows(method string) bool {
 }
 func (a *admission) copy() registry {
 	d := registry{Policy: a.Policy, Devices: make(map[string]member), Invites: make(map[string]invitation), Events: append([]adminEvent(nil), a.Events...)}
+	d.Push = make(map[string]push.Lease, len(a.Push))
+	for k, v := range a.Push {
+		d.Push[k] = v
+	}
 	for k, v := range a.Devices {
 		d.Devices[k] = v
 	}

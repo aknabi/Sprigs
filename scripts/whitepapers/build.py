@@ -36,7 +36,7 @@ def foot(prefix=''):
     return f'''<footer class="wrap"><span>© 2026 Sprigs contributors · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span><a href="{prefix}assets/credits.txt">Licenses and credits</a></footer></body></html>'''
 
 def page(num,part):
-    return f'''<div class="printhead"><span>Sprigs &nbsp; / &nbsp; White paper {num}</span><span>14 December 2026 &nbsp; · &nbsp; {part} / 3</span></div>'''
+    return f'''<div class="printhead"><span>Sprigs &nbsp; / &nbsp; White paper {num}</span><span>15 December 2026 &nbsp; · &nbsp; {part} / 3</span></div>'''
 
 def sources(refs):
     links=''
@@ -88,7 +88,7 @@ def make(i):
 <section id="practice">{page(num,3)}<div class="kicker">In practice</div>
 <h2>{esc(close[0])}</h2><p>{esc(close[1])}</p><ol class="steps">{steps}</ol>
 <p class="limit">{esc(close[-1])}</p><div id="sources">{sources(refs)}</div>
-<div class="fine">Sprigs 0.3.6 alpha · 14 December 2026 · Use synthetic test data only.<br>© 2026 Sprigs contributors · CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/</div></section>
+<div class="fine">Sprigs 0.3.7 alpha · 15 December 2026 · Use synthetic test data only.<br>© 2026 Sprigs contributors · CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/</div></section>
 <a href="{s}.html" class="next"><b>Next &nbsp; / &nbsp; {n}</b>{esc(f[0])} →</a></article></main>'''+foot()
     (OUT/(slug+'.html')).write_text(html)
 
@@ -104,7 +104,7 @@ def home():
     for i in range(3):
         html+=f'<path stroke="#d44f12" d="M{110+i*14} 85 Q{180+i*14} 160 {110+i*14} 235"/>'
     html+='''<circle cx="52" cy="160" r="32" fill="#d64e0e" stroke="none"/><path d="M37 169Q37 146 69 143Q66 172 42 173L33 182M40 172L59 153" fill="#fff5df" stroke="#fff5df" stroke-width="3"/><path stroke="#d64e0e" d="M40 172L59 153"/><circle cx="348" cy="98" r="11" fill="#d64e0e" stroke="none"/><circle cx="348" cy="222" r="11" fill="#215c51" stroke="none"/></g></svg></section>
-<div class="bar" id="papers"><strong>15 papers · 45 pages</strong><span>14 December 2026 &nbsp; / &nbsp; Alpha research</span></div>'''
+<div class="bar" id="papers"><strong>16 papers · 48 pages</strong><span>15 December 2026 &nbsp; / &nbsp; Alpha research</span></div>'''
     for group,g in enumerate(groups):
         html+=f'<section class="collection"><h2>{g}</h2><div>'
         for num,slug,front,*_ in entries[4*group:4*group+4]:

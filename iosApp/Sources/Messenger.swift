@@ -3,6 +3,11 @@ import MessagingCore
 
 @main
 struct Messenger: App {
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor(WakeDelegate.self) private var notifications
+    #else
+    @NSApplicationDelegateAdaptor(WakeDelegate.self) private var notifications
+    #endif
     var body: some Scene {
         #if os(macOS)
         Window(Text(Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Sprigs"),id:"inbox"){PrivateInbox()}

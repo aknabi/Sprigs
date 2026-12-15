@@ -161,6 +161,19 @@ actor DeviceAccess {
     guard result.status == "active" else { throw DeviceError.pending }
     return grant
   }
+  func setPush(_ token: String?) async throws {
+    guard let url = URL(string: profile.origin + "/v3/push") else { throw DeviceError.invalid }
+    var request = URLRequest(url: url, timeoutInterval: 8)
+    request.httpMethod = token == nil ? "DELETE" : "POST"
+    request.setValue(try await session(), forHTTPHeaderField: "X-Device")
+    if let token {
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      request.httpBody = try JSONEncoder().encode(["provider": "apns", "token": token])
+    }
+    let (_, response) = try await network.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 204 else { throw DeviceError.unavailable }
+  }
+
   func directoryRequest(_ payload: Data) async throws -> Data {
     guard payload.count <= 8192, let url = URL(string: profile.origin + "/v3/names") else {
       throw HandleIssue.invalid

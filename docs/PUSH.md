@@ -1,0 +1,132 @@
+# Sprigs 0.3.7 · Push notifications
+
+**Operator and developer guide · 15 December 2026**
+
+Push is optional. A new relay starts with it off. A relay stores encrypted mail first. A failed provider cannot prevent submission or consume the stored envelope. To try the entire local exercise without an Apple or Google account, start below. To change the behavior on a phone, see the [user instructions](CONNECTED.md#notifications-and-temporary-alerts).
+
+## First rehearsal
+
+From a source checkout with Go 1.24 or newer and Node 22 or newer, run the following in the repository root.
+
+```sh
+mkdir -p build
+(cd relay && go build -o ../build/relay .)
+TEST_RELAY="$PWD/build/relay" node scripts/pilot-load.cjs --push
+```
+
+This starts a private service on a random loopback port, enrolls two signed test identities, pairs them and sends an opaque envelope. It verifies a revision change only for the recipient, unchanged payload bytes, endpoint rotation, withdrawal and admin redaction. The service and throwaway data are removed after the run. The simulated provider makes no vendor requests.
+
+For an interactive test of the relay API, use a dedicated directory and a mode-0600 configuration outside Git. The simulator accepts only provider `simulated` with a random 32-byte base64url token. It is an API test double. It does not drive the notification bar on a physical phone.
+
+```sh
+umask 077
+mkdir -p "$HOME/.sprigs/wake-lab"
+printf '%s\n' '{"simulated":true}' > "$HOME/.sprigs/wake-lab/push.json"
+build/relay -managed -registration invite -listen 127.0.0.1:8790 \
+  -admin-listen 127.0.0.1:8791 -data "$HOME/.sprigs/wake-lab/data" \
+  -operator-file "$HOME/.sprigs/wake-lab/operator" \
+  -push-config "$HOME/.sprigs/wake-lab/push.json"
+```
+
+Open the management console at `http://127.0.0.1:8791/admin`. Under **System**, check the gateway status, registration count and accepted, failed and dropped hints. Counters start at process launch. A provider acceptance says nothing about whether a notification appeared or a person read a message.
+
+## Running with real providers
+
+Use private files readable by the service account only. The gateway rejects configurations and key files with group or other permissions. Keep these out of the web root, Git and client binaries. In a container mount the files read-only, readable by UID 65532, and use their in-container paths. Do not mount the operator secret on a standalone gateway.
+
+### Embedded gateway
+
+Place only the configured sections of this example in a private JSON file. The examples below use placeholders. Remove providers that lack credentials. Use the same `-push-config` flag as the rehearsal. The starter script also accepts `SPRIGS_PUSH_CONFIG` pointing to this file. Restart after changes.
+
+```json
+{
+  "apns": {
+    "team": "TEAMID",
+    "keyID": "KEYID",
+    "topic": "org.example.messaging.preview",
+    "keyFile": "/private/AuthKey.p8",
+    "sandbox": true
+  },
+  "firebaseFile": "/private/firebase-service-account.json",
+  "unifiedHosts": ["push.example.org"],
+  "webHosts": ["fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"],
+  "vapidFile": "/private/vapid.pem",
+  "subject": "mailto:operator@example.org"
+}
+```
+
+Only allow exact, trusted HTTPS push hosts, including the port when it is present in the subscription. Confirm the actual browser endpoint host before enabling it. For example, some Apple endpoints have a hostname prefix. Wildcards are unsupported. Avoid shared administrative hosts or hosts exposing privileged paths. An enrolled client can choose a path on an allowed host. Restrict outbound access at the network layer. Credentials and registration endpoints must never be logged. The HTTP client rejects redirects.
+
+### Separate gateway
+
+To isolate provider credentials, add `secret` to the provider configuration above. Generate a different high-entropy secret for each trust boundary, for example with `openssl rand -hex 32`. Run `build/relay push -config /private/push-gateway.json -listen 127.0.0.1:8792`. The private listener accepts only `POST /wake` with the matching bearer secret and a validated target. It permits up to 16 concurrent requests. For another host use an authenticated TLS reverse proxy and network restrictions. Never expose the loopback HTTP listener directly.
+
+The relay uses a separate configuration. List only providers supported by the gateway. When forwarding Web Push, supply the matching VAPID public key as `publicVAPID`, the uncompressed 65-byte P-256 point encoded as unpadded base64url. The relay never needs the gateway’s Apple, VAPID or Google private keys.
+
+```json
+{
+  "forward": "http://127.0.0.1:8792/wake",
+  "secret": "REPLACE_WITH_THE_SAME_RANDOM_SECRET",
+  "providers": ["apns", "fcm", "unified"]
+}
+```
+
+A shared gateway sees the endpoint and timing. It accepts requests from a trusted relay. There is no public relay registration service or dependency on a Sprigs domain. Before allowing unrelated operators, provision separate authenticated ingress, per-operator quotas and incident handling. The current secret represents a single trust boundary.
+
+## Client provisioning
+
+| Channel | Required setup | How the device responds |
+| --- | --- | --- |
+| Android without Google | The default APK includes the UnifiedPush connector. Install a compatible distributor and authorize its HTTPS host at the gateway. | Choose the distributor in notification settings. The connector schedules a sync job. Periodic checks remain available. |
+| Firebase Cloud Messaging | Register the Android application, enable HTTP v1, supply client configuration and a separate server credential. | A data-only `wake` schedules the same job. The app creates eligible notifications locally. |
+| Apple Push Notification service | Enable Push Notifications on the signed identifier. Match the environment, team, key and bundle topic. | An APNs background hint requests a protected sync. Foreground opening still fetches mail. |
+| Browser | Use HTTPS, service workers, notification permission and a VAPID pair. On supported iPhones install the site as a Home Screen app. | The worker and tab use one exclusive state lock. Only the lock holder processes the encrypted mailbox. |
+
+### Android build
+
+The default variant does not include Firebase. For an optional Firebase build, copy the following **client** values from the Android app configuration into private Gradle user properties. Match `applicationId` to the Firebase registration. Never put a service account file in the APK.
+
+```properties
+sprigsAppId=YOUR_FIREBASE_MOBILE_APP_ID
+sprigsSenderId=YOUR_PROJECT_NUMBER
+sprigsProjectId=YOUR_PROJECT_ID
+sprigsApiKey=YOUR_RESTRICTED_ANDROID_API_KEY
+```
+
+Run `./gradlew -Pandroid -PsprigsFirebase=true :androidApp:assembleDebug :androidApp:verifyRuntimeLicenses`. The SDK initializes messaging only after opt-in. The app can compile without project values, in which case Firebase is unavailable. Use a project-only service account authorized to send FCM messages. Configure its JSON file solely on the gateway. The adapter signs an OAuth grant for the messaging scope and uses Google’s fixed token and HTTP v1 endpoints. Check provider terms before distributing this variant.
+
+### Apple signing
+
+Generate the Xcode project using `iosApp/project.yml`. Set `SPRIGS_PUSH_ENTITLEMENTS=Push.entitlements` for the iOS build or `SPRIGS_MAC_ENTITLEMENTS=MacPush.entitlements` for the Mac target. Use profiles with the Push Notifications capability. The iOS plists include the remote-notification background mode. The configuration selects development for Debug and production for Release. Match `sandbox` on the gateway. Production includes TestFlight. The gateway has one APNs topic and environment per instance. Use separate deployments for different bundles or environments.
+
+The client requests alert, sound and badge authorization. It registers the token with the relay and retries while in the foreground. Notifications contain no navigation to a private conversation. Protected storage stays protected. iOS can delay or discard a wake, particularly after force-quit, while locked, when Background App Refresh is disabled or when system budgets are exhausted. The iOS handler ends its callback after 22 seconds. Build, provision and verify the actual iPhone and Mac applications before relying on them.
+
+### Web Push and UnifiedPush
+
+Generate an unencrypted PKCS#8 P-256 private key with restricted file permissions. Keep the same key across normal restarts. A rotation may require unsubscribing and enabling Web Push again.
+
+```sh
+umask 077
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:prime256v1 -out vapid.pem
+openssl pkey -in vapid.pem -pubout -outform DER | tail -c 65 | openssl base64 -A | tr '+/' '-_' | tr -d '='
+```
+
+Web Push requests use a signed VAPID assertion scoped to the endpoint origin. There is no payload. UnifiedPush targets must accept an empty HTTPS POST. Distributors requiring additional authorization or encrypted payloads need separate interoperability testing. Recheck installed distributor permissions and use the periodic fallback when unsupported. Some browsers require a visible notification on a push and can show their own background activity notice. Browser profiles do not support the Android hidden inbox.
+
+## Wire contract and failure handling
+
+| Request | Successful response |
+| --- | --- |
+| `GET /v3/push` | 200 with the public VAPID `key`, empty if disabled. Only simulation adds a per-device opaque `revision`. |
+| `POST /v3/push` with `{"provider":"fcm","token":"…"}` | 204 replaces the current device target. Other providers are `apns`, `unified`, `web` and `simulated`. |
+| `DELETE /v3/push` | 204 withdraws the target. Repeating the operation is safe. |
+
+All operations require the current active `X-Device` session. No caller-supplied recipient is accepted. An inactive session returns 401. Invalid targets and extra JSON fields return 400. A disabled gateway returns 404 for discovery and registration. Write failure returns 503. A relay with no gateway can still forget an old registration. Repeated registration renews the lease at most once per day. The seven-day lease means a long-inactive installation can need to reopen the app. A paused relay receives no new client requests, including cleanup. Existing registrations expire or can be withdrawn by the operator.
+
+The relay commits a new envelope before queueing a recipient ID. Four workers share 512 queue positions and coalesce pending work per device. A full queue drops a hint. Each worker checks activation, lease and current target immediately before dispatch. Invalidated provider tokens are removed only if the lease is unchanged. A provider call already in flight cannot be recalled. No provider failure deletes mail. The application fetches, verifies, saves and acknowledges through the ordinary protocol. A foreground poll or Android periodic job can recover a missed wake within message retention.
+
+Registrations are endpoint secrets stored in the private membership registry, including encrypted operator backup copies. Before restoring an older backup, keep provider forwarding disabled, reconcile revoked devices and stale endpoints, then confirm current registrations. Use separate credentials per environment. Rotate exposed credentials at the provider, replace files, restart and test with sample devices.
+
+## Release tests
+
+Run the [test matrix](TESTING.md#push-and-temporary-alerts) before rollout. Repeat each case on actual phones, including revoked permissions, multiple services, process death, clock changes, reboot, a pending message at the instant of cancellation, paired watches and OS notification history. Verify Google Play and Google-free Android separately. Vendor credentials, signed builds, real distributors and physical-device observations remain outstanding.

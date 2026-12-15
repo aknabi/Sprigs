@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -10,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"example.org/messenger/relay/push"
 	"flag"
 	"fmt"
 	"io"
@@ -42,6 +44,7 @@ type slot struct {
 	Messages              []record
 }
 type spool struct {
+	push                                     *notifications
 	signals                                  map[string]*wakeSignal
 	operators                                []operator
 	names                                    *nameDirectory
@@ -166,6 +169,9 @@ func (s *spool) maintenance() error {
 	err := s.purgeLocked()
 	if s.access != nil {
 		s.access.cleanup(s.now().Unix())
+		if failure := s.expirePush(s.now().Unix()); failure != nil {
+			err = failure
+		}
 		if _, failure := s.mediaUsage(true); failure != nil {
 			err = failure
 		}
@@ -201,6 +207,10 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				dest += "admin.html"
 			}
 			http.Redirect(w, r, dest, 303)
+			return
+		}
+		if r.URL.Path == "/v3/push" {
+			s.pushAPI(w, r)
 			return
 		}
 		if r.URL.Path == "/v3/wait" {
@@ -389,6 +399,7 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.signal(clone.ReadID)
+		s.queueHint(clone.ReadID)
 		w.WriteHeader(201)
 	case r.Method == "GET":
 		for _, e := range messages {
@@ -439,6 +450,16 @@ func lockRelay(path string) (*os.File, error) {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "push" {
+		flags := flag.NewFlagSet("push", flag.ExitOnError)
+		config := flags.String("config", "", "private gateway configuration")
+		bind := flags.String("listen", "127.0.0.1:8792", "private gateway address")
+		flags.Parse(os.Args[2:])
+		if err := push.Serve(*config, *bind); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "directory" {
 		if err := directoryCLI(os.Args[2:]); err != nil {
 			log.Fatal(err)
@@ -461,7 +482,11 @@ func main() {
 	monthlyMedia := flag.Int64("monthly-media-mib", 0, "cap attachment downloads per UTC month in MiB, 0 disables")
 	publicURL := flag.String("public-url", "", "optional client-facing HTTPS origin for sharing invitations")
 	adminAddr := flag.String("admin-listen", "", "move management to a separate 127.0.0.1:port listener")
+	pushConfig := flag.String("push-config", "", "optional private wake provider configuration")
 	flag.Parse()
+	if !*managed && *pushConfig != "" {
+		log.Fatal("-push-config requires -managed")
+	}
 	if !*managed && (*namePolicy != "" || *nameSecret != "" || *nameRestore != "") {
 		log.Fatal("directory requires managed mode")
 	}
@@ -517,6 +542,13 @@ func main() {
 		if err := s.manage(*name, *methods); err != nil {
 			log.Fatal(err)
 		}
+	}
+	if *pushConfig != "" {
+		g, err := push.Open(*pushConfig)
+		if err != nil {
+			log.Fatal(err)
+		}
+		s.enablePush(g, context.Background())
 	}
 	if s.separateAdmin {
 		go func() {
