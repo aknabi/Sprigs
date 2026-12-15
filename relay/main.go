@@ -18,6 +18,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -46,6 +47,8 @@ type slot struct {
 	Messages              []record
 }
 type spool struct {
+	resources                                resourceMonitor
+	traffic                                  *trafficMeter
 	publicIngress, privateIngress            ingress
 	mediaSources                             map[string]string
 	federation                               *federation
@@ -554,6 +557,9 @@ func main() {
 		s.enablePush(g, context.Background())
 	}
 	if s.names != nil {
+		s.traffic = openTraffic(*dir, s.now)
+		s.names.client.Transport = peerTransport{s.names.client.Transport, s.traffic}
+		s.resources.sample(*dir)
 		go s.names.background()
 	}
 	if s.names != nil && s.names.shared {
@@ -573,6 +579,9 @@ func main() {
 		}
 	}()
 	server := http.Server{Addr: *addr, Handler: s.publicIngress.wrap(s, false), ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+	if s.traffic != nil {
+		server.Handler = s.traffic.public(server.Handler)
+	}
 	server.ReadHeaderTimeout = 5 * time.Second
 	fmt.Println("development relay", *addr)
 	if *managed {
@@ -586,8 +595,35 @@ func main() {
 			fmt.Println("Operator console", prefix+*addr+"/admin")
 		}
 	}
-	if *cert != "" || *key != "" {
-		log.Fatal(server.ListenAndServeTLS(*cert, *key))
+	listen := func() error {
+		if *cert != "" || *key != "" {
+			return server.ListenAndServeTLS(*cert, *key)
+		}
+		return server.ListenAndServe()
 	}
-	log.Fatal(server.ListenAndServe())
+	if !*managed {
+		log.Fatal(listen())
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	failure := make(chan error, 1)
+	go func() { failure <- listen() }()
+	sample := time.NewTicker(5 * time.Second)
+	save := time.NewTicker(30 * time.Second)
+	defer sample.Stop()
+	defer save.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			server.Close()
+			s.traffic.checkpoint()
+			return
+		case err := <-failure:
+			log.Fatal(err)
+		case <-sample.C:
+			s.resources.sample(*dir)
+		case <-save.C:
+			s.traffic.checkpoint()
+		}
+	}
 }

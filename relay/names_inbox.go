@@ -113,7 +113,7 @@ func (d *nameDirectory) staged() introStore {
 	return x
 }
 func (d *nameDirectory) store(x introStore) int {
-	if err := writeNames(filepath.Join(d.path, "requests.json"), x); err != nil {
+	if err := writePrivateJSON(filepath.Join(d.path, "requests.json"), x); err != nil {
 		return 503
 	}
 	d.installInbox(x)

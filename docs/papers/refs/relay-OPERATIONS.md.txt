@@ -33,17 +33,40 @@ The launcher selects the executable for your computer. It starts a local relay c
 
 A local address such as `127.0.0.1` always points to the device using it. For people on other devices, configure the separate HTTPS service below before sharing an address. Never include a ticket or operator token in a URL.
 
+![Overview with sample devices and a monthly warning target. These readings belong to the demonstration server.](../docs/screens/relay-overview.png){width=5.5in}
+
 ## Day-to-day tasks
 
 [Desktop overview](../docs/screens/relay-overview.png) · [Phone overview](../docs/screens/relay-phone.png). The examples use disposable test devices and ports.
 
-- **Overview** shows pending requests first, capacity, unused invitations, active sessions and recent changes. A session can remain valid for 15 minutes after the app closes. It is not a presence indicator. The overview refreshes about every 30 seconds when idle. Use **Refresh** for an immediate check.
+- **Overview** shows server usage, pending requests, capacity, unused invitations, active sessions and recent changes. A session can remain valid for 15 minutes after the app closes. It is not a presence indicator. Overview and System refresh about every 30 seconds while visible and idle. An open dialog, focused control in the workspace or expanded peer details can pause refresh. Use **Refresh** for an immediate check.
 - **Devices** supports search by reported name, private label, ID, verified address or provider identity. Filter by state to find pending, suspended or revoked keys. Open **Review**, compare the full device ID with the person independently, then check the box and choose **Approve**. A reported name such as Browser or Hans is not proof of identity. **Decline** permanently blocks that key.
 - **Suspend** signs a device out and keeps its mailboxes subject to normal expiry. Use **Restore access** to allow a fresh sign-in. **Revoke** permanently blocks the key, voids its unused sponsorships and makes both halves of each affected connection eligible for removal. A revoked device needs a new key and admission. Other previously admitted devices stay admitted. Use identity search to check all of a departing employee’s keys.
 - **Invitations** lists outstanding tickets, restrictions, sponsors and expiry. To withdraw one, open **Details** and choose **Cancel invitation**. Changing the allowed methods can make a ticket inactive. Cancel it if it must remain unusable after the method returns. Redeemed tickets disappear. To stop the recipient’s access, use **Devices**.
 - **Access & limits** offers quick setup for invitation only, individual review or closed registration. Review enabled methods and choose **Save changes**. Clearing all methods pauses new registrations. Existing keys and pending requests keep their states. A warning appears before discarding edits. If another console changes the policy, refresh and reapply your changes to the current settings.
 - **Activity** retains the last 150 membership, invitation, settings and manual cleanup events. **Export log** downloads JSON with timestamps, action types, identifiers and selected method names. It excludes message contents, usable tickets and verification codes. Named mode records the operator identifier for successful console changes. With the shared credential the actor is always operator. This log can be overwritten or rolled back by someone with host access.
 - **System** reports relay transport, management isolation, configured sign-in methods, queue counts and attachment usage. **Clean up now** runs the same expiry rules as the minute timer. It removes expired records, stale pairings, expired attachments and permanently revoked mailboxes. It cannot retract copies already downloaded.
+
+### Server usage
+
+Open **Overview** or **System** and choose **Usage details**. The first CPU reading takes about five seconds. All signed-in operators can review aggregate readings. Only owners can change the monthly target. The relay sends no measurements to an external monitoring service.
+
+| Reading | What it covers | When a warning appears |
+| --- | --- | --- |
+| CPU | Average utilization over the last five seconds. A single spike is usually unimportant. | At least 85% for a minute |
+| Memory | Used and available capacity for the reported host or group. | At least 90% used |
+| Disk | The filesystem containing the private relay data. This includes other files and excludes free blocks reserved for administrators. | At least 90% used |
+| Sent | Estimated outbound data for the current UTC month, including transfers to other relays. | At least 90% of a target you set |
+
+**Set a warning.** Choose **Usage details → Edit monthly target** or go to **Access & limits → Capacity and retention**. Enter a whole number of GiB and save. For example, a target of 1,000 GiB warns at 900 GiB. Zero leaves the counter visible and disables that warning. This setting never blocks delivery or purchases more capacity. The separate [download caps](#control-download-costs) still apply.
+
+**Check the scope.** Linux reports host CPU and memory unless the current control group exposes a usable v2 limit for that resource. A group can include other processes. Memory excludes inactive file cache in a limited group. For host memory, the relay uses the operating system’s estimate of available RAM. Some Docker environments share the outer host’s limits. On macOS or where Linux counters are unavailable, the panel labels relay process CPU and estimated Go runtime memory. A reading without a known maximum has no percentage bar.
+
+**Compare with your provider.** The estimate starts when this version begins recording and rolls over at the start of each UTC month. It tracks response bodies on the public service and outgoing peer request bodies, including retries. It excludes administrative routes, headers, TLS overhead, email, push provider calls and unrelated services. Proxy caching, interrupted transfers and billing rules can also change the result. Use your provider’s reports and billing alerts for actual costs.
+
+The relay saves only two byte counters and the tracking start time in `traffic.json`. It checkpoints changes every 30 seconds and when stopped normally. A crash can lose recent observations. Restoring a backup can roll back totals. If the file is unreadable, delivery continues with a temporary count and a warning. Preserve the file and verify storage permissions before restarting.
+
+**Deciding when to resize.** Check readings during your busiest hours. If delivery slows and CPU or memory warnings persist, review other processes and container limits. On a Droplet, back up first and leave disk size fixed when resizing CPU and RAM if you want to scale down later. If only the attachment allowance or device limit is full, inspect those application limits separately. A bigger server leaves them unchanged.
 
 ### Handle directory
 
@@ -164,7 +187,7 @@ Use `bash scripts/managed-smoke.sh` for a disposable trusted TLS check with no p
 
 ## Control download costs
 
-For a small invitation-only pilot, add `-monthly-media-mib 51200` to the managed command above to allow 50 GiB of encrypted attachment downloads and outbound peer transfers each UTC calendar month. The flag is optional. Its default of zero disables metering. Restart with the same data directory to change the allowance. Use **Access & limits** to limit admissions and connections independently.
+For a small invitation-only pilot, add `-monthly-media-mib 51200` to the managed command above to allow 50 GiB of encrypted attachment downloads and outbound peer transfers each UTC calendar month. The flag is optional. Its default of zero disables that cap and its reservation meter. The outbound estimate remains available. Restart with the same data directory to change the allowance. Use **Access & limits** to limit admissions and connections independently.
 
 **Overview** shows download usage when enabled. **System** warns at 90%. The relay reserves each requested file’s full encrypted size before streaming. Repeated, interrupted and group downloads each count. If a file exceeds the remaining budget, the relay returns HTTP 429. A smaller file can still fit. One destination can consume half the allowance, and peer forwarding together can consume three quarters. A waiting attachment can delay later text in the same mailbox. Other mailboxes continue under their own limits. Media can expire before the next month. An unreadable meter prevents startup and a reservation that cannot be persisted fails with 503.
 
@@ -219,7 +242,7 @@ Stop the writer before creation. The tool takes the relay lock, excludes the loc
 
 ## Recovery and capacity
 
-1. Stop the process before backing up. Securely copy the entire private data directory, including `members.json`, `spool.json` and `media-transfer.json` when present, and `attachments/`. Preserve permissions and timestamps. Back up the operator file separately along with any TLS and provider configuration. Use protected storage.
+1. Stop the process before backing up. Securely copy the entire private data directory, including `members.json`, `spool.json`, any `traffic.json`, `snapshot-transfer.json` and `media-transfer.json` files, and `attachments/`. Preserve permissions and timestamps. Back up the operator file separately along with any TLS and provider configuration. Use protected storage.
 2. Restore to a new private directory on one host. Use the same operator secret. Changing it affects the relay’s ability to reissue pairing capabilities. Never run two writers against the same directory.
 3. Start with the same options. Check the relay name, enabled methods, device and invitation lists, queue totals and recent events before allowing traffic. An old backup can undo revocations or revive redeemed tickets. Revoke lost devices and cancel outstanding invitations again as needed. Clients must authenticate again after restart.
 

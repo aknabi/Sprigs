@@ -101,6 +101,12 @@ func TestOperatorIsolationAndPolicy(t *testing.T) {
 	command(adminCommand{Action: "invite"}, 409)
 	p := s.access.Policy
 	p.Methods = []string{"invite"}
+	for _, bad := range []int{-1, (1 << 22) + 1} {
+		p.TransferGiB = &bad
+		command(adminCommand{Action: "policy", Policy: p}, 400)
+	}
+	target := 1000
+	p.TransferGiB = &target
 	command(adminCommand{Action: "policy", Version: before["version"].(string), Policy: p}, 200)
 	command(adminCommand{Action: "policy", Version: before["version"].(string), Policy: p}, 409)
 	command(adminCommand{Action: "invite", Hours: 169}, 400)
@@ -119,12 +125,21 @@ func TestOperatorIsolationAndPolicy(t *testing.T) {
 	command(adminCommand{Action: "cancel", ID: id}, 200)
 	command(adminCommand{Action: "cancel", ID: id}, 409)
 	p.Methods = []string{}
+	p.TransferGiB = nil // existing console omits the optional target
 	command(adminCommand{Action: "policy", Policy: p}, 200)
 	if err := s.manage("Restart", "open"); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.access.Policy.Methods) != 0 || len(s.access.Invites) != 0 || len(s.access.Events) != 4 {
 		t.Fatal("lost access changes on restart")
+	}
+	if v := s.access.Policy.TransferGiB; v == nil || *v != target {
+		t.Fatal("old client or restart lost target")
+	}
+	p.TransferGiB = new(int)
+	command(adminCommand{Action: "policy", Policy: p}, 200)
+	if *s.access.Policy.TransferGiB != 0 {
+		t.Fatal("cannot disable warnings")
 	}
 	for i := 0; i <= eventLimit; i++ {
 		s.access.record(int64(i), "cleanup", "", "")

@@ -27,4 +27,18 @@ for route in ui/ ui/admin.html ui/inbox.js ui/wake-worker.js ui/mail.js ui/notif
     curl -fsS --cacert "$temp/server.crt" "$origin/$route" -o /dev/null
 done
 curl -fsS --cacert "$temp/server.crt" "$origin/ui/legal/credits.txt" | cmp - relay/ui/legal/credits.txt
+# A container may share its parent's limits. Verify sampled data without
+# assuming that the runtime supports --memory or --cpus.
+sleep 5
+printf 'Authorization: Bearer %s\n' "$RELAY_ADMIN" | curl -fsS --cacert "$temp/server.crt" \
+    -H @- -H 'Content-Type: application/json' --data '{"action":"status"}' "$origin/v3/admin" | \
+    python3 -c '
+import json, sys
+status = json.load(sys.stdin)
+sample = status["resources"]
+assert 0 <= sample["cpuPercent"] <= 100
+assert sample["memory"]["used"] > 0 and sample["disk"]["total"] > 0
+assert status["traffic"]["responses"] > 0 and not status["traffic"]["saveFailed"]
+print("PASS Docker usage and response count", sample["cpuScope"], sample["memory"]["scope"])
+'
 echo 'PASS isolated TLS container, invitation-only enrollment and both web interfaces'

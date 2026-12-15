@@ -154,7 +154,7 @@ func (d *nameDirectory) save(s nameSnapshot) error {
 	if len(data) > maxDirectory {
 		return errors.New("directory snapshot capacity reached")
 	}
-	if err := writeNames(filepath.Join(d.path, "snapshot.json"), s); err != nil {
+	if err := writePrivateJSON(filepath.Join(d.path, "snapshot.json"), s); err != nil {
 		return err
 	}
 	d.installSnapshot(s, data)
@@ -253,7 +253,7 @@ func openNames(dir, policy, keyPath, restore string) (*nameDirectory, error) {
 		}
 		d.installSnapshot(snapshot, marshal(snapshot))
 		if restore != "" {
-			if err = writeNames(filepath.Join(path, "snapshot.json"), snapshot); err != nil {
+			if err = writePrivateJSON(filepath.Join(path, "snapshot.json"), snapshot); err != nil {
 				return nil, err
 			}
 		}

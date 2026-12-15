@@ -86,6 +86,10 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 		status := s.operatorStatus(d, now, r.TLS != nil)
 		status["operator"] = op
 		s.mu.Unlock()
+		if s.traffic != nil {
+			status["resources"] = s.resources.latest.Load()
+			status["traffic"] = s.traffic.report()
+		}
 		respond(w, 200, status)
 		return
 	}
@@ -107,6 +111,10 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	case "policy":
+		// Older consoles omit this optional target. Only an explicit zero clears it.
+		if cmd.Policy.TransferGiB == nil {
+			cmd.Policy.TransferGiB = d.Policy.TransferGiB
+		}
 		cmd.Policy.Name = strings.TrimSpace(cmd.Policy.Name)
 		if !a.validPolicy(cmd.Policy) {
 			reject(400, "invalidPolicy")

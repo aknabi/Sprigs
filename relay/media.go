@@ -38,7 +38,7 @@ type mediaTotals struct {
 }
 
 func (s *spool) saveMediaSources(sources map[string]string) error {
-	if err := writeNames(filepath.Join(filepath.Dir(s.file), "media-sources.json"), sources); err != nil {
+	if err := writePrivateJSON(filepath.Join(filepath.Dir(s.file), "media-sources.json"), sources); err != nil {
 		return err
 	}
 	s.mediaSources = maps.Clone(sources)

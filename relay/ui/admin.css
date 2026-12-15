@@ -214,3 +214,19 @@ dialog .sectionHead{margin-bottom:18px}
 .peerIdentity{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
 .peerIdentity summary{cursor:pointer;font-size:14px;color:var(--muted)}
 .peerIdentity code{user-select:all;white-space:normal}
+
+.usagePanel{padding-top:15px;gap:12px;container-type:inline-size}
+.usageGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(16px,2.4vw,36px)}
+.readout{display:grid;align-content:space-between;gap:8px;min-width:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.readout .line{font-size:14px;gap:4px 8px;flex-wrap:wrap;justify-content:space-between;align-items:baseline;font-weight:550}
+.readout strong{font-size:16px;letter-spacing:-.02em}
+.readout progress{height:6px;min-width:0}
+.readout.pressure strong{color:var(--red)}
+.readout.pressure progress::-webkit-progress-value{background:var(--red)}
+.readout.pressure progress::-moz-progress-bar{background:var(--red)}
+@container(max-width:770px){
+  .usageGrid{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:19px}
+}
+@container(max-width:310px){
+  .usageGrid{grid-template-columns:minmax(0,1fr)}
+}

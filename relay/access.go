@@ -36,6 +36,7 @@ type invitation struct {
 	Until   int64  `json:"until"`
 }
 type policy struct {
+	TransferGiB   *int     `json:"transferGiB,omitempty"`
 	RequireTicket bool     `json:"requireTicket,omitempty"`
 	Name          string   `json:"name"`
 	Methods       []string `json:"methods"`
@@ -123,6 +124,9 @@ func (s *spool) manage(name, methods string) error {
 	return a.save(a.registry)
 }
 func (a *admission) validPolicy(p policy) bool {
+	if p.TransferGiB != nil && (*p.TransferGiB < 0 || *p.TransferGiB > 1<<22) {
+		return false
+	}
 	if !validLabel(p.Name, 80) || p.Members < 1 || p.Members > 10000 || p.Pairs < 1 || p.Pairs > 512 || p.Hours < 1 || p.Hours > 720 || len(p.Methods) > 20 {
 		return false
 	}

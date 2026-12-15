@@ -69,6 +69,9 @@ async function main(){
   }
   token=roles[0].key
   assert.equal((await fetch(host+'/admin')).status,404)
+  const publicStatus=await fetch(host+'/v3/capabilities').then(r=>r.json())
+  assert.ok(!('traffic' in publicStatus)&&!('resources' in publicStatus))
+  assert.equal((await fetch(consoleURL+'/v3/admin',{method:'POST'})).status,403)
   assert.equal((await fetch(consoleURL+'/ui/')).status,404)
   for(const name of ['Maria Lind','David Ellis','Inês Rocha','Alex Chen'])await enroll(name,true)
   const hans=await enroll('Hans Fischer')
@@ -79,13 +82,41 @@ async function main(){
     token=user.key
     const restricted=await open(1080)
     assert.equal(await button(restricted,'Create invitation').count(),user.role==='viewer'?0:1)
+    await click(restricted,'Usage details')
+    assert.equal(await button(restricted,'Edit monthly target').count(),0)
+    await restricted.click('#close')
     await click(restricted,'System')
     assert.equal(await button(restricted,'Clean up now').count(),0)
     await click(restricted,'Lock')
     await restricted.close()
   }
   token=roles[0].key
+  const traffic=(await post('admin',{action:'status'})).traffic
+  assert.ok(traffic.responses>0 && traffic.forwarded===0)
+  const payload=await (await fetch(host+'/ui/mark.svg')).arrayBuffer()
+  for(let i=0;i<60;i++){
+    const current=await post('admin',{action:'status'})
+    assert.equal(current.traffic.responses,traffic.responses+payload.byteLength)
+    if(current.resources.cpuPercent!=null)break
+    await delay(100)
+  }
   const p=await open(1340)
+  await layout(p,'usage-no-target')
+  await click(p,'Usage details')
+  assert.match(await p.innerText('#modalBody'),/Not set/)
+  await click(p,'Edit monthly target')
+  assert.equal(await p.evaluate(()=>document.activeElement.id),'transferGiB')
+  await p.fill('#transferGiB','1000')
+  await click(p,'Save changes')
+  await ready(p)
+  assert.equal((await post('admin',{action:'status'})).registry.policy.transferGiB,1000)
+  await click(p,'Overview')
+  assert.equal(await p.locator('.usageGrid progress').count(),process.platform==='linux'?4:3)
+  assert.match(await p.innerText('.usagePanel'),/1,000 GiB/)
+  await click(p,'Usage details')
+  assert.match(await p.innerText('#modalBody'),/Sent to other relays/)
+  await layout(p,'usage-details')
+  await p.click('#close')
   await layout(p,'overview')
   assert.match(await p.innerText('#body'),/Media downloads · UTC month/)
   assert.match(await p.innerText('#body'),/50 GiB/)
@@ -93,9 +124,33 @@ async function main(){
   await p.emulateMedia({colorScheme:'dark'})
   await layout(p,'overview-dark')
   await p.emulateMedia({colorScheme:'light'})
+  // Exercise warnings without consuming real capacity or changing host data.
+  await p.route('**/v3/admin',async route=>{
+    const response=await route.fetch()
+    const json=await response.json()
+    json.resources.sustainedCPU=true
+    json.resources.cpuPercent=91
+    json.resources.memory={scope:'cgroup',used:960*2**20,total:2**30}
+    json.resources.disk={scope:'volume',used:19*2**30,total:20*2**30}
+    json.traffic.responses=901*2**30
+    await route.fulfill({response,json})
+  })
+  await click(p,'Refresh')
+  await ready(p)
+  assert.equal(await p.locator('.readout.pressure').count(),4)
+  assert.equal(await p.locator('.usagePanel .warning').count(),4)
+  assert.match(await p.innerText('.usagePanel'),/Delivery continues/)
+  await layout(p,'usage-warnings')
+  await p.unroute('**/v3/admin')
+  await click(p,'Refresh')
+  await ready(p)
+  assert.doesNotMatch(await p.innerText('.usagePanel'),/Delivery continues/)
   for(const width of [390,320,768]){
     const mobile=await open(width,width===390?'en-GB':'de-DE')
     await layout(mobile,'overview-'+width)
+    await mobile.locator('.usagePanel button').click()
+    await layout(mobile,'usage-details-'+width)
+    await mobile.click('#close')
     await mobile.locator('.item button').first().click()
     await layout(mobile,'verify-'+width)
     await mobile.click('#close')
@@ -221,6 +276,7 @@ async function main(){
   assert.ok(JSON.parse(raw).some(e=>e.kind==='revoke'))
   await click(p,'System')
   await p.getByRole('link',{name:'Licenses and credits'}).waitFor()
+  await layout(p,'usage-system')
   for (const root of [host,consoleURL]){
     const credits=await fetch(root+'/ui/legal/credits.txt')
     assert.equal(credits.status,200)
@@ -240,10 +296,15 @@ async function main(){
   await p.waitForSelector('#signin')
   assert.match(await p.innerText('#signinError'),/inactivity/)
   assert.deepEqual(errors,[])
-  console.log('PASS operator setup, isolation, phone/tablet layouts, approvals, labels, suspension, revocation, invitations, settings conflicts, export, cleanup and lock')
+  console.log('PASS operator setup, isolation, usage, targets, warnings, phone/tablet layouts, approvals, labels, suspension, revocation, invitations, settings conflicts, export, cleanup and lock')
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
   if(browser)await browser.close()
-  relay.kill()
+  if(relay.exitCode===null&&relay.signalCode===null){
+    const done=new Promise(resolve=>relay.once('exit',resolve))
+    relay.kill()
+    await done
+    if(!process.exitCode)assert.ok(JSON.parse(fs.readFileSync(dir+'/traffic.json')).responses>0)
+  }
   fs.rmSync(dir,{recursive:true,force:true})
 })

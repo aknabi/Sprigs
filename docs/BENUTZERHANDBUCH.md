@@ -1,5 +1,11 @@
 # Sprigs ausprobieren
 
+## Serverauslastung prüfen
+
+In der Relay-Verwaltung findest du unter **Übersicht** oder **System** die **Serverauslastung**. Öffne **Nutzungsdetails**, um CPU, RAM, freien Speicher und den geschätzten Datenversand des laufenden UTC-Monats zu prüfen. Host- und Gruppenwerte können weitere Prozesse einschließen.
+
+Als Inhaber kannst du unter **Monatsziel ändern** einen Zielwert in GiB setzen. Ab 90 % erscheint eine Warnung. Bei null bleibt nur die Anzeige aktiv. Die Warnung unterbricht keine Zustellung. Prüfe für Kosten die Abrechnung deines Anbieters.
+
 ## Android ausprobieren
 
 Verwende nur Testnamen und erfundene Nachrichten. Beide Geräte müssen denselben [lokalen Testserver](ENGINEERING.md#android) erreichen. Im privaten Simulator ist er schon eingerichtet. Wähle **Phone A** oder **Phone B**, tippe auf ein Feld, schreibe unten und tippe auf **Insert**. Jedes Gerät hat eine eigene Zwischenablage.

@@ -2,6 +2,15 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
+## Server usage panel
+
+0.3.8 alpha · Updated embedded console. Tests used a disposable data directory on Linux. No cloud account was used.
+
+- Go race tests and vet passed. The [resource fixtures](../relay/resources_linux_test.go) cover host counters, a fractional CPU allocation, a memory ceiling, inactive file cache and unlimited groups. The [usage tests](../relay/usage_test.go) check missing information, pressure duration, UTC rollover, concurrent reporting, persistence, partial transfers and a damaged ledger. Policy tests cover validation, an older client omitting the target and explicit removal.
+- The [console rehearsal](../scripts/operator.cjs) checked the transfer count against a known response size. It also checked the owner-only target editor, restricted roles, absence of counters from public discovery, light and dark themes, English and German layouts, and phone widths down to 320 pixels. The browser received synthetic high-use readings to verify the warnings without exhausting real resources.
+- The [three-home test](../scripts/federation.cjs) confirmed that forwarding encrypted file data raised the sending relay’s total and that the total survived a process restart. Delivery and group checks passed under the Go race detector. The single-relay 100-device exercise again acknowledged all 100 envelopes and left zero queued.
+- The [managed Docker smoke test](../scripts/managed-smoke.sh) checked authenticated CPU, memory, disk and outgoing traffic over local TLS. This rootless Docker host has no per-container quota driver. Even a requested 1 GiB container saw a shared 16 GiB group. Separate quotas were checked using fixtures. Linux and macOS binaries cross-compiled. A real constrained Droplet and native Mac telemetry remain unverified.
+
 ## Resilience and isolation
 
 0.3.8 alpha · Controlled Linux rehearsal using only disposable keys, profiles and services. The [assessment](RESILIENCE.md) and [operating procedure](../relay/OPERATIONS.md#emergency-peer-isolation) describe limits and recovery.

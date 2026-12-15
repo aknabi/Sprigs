@@ -47,7 +47,7 @@ func nameFile(f string, v any) error {
 	}
 	return decodeNames(data, v)
 }
-func writeNames(f string, v any) error {
+func writePrivateJSON(f string, v any) error {
 	dir := filepath.Dir(f)
 	tmp, err := os.CreateTemp(dir, ".names-")
 	if err != nil {
@@ -329,7 +329,7 @@ func directoryCLI(args []string) error {
 			p.Handover = snap.digest()
 		}
 		chain = append(chain, mandate{p, map[string]string{}})
-		return writeNames(*file, chain)
+		return writePrivateJSON(*file, chain)
 	case "sign":
 		key, err := keyFile(*secret, false)
 		if err != nil {
@@ -354,7 +354,7 @@ func directoryCLI(args []string) error {
 					chain[i].Signatures = map[string]string{}
 				}
 				chain[i].Signatures[pub] = nameSign(key, "root", p)
-				return writeNames(*file, chain)
+				return writePrivateJSON(*file, chain)
 			}
 		}
 		return errors.New("key is not a custodian")

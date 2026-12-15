@@ -93,7 +93,7 @@ const date=ts=>new Date(ts*1000).toLocaleString(document.documentElement.lang,{d
 const short=id=>id.slice(0,8)+'…'+id.slice(-6)
 const badge=state=>text(labels[state],'tag dot '+state)
 const number=n=>n.toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})
-const bytes=n=>n>=1073741824?number(n/1073741824)+' GiB':n<1024?n+' B':n<1048576?number(n/1024)+' KiB':number(n/1048576)+' MiB'
+const bytes=n=>n>=2**40?number(n/2**40)+' TiB':n>=1073741824?number(n/1073741824)+' GiB':n<1024?n+' B':n<1048576?number(n/1024)+' KiB':number(n/1048576)+' MiB'
 const initials=name=>name.trim().split(/\s+/).slice(0,2).map(p=>Array.from(p)[0]).join('').toUpperCase()
 function control(n,label,glyph,hide=false){
   n.replaceChildren(...(glyph?[icon(glyph)]:[]),...(hide?[]:[text(label)]))
@@ -220,7 +220,9 @@ async function run(action='status',data={},success,auto=false){
     const result=await request('status',{},controller.signal)
     if(serial!==epoch)return
     if(!result.registry)throw Error('offline')
+    const warmingUp=!snapshot&&result.resources?.cpuScope&&result.resources.cpuPercent==null
     snapshot=result
+    if(warmingUp)setTimeout(()=>{if(serial===epoch)refreshUsage()},5200)
     updated=result.now
     status(true)
     panel.hidden=false;gate.hidden=true
@@ -312,6 +314,92 @@ function capacity(){
     s.mediaTransferLimit?meter(t('Media downloads · UTC month','Downloads · UTC-Monat'),s.mediaTransferred,s.mediaTransferLimit,bytes):null,
     small(t('Pending and suspended devices count toward the limit. Each connection uses two mailboxes.','Ausstehende und pausierte Geräte zählen mit. Jede Verbindung nutzt zwei Postfächer.')))
 }
+const usageTitle=t('Server usage','Serverauslastung')
+const usageDetails=t('Usage details','Nutzungsdetails')
+const scopeName={
+  host:t('Host','Host'),cgroup:t('Group limit','Gruppenlimit'),
+  process:t('Relay process','Relay-Prozess'),runtime:t('Go runtime','Go-Laufzeit')
+}
+const pct=n=>n>0&&n<.1?'<'+number(.1)+'%':number(n)+'%'
+const unavailable=t('Unavailable','Nicht verfügbar')
+const fraction=item=>item?.total?100*item.used/item.total:null
+const spaceText=item=>item?bytes(item.used)+(item.total?' / '+bytes(item.total):''):unavailable
+
+function usageNotes(r,m){
+  const notes=[]
+  if(r.sustainedCPU)notes.push(t('CPU has stayed at or above 85% for a minute. Check the workload before adding cores.',
+    'Die CPU ist seit einer Minute zu mindestens 85 % ausgelastet. Prüfe die Last, bevor du weitere Kerne hinzufügst.'))
+  if(fraction(r.memory)>=90)notes.push(t('Memory is at least 90% in use. Check other processes and the container limit.',
+    'Mindestens 90 % des Arbeitsspeichers sind belegt. Prüfe andere Prozesse und das Containerlimit.'))
+  if(fraction(r.disk)>=90)notes.push(t('The data volume is at least 90% full. Check free space and backups before accepting more files.',
+    'Das Datenvolume ist zu mindestens 90 % voll. Prüfe freien Speicher und Sicherungen vor weiteren Uploads.'))
+  if(m.goal&&m.responses+m.forwarded>=.9*m.goal)notes.push(t('Outbound data has reached 90% of the monthly target or more. Check your provider’s usage report. Delivery continues.',
+    'Mindestens 90 % des monatlichen Zielwerts sind erreicht. Prüfe den Bericht deines Anbieters. Die Zustellung läuft weiter.'))
+  if(m.saveFailed)notes.push(t('The transfer estimate may be incomplete. Check traffic.json and write access on the server.',
+    'Die Transferschätzung ist eventuell unvollständig. Prüfe traffic.json und die Schreibrechte auf dem Server.'))
+  return notes
+}
+
+function showUsage(r,m){
+  const scope=k=>scopeName[k]||unavailable
+  const outbound=m.responses+m.forwarded
+  const cpus=r.cores?number(r.cores)+(r.cores===1?' CPU':' CPUs')+' · ':''
+  const parts=[
+    info([[t('Measured','Messung'),date(r.at)],
+      ['CPU · '+scope(r.cpuScope),r.cpuPercent==null?unavailable:cpus+pct(r.cpuPercent)],
+      [t('Memory','Arbeitsspeicher')+' · '+scope(r.memory?.scope),spaceText(r.memory)],
+      [t('Free on data volume','Frei auf dem Datenvolume'),r.disk?bytes(r.disk.total-r.disk.used):unavailable]]),
+    small(t('CPU is averaged over five seconds. Linux shows host or group usage. Processes can share a group limit. Disk includes other files on the same volume.',
+      'Die CPU-Last wird über fünf Sekunden gemittelt. Linux zeigt die Host- oder Gruppenauslastung. Prozesse können sich ein Gruppenlimit teilen. Das Laufwerk umfasst auch andere Dateien.')),
+    el('h3','',t('Outbound data · UTC month','Ausgehende Daten · UTC-Monat')),
+    info([[t('Tracking since','Erfasst seit'),date(m.since)],
+      [t('Served by relay','Vom Relay gesendet'),bytes(m.responses)],
+      [t('Sent to other relays','An andere Relays'),bytes(m.forwarded)],
+      [t('Estimated total','Geschätzte Summe'),bytes(outbound)],
+      [t('Warning target','Zielwert'),m.goal?bytes(m.goal):t('Not set','Nicht festgelegt')]]),
+    small(t('The estimate covers response data and requests to other relays. Provider totals can include other traffic. The target only triggers a warning.',
+      'Erfasst werden Inhalte von Antworten und Anfragen an andere Relays. Dein Anbieter kann weitere Daten abrechnen. Der Zielwert löst nur eine Warnung aus.')),
+    owner()?buttons(btn(t('Edit monthly target','Monatsziel ändern'),()=>{
+      go('access')
+      $('transferGiB').focus()
+    },'outline')):null,
+    el('h3','',t('When to resize','Wann mehr Leistung nötig ist')),
+    para(t('Watch for repeated warnings during busy hours. Check backups and application limits first. If CPU or memory stays high, increase those resources while keeping the disk size fixed so you can scale down again.',
+      'Achte auf wiederholte Warnungen zu Stoßzeiten. Prüfe zuerst Sicherungen und Anwendungslimits. Bleibt die CPU- oder Speicherauslastung hoch, erhöhe diese Ressourcen bei gleicher Festplattengröße, um später wieder verkleinern zu können.'))
+  ]
+  modal(usageDetails,...parts)
+}
+
+function usagePanel(){
+  const r=snapshot.resources
+  if(!r||!snapshot.traffic)return null
+  const m={...snapshot.traffic,goal:(policy().transferGiB||0)*2**30}
+  const gauge=(label,percent,detail,fallback,hot)=>{
+    const card=div('readout',div('line',text(label),bold(percent==null?fallback:pct(percent))))
+    if(percent!=null){
+      const bar=el('progress')
+      bar.max=100;bar.value=Math.min(percent,100)
+      bar.setAttribute('aria-label',label)
+      bar.setAttribute('aria-valuetext',pct(percent))
+      card.append(bar)
+    }
+    card.append(small(detail))
+    if(hot)card.classList.add('pressure')
+    return card
+  }
+  const memory=r.memory, disk=r.disk, total=m.responses+m.forwarded
+  const since=new Date(m.since*1000).toLocaleDateString(document.documentElement.lang,{day:'numeric',month:'short',timeZone:'UTC'})
+  const month=new Date(snapshot.now*1000).toLocaleDateString(document.documentElement.lang,{month:'short',timeZone:'UTC'})
+  const values=div('usageGrid',
+    gauge('CPU',r.cpuPercent,(scopeName[r.cpuScope]||unavailable)+' · 5 s',r.cpuScope?t('Sampling…','Messung…'):unavailable,r.sustainedCPU),
+    gauge(t('Memory','RAM'),fraction(memory),memory?.total?spaceText(memory):scopeName[memory?.scope]||unavailable,spaceText(memory),fraction(memory)>=90),
+    gauge(t('Disk','Laufwerk'),fraction(disk),spaceText(disk),unavailable,fraction(disk)>=90),
+    gauge(t('Sent','Versand')+' · '+month,m.goal?100*total/m.goal:null,m.goal?bytes(total)+' / '+bytes(m.goal):t('Since ','Seit ')+since+' · UTC',bytes(total),m.goal&&total>=.9*m.goal))
+  const card=box(heading(usageTitle,btn(usageDetails,()=>showUsage(r,m),'text')),values,...usageNotes(r,m).map(warning))
+  card.classList.add('usagePanel')
+  return card
+}
+
 function overview(){
   const s=snapshot,all=devices(),body=$('body'),p=policy()
   const pending=all.filter(m=>m.state==='pending').sort((a,b)=>a.joined-b.joined)
@@ -346,6 +434,8 @@ function overview(){
   else card.append(div('empty',bold(t('No devices yet','Noch keine Geräte')),
     para(t('Choose who can join, then share your relay address and an invitation if needed.','Lege den Zugang fest und teile die Relay-Adresse und bei Bedarf einen Code.')),
     btn(pages.access,()=>go('access'),'text')))
+  const usage=usagePanel()
+  if(usage)body.append(usage)
   body.append(card,div('split',capacity(),box(heading(pages.activity,btn(words.view,()=>go('activity'),'text')), ...eventRows(4))))
 }
 function deviceRows(items){
@@ -550,6 +640,9 @@ function accessPage(){
     node.min=1;node.max=max;node.required=true
     limits.append(field(label,node))
   }
+  const targetLabel=t('Monthly outbound target (GiB)','Monatliches Sendeziel (GiB)')
+  const target=input('transferGiB',targetLabel,'number',p.transferGiB||0)
+  target.min=0;target.max=4194304;target.required=true
   const save=el('button','primary',words.save)
   const cancel=btn(t('Reset edits','Zurücksetzen'),()=>{dirty=false;render()},'outline')
   const conflict=()=>strict.checked&&enabled().some(k=>!verification(k))
@@ -578,7 +671,9 @@ function accessPage(){
     shortcuts,group,description,risk,
     hint(t('Configure SMTP or company sign-in on the server to make those methods available here.','Konfiguriere SMTP oder Firmenanmeldung auf dem Server, um sie hier zu aktivieren.'))),
     box(el('h2','',t('Capacity and retention','Kapazität und Speicherdauer')),limits,
-      small(t('Limits apply to new registrations and connections. Retention affects new envelopes and all stored attachments.','Limits gelten für neue Geräte und Verbindungen. Die Dauer betrifft neue Nachrichten und alle gespeicherten Anhänge.'))),
+      small(t('Limits apply to new registrations and connections. Retention affects new envelopes and all stored attachments.','Limits gelten für neue Geräte und Verbindungen. Die Dauer betrifft neue Nachrichten und alle gespeicherten Anhänge.')),
+      field(targetLabel,target,t('Warn at 90% of estimated data sent this UTC month. Zero turns off the warning. Delivery continues at any level.',
+        'Warnung ab 90 % des geschätzten Datenversands im UTC-Monat. Null deaktiviert die Warnung. Die Zustellung läuft weiter.'))),
     buttons(save,cancel))
   $('body').append(form)
   update()
@@ -588,7 +683,7 @@ function accessPage(){
     event.preventDefault()
     if(!dirty||conflict())return
     const next={name:name.value,methods:enabled(),review:review.checked,requireTicket:strict.checked}
-    for(const k of ['members','pairs','hours'])next[k]=Number($(k).value)
+    for(const k of ['members','pairs','hours','transferGiB'])next[k]=Number($(k).value)
     const apply=()=>run('policy',{policy:next,version:editingVersion},t('Changes saved.','Änderungen gespeichert.'))
     if(!risk.hidden)ask(t('Confirm access changes','Zugangsänderungen bestätigen'),warning(risk.textContent),words.save,apply)
     else apply()
@@ -708,6 +803,8 @@ function servicePage(){
   credits.target='_blank'
   credits.rel='noopener noreferrer'
   diagnostics.append(credits)
+  const usage=usagePanel()
+  if(usage)$('body').append(usage)
   if(s.peers?.length)$('body').append(federationPanel(s))
   $('body').append(div('split',diagnostics,capacity()),delivery,
     box(el('h2','',t('Backup and recovery','Sicherung und Wiederherstellung')),
@@ -754,6 +851,7 @@ document.addEventListener('visibilitychange',()=>{
 window.addEventListener('beforeunload',event=>{
   if(dirty){event.preventDefault();event.returnValue=true}
 })
-setInterval(()=>{
-  if(!document.hidden&&snapshot&&!flight&&!dialog.open&&!dirty&&section==='overview'&&!$('body').contains(document.activeElement))run('status',{},null,true)
-},30000)
+function refreshUsage(){
+  if(!document.hidden&&snapshot&&!flight&&!dialog.open&&!dirty&&['overview','service'].includes(section)&&!$('body').contains(document.activeElement)&&!$('body').querySelector('details[open]'))run('status',{},null,true)
+}
+setInterval(refreshUsage,30000)

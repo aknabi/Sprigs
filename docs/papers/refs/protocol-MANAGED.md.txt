@@ -15,6 +15,15 @@ Managed relays answer `GET /v3/capabilities` before enrollment with JSON and `Ca
 - `chat` is `same-relay` by default. A live shared directory with the signed opt-in reports `federated` for [private messaging between homes](FEDERATION.md). A stale report describes the lack of new pairings. Existing routes may continue under a valid delegation. Clients display peer addresses as text and never follow a discovered origin, forward a session or search another namespace. Discovery is a report from the selected relay. Contact authorization still requires the ordinary protocol.
 - A failed check is unknown. Previous managed builds may return 400 or 404 for this path. Preserve existing message delivery and explicit legacy push settings. A paused relay must receive no checks. Upgrade the relay first.
 
+## Operator usage statistics
+
+Authenticated `POST /v3/admin` with `action=status` includes the following optional fields. They are absent from public capabilities. No separate monitoring port or token is needed.
+
+- `resources` is the latest five-second sample. `at` is a Unix timestamp in seconds. `cpuPercent` is absent before a valid interval or after a counter reset. `cpuScope` is `host`, `cgroup` or `process` when available. `cores` is present for CPU quotas or process normalization. `sustainedCPU` indicates at least a minute of consecutive samples at 85% or more. Missing samples break the streak after 15 seconds.
+- `resources.memory` and `resources.disk` report `scope`, `used` and optional `total` in bytes. Memory scopes are `host`, `cgroup` or `runtime`. Disk uses `volume`. Omit missing readings and avoid percentages when the denominator is unknown.
+- `traffic` contains `since` in Unix seconds, `responses` and `forwarded` in bytes and `saveFailed`. Sum the byte fields for the UTC month estimate. Keep this estimate separate from the media and snapshot reservation counters. See [coverage and limitations](../relay/OPERATIONS.md#server-usage).
+- The owner may include integer `transferGiB` in a versioned policy update. The allowed range is 0 through 4,194,304 GiB. Omitting it retains the existing target. Setting it to zero disables the warning. At 90% the console displays a notice. No service is throttled by this value.
+
 ## Peer administration
 
 Authenticated `status` includes `peers`, `peerRevision`, `declined`, `snapshotUsed` and `snapshotLimit`. The latter two are measured in bytes when metering is enabled. Public discovery omits paused remote origins. The separate public listing never includes the local pause reason. Console rows contain the public node key, origin, writer flag, local state, outgoing queue count, recent capacity refusals since startup and an optional recovery time. Allowed means eligible by local controls. It does not assert liveness.
@@ -37,7 +46,7 @@ Use `POST /v3/admin` with a single operator bearer header and a JSON object with
 | Action | Contract |
 | --- | --- |
 | `status` | Returns the registry, available methods and provider restrictions, a policy version digest, session and queue counts, capacity, attachment totals and service flags. It omits raw invitations, access tokens, mailbox credentials and message bodies. |
-| `policy` | Send a complete `policy` with `name`, `methods`, `review`, `requireTicket`, `members`, `pairs` and `hours`. Include the last status `version` to detect competing changes. Empty methods close registration. The strict switch permits email and OIDC methods only. Individual OIDC provider restrictions still apply. |
+| `policy` | Send a complete `policy` with `name`, `methods`, `review`, `requireTicket`, `members`, `pairs`, `hours` and optional `transferGiB`. Include the last status `version` to detect competing changes. Empty methods close registration. The strict switch permits email and OIDC methods only. Individual OIDC provider restrictions still apply. |
 | `invite`, `cancel` | An optional `label`, verified `email` restriction, `version` and `hours` from 1 to 168 can be supplied when issuing. HTTP 201 returns `ticket` once, its digest `id` and Unix expiry `until`. Cancel using that digest. The label follows the admitted device. |
 | `approve`, `deny`, `suspend`, `resume`, `revoke`, `label` | Supply device `id` and, for labeling, `label`. Only pending requests accept approve or deny. Suspension is reversible. Denial and revocation are permanent for that key. Device sessions are removed on loss of access. |
 | `cleanup` | Run expiry and revoked mailbox collection immediately. Successful administrative mutations append to the bounded registry history. |
