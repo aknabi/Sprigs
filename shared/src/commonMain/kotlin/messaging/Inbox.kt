@@ -1,5 +1,7 @@
 package messaging
 
+import messaging.client.topicTitle
+
 data class Person(val id: String, val name: String)
 data class Entry(val id: String, val author: String, val body: String, val stamp: String, val recalled: Boolean, val localOrder: Int)
 data class Timeline(val id: String, val title: String, val entries: List<Entry>, val draft: String,
@@ -39,6 +41,10 @@ private sealed class Chat(val id: String) {
 
     fun branch(id: String) = if (id == main.id) main
         else requireNotNull(topics.find { it.id == id }) { "Unknown topic" }
+    fun visibleTo(actor: String, entry: Entry) =
+        entry.localOrder > joinedAfter(actor) &&
+            entry.id !in deleted[actor].orEmpty() && entry.id !in suppressed[actor].orEmpty()
+
     open fun joinedAfter(actor: String) = 0
 }
 
@@ -170,8 +176,7 @@ class Inbox(val profile: String, val people: List<Person>) {
     }
     fun startTopic(actor: String, chatId: String, title: String, text: String, stamp: String): String {
         val r = writable(actor,chatId)
-        val clean = title.trim()
-        require(clean.length in 1..64 && !clean.equals("Main", ignoreCase = true)) { "Choose another title" }
+        val clean = requireNotNull(topicTitle(title)) { "Choose another title" }
         val first = body(text)
         val t = Branch(id(),clean)
         t.entries.add(Entry(id(),actor,first,stamp,false,nextId))
@@ -196,7 +201,7 @@ class Inbox(val profile: String, val people: List<Person>) {
         val r = chat(actor,chatId)
         val t = visible(actor,chatId,branchId)
         val seen = r.seen.getOrPut(actor) { mutableSetOf() }
-        t.entries.filterNot { it.id in r.suppressed[actor].orEmpty() }.forEach { seen.add(it.id) }
+        t.entries.filter { r.visibleTo(actor, it) }.mapTo(seen) { it.id }
     }
     fun toggleMute(actor: String, chatId: String, branchId: String) {
         val muted = visible(actor,chatId,branchId).muted
@@ -211,7 +216,7 @@ class Inbox(val profile: String, val people: List<Person>) {
         val r = chat(actor,chatId)
         val t = visible(actor,chatId,branchId)
         val index = t.entries.indexOfFirst { it.id == entryId }
-        require(index >= 0 && t.entries[index].localOrder > r.joinedAfter(actor) && entryId !in r.suppressed[actor].orEmpty() && entryId !in r.deleted[actor].orEmpty())
+        require(index >= 0 && r.visibleTo(actor, t.entries[index]))
         val e = t.entries[index]
         if (action == "delete") {
             r.deleted.getOrPut(actor) { mutableSetOf() }.add(e.id)
@@ -237,9 +242,7 @@ class Inbox(val profile: String, val people: List<Person>) {
             is GroupChat -> r.title
         }
         val branches = r.branches.filterNot { actor in it.hidden }.map { t ->
-            val entries = t.entries.filterNot {
-                it.localOrder <= r.joinedAfter(actor) || it.id in r.deleted[actor].orEmpty() || it.id in r.suppressed[actor].orEmpty()
-            }
+            val entries = t.entries.filter { r.visibleTo(actor, it) }
             val unread = entries.filter {
                 !r.frozen && it.author != actor && !it.recalled && it.id !in r.seen[actor].orEmpty()
             }

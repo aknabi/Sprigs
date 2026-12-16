@@ -15,6 +15,10 @@ private struct ChatSettings: Codable {
   var removed = Set<String>()
   var aliases = [String: String]()
   var archived = [String: String]()
+
+  func isUnread(_ line: Line) -> Bool {
+    !line.outgoing && !line.body.isEmpty && !removed.contains(line.id) && !seen.contains(line.id)
+  }
 }
 
 private struct AccountIndex: Codable {
@@ -46,8 +50,8 @@ private struct AccountIndex: Codable {
   @Published var unavailable = false
   @Published var busy = false
   private var polling = false
-  @Published private var timers = [String: (until: Date, elapsed: ContinuousClock.Instant)]()
-  private(set) var cancellation: UInt64 = 0
+  @Published private var timers = AlertWindows()
+  var cancellation: UInt64 { timers.cancellation }
 
   func pushRegistered() async -> Bool {
     guard let access else { return false }
@@ -69,30 +73,20 @@ private struct AccountIndex: Codable {
     }
   }
   func until(_ id: String, _ topic: String) -> Date? {
-    guard let timer = timers[id + "/" + topic], timer.elapsed > .now, timer.until > Date() else {
-      return nil
-    }
-    return timer.until
+    timers.until(id, topic)
   }
   func temporary(_ id: String, _ topic: String, hours: Int) {
-    guard hours == 0 || ([1, 4, 12, 24].contains(hours) && muted(id, topic)) else { return }
-    let key = id + "/" + topic
-    if hours == 0 {
-      timers[key] = nil
-      cancellation &+= 1
-    } else {
-      timers[key] = (
-        Date().addingTimeInterval(Double(hours * 3600)), .now.advanced(by: .seconds(hours * 3600))
-      )
-    }
+    guard hours == 0 || muted(id, topic) else { return }
+    timers.change(id, topic, hours: hours)
   }
-  func stopTimers() {
-    timers.removeAll()
-    cancellation &+= 1
-  }
+  func stopTimers() { timers.stop() }
+
   var badge: Int {
     ids.filter { views[$0]?.ready == true }.reduce(0) { count, id in
-      count + unread(id).filter { !muted(id, $0.topic) }.count
+      let settings = preferences(id)
+      return count + (views[id]?.direct ?? []).lazy.filter {
+        settings.isUnread($0) && settings.muted?.contains($0.topic) != true
+      }.count
     }
   }
   enum Alert: Equatable {
@@ -103,13 +97,14 @@ private struct AccountIndex: Codable {
     guard !busy, !polling, !unavailable else { return nil }
     // Reload persisted rows before the first poll so a cold wake cannot alert on history.
     for (id, peer) in peers where views[id] == nil { views[id] = await peer.view() }
-    let old = Set(ids.flatMap { id in lines(id).map { id + "/" + $0.id } })
+    // IDs are scoped to a chat and survive moves between topics.
+    let old = views.mapValues { Set($0.direct.lazy.map(\.id)) }
     let generation = cancellation
     await poll(background: true)
     guard !Task.isCancelled else { return nil }
     var expiry: Date?
     for id in ids where views[id]?.ready == true {
-      for line in unread(id) where !old.contains(id + "/" + line.id) {
+      for line in unread(id) where old[id]?.contains(line.id) != true {
         if !muted(id, line.topic) { return .ordinary(badge) }
         if generation == cancellation, let end = until(id, line.topic) {
           expiry = min(expiry ?? end, end)
@@ -367,7 +362,7 @@ private struct AccountIndex: Codable {
   }
   func unread(_ id: String) -> [Line] {
     let settings = preferences(id)
-    return lines(id).filter { !$0.outgoing && !$0.body.isEmpty && !settings.seen.contains($0.id) }
+    return (views[id]?.direct ?? []).filter(settings.isUnread)
   }
   func read(_ id: String, _ topic: String, through: String) {
     let target = lines(id).filter { $0.topic == topic }

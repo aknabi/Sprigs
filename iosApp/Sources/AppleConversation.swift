@@ -1,0 +1,344 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+@MainActor struct AppleConversation: View {
+  @ObservedObject var model: ConnectedModel
+  let id: String
+  @Environment(\.scenePhase) private var phase
+  @State private var topic = "main"
+  @State private var adding = false
+  @State private var newTitle = ""
+  @State private var rename = false
+  @State private var localTitle = ""
+  @State private var remove = false
+  @State private var reply = ""
+  @State private var exported: AppleDocument?
+  @State private var exporting = false
+  @State private var filename = ""
+  private var view: PeerView { model.views[id] ?? PeerView() }
+  private var group: AppleGroup? { model.group(id) }
+  private var topics: [String: String] {
+    var list = ["main": String(localized: "Main")]
+    for line in view.direct where line.topic != "main" { list[line.topic] = line.title }
+    return list
+  }
+  private func title(_ key: String) -> String { model.label(id, key, topics[key] ?? "") }
+  private var availableTitle: Bool {
+    guard let label = ChatEvent.topicTitle(newTitle) else { return false }
+    return !topics.keys.contains { title($0).lowercased() == label.lowercased() }
+  }
+  private var lines: [Line] { model.lines(id).filter { $0.topic == topic } }
+  private func quoted(_ post: String) -> Line? {
+    post.isEmpty ? nil : lines.first { $0.id == post && !$0.body.isEmpty }
+  }
+  @ViewBuilder private var topicMenu: some View {
+    HStack {
+      Menu {
+        ForEach(topics.keys.sorted(), id: \.self) { k in
+          Button {
+            adding = false
+            reply = ""
+            topic = k
+          } label: {
+            Label(
+              title(k),
+              systemImage: model.archived(id, k)
+                ? "archivebox" : (topic == k ? "checkmark" : "bubble.left"))
+          }
+        }
+        Divider()
+        if model.muted(id, topic) {
+          Button("Unmute") {
+            model.toggleMute(id, topic)
+            AppleDelivery.shared.clearTemporary()
+          }
+          if let end = model.until(id, topic) {
+            Text(end, style: .time)
+            Button("Turn off temporary alerts") {
+              model.temporary(id, topic, hours: 0)
+              AppleDelivery.shared.clearTemporary()
+            }
+          } else {
+            Menu("Temporary alerts") {
+              Button("For 1 hour") { model.temporary(id, topic, hours: 1) }
+              Button("For 4 hours") { model.temporary(id, topic, hours: 4) }
+              Button("For 12 hours") { model.temporary(id, topic, hours: 12) }
+              Button("For 24 hours") { model.temporary(id, topic, hours: 24) }
+            }.disabled(!AppleDelivery.shared.enabled)
+          }
+        } else {
+          Button("Mute") { model.toggleMute(id, topic) }
+        }
+        if topic != "main" {
+          Divider()
+          Button("Rename for me") {
+            localTitle = title(topic)
+            rename = true
+          }
+          if model.draft(id, topic).isEmpty
+            && !model.unread(id).contains(where: { $0.topic == topic })
+          {
+            Button(model.archived(id, topic) ? "Restore topic" : "Archive topic") {
+              model.archive(id, topic)
+              if model.archived(id, topic) {
+                topic = "main"
+                reply = ""
+              }
+            }
+          }
+        }
+      } label: {
+        Label(title(topic), systemImage: "chevron.down")
+      }
+      Spacer()
+      if adding {
+        Button("Cancel") { adding = false }
+      } else {
+        Button("New topic") {
+          reply = ""
+          adding = true
+        }
+      }
+    }
+    if adding {
+      TextField("Topic name", text: $newTitle).textFieldStyle(.roundedBorder)
+      if !newTitle.isEmpty && !availableTitle {
+        Text("Choose a shorter, unused topic name (up to 64 characters).").font(.caption)
+      }
+    }
+  }
+
+  @ViewBuilder private func bubble(_ line: Line) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      if !line.writer.isEmpty && !line.outgoing { Text(line.writer).font(.caption.bold()) }
+      if !line.body.isEmpty, let quote = quoted(line.replyTo) {
+        Text(quote.body).font(.caption).lineLimit(2).foregroundStyle(.secondary)
+      }
+      if let file = line.file {
+        Button {
+          model.action {
+            exported = AppleDocument(bytes: try await model.download(file))
+            filename = String(line.body.prefix(96)).components(
+              separatedBy: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)
+            ).joined(separator: "_")
+            exporting = true
+          }
+        } label: {
+          Label(line.body, systemImage: "arrow.down.circle")
+        }
+      } else {
+        Text(line.body.isEmpty ? String(localized: "Message recalled") : line.body)
+      }
+    }.padding(12)
+      .background(
+        line.outgoing ? Color.orange.opacity(0.22) : Color.secondary.opacity(0.14),
+        in: RoundedRectangle(cornerRadius: 16)
+      )
+      .contextMenu {
+        if !line.body.isEmpty {
+          Button("Reply") {
+            adding = false
+            reply = line.id
+          }
+          if line.outgoing {
+            if topics.count > 1 {
+              Menu("Move") {
+                ForEach(topics.keys.sorted().filter { $0 != topic }, id: \.self) { key in
+                  Button(title(key)) {
+                    model.action {
+                      try await model.change(
+                        id, line, to: key, title: key == "main" ? "" : topics[key] ?? "")
+                    }
+                  }
+                }
+              }
+            }
+            Button("Recall for everyone", role: .destructive) {
+              model.action { try await model.change(id, line) }
+            }
+          }
+        }
+        Button("Delete for me", role: .destructive) { model.erase(id, line) }
+      }.frame(maxWidth: .infinity, alignment: line.outgoing ? .trailing : .leading).id(line.id)
+  }
+
+  private var history: some View {
+    ScrollViewReader { scroll in
+      ScrollView {
+        LazyVStack(spacing: 10) { ForEach(lines) { line in bubble(line) } }
+      }.onChange(of: lines.last?.id, initial: true) { _, _ in
+        if let last = lines.last { scroll.scrollTo(last.id, anchor: .bottom) }
+      }
+      .task(id: lines.last?.id) {
+        if phase == .active, let last = lines.last { model.read(id, topic, through: last.id) }
+      }
+      .onChange(of: phase) { _, value in
+        if value == .active, let last = lines.last { model.read(id, topic, through: last.id) }
+      }
+    }
+  }
+  @ViewBuilder private var composer: some View {
+    let draft = adding ? "new" : topic
+    if let source = quoted(reply), !adding {
+      HStack {
+        Text(source.body).font(.caption).lineLimit(2)
+        Spacer()
+        Button("Cancel") { reply = "" }
+      }
+    }
+    HStack {
+      if !adding {
+        AppleAttachment(
+          model: model, id: id, topic: topic, title: topic == "main" ? "" : topics[topic] ?? ""
+        ).id(topic)
+      }
+      TextField(
+        "Message",
+        text: Binding(get: { model.draft(id, draft) }, set: { model.edit(id, draft, $0) }),
+        axis: .vertical
+      )
+      .textFieldStyle(.roundedBorder).lineLimit(1...5)
+      Button("Send") {
+        let body = model.draft(id, draft)
+        let key = adding ? UUID().uuidString.lowercased() : topic
+        let original = adding ? newTitle : (topic == "main" ? "" : topics[topic] ?? "")
+        let reference = quoted(reply)?.id ?? ""
+        model.action {
+          try await model.send(id, key, original, body, reply: reference)
+          if model.draft(id, draft) == body { model.edit(id, draft, "") }
+          adding = false
+          newTitle = ""
+          topic = key
+          reply = ""
+        }
+      }.disabled(
+        model.busy || model.draft(id, draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+          || (adding && !availableTitle))
+    }
+  }
+
+  @ViewBuilder private func members(_ g: AppleGroup) -> some View {
+    Menu {
+      ForEach(g.members, id: \.id) { member in
+        if g.owner == nil && !g.closed {
+          Menu(member.name) {
+            Button("Remove", role: .destructive) {
+              model.action { try model.modify(id) { $0.expel(member.id, display: model.display) } }
+            }
+          }
+        } else {
+          Text(member.name)
+        }
+      }
+      if g.owner == nil && !g.closed {
+        Menu("Invite someone") {
+          ForEach(
+            model.contacts.filter { person in !g.members.contains(where: { $0.id == person }) },
+            id: \.self
+          ) { person in
+            Button(model.views[person]?.name ?? "") {
+              model.action {
+                try model.modify(id) {
+                  try $0.invite(person, name: model.views[person]?.name ?? "")
+                }
+              }
+            }
+          }
+        }
+      }
+    } label: {
+      Label("Members", systemImage: "person.2")
+    }
+  }
+  var body: some View {
+    VStack(spacing: 14) {
+      if view.ended {
+        Text("Connection ended")
+      } else if view.ready {
+        topicMenu
+        history
+        composer
+      } else if let group {
+        Text(group.name).font(.title2)
+        Text(group.members.first?.name ?? "")
+        Button("Join group") { model.action { try model.modify(id) { try $0.join() } } }
+          .buttonStyle(.borderedProminent)
+      } else if let code = view.fingerprint, view.name != nil {
+        Text("Compare all eight groups over a trusted channel. Stop if they differ.")
+        Text(code).font(.system(.title3, design: .monospaced))
+        if view.approved {
+          Text("Waiting for approval")
+        } else {
+          Button("Codes match · Accept") { model.action { try await model.approve(id) } }
+            .buttonStyle(.borderedProminent)
+        }
+      } else if let code = model.invitation(id) {
+        Text(code).font(.system(.title2, design: .monospaced)).textSelection(.enabled)
+        ShareLink(item: "sprigs://connect/" + code)
+      } else {
+        ProgressView()
+      }
+    }.padding().navigationTitle(view.name ?? String(localized: "Invitation"))
+      .onChange(of: view.ready, initial: true) { _, ready in
+        if ready {
+          if let k = model.draftTopic(id) {
+            if k == "new" { adding = true } else if topics[k] != nil { topic = k }
+          } else {
+            topic = model.unread(id).last?.topic ?? "main"
+          }
+        }
+      }
+      .toolbar {
+        if let group { members(group) }
+        if group?.closed != true {
+          Button {
+            remove = true
+          } label: {
+            Label("Remove", systemImage: "trash")
+          }
+        }
+      }
+      .confirmationDialog("Remove", isPresented: $remove) {
+        if let group {
+          Button(group.owner == nil ? "Close group" : "Leave group", role: .destructive) {
+            model.action {
+              try model.modify(id) { $0.close() }
+              model.selected = nil
+            }
+          }
+        } else {
+          if view.identity != nil {
+            Button("Block contact", role: .destructive) {
+              model.action { try model.remove(id, block: true) }
+            }
+          }
+          Button("Remove locally?", role: .destructive) { model.action { try model.remove(id) } }
+        }
+      }
+      .alert("Rename for me", isPresented: $rename) {
+        TextField("Topic name", text: $localTitle)
+        Button("Save") { model.rename(id, topic, localTitle) }.disabled(
+          !localTitle.isEmpty && ChatEvent.topicTitle(localTitle) == nil)
+        Button("Cancel", role: .cancel) {}
+      }
+      .fileExporter(
+        isPresented: $exporting, document: exported, contentType: .data, defaultFilename: filename
+      ) { result in
+        if case .failure = result { model.failed = true }
+        exported = nil
+      }
+  }
+}
+
+private struct AppleDocument: FileDocument {
+  static let readableContentTypes: [UTType] = [.data]
+  let bytes: Data
+  init(bytes: Data) { self.bytes = bytes }
+  init(configuration: ReadConfiguration) throws {
+    guard let data = configuration.file.regularFileContents else { throw DeviceError.invalid }
+    bytes = data
+  }
+  func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+    FileWrapper(regularFileWithContents: bytes)
+  }
+}

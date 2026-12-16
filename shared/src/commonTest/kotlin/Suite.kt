@@ -154,6 +154,13 @@ internal fun runScenarios() {
         rejects { demo.work.send("you",r,"main","private","") }
         check(demo.work.conversations("you").single().branches.none { it.title=="AI" })
     }
+    scenario("topic titles reserve both built-in names in every locale") {
+        val c = pair()
+        for (title in listOf("Main", " ALLGEMEIN ", " ", "👋".repeat(33))) {
+            rejects { startTopic("a", c, title, "sample", "") }
+        }
+        check(conversations("b").single().branches.size == 1)
+    }
     scenario("unread navigation uses visible incoming message order, including muted topics") {
         val c = pair()
         val a = startTopic("a",c,"First","original","23:59")

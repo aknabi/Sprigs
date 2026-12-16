@@ -206,25 +206,27 @@ function appendContact(c,query){
 }
 let lastCount,desktopAlert
 function updateBadge(){
-  const count=state.alerts?chat.alertCount(state):0
+  const count=state.alerts?chat.deliveryAlerts(state).count:0
   if(count===lastCount)return
   document.title=count?'('+count+') '+product:product
   if(count)navigator.setAppBadge?.(count).catch(()=>{})
   else navigator.clearAppBadge?.().catch(()=>{})
   if(!count)desktopAlert?.close()
-  if(count>lastCount&&document.hidden&&window.Notification?.permission==='granted'){
+  lastCount=count
+}
+function notifyInbox(){
+  if(document.hidden&&window.Notification?.permission==='granted'){
     try{
       desktopAlert=new Notification(product,{body:t('New messages','Neue Nachrichten'),tag:'inbox'})
       desktopAlert.onclick=()=>{window.focus();desktopAlert.close()}
     }catch{
       // Some mobile browsers only expose notifications through a worker.
       if(state.webPush)navigator.serviceWorker.getRegistration('./').then(reg=>{
-        if(reg&&document.hidden&&state.alerts&&chat.alertCount(state)>0)
+        if(reg&&document.hidden&&state.alerts&&chat.deliveryAlerts(state).count>0)
           return reg.showNotification(product,{body:t('New message','Neue Nachricht'),tag:'inbox'})
       }).catch(()=>{})
     }
   }
-  lastCount=count
 }
 function sidebar(){
   updateBadge()
@@ -343,7 +345,7 @@ function render(scroll=false){
   jumpState()
 }
 async function refresh(){
-  const before=timers.snapshot(state)
+  const before=state.alerts&&document.hidden?chat.messageIDs(state):null
   const {offline,changed}=await receiveMail(state,save)
   if(changed){
     if($('sheet').open&&current?.link&&!current.offer)close()
@@ -354,7 +356,11 @@ async function refresh(){
       $('message').value=''
     }
     render()
-    timers.notify(state,before)
+    if(before&&state.alerts&&document.hidden){
+      const alerts=chat.deliveryAlerts(state,before,timers.until)
+      if(alerts.ordinary)notifyInbox()
+      else if(alerts.temporary)timers.notify()
+    }
     if(current&&$('sheet').open&&$('sheet').dataset.topics===current.id)showTopics(current)
   }
   if(offline)notice(again)

@@ -214,11 +214,11 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
 private fun Person(vm: ClientModel, c: Chat) {
     val expand = c.id in vm.expanded || vm.inboxQuery.isNotBlank()
     val preferred = c.preferred()
+    val unread = c.unread
     val recent =
-        if (c.unread > 0 || preferred.draft.isNotBlank()) preferred
+        if (unread > 0 || preferred.draft.isNotBlank()) preferred
         else c.topics.filterNot { it.archived }.maxByOrNull { it.recent } ?: preferred
-    val message =
-        if (recent.unread > 0) recent.posts.last { it.unread } else recent.posts.lastOrNull()
+    val message = recent.latestUnread ?: recent.latestPost
     val prefix = if (recent.id == MAIN) "" else recent.title + " · "
     val preview =
         when {
@@ -272,13 +272,13 @@ private fun Person(vm: ClientModel, c: Chat) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color =
-                            if (c.unread > 0 || !c.joined || preferred.draft.isNotBlank())
+                            if (unread > 0 || !c.joined || preferred.draft.isNotBlank())
                                 MaterialTheme.colorScheme.primary
                             else LocalContentColor.current.copy(alpha = .67f),
                     )
                 }
             }
-            if (c.unread > 0) {
+            if (unread > 0) {
                 val description = stringResource(R.string.latest_unread)
                 IconButton(
                     { vm.open(c, c.preferred(true), true) },
@@ -286,7 +286,7 @@ private fun Person(vm: ClientModel, c: Chat) {
                 ) {
                     Surface(color = citrus, contentColor = ink, shape = CircleShape) {
                         Text(
-                            c.unread.toString(),
+                            unread.toString(),
                             Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                             fontWeight = FontWeight.Bold,
                         )

@@ -1,8 +1,5 @@
 package messaging.client
 
-fun topicTitle(raw: String): String? =
-    raw.trim().takeIf { it.length in 1..64 && it.lowercase() !in setOf("main", "allgemein") }
-
 internal fun valid(e: Event) =
     try {
         (e.file?.valid() != false) &&

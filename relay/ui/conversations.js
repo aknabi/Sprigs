@@ -48,10 +48,34 @@ export function clearTopic(state,c,k){
   reply(c,k,null)
   draft(c,k,name,'')
 }
-// Never include requests, delegated phone topics, ended peers or muted topics.
-export function alertCount(state){
-  return [...state.peers,...state.groups].filter(c=>!c.linked&&available(c))
-    .reduce((n,c)=>n+c.lines.filter(l=>l.unread&&!l.recalled&&!c.muted?.[l.topic]).length,0)
+// A move changes the topic, never the chat or message ID. Scope IDs separately
+// for people and groups, even if a refresh replaces the underlying objects.
+const chatKey=c=>(c.group?'group/':'peer/')+c.id
+export function messageIDs(state){
+  const before=new Map()
+  for(const c of [...state.peers,...state.groups]){
+    if(c.linked)continue
+    const ids=new Set()
+    for(const line of c.lines)ids.add(line.id)
+    before.set(chatKey(c),ids)
+  }
+  return before
+}
+export function deliveryAlerts(state,before,active){
+  let count=0,ordinary=false,temporary=false
+  for(const c of [...state.peers,...state.groups]){
+    if(c.linked||!available(c))continue
+    const known=before?.get(chatKey(c))
+    for(const line of c.lines){
+      if(!line.unread||line.mine||line.recalled)continue
+      const muted=c.muted?.[line.topic]
+      if(!muted)count++
+      if(!before||known?.has(line.id))continue
+      if(!muted)ordinary=true
+      else if(active?.(c,line.topic))temporary=true
+    }
+  }
+  return {count,ordinary,temporary}
 }
 export function preferred(c,unreadOnly=false){
   const draft=!unreadOnly&&c.drafts.findLast(d=>d.body.trim())

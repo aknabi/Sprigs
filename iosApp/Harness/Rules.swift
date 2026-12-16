@@ -2,6 +2,7 @@ import Foundation
 
 func checkRules(_ path: String) throws {
   try checkGroups()
+  try checkAlertWindows()
   struct Example: Decodable { let input, expected: String }
   let examples = try JSONDecoder().decode(
     [Example].self, from: Data(contentsOf: URL(fileURLWithPath: path)))
@@ -75,3 +76,21 @@ func checkGroups() throws {
   protocol ObservableObject: AnyObject {}
   @propertyWrapper struct Published<Value> { var wrappedValue: Value }
 #endif
+
+private func checkAlertWindows() throws {
+  let wall = Date(timeIntervalSince1970: 10000)
+  let clock = ContinuousClock.now
+  var timers = AlertWindows()
+  timers.change("pat", "jobs", hours: 1, now: wall, elapsed: clock)
+  func active(_ offset: Double, _ elapsed: Int) -> Bool {
+    timers.until(
+      "pat", "jobs", now: wall.addingTimeInterval(offset),
+      elapsed: clock.advanced(by: .seconds(elapsed))) != nil
+  }
+  guard active(3599, 3599), !active(3600, 0), !active(0, 3600), !active(-1, 10),
+    timers.until("alex", "jobs", now: wall, elapsed: clock) == nil
+  else { throw DeviceError.invalid }
+  let generation = timers.cancellation
+  timers.stop()
+  guard timers.cancellation != generation, !active(1, 1) else { throw DeviceError.invalid }
+}

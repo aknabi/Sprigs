@@ -125,13 +125,27 @@ function nameHTML(){
  const name=avatar(chat.name,chat.owner)+'<span class="clip">'+esc(chat.name)+'</span>'+(chat.draftBranch?draftMark():'');
  return button('chat',name,chat.id,'open-chat',nameLabel(chat))+unreadShortcut(chat);
 }
+function messageBubble(entry){
+ const mine=entry.from===actor;
+ const author=chat.owner&&!mine?'<strong>'+esc(person(entry.from))+'</strong>':'';
+ const body=entry.recalled?'<i>'+t('recalled')+'</i>':esc(entry.body);
+ return button('entry',author+body+'<time>'+esc(entry.stamp)+'</time>',entry.id,mine?'bubble mine':'bubble');
+}
+function composerHTML(){
+ if(chat.frozen)return t('frozen');
+ return `<form class="row compose" id="compose">
+ <textarea id="text" rows="1" autocomplete="off" placeholder="${t('message')} · ${esc(title(branch))}" aria-label="${t('label')}"></textarea>
+ <button type="submit" class="round filled" aria-label="${t('send')}">${icon('send')}</button></form>`;
+}
 function threadHTML(){
+ const muteLabel=(branch.muted?'unmute':'mute')+(branchId==='main'?'Main':'');
+ const messages=branch.entries.map(messageBubble).join('')||'<p class="empty">'+t('empty')+'</p>';
  return `<div class="head">${button('back',icon('menu'),'','round back',t('back'))}
  <div class="flex identity"><h2>${nameHTML()}</h2><p class="subject clip">${esc(title(branch))}</p></div>
- ${button('mute',icon(branch.muted?'muted':'bell'),'',branch.muted?'round on':'round',t((branch.muted?'unmute':'mute')+(branchId==='main'?'Main':'')))}
+ ${button('mute',icon(branch.muted?'muted':'bell'),'',branch.muted?'round on':'round',t(muteLabel))}
  ${button('options',icon('more'),'','round',t('more'))}</div>
- <div class="thread"><div class="conversation"><span class="date">${t('today')}</span>${branch.entries.map(e=>button('entry',(chat.owner && e.from!==actor?'<strong>'+esc(person(e.from))+'</strong>':'')+(e.recalled?'<i>'+t('recalled')+'</i>':esc(e.body))+'<time>'+esc(e.stamp)+'</time>',e.id,'bubble '+(actor===e.from?'mine':''))).join('')||'<p class="empty">'+t('empty')+'</p>'}</div></div>
- <div class="composer">${chat.frozen?t('frozen'):`<form class="row compose" id="compose"><textarea id="text" rows="1" autocomplete="off" placeholder="${t('message')} · ${esc(title(branch))}" aria-label="${t('label')}"></textarea><button type="submit" class="round filled" aria-label="${t('send')}">${icon('send')}</button></form>`}</div>`;
+ <div class="thread"><div class="conversation"><span class="date">${t('today')}</span>${messages}</div></div>
+ <div class="composer">${composerHTML()}</div>`;
 }
 function show(heading,body){
  dialog.innerHTML=`<div class="row"><h2 class="flex">${esc(heading)}</h2>${button('dismiss',icon('close'),'','round',t('close'))}</div>${body}`;
@@ -180,6 +194,33 @@ function openChat(id,unreadOnly){
   }
  }
 }
+function chatOptions(){
+ const members=chat.members.map(p=>esc(person(p))+(chat.owner===p?' ('+t('owner')+')':''));
+ const options=[button('settings',icon('switch')+t('options'))];
+ if(!chat.frozen)options.push(button('create',icon('plus')+t('newTopic')));
+ options.push(button('requests',icon('people')+t('people')),
+   '<p class="heading">'+t('participants')+'</p>',members.join(', '));
+ if(chat.owner)options.push('<p class="desc">'+t('groupOnly')+'</p>');
+ if(!chat.frozen&&chat.owner===actor)options.push(button('choose',icon('plus')+t('invite')));
+ if(!chat.frozen&&!chat.owner)options.push(button('askblock',t('block'),'','option warn'));
+ show(chat.name,options.join(''));
+}
+function entryOptions(id){
+ const entry=branch.entries.find(e=>e.id===id);
+ if(!entry)return;
+ selectedEntry=id;
+ const editable=entry.from===actor&&!chat.frozen&&!entry.recalled;
+ const options=['<p class="desc">'+esc(brief(entry).slice(0,120))+'</p>'];
+ if(editable)options.push(button('recall',t('recall')));
+ options.push(button('delete',t('delete'),'','option warn'));
+ if(editable&&chat.branches.length>1){
+   options.push('<p class="heading">'+t('move')+'</p>');
+   for(const topic of chat.branches){
+     if(topic.id!==branchId)options.push(button('move',esc(title(topic)),topic.id));
+   }
+ }
+ show(t('actions'),options.join(''));
+}
 function dispatch(a,v,sourceChat){
  dialog.close();
  switch(a){
@@ -213,16 +254,11 @@ function dispatch(a,v,sourceChat){
    if(!target||target.frozen)return;
    return show(t('newTopic'),`<form id="create" data-chat="${esc(target.id)}"><p class="desc">${esc(t(target.owner?'topicGroup':'topicDirect').replace('{name}',()=>target.name))}</p><label>${t('title')}<input name="name" required maxlength="64" autocomplete="off"></label><label>${t('first')}<textarea name="body" required></textarea></label><p class="warn"></p><button class="primary">${t('send')}</button></form>`);
   }
-  case 'options':return show(chat.name,button('settings',icon('switch')+t('options'))+(chat.frozen?'':button('create',icon('plus')+t('newTopic')))+button('requests',icon('people')+t('people'))+ '<p class="heading">'+t('participants')+'</p>'+chat.members.map(p=>esc(person(p))+(chat.owner===p?' ('+t('owner')+')':'')).join(', ')+(chat.owner?'<p class="desc">'+t('groupOnly')+'</p>':'')+(chat.owner===actor&&!chat.frozen?button('choose',icon('plus')+t('invite')):'')+(!chat.frozen&&!chat.owner?button('askblock',t('block'),'','option warn'):''));
+  case 'options':return chatOptions();
   case 'askblock':return show(t('block'),'<p>'+t('blocked')+'</p>'+button('block',t('confirm'),chat.members.find(p=>p!==actor),'primary'));
   case 'block':act(a,v);break;
   case 'mute':act('mute');return render(false);
-  case 'entry':{
-   selectedEntry=v;
-   const e=branch.entries.find(x=>x.id===v);
-   const mine=e.from===actor&&!chat.frozen&&!e.recalled;
-   return show(t('actions'),'<p class="desc">'+esc(brief(e).slice(0,120))+'</p>'+(mine?button('recall',t('recall')):'')+button('delete',t('delete'),'','option warn')+(mine&&chat.branches.length>1?'<p class="heading">'+t('move')+'</p>'+chat.branches.filter(x=>x.id!==branchId).map(x=>button('move',esc(title(x)),x.id)).join(''):''));
-  }
+  case 'entry':return entryOptions(v);
   case 'delete':case 'recall':return show(t(a),button('commit',t('confirm'),a,'primary')+' '+button('dismiss',t('cancel'),'','secondary'));
   case 'commit':act(v,selectedEntry);break;
   case 'move':act('move',selectedEntry,v);selectChat(chatId,v);break;

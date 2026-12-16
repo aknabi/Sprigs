@@ -62,6 +62,15 @@ private struct TestStore: ProfileStorage {
     return await hans.checkAlerts()
   }
   guard try await deliver("First") == (.ordinary(1)) else { throw DeviceError.invalid }
+  guard let firstPost = pat.lines(hansID).last else { throw DeviceError.invalid }
+  let jobs = UUID().uuidString.lowercased()
+  try await pat.change(hansID, firstPost, to: jobs, title: "Jobs")
+  await pat.poll()
+  guard await hans.checkAlerts() == nil, hans.unread(patID).first?.topic == jobs else {
+    throw DeviceError.invalid
+  }
+  try await pat.change(hansID, firstPost)
+  guard try await deliver("Replaced") == .ordinary(1) else { throw DeviceError.invalid }
   hans.toggleMute(patID, "main")
   guard try await deliver("Quiet") == nil, hans.badge == 0 else { throw DeviceError.invalid }
   hans.temporary(patID, "main", hours: 1)

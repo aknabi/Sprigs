@@ -188,3 +188,31 @@ internal class Relay(val origin: String, val keys: SigningKey = SigningKey.gener
         return session!!
     }
 }
+
+internal fun Relay.push(profile: Account, provider: String?, target: String) {
+    val credential = token(profile)
+    val conn =
+        URL(relayOrigin(origin) + "/v3/push").openConnection(Proxy.NO_PROXY) as HttpURLConnection
+    try {
+        conn.instanceFollowRedirects = false
+        conn.useCaches = false
+        conn.connectTimeout = 3500
+        conn.readTimeout = 5000
+        conn.requestMethod = if (provider == null) "DELETE" else "POST"
+        conn.setRequestProperty("X-Device", credential)
+        if (provider != null) {
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use {
+                it.write(
+                    json
+                        .toJson(mapOf("provider" to provider, "token" to target))
+                        .encodeToByteArray()
+                )
+            }
+        }
+        check(conn.responseCode == 204 || provider == null && conn.responseCode == 404)
+    } finally {
+        conn.disconnect()
+    }
+}

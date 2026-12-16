@@ -10,6 +10,39 @@ class MessageRulesTest {
             json.fromJson(it, com.google.gson.JsonArray::class.java)
         }
 
+    private fun inbox(vararg chats: Chat) =
+        InboxView("Pat", chats.toList(), emptyList(), false, false, Access.NORMAL, false, 1)
+
+    @Test
+    fun foregroundAlertsCompareMessagesAcrossAllTopicsOfOneChat() {
+        fun chat(topic: String, message: String) = Chat("hans").apply {
+            if (topic != MAIN) topics.add(Topic(topic))
+            this.topic(topic).posts.add(Post(message, unread = true))
+        }
+        val before = inbox(chat(MAIN, "old"))
+        val moved = chat("jobs", "old")
+        assertNull(inbox(moved).newAlertSince(before, "", ""))
+        val replacement = chat(MAIN, "new")
+        assertEquals("hans" to MAIN, inbox(replacement).newAlertSince(before, "", ""))
+        assertNull(inbox(replacement).newAlertSince(before, "hans", MAIN))
+        assertNull(inbox(replacement.apply { deliveryPaused = true }).newAlertSince(before, "", ""))
+        val other = Chat("alex").apply { topic(MAIN).posts.add(Post("old", unread = true)) }
+        assertEquals("alex" to MAIN, inbox(other).newAlertSince(before, "", ""))
+    }
+
+    @Test
+    fun newestUnreadIsIndependentOfWhereAnOlderPostWasMoved() {
+        val chat = Chat("hans")
+        val main = chat.topic(MAIN)
+        main.posts.add(Post("latest", time = 30, unread = true))
+        main.posts.add(Post("moved", time = 10, unread = true))
+        val jobs = Topic("jobs")
+        jobs.posts.add(Post("other", time = 20, unread = true))
+        chat.topics.add(jobs)
+        assertSame(main, chat.preferred())
+        assertEquals(30L, chat.newest)
+    }
+
     @Test
     fun topicTitlesFollowSharedContract() {
         for (row in examples("titles")) {

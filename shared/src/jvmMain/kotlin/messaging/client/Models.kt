@@ -175,8 +175,15 @@ class Topic(val id: String = MAIN, var title: String = "") {
     val unread
         get() = posts.count { it.unread }
 
+    // A move can append an older post. For equal timestamps prefer the last arrival.
+    val latestUnread: Post?
+        get() = posts.asReversed().asSequence().filter { it.unread }.maxByOrNull { it.time }
+
+    val latestPost: Post?
+        get() = posts.asReversed().maxByOrNull { it.time }
+
     val recent
-        get() = maxOf(edited, posts.lastOrNull()?.time ?: 0L)
+        get() = maxOf(edited, latestPost?.time ?: 0L)
 }
 
 class Member(val id: String = "", val name: String = "", var active: Boolean = false)
@@ -220,8 +227,8 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
                 ?.let {
                     return it
                 }
-        return topics.filter { it.unread > 0 }.maxByOrNull { t -> t.posts.last { it.unread }.time }
-            ?: topics.first()
+        return topics.mapNotNull { t -> t.latestUnread?.let { t to it.time } }
+            .maxByOrNull { it.second }?.first ?: topics.first()
     }
 }
 
@@ -251,31 +258,6 @@ class InboxView(
     val identity: String = "",
     val firstContacts: Int = 0,
 )
-
-/** Resolve an in-app alert using only public projections. Never signal a hidden or muted topic. */
-fun InboxView.newAlertSince(before: InboxView, chat: String, topic: String): Pair<String, String>? {
-    if (access != Access.NORMAL || before.access != Access.NORMAL) return null
-    return chats
-        .asSequence()
-        .flatMap { c ->
-            c.topics
-                .asSequence()
-                .filter { t ->
-                    !t.muted &&
-                        t.unread > 0 &&
-                        (c.id != chat || t.id != topic) &&
-                        t.unread >
-                            (before.chats
-                                .find { it.id == c.id }
-                                ?.topics
-                                ?.find { it.id == t.id }
-                                ?.unread ?: 0)
-                }
-                .map { t -> Triple(c.id, t.id, t.posts.last { it.unread }.time) }
-        }
-        .maxByOrNull { it.third }
-        ?.let { it.first to it.second }
-}
 
 internal data class Event(
     val type: String = "",

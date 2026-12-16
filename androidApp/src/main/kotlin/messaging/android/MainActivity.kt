@@ -396,7 +396,7 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
         branch = topic.id
         scrollRequest++
         draft = topic.draft
-        reveal = if (unread || draft.isBlank()) topic.posts.lastOrNull { it.unread }?.id else null
+        reveal = if (unread || draft.isBlank()) topic.latestUnread?.id else null
         query = ""
         inboxQuery = ""
         searching = false

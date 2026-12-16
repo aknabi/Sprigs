@@ -1,5 +1,4 @@
 import {pushKey,pushTarget,check} from './wire.js'
-import {available} from './conversations.js'
 
 async function registration(){
   await navigator.serviceWorker.register('./wake-worker.js',{type:'module',scope:'./'})
@@ -54,15 +53,7 @@ export function temporary(product,t){
     if(left<=0||Date.now()<g.start){stop(c,k);return 0}
     return Date.now()+left
   }
-  function snapshot(state){
-    const ids=new Set()
-    if(grants.size)for(const c of [...state.peers,...state.groups]){
-      if(!available(c)||c.linked)continue
-      for(const l of c.lines)if(l.unread&&!l.recalled&&c.muted?.[l.topic]&&until(c,l.topic))ids.add(key(c,l.topic)+'/'+l.id)
-    }
-    return ids
-  }
-  return {until,stop,snapshot,
+  return {until,stop,
     start(c,k,hours){
       check([1,4,12,24].includes(hours)&&c.muted?.[k]&&!c.linked)
       const ms=hours*3600000
@@ -70,9 +61,8 @@ export function temporary(product,t){
       grants.set(key(c,k),value)
       setTimeout(()=>{if(grants.get(key(c,k))===value)stop(c,k)},ms)
     },
-    notify(state,before){
-      if(!state.alerts||!document.hidden||window.Notification?.permission!=='granted')return
-      if(![...snapshot(state)].some(id=>!before.has(id)))return
+    notify(){
+      if(!document.hidden||window.Notification?.permission!=='granted')return
       try{
         shown=new Notification(product,{body:t('New message','Neue Nachricht'),tag:'temporary'})
         shown.onclick=()=>{window.focus();shown?.close()}

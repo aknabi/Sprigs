@@ -8,11 +8,12 @@ export async function receiveMail(state,save){
     const previous=Object.keys(p.accepted).length
     try{
       await net.sync(state,p,save,(src,e)=>chat.receive(state,src,e))
-      if(previous!==Object.keys(p.accepted).length){
-        if(p.ended)chat.detach(state,p)
-        changed=true
-      }
     }catch{offline=true}
+    // The local checkpoint can succeed even when its acknowledgement is interrupted.
+    if(previous!==Object.keys(p.accepted).length){
+      if(p.ended)chat.detach(state,p)
+      changed=true
+    }
   }
   if(changed)await save()
   return {changed,offline}

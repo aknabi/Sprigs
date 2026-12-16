@@ -1,9 +1,5 @@
 package messaging.client
 
-import java.net.HttpURLConnection
-import java.net.Proxy
-import java.net.URL
-
 // This is an installation setting. Neither Account nor its backups contain a window.
 // Android supplies a boot counter, elapsedRealtime and a separate Keystore vault.
 class AlertWindows(
@@ -101,30 +97,57 @@ class DeliveryDecision(val ordinaryCount: Int, private val temporary: () -> Long
     fun temporaryMillis() = temporary()
 }
 
-internal fun Relay.push(profile: Account, provider: String?, target: String) {
-    val credential = token(profile)
-    val conn =
-        URL(relayOrigin(origin) + "/v3/push").openConnection(Proxy.NO_PROXY) as HttpURLConnection
-    try {
-        conn.instanceFollowRedirects = false
-        conn.useCaches = false
-        conn.connectTimeout = 3500
-        conn.readTimeout = 5000
-        conn.requestMethod = if (provider == null) "DELETE" else "POST"
-        conn.setRequestProperty("X-Device", credential)
-        if (provider != null) {
-            conn.doOutput = true
-            conn.setRequestProperty("Content-Type", "application/json")
-            conn.outputStream.use {
-                it.write(
-                    json
-                        .toJson(mapOf("provider" to provider, "token" to target))
-                        .encodeToByteArray()
-                )
+// A topic is a mutable location. Compare IDs across the entire chat so moving a post
+// never creates an arrival, even when a recall changes the unread total in the same poll.
+internal class Arrivals(previous: List<Chat>) {
+    private val known = previous.associate { c ->
+        val ids = mutableSetOf<String>()
+        for (topic in c.topics) topic.posts.mapTo(ids) { it.id }
+        c.id to ids
+    }
+
+    private fun fresh(chat: Chat, post: Post) =
+        post.unread && !post.mine && !post.recalled && known[chat.id]?.contains(post.id) != true
+
+    fun newest(chats: List<Chat>, openChat: String, openTopic: String): Pair<String, String>? {
+        var newest: Post? = null
+        var destination: Pair<String, String>? = null
+        for (c in chats) {
+            if (c.hidden || c.closed || !c.joined || c.deliveryPaused || c.replacing) continue
+            for (t in c.topics) {
+                if (t.hidden || t.muted || (c.id == openChat && t.id == openTopic)) continue
+                for (post in t.posts) {
+                    if (fresh(c, post) && (newest == null || post.time > newest.time)) {
+                        newest = post
+                        destination = c.id to t.id
+                    }
+                }
             }
         }
-        check(conn.responseCode == 204 || provider == null && conn.responseCode == 404)
-    } finally {
-        conn.disconnect()
+        return destination
     }
+
+    fun delivery(chats: List<Chat>, alerts: AlertWindows, epoch: Long): DeliveryDecision {
+        var count = 0
+        var ordinary = false
+        val temporary = mutableListOf<Pair<Chat, Topic>>()
+        for (c in chats) {
+            for (t in c.topics) {
+                val regular = !c.hidden && !t.hidden && !t.muted
+                if (regular) count += t.unread
+                if (t.posts.none { fresh(c, it) }) continue
+                if (regular) ordinary = true else if (alerts.active(c, t) > 0) temporary.add(c to t)
+            }
+        }
+        // Check expiry and emergency cancellation again at the point of display.
+        return DeliveryDecision(if (ordinary) count else 0) {
+            if (epoch != alerts.generation()) 0L
+            else temporary.map { (c, t) -> alerts.active(c, t) }.filter { it > 0 }.minOrNull() ?: 0L
+        }
+    }
+}
+
+fun InboxView.newAlertSince(before: InboxView, chat: String, topic: String): Pair<String, String>? {
+    if (access != Access.NORMAL || before.access != Access.NORMAL) return null
+    return Arrivals(before.chats).newest(chats, chat, topic)
 }

@@ -1130,40 +1130,13 @@ class Messenger(
         revision++
     }
 
-    // Notifications never require opening hidden bodies. Compare identifiers across the
-    // whole chat so edits, moves, recalls and replays cannot masquerade as new posts.
     fun syncForAlerts(): DeliveryDecision {
         requireNormal()
-        val previous =
-            db.chats.associate { c ->
-                c.id to c.topics.flatMap { t -> t.posts.map { it.id } }.toSet()
-            }
+        val arrivals = Arrivals(db.chats)
         val epoch = alerts.generation()
         sync()
-        var count = 0
-        var ordinary = false
-        val temporary = mutableListOf<Pair<Chat, Topic>>()
-        for (c in db.chats) {
-            if (!allowed(c) || route(c.origin).paused) continue
-            for (t in c.topics) {
-                val regular = !c.hidden && !t.hidden && !t.muted
-                if (regular) count += t.unread
-                if (
-                    t.posts.none {
-                        !it.mine &&
-                            it.unread &&
-                            !it.recalled &&
-                            previous[c.id]?.contains(it.id) != true
-                    }
-                )
-                    continue
-                if (regular) ordinary = true else if (alerts.active(c, t) > 0) temporary.add(c to t)
-            }
-        }
-        return DeliveryDecision(if (ordinary) count else 0) {
-            if (epoch != alerts.generation()) 0L
-            else temporary.map { (c, t) -> alerts.active(c, t) }.filter { it > 0 }.minOrNull() ?: 0L
-        }
+        val eligible = db.chats.filter { allowed(it) && !route(it.origin).paused }
+        return arrivals.delivery(eligible, alerts, epoch)
     }
 
     private fun pushRoutes() = db.relays.filter { !it.paused && it.status == "active" }

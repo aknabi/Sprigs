@@ -97,3 +97,37 @@ test('old joins, invites and closures do not change a newer membership',()=>{
   chat.receive(hans,o2,invite)
   assert(chat.available(hans.groups[0]))
 })
+
+test('moves, recalls and new arrivals are independent of badge changes',()=>{
+  const existing={id:'a',topic:'main',unread:true}
+  const group={group:true,id:'group',joined:true,lines:[existing],muted:{jobs:true}}
+  const state={peers:[],groups:[group]}
+  const before=chat.messageIDs(state)
+  existing.topic='jobs'
+  assert.deepEqual(chat.deliveryAlerts(structuredClone(state),before,()=>true),{count:0,ordinary:false,temporary:false})
+  const quiet=chat.messageIDs(state)
+  existing.topic='main'
+  assert.deepEqual(chat.deliveryAlerts(state,quiet),{count:1,ordinary:false,temporary:false})
+  existing.recalled=true
+  group.lines.push({id:'b',topic:'main',unread:true})
+  assert.deepEqual(chat.deliveryAlerts(state,before),{count:1,ordinary:true,temporary:false})
+  group.lines[1].topic='jobs'
+  assert.deepEqual(chat.deliveryAlerts(state,before,()=>true),{count:0,ordinary:false,temporary:true})
+  assert.deepEqual(chat.deliveryAlerts(state,before),{count:0,ordinary:false,temporary:false})
+})
+
+test('the same ID in a different chat is new, linked and inactive chats stay silent',()=>{
+  const line={id:'a',topic:'main',unread:true}
+  const group={group:true,id:'one',joined:true,lines:[line]}
+  const state={peers:[],groups:[group]}
+  const before=chat.messageIDs(state)
+  const peer={...group,group:false,identity:'fixture',approved:true,confirmed:true}
+  assert.deepEqual(chat.deliveryAlerts({peers:[peer],groups:[]},before),{count:1,ordinary:true,temporary:false})
+  const other={...group,id:'two'}
+  state.groups.push(other)
+  assert.deepEqual(chat.deliveryAlerts(state,before),{count:2,ordinary:true,temporary:false})
+  for(const flags of [{linked:true},{ended:true},{joined:false}]){
+    state.groups[1]={...other,...flags}
+    assert.deepEqual(chat.deliveryAlerts(state,before),{count:1,ordinary:false,temporary:false})
+  }
+})

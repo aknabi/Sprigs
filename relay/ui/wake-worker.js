@@ -1,7 +1,7 @@
 import {product} from './brand.js'
 import {storage,pushTarget} from './wire.js'
 import {receiveMail} from './mail.js'
-import {alertCount} from './conversations.js'
+import {messageIDs,deliveryAlerts} from './conversations.js'
 
 async function wake(){
   // No fetch interception or caching. The open inbox owns its writer lock.
@@ -14,13 +14,12 @@ async function wake(){
     const vault=await storage()
     const state=vault.value
     if(!state?.registered||!state.alerts||!state.webPush)return
-    const before=alertCount(state)
+    const before=messageIDs(state)
     await receiveMail(state,()=>vault.save(state))
-    const after=alertCount(state)
-    if(after===before)return
-    if(after)await navigator.setAppBadge?.(after).catch(()=>{})
+    const {count,ordinary}=deliveryAlerts(state,before)
+    if(count)await navigator.setAppBadge?.(count).catch(()=>{})
     else await navigator.clearAppBadge?.().catch(()=>{})
-    if(after>before){
+    if(ordinary){
       await self.registration.showNotification(product,{
         body:navigator.language.startsWith('de')?'Neue Nachricht':'New message',
         tag:'inbox',icon:'mark.svg'

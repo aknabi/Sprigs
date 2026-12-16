@@ -26,22 +26,22 @@ internal object Delivery {
         val context = source.applicationContext
         return managers.getOrPut(work) {
             Messenger(
-                DeviceVault(context.applicationContext, work),
+                DeviceVault(context, work),
                 defaultRelay = BuildConfig.DEFAULT_RELAY,
                 alerts =
                     AlertWindows(
-                        DeviceVault(context.applicationContext, work, "windows."),
-                        epoch = { prefs(context.applicationContext).getLong("alertEpoch", 0) },
+                        DeviceVault(context, work, "windows."),
+                        epoch = { prefs(context).getLong("alertEpoch", 0) },
                         elapsed = android.os.SystemClock::elapsedRealtime,
                         boot = {
                             android.provider.Settings.Global.getInt(
-                                context.applicationContext.contentResolver,
+                                context.contentResolver,
                                 android.provider.Settings.Global.BOOT_COUNT,
                                 -1,
                             )
                         },
-                        clearPosted = { clearTemporary(context.applicationContext) },
-                        cancelEverywhere = { endAll(context.applicationContext) },
+                        clearPosted = { clearTemporary(context) },
+                        cancelEverywhere = { endAll(context) },
                     ),
             )
         }
@@ -106,13 +106,12 @@ internal object Delivery {
         if (decision.ordinaryCount > 0) {
             mgr.notify(300, build("incoming").setNumber(decision.ordinaryCount).build())
         }
-        if (decision.temporaryMillis() > 0) {
-            val remaining = decision.temporaryMillis()
-            if (remaining > 0 && !foreground)
-                mgr.notify(
-                    301,
-                    build("temporary").setLocalOnly(true).setTimeoutAfter(remaining).build(),
-                )
+        val remaining = decision.temporaryMillis()
+        if (remaining > 0 && !foreground) {
+            mgr.notify(
+                301,
+                build("temporary").setLocalOnly(true).setTimeoutAfter(remaining).build(),
+            )
         }
     }
 
