@@ -5,17 +5,24 @@ static bool same(const uint8_t *a, const uint8_t *b) {
     return memcmp(a, b, 16) == 0;
 }
 
-bool mailbox_open(mailbox *b, const mailbox_index *index, mailbox_commit commit, void *ctx) {
-    if (!b) return false;
-    b->commit = NULL;
-    if (!index || !commit || index->count > MAILBOX_CAPACITY ||
-        (index->revoked && index->count != 0)) return false;
+// A committed index contains only records live at its last successful write.
+// A zero-length record is a valid acknowledgement marker until that deadline.
+static bool valid_index(const mailbox_index *index) {
+    if (!index || index->count > MAILBOX_CAPACITY) return false;
+    if (index->count && (index->revoked || !index->last_time)) return false;
     for (unsigned i = 0; i < index->count; i++) {
         const mailbox_record *r = &index->records[i];
-        if (!r->until || r->size > MAILBOX_MAX_BYTES) return false;
+        if (r->until <= index->last_time || r->size > MAILBOX_MAX_BYTES) return false;
         for (unsigned j = 0; j < i; j++)
             if (same(r->id, index->records[j].id)) return false;
     }
+    return true;
+}
+
+bool mailbox_open(mailbox *b, const mailbox_index *index, mailbox_commit commit, void *ctx) {
+    if (!b) return false;
+    b->commit = NULL;
+    if (!commit || !valid_index(index)) return false;
     b->current = *index;
     b->commit = commit;
     b->context = ctx;

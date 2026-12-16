@@ -14,7 +14,32 @@ static bool save(void *context, const mailbox_index *next, const uint8_t *data, 
     stored = *next;
     return true;
 }
+static void check_restore(void) {
+    mailbox b;
+    mailbox_record out;
+    mailbox_index snapshot = {.count = 1, .last_time = 100};
+    snapshot.records[0].until = 101;
+    assert(mailbox_open(&b, &snapshot, save, &stored)); // Ack marker.
+    snapshot.records[0].until = 100;
+    assert(!mailbox_open(&b, &snapshot, save, &stored));
+    assert(mailbox_next(&b, 101, &out) == 503);
+    snapshot.records[0].until = 101;
+    snapshot.last_time = 0;
+    assert(!mailbox_open(&b, &snapshot, save, &stored));
+    snapshot.last_time = 100;
+    snapshot.count = 2;
+    snapshot.records[1] = snapshot.records[0];
+    assert(!mailbox_open(&b, &snapshot, save, &stored));
+    snapshot.records[1].id[0]++;
+    snapshot.records[1].size = MAILBOX_MAX_BYTES + 1;
+    assert(!mailbox_open(&b, &snapshot, save, &stored));
+    snapshot.records[1].size = 1;
+    snapshot.revoked = true;
+    assert(!mailbox_open(&b, &snapshot, save, &stored));
+}
+
 int main(void) {
+    check_restore();
     mailbox b;
     mailbox_record out;
     uint8_t id[16] = {1}, hash[32] = {2}, data[1] = {3};
