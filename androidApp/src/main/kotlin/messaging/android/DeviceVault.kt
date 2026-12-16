@@ -3,7 +3,9 @@ package messaging.android
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.util.AtomicFile
+import android.database.sqlite.SQLiteDatabase
+import java.security.MessageDigest
+import java.nio.ByteBuffer
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -14,16 +16,16 @@ import messaging.client.Vault
 
 /** Installation-local encrypted storage, excluded from Android backup and device transfer. */
 internal class DeviceVault(context: Context, work: Boolean = false, purpose: String = "") : Vault {
-    private val file =
-        AtomicFile(File(context.noBackupFilesDir, purpose + if (work) "work.v1" else "account.v1"))
-    private val alias = purpose + if (work) "messaging.work.v1" else "messaging.device.v1"
-    private val prefix = byteArrayOf(0x53, 0x50, 1)
+    private val name = purpose + if (work) "work" else "account"
+    private val file = File(context.noBackupFilesDir, "$name.v4.sqlite")
+    private val legacy = File(context.noBackupFilesDir, "$name.v1")
+    private val alias = "sprigs.$name.v4"
     private val key: SecretKey by lazy {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(alias, null) as? SecretKey)
             ?: run {
                 check(
-                    !file.baseFile.exists()
+                    !file.exists()
                 ) // Never silently replace a lost key for an existing account.
                 val spec =
                     KeyGenParameterSpec.Builder(
@@ -40,37 +42,107 @@ internal class DeviceVault(context: Context, work: Boolean = false, purpose: Str
             }
     }
 
+    private fun store(): EncryptedPages {
+        check(!legacy.exists() && !File(legacy.path + ".bak").exists()) {
+            "Use a separate profile for 0.4"
+        }
+        return EncryptedPages(file, key)
+    }
+
     override fun load(): ByteArray? {
-        if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) return null
-        val data = file.readFully()
-        require(data.size >= 31 && data.copyOfRange(0, 3).contentEquals(prefix))
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data, 3, 12))
-        cipher.updateAAD(prefix)
-        return cipher.doFinal(data, 15, data.size - 15)
+        if (!file.exists() && !legacy.exists() && !File(legacy.path + ".bak").exists()) return null
+        return store().read()
     }
 
     override fun save(bytes: ByteArray) {
+        try {
+            store().write(bytes)
+        } finally {
+            bytes.fill(0)
+        }
+    }
+}
+
+/** Encrypted pages, including the length and digest manifest. Page 0 authenticates the
+ * complete ordered set. The caller serializes access across workers and UI sessions. */
+internal class EncryptedPages(private val file: File, private val key: SecretKey) {
+    private val size = 16384
+
+    private fun open(): SQLiteDatabase = SQLiteDatabase.openOrCreateDatabase(file, null).apply {
+        execSQL("CREATE TABLE IF NOT EXISTS pages (n INTEGER PRIMARY KEY, body BLOB NOT NULL)")
+    }
+
+    private fun aad(n: Int) = "sprigs/pages/4/$n".encodeToByteArray()
+
+    private fun seal(n: Int, bytes: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
-        cipher.updateAAD(prefix)
+        cipher.updateAAD(aad(n))
         check(cipher.iv.size == 12)
-        val protected =
-            try {
-                cipher.doFinal(bytes)
-            } finally {
-                bytes.fill(0)
+        return cipher.iv + cipher.doFinal(bytes)
+    }
+
+    private fun unseal(n: Int, data: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data, 0, 12))
+        cipher.updateAAD(aad(n))
+        return cipher.doFinal(data, 12, data.size - 12)
+    }
+
+    fun read(): ByteArray? {
+        if (!file.exists()) return null
+        open().use { db ->
+            db.rawQuery("SELECT n,body FROM pages ORDER BY n", null).use { rows ->
+                check(rows.moveToFirst() && rows.getInt(0) == 0)
+                val manifest = ByteBuffer.wrap(unseal(0, rows.getBlob(1)))
+                val length = manifest.int
+                require(length >= 0 && (length.toLong() + size - 1) / size * 32 == manifest.remaining().toLong())
+                val result = ByteArray(length)
+                val sha = MessageDigest.getInstance("SHA-256")
+                var n = 0
+                while (manifest.hasRemaining()) {
+                    val start = n * size
+                    n++
+                    check(rows.moveToNext() && rows.getInt(0) == n)
+                    val page = unseal(n, rows.getBlob(1))
+                    check(page.size == minOf(size, length - start))
+                    check(MessageDigest.isEqual(sha.digest(page), ByteArray(32).also { manifest.get(it) }))
+                    page.copyInto(result, start)
+                    page.fill(0)
+                }
+                check(!rows.moveToNext())
+                return result
             }
-        val out = file.startWrite()
-        try {
-            out.write(prefix)
-            out.write(cipher.iv)
-            out.write(protected)
-            out.fd.sync()
-            file.finishWrite(out)
-        } catch (e: Exception) {
-            file.failWrite(out)
-            throw e
+        }
+    }
+
+    fun write(data: ByteArray) {
+        val count = if (data.isEmpty()) 0 else (data.size - 1) / size + 1
+        val manifest = ByteBuffer.allocate(4 + count * 32).putInt(data.size)
+        val sha = MessageDigest.getInstance("SHA-256")
+        open().use { db ->
+            db.beginTransaction()
+            try {
+                val previous = db.rawQuery("SELECT body FROM pages WHERE n=0", null).use {
+                    if (it.moveToFirst()) ByteBuffer.wrap(unseal(0, it.getBlob(0))).apply { int } else null
+                }
+                fun put(n: Int, bytes: ByteArray) {
+                    db.execSQL("INSERT OR REPLACE INTO pages VALUES(?,?)", arrayOf(n, seal(n, bytes)))
+                }
+                for (n in 1..count) {
+                    val page = data.copyOfRange((n - 1) * size, minOf(n * size, data.size))
+                    val hash = sha.digest(page)
+                    manifest.put(hash)
+                    if (previous == null || !previous.hasRemaining() ||
+                        !MessageDigest.isEqual(hash, ByteArray(32).also { previous.get(it) })) put(n, page)
+                    page.fill(0)
+                }
+                db.delete("pages", "n>?", arrayOf(count.toString()))
+                put(0, manifest.array())
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
         }
     }
 }

@@ -125,6 +125,7 @@ internal class GroupDelivery(private val db: Account, private val messages: Mess
                         if (e.type == "text") e.body else "",
                         sender.id,
                         sender.name,
+                        revision = e.revision,
                         replyTo = e.replyTo,
                         file = if (e.type == "text") e.file else null,
                     )

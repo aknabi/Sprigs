@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Security
+import SQLite3
 
 // Per-installation file key. Losing it never replaces the existing vault.
 struct AppleFiles: ProfileStorage {
@@ -11,7 +12,7 @@ struct AppleFiles: ProfileStorage {
     let fm = FileManager.default
     folder = try fm.url(
       for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-    ).appendingPathComponent("Messaging", isDirectory: true)
+    ).appendingPathComponent("Sprigs4", isDirectory: true)
     try fm.createDirectory(at: folder, withIntermediateDirectories: true)
     var location = folder
     var flags = URLResourceValues()
@@ -20,7 +21,7 @@ struct AppleFiles: ProfileStorage {
     let query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: Bundle.main.bundleIdentifier ?? "Messaging",
-      kSecAttrAccount as String: "local-vault-v1",
+      kSecAttrAccount as String: "local-vault-v4",
       kSecUseDataProtectionKeychain as String: true,
     ]
     var search = query
@@ -31,7 +32,7 @@ struct AppleFiles: ProfileStorage {
       key = SymmetricKey(data: data)
     } else {
       guard status == errSecItemNotFound,
-        !fm.fileExists(atPath: folder.appendingPathComponent("index").path)
+        !fm.fileExists(atPath: folder.appendingPathComponent("profile.sqlite").path)
       else { throw DeviceError.unavailable }
       let fresh = SymmetricKey(size: .bits256)
       var add = query
@@ -43,21 +44,49 @@ struct AppleFiles: ProfileStorage {
       key = fresh
     }
   }
-  func remove(_ id: String) throws {
-    let url = folder.appendingPathComponent(id)
-    if FileManager.default.fileExists(atPath: url.path) {
-      try FileManager.default.removeItem(at: url)
+  // Each independently sealed record is committed atomically. Use a short-lived
+  // connection so background suspension cannot leave an idle write transaction.
+  private func run(_ sql: String, id: String, body: Data? = nil) throws -> Data? {
+    var db: OpaquePointer?
+    let path = folder.appendingPathComponent("profile.sqlite").path
+    defer { sqlite3_close(db) }
+    guard sqlite3_open_v2(path, &db, SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE, nil) == SQLITE_OK,
+      sqlite3_busy_timeout(db, 5000) == SQLITE_OK,
+      sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS records (id BLOB PRIMARY KEY, body BLOB NOT NULL)", nil, nil, nil) == SQLITE_OK
+    else { throw DeviceError.unavailable }
+    var statement: OpaquePointer?
+    defer { sqlite3_finalize(statement) }
+    guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+      throw DeviceError.unavailable
+    }
+    func bind(_ data: Data, _ n: Int32) throws {
+      let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+      guard data.count <= Int32.max,
+        data.withUnsafeBytes({ sqlite3_bind_blob(statement, n, $0.baseAddress, Int32($0.count), transient) }) == SQLITE_OK
+      else { throw DeviceError.unavailable }
+    }
+    let index = HKDF<SHA256>.deriveKey(inputKeyMaterial: key, info: Data("sprigs/index/4".utf8), outputByteCount: 32)
+    try bind(Data(HMAC<SHA256>.authenticationCode(for: Data(id.utf8), using: index)), 1)
+    if let body { try bind(body, 2) }
+    switch sqlite3_step(statement) {
+    case SQLITE_DONE: return nil
+    case SQLITE_ROW:
+      guard let bytes = sqlite3_column_blob(statement, 0) else { throw DeviceError.invalid }
+      return Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, 0)))
+    default: throw DeviceError.unavailable
     }
   }
+  func remove(_ id: String) throws {
+    _ = try run("DELETE FROM records WHERE id=?", id: id)
+  }
   func read(_ id: String) throws -> Data? {
-    let url = folder.appendingPathComponent(id)
-    guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+    guard let data = try run("SELECT body FROM records WHERE id=?", id: id) else { return nil }
     return try AES.GCM.open(
-      AES.GCM.SealedBox(combined: Data(contentsOf: url)), using: key, authenticating: Data(id.utf8))
+      AES.GCM.SealedBox(combined: data), using: key, authenticating: Data(id.utf8))
   }
   func write(_ data: Data, id: String) throws {
     guard let encrypted = try AES.GCM.seal(data, using: key, authenticating: Data(id.utf8)).combined
     else { throw DeviceError.invalid }
-    try encrypted.write(to: folder.appendingPathComponent(id), options: .atomic)
+    _ = try run("INSERT OR REPLACE INTO records VALUES(?,?)", id: id, body: encrypted)
   }
 }

@@ -13,6 +13,7 @@ struct AppleGroup: Codable, Identifiable, Sendable {
   var members = [Member]()
   var generations = [String: Int]()
   var lines = [Line]()
+  var early = EarlyChanges()
   var outbox = [Envelope]()
   struct Envelope: Codable, Sendable {
     let token: String
@@ -68,7 +69,7 @@ struct AppleGroup: Codable, Identifiable, Sendable {
   }
 
   private mutating func apply(_ e: ChatEvent, from: String, name: String) -> Bool {
-    guard UUID(uuidString: e.id) != nil, e.file?.valid != false, (try? e.encoded()) != nil else {
+    guard (0...9_007_199_254_740_991).contains(e.revision ?? 0), UUID(uuidString: e.id) != nil, e.file?.valid != false, (try? e.encoded()) != nil else {
       return false
     }
     if let i = lines.firstIndex(where: { $0.id == e.id }) {
@@ -79,10 +80,13 @@ struct AppleGroup: Codable, Identifiable, Sendable {
         return true
       }
       guard e.type == "move" else { return false }
+      if let revision = lines[i].revision, revision >= (e.revision ?? 0) { return false }
+      lines[i].revision = e.revision
       lines[i].topic = e.topic
       lines[i].title = e.title
       return true
     }
+    if e.type != "text" { return early.save(e, from: from) }
     guard e.type == "text", !e.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       return false
     }
@@ -90,6 +94,7 @@ struct AppleGroup: Codable, Identifiable, Sendable {
       Line(
         id: e.id, topic: e.topic, title: e.title, body: e.body, outgoing: from == me, file: e.file,
         replyTo: e.replyTo, author: from, writer: name))
+    early.resolve(&lines[lines.count - 1], from: from)
     return true
   }
   mutating func send(_ input: ChatEvent, display: String) throws {
@@ -140,7 +145,7 @@ struct AppleGroup: Codable, Identifiable, Sendable {
       let safe = ChatEvent(
         type: e.type, group: id, id: e.id, topic: e.topic, title: e.title,
         body: text ? e.body : "", author: peer, writer: name, replyTo: text ? e.replyTo : "",
-        file: text ? e.file : nil)
+        file: text ? e.file : nil, revision: e.revision)
       if apply(safe, from: peer, name: name) { distribute(safe, except: peer) }
     }
   }

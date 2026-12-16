@@ -178,12 +178,26 @@ export function removeLine(c,line){
   c.lines=c.lines.filter(l=>l!==line)
   keepTopic(c,line.topic,line.title)
 }
+// A delayed original can follow a recall or a move. Keep only the mutation,
+// scoped to the authenticated author. Never cache supplied bodies or media.
+function deferChange(c,e,author){
+  if(e.type!=='move'&&e.type!=='recall')return false
+  if(e.type==='move'&&e.topic!=='main'&&(!isID(e.topic)||!topicTitle(e.title)))return false
+  const key=author+'/'+e.id
+  c.deferred??={}
+  const old=c.deferred[key]
+  if(!old&&Object.keys(c.deferred).length>=256)return false
+  if(old?.type==='recall'||(e.type==='move'&&old&&old.revision>(e.revision??0)))return false
+  c.deferred[key]={type:e.type,id:e.id,topic:e.topic,title:e.title,revision:e.revision??0}
+  return true
+}
 function authorized(c,e,author,line){
-  if(!isID(e.id))return false
+  if(!isID(e.id)||!Number.isSafeInteger(e.revision??0)||(e.revision??0)<0)return false
   const previous=line?.author??c.removedAuthors?.[e.id]
+  if(!previous&&e.type!=='text')return deferChange(c,e,author)
   if(e.type==='recall')return previous===author&&!line?.recalled
   if(e.topic!=='main'&&(!isID(e.topic)||!topicTitle(e.title)))return false
-  if(e.type==='move')return previous===author&&!line?.recalled
+  if(e.type==='move')return previous===author&&!line?.recalled&&(!line?.revision||e.revision>line.revision)
   return e.type==='text'&&!previous&&!!e.body.trim()
 }
 function apply(c,e,author,writer,mine=false){
@@ -202,11 +216,14 @@ function applyLocally(c,e,author,writer,line,mine=false){
   if(e.type==='move'){
     if(c.replying?.[line.topic]===line.id)reply(c,line.topic,null)
     const {topic,title}=line
-    Object.assign(line,{topic:e.topic,title:e.title})
+    Object.assign(line,{topic:e.topic,title:e.title,revision:e.revision??0})
     keepTopic(c,topic,title)
     return true
   }
+  const key=author+'/'+e.id,early=c.deferred?.[key]
+  if(early)delete c.deferred[key]
   c.lines.push({id:e.id,topic:e.topic,title:e.title,body:e.body,replyTo:isID(e.replyTo)?e.replyTo:"",file:e.file,author,writer,mine,unread:!mine,time:Date.now()})
+  if(early)applyLocally(c,early,author,writer,c.lines.at(-1),mine)
   return true
 }
 export function send(state,c,topic,body,file=null,action='text',id=uuid()){
@@ -222,6 +239,7 @@ export function send(state,c,topic,body,file=null,action='text',id=uuid()){
     return
   }
   const e=frame(action,c.group?c.id:'',{id,topic,title:topic==='main'?'':topics(c).get(topic),body,replyTo:action==='text'?replying(c,topic)?.id||'':'',author:c.me||'owner',writer:state.name,file})
+  if(action!=='text')e.revision=(c.lines.find(l=>l.id===id)?.revision??0)+1
   check(text(e.title,64)&&new TextEncoder().encode(body).length<=12000&&fits(e)&&apply(c,e,e.author,e.writer,true))
   circulate(state,c,e)
   if(action==='text'&&!file){draft(c,topic,e.title,'');reply(c,topic,null)}
@@ -290,6 +308,7 @@ export function receive(state,p,e){
     applyLocally(g,e,p.id,p.name,line)
     const {id,topic,title,body,file,replyTo}=e
     const outbound=frame(e.type,g.id,{id,topic,title,author:p.id,writer:p.name})
+    if(e.revision)outbound.revision=e.revision
     if(e.type==='text')Object.assign(outbound,{body,file,replyTo})
     circulate(state,g,outbound,p.id)
   }

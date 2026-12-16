@@ -337,7 +337,7 @@ private struct AccountIndex: Codable {
       id,
       ChatEvent(
         type: topic == nil ? "recall" : "move", id: line.id, topic: topic ?? "main", title: title,
-        writer: display))
+        writer: display, revision: (line.revision ?? 0) + 1))
   }
   private func transmit(_ id: String, _ event: ChatEvent) async throws {
     if group(id) != nil {

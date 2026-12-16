@@ -783,7 +783,11 @@ class Messenger(
                 receiveLinked(c, e)
                 return
             }
-            if (messages.apply(direct, e, c.id, c.name, false)) forward(direct, e, false)
+            if (messages.apply(direct, e, c.id, c.name, false)) {
+                if (e.type != "text" || direct.topics.any { topic ->
+                        topic.id == e.topic && topic.posts.any { it.id == e.id && !it.recalled }
+                    }) forward(direct, e, false)
+            }
             return
         }
         groups.receive(c, e, direct.hidden)
@@ -919,6 +923,7 @@ class Messenger(
                     post,
                     to,
                     dest.title,
+                    revision = msg.revision + 1,
                     author = c.me,
                     writer = db.name,
                 )

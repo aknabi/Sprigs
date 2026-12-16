@@ -63,7 +63,7 @@ export async function profile(name){
 // Keep one non-exportable wrapping key per browser profile. Same-origin code
 // can use this key. This is not a defense against a compromised origin.
 export async function storage(){
-  const req=indexedDB.open('messenger-v3',1)
+  const req=indexedDB.open('sprigs-v4',1)
   req.onupgradeneeded=()=>req.result.createObjectStore('vault')
   const result=r=>new Promise((resolve,reject)=>{
     r.onsuccess=()=>resolve(r.result)
@@ -71,22 +71,60 @@ export async function storage(){
   })
   const db=await result(req)
   const read=id=>result(db.transaction('vault').objectStore('vault').get(id))
-  const write=(id,value)=>new Promise((resolve,reject)=>{
-    const tx=db.transaction('vault','readwrite')
+  const write=(changes,removed=[])=>new Promise((resolve,reject)=>{
+    const tx=db.transaction('vault','readwrite',{durability:'strict'})
     tx.oncomplete=resolve
     tx.onabort=()=>reject(tx.error)
-    tx.objectStore('vault').put(value,id)
+    const vault=tx.objectStore('vault')
+    for(const id of removed)vault.delete(id)
+    for(const [id,value] of changes)vault.put(value,id)
   })
   let key=await read('key')
-  const data=await read('data'),aad=utf('profile/v1')
+  const data=await read('index'),aad=utf('profile/v4')
   if(!key){
     check(!data)
     key=await api.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
-    await write('key',key)
+    await write([['key',key]])
+  }
+  // Random row keys are authenticated by the private index. Neither the chat
+  // ID nor a plaintext digest is a public IndexedDB key.
+  let previous=new Map(),value=null
+  const sections=['peers','groups']
+  if(data){
+    value=JSON.parse(decode(await open(key,data,aad)))
+    for(const section of sections){
+      value[section]=await Promise.all(value[section].map(async id=>{
+        const plain=await open(key,await read(id),utf('row/4/'+section+'/'+id))
+        const item=JSON.parse(decode(plain))
+        previous.set(section+'/'+item.id,{id,hash:hex(await sum(plain))})
+        return item
+      }))
+    }
   }
   return {
-    value:data?JSON.parse(decode(await open(key,data,aad))):null,
-    async save(state){await write('data',await seal(key,utf(JSON.stringify(state)),aad))}
+    value,
+    async save(state){
+      const index=structuredClone(state),next=new Map(),changed=[]
+      for(const section of sections){
+        index[section]=await Promise.all(index[section].map(async item=>{
+          const name=section+'/'+item.id,plain=utf(JSON.stringify(item))
+          const hash=hex(await sum(plain)),prior=previous.get(name)
+          if(prior?.hash===hash){
+            next.set(name,prior)
+            return prior.id
+          }
+          const id=b64(random(24))
+          changed.push([id,await seal(key,plain,utf('row/4/'+section+'/'+id))])
+          next.set(name,{id,hash})
+          return id
+        }))
+      }
+      changed.push(['index',await seal(key,utf(JSON.stringify(index)),aad)])
+      const removed=[]
+      for(const [name,old] of previous)if(next.get(name)!==old)removed.push(old.id)
+      await write(changed,removed)
+      previous=next
+    }
   }
 }
 // A point-in-time device move is bound to the exact trusted origin.

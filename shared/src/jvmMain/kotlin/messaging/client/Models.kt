@@ -156,6 +156,7 @@ class Post(
     var file: Attachment? = null,
     internal var sealedBody: String? = null,
     internal var originalRelay: String? = null,
+    internal var revision: Long = 0,
 )
 
 class Topic(val id: String = MAIN, var title: String = "") {
@@ -205,6 +206,7 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
     var me = OWNER
     internal var generation = 0L
     internal val generations = mutableMapOf<String, Long>()
+    internal val deferred = mutableMapOf<String, Event>()
     internal val removedAuthors = mutableMapOf<String, String>()
     val members = mutableListOf<Member>()
     val topics = mutableListOf(Topic())
@@ -273,6 +275,7 @@ internal data class Event(
     var file: Attachment? = null,
     val linkUntil: Long? = null,
     val generation: Long? = null,
+    val revision: Long? = null,
 ) {
     // Older frames, including ordinary direct messages, omit this field.
     val membership

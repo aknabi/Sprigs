@@ -13,6 +13,7 @@ struct ChatEvent: Codable, Sendable {
   var members = [Participant]()
   var file: MediaDescriptor?
   var generation: Int?
+  var revision: Int?
   struct Participant: Codable, Sendable {
     var id: String
     var name: String
@@ -51,12 +52,39 @@ struct Line: Identifiable, Sendable, Codable {
   var replyTo = ""
   var author = ""
   var writer = ""
+  var revision: Int?
+}
+
+// Scope a delayed edit to its authenticated sender. Store no original body or file key.
+struct EarlyChanges: Codable, Sendable {
+  private var pending = [String: ChatEvent]()
+  mutating func save(_ e: ChatEvent, from: String) -> Bool {
+    let key = from + "/" + e.id
+    let old = pending[key]
+    guard e.type == "move" || e.type == "recall", old != nil || pending.count < 256,
+      old?.type != "recall", e.type == "recall" || (old?.revision ?? 0) <= (e.revision ?? 0)
+    else { return false }
+    pending[key] = ChatEvent(type: e.type, id: e.id, topic: e.topic, title: e.title, revision: e.revision)
+    return true
+  }
+  mutating func resolve(_ line: inout Line, from: String) {
+    guard let edit = pending.removeValue(forKey: from + "/" + line.id) else { return }
+    if edit.type == "recall" {
+      line.body = ""
+      line.file = nil
+    } else {
+      line.topic = edit.topic
+      line.title = edit.title
+      line.revision = edit.revision
+    }
+  }
 }
 // Persist the original array only. Replay once when opening a profile and
 // incrementally update the projection as each envelope is recorded.
 struct DirectHistory: Codable, Sendable {
   private(set) var messages = [PeerText]()
   private(set) var lines = [Line]()
+  private var early = EarlyChanges()
   private var positions = [String: Int]()
 
   init() {}
@@ -75,6 +103,12 @@ struct DirectHistory: Codable, Sendable {
     guard let e = try? JSONDecoder().decode(ChatEvent.self, from: Data(message.body.utf8)),
       e.group.isEmpty, e.file?.valid != false, UUID(uuidString: e.id) != nil
     else { return }
+    guard (0...9_007_199_254_740_991).contains(e.revision ?? 0) else { return }
+    let sender = message.outgoing ? "self" : "peer"
+    if positions[e.id] == nil && (e.type == "move" || e.type == "recall") {
+      if (try? e.encoded()) != nil { _ = early.save(e, from: sender) }
+      return
+    }
     if e.type == "recall" {
       guard let i = positions[e.id], lines[i].outgoing == message.outgoing else { return }
       lines[i].body = ""
@@ -94,6 +128,8 @@ struct DirectHistory: Codable, Sendable {
       guard e.type == "move", lines[i].outgoing == message.outgoing, !lines[i].body.isEmpty else {
         return
       }
+      if let revision = lines[i].revision, revision >= (e.revision ?? 0) { return }
+      lines[i].revision = e.revision
       lines[i].topic = e.topic
       lines[i].title = title
     } else if e.type == "text", !e.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -104,6 +140,7 @@ struct DirectHistory: Codable, Sendable {
         Line(
           id: e.id, topic: e.topic, title: title, body: e.body, outgoing: message.outgoing,
           file: e.file, replyTo: e.replyTo))
+      early.resolve(&lines[lines.count - 1], from: sender)
     }
   }
 }

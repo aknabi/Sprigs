@@ -17,6 +17,15 @@ func checkRules(_ path: String) throws {
       else { throw DeviceError.invalid }
     }
   }
+  var reorder = PeerView()
+  let post = ChatEvent(body: "late")
+  var edit = post
+  edit.type = "recall"
+  for e in [edit,post] {
+    reorder.record(PeerText(outgoing: false, topic: "", body: try e.encoded()))
+  }
+  let saved = try JSONDecoder().decode(PeerView.self, from: JSONEncoder().encode(reorder))
+  guard saved.direct.count == 1, saved.direct[0].body.isEmpty else { throw DeviceError.invalid }
   var peer = PeerView()
   var event = ChatEvent(body: "one")
   func add(_ outgoing: Bool) throws {

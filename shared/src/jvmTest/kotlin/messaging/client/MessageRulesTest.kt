@@ -3,6 +3,28 @@ package messaging.client
 import kotlin.test.*
 
 class MessageRulesTest {
+    @Test
+    fun earlyChangesSurviveRestartAndAreScopedToTheAuthor() {
+        val chat = Chat(id())
+        val text = Event("text", id = id(), topic = MAIN, body = "Secret")
+        val recall = text.copy(type = "recall")
+        messages.apply(chat, recall, "hans", "Hans", false)
+        val disk = json.toJson(chat)
+        assertFalse(disk.contains("Secret"))
+        val restored = json.fromJson(disk, Chat::class.java)
+        messages.apply(restored, text, "hans", "Hans", false)
+        assertEquals(0, restored.unread)
+        assertTrue(restored.topic(MAIN).posts.single().recalled)
+        val next = text.copy(id = id())
+        val move = next.copy(type = "move", topic = id(), title = "Drinks", revision = 2)
+        messages.apply(restored, move, "hans", "Hans", false)
+        messages.apply(restored, move.copy(topic = MAIN, revision = 1), "hans", "Hans", false)
+        messages.apply(restored, next.copy(type = "recall"), "other", "Other", false)
+        messages.apply(restored, next, "hans", "Hans", false)
+        assertEquals(next.id, restored.topic(move.topic).posts.single().id)
+        assertEquals(1, restored.unread)
+    }
+
     private val messages = MessageRules { 42L }
 
     private fun examples(name: String) =

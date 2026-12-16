@@ -31,7 +31,7 @@ internal class MessageRules(private val now: () -> Long) {
 
     // A valid edit may have no visible target on this installation.
     fun authorize(c: Chat, e: Event, author: String): Change? {
-        if (e.id.length != 36) return null
+        if (e.id.length != 36 || (e.revision ?: 0) !in 0..9007199254740991L) return null
         if (
             e.type != "recall" &&
                 e.topic != MAIN &&
@@ -44,7 +44,21 @@ internal class MessageRules(private val now: () -> Long) {
         when (e.type) {
             "text" -> if (previous != null || e.body.isBlank()) return null
             "move",
-            "recall" -> if (previous != author || post?.recalled == true) return null
+            "recall" -> {
+                if (previous == null) {
+                    val key = "$author/${e.id}"
+                    val old = c.deferred[key]
+                    if (old == null && c.deferred.size >= 256) return null
+                    if (old?.type == "recall" || (e.type == "move" &&
+                        (old?.revision ?: 0) > (e.revision ?: 0))) return null
+                    // Hidden titles must not enter the ordinary vault. Resolve at delivery.
+                    c.deferred[key] = Event(e.type, id = e.id, topic = e.topic,
+                        title = if (c.hidden || c.topics.any { it.hidden }) "" else e.title,
+                        revision = e.revision)
+                } else if (previous != author || post?.recalled == true ||
+                    (e.type == "move" && post != null && post.revision > 0 &&
+                        post.revision >= (e.revision ?: 0))) return null
+            }
             else -> return null
         }
         return Change(c, e, author, source, post)
@@ -80,6 +94,7 @@ internal class MessageRules(private val now: () -> Long) {
                 val dest = target()
                 dest.archived = false
                 source.posts.remove(post)
+                post.revision = e.revision ?: 0
                 dest.posts.add(post)
                 return true
             }
@@ -99,6 +114,12 @@ internal class MessageRules(private val now: () -> Long) {
                     file = e.file,
                 )
             )
+            c.deferred.remove("$author/${e.id}")?.let { edit ->
+                val resolved = if (edit.type == "move" && edit.title.isEmpty() && edit.topic != MAIN)
+                    edit.copy(title = c.topics.find { it.id == edit.topic }?.title.orEmpty())
+                else edit
+                authorize(c, resolved, author)?.applyLocally(name, mine)
+            }
             return true
         }
 

@@ -131,3 +131,20 @@ test('the same ID in a different chat is new, linked and inactive chats stay sil
     assert.deepEqual(chat.deliveryAlerts(state,before),{count:1,ordinary:false,temporary:false})
   }
 })
+
+test('early recall and move survive reload and only affect the original author',()=>{
+  const state=person('Alex'),p=endpoint(state,'Hans')
+  p.lines=[];p.drafts=[]
+  const id=crypto.randomUUID(),topic=crypto.randomUUID()
+  const e={id,type:'text',group:'',author:'owner',writer:'Hans',topic:'main',body:'Hello',title:''}
+  chat.receive(state,p,{...e,type:'recall',body:''})
+  const peer=structuredClone(p)
+  chat.receive(state,peer,e)
+  assert.equal(peer.lines.some(l=>l.body||l.unread),false)
+  const other={...e,id:crypto.randomUUID()}
+  const move={...other,topic,title:'Drinks',type:'move',body:'',revision:2}
+  chat.receive(state,peer,move)
+  chat.receive(state,peer,{...move,revision:1,topic:'main'})
+  chat.receive(state,peer,other)
+  assert.equal(peer.lines.find(l=>l.id===other.id).topic,topic)
+})
