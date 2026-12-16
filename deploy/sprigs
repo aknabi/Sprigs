@@ -3,7 +3,6 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
-image=sprigs-relay:0.3.8-admin
 action=${1:-start}
 mode=local
 if [[ -f .mode ]]; then mode=$(cat .mode); fi
@@ -18,6 +17,14 @@ fi
 compose=(docker compose -f compose.yaml)
 if [[ $mode == https ]]; then compose+=(-f compose.https.yaml); fi
 dc(){ "${compose[@]}" "$@"; }
+
+# Resolve the exact image Compose will start. Verification must precede any load or build.
+case "$action" in
+    start|prepare|update)
+        image=$(dc config --images)
+        [[ -n $image && $image != *$'\n'* ]] || { echo "Expected one relay image." >&2; exit 1; }
+        ;;
+esac
 prepare(){
     if [[ -f relay.tar.gz ]]; then
         if command -v sha256sum >/dev/null; then sha256sum -c relay.sha256

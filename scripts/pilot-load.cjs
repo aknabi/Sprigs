@@ -1,5 +1,6 @@
 // Private operator sizing exercise. Starts its own empty loopback service only.
 // 100 throwaway device keys, 50 pairs, concurrent opaque 1 KiB uploads and reads.
+const stopChild=require('./stop-child.cjs')
 const {spawn}=require('node:child_process')
 const {randomBytes}=require('node:crypto')
 const {setTimeout:delay}=require('node:timers/promises')
@@ -112,6 +113,6 @@ async function run(){
     snapshotBytes:fs.statSync(dir+'/spool.json').size}))
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
-  if(relay&&relay.exitCode===null){relay.kill();await once(relay,'exit')}
+  await stopChild(relay)
   fs.rmSync(dir,{recursive:true,force:true})
 })

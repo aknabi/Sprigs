@@ -1,5 +1,6 @@
 // Three isolated operator keys, an offline quorum, and separate browser stores.
 const {chromium}=require('playwright')
+const stopChild=require('./stop-child.cjs')
 const {spawn,execFileSync}=require('node:child_process')
 const {randomBytes}=require('node:crypto')
 const {setTimeout:delay}=require('node:timers/promises')
@@ -26,12 +27,7 @@ async function wait(fn){
  for(let i=0;i<100;i++){if(await fn().catch(()=>false))return;await delay(100)}
  throw Error('Timed out waiting for a test relay')
 }
-async function stop(i){
- const p=procs[i]
- if(p&&p.exitCode===null&&p.signalCode===null){
-  await new Promise(resolve=>{p.once('close',resolve);p.kill()})
- }
-}
+const stop=i=>stopChild(procs[i])
 async function start(i,policy='net'){
  const args=['-managed','-registration','open','-data',f('data'+i),'-listen',hosts[i].slice(7)]
  if(federation)args.push('-push-config',f('push.json'))

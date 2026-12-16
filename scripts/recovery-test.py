@@ -62,6 +62,15 @@ def drill(root):
         issued = command("invite")
         run("create", data, False)
         assert not archive.exists()
+    registry = data / "members.json"
+    original_registry = registry.read_bytes()
+    for users in ({}, {"x": {"role": "viewer"}}, {"x": {"role": "owner", "recovery": "broken"}}):
+        invalid = json.loads(original_registry)
+        invalid["console"] = {"users": users}
+        registry.write_text(json.dumps(invalid))
+        run("create", data, False)
+        assert not archive.exists()
+    registry.write_bytes(original_registry)
     media = data / "attachments" / ("a" * 64)
     media.parent.mkdir(exist_ok=True)
     media.write_bytes(os.urandom(128))

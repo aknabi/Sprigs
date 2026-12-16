@@ -80,6 +80,7 @@ esac
     stub("docker", """
 case "$*" in
     "compose version") exit 1;;
+    *"config --images") echo sprigs-relay:test-release;;
     "version --format "*) echo amd64;;
     *"/relay probe") echo setup;;
 esac
@@ -102,5 +103,7 @@ esac
     assert "docker load -i relay.tar.gz" in commands and "-f compose.https.yaml up -d" in commands
     (remote / "relay.tar.gz").write_bytes(b"bad")
     record.write_text("")
-    assert bootstrap().returncode != 0 and not record.read_text()
+    assert "docker image inspect sprigs-relay:test-release" in commands
+    assert bootstrap().returncode != 0
+    assert all(line.endswith("config --images") for line in record.read_text().splitlines())
     print("PASS offline Droplet simulation, purchase gate, upload allowlist, SSH tunnel, installer and checksum refusal")

@@ -7,6 +7,7 @@ import hmac
 import fcntl
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import stat
@@ -23,14 +24,29 @@ def require(condition, message):
 
 def validate_registry(folder):
     document = json.loads((folder / "members.json").read_bytes())
-    require(all(isinstance(document.get(key), dict)
+    require(isinstance(document, dict) and all(isinstance(document.get(key), dict)
                 for key in ("policy", "devices", "invitations")), "Invalid managed registry")
+    if "console" not in document:
+        return None  # The legacy token registry has no owner recovery codes.
+    directory = document["console"]
+    users = directory.get("users") if isinstance(directory, dict) else None
+    require(isinstance(users, dict), "Invalid administrator directory")
+    owners = []
+    for user in users.values():
+        require(isinstance(user, dict), "Invalid administrator")
+        if user.get("role") != "owner":
+            continue
+        digest = user.get("recovery")
+        require(isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest),
+                "Invalid owner recovery digest")
+        owners.append(digest)
+    require(owners, "Missing owner recovery digest")
+    return owners
 
 
-def authorize_restore(folder, location=None):
+def authorize_restore(owners, location=None):
     """Require independent owner confirmation before publishing a restored directory."""
-    registry = json.loads((folder / "members.json").read_bytes())
-    if "console" not in registry:
+    if owners is None:
         return
     if location:
         source = Path(location)
@@ -42,10 +58,7 @@ def authorize_restore(folder, location=None):
         require(sys.stdin.isatty(), "Restore needs an owner recovery code. Use a terminal or SPRIGS_RESTORE_CODE_FILE.")
         code = getpass.getpass("Owner recovery code from the backup date: ").strip()
     digest = hashlib.sha256(code.encode()).hexdigest()
-    directory = registry["console"]
-    require(isinstance(directory, dict) and any(
-        user.get("role") == "owner" and hmac.compare_digest(user.get("recovery", ""), digest)
-        for user in directory.get("users", {}).values()), "Owner confirmation failed")
+    require(any(hmac.compare_digest(saved, digest) for saved in owners), "Owner confirmation failed")
 
 
 def crypt(key, source, destination, decrypt=False):
@@ -123,9 +136,9 @@ def restore(archive, key, destination=None):
                         output.flush()
                         os.fsync(output.fileno())
                     os.utime(path, (item.mtime, item.mtime))
-            validate_registry(stage)
+            owners = validate_registry(stage)
             if destination:
-                authorize_restore(stage, os.environ.get("SPRIGS_RESTORE_CODE_FILE"))
+                authorize_restore(owners, os.environ.get("SPRIGS_RESTORE_CODE_FILE"))
                 require(not os.path.lexists(destination), "Restore target appeared during validation")
                 stage.rename(destination)
 

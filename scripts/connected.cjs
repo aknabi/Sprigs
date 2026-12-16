@@ -1,6 +1,7 @@
 // Real network, independent browser storage, optional Swift transport. No test
 // hooks in the client. Only sample identities in a disposable relay directory.
 const {chromium}=require('playwright')
+const stopChild=require('./stop-child.cjs')
 const {spawn}=require('node:child_process')
 const {randomBytes}=require('node:crypto')
 const {createInterface}=require('node:readline')
@@ -385,8 +386,7 @@ run().catch(async e=>{
   process.exitCode=1
 }).finally(async()=>{
   clearTimeout(timeout)
-  swift?.kill()
   await browser?.close()
-  relay.kill()
+  await Promise.all([stopChild(swift),stopChild(relay)])
   fs.rmSync(dir,{recursive:true,force:true})
 })

@@ -5,6 +5,7 @@
  */
 const {chromium}=require('playwright');
 const {randomBytes,createCipheriv,createDecipheriv}=require('node:crypto');
+const stopChild=require('./stop-child.cjs')
 const {spawn}=require('node:child_process');
 const fs=require('node:fs');
 const os=require('node:os');
@@ -171,6 +172,6 @@ async function run(){
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
  if(browser)await browser.close();
- relay.kill();
+ await stopChild(relay);
  fs.rmSync(dir,{recursive:true,force:true});
 });

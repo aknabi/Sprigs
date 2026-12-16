@@ -36,7 +36,7 @@ jobs:
           mkdir -p build/compose-test/data
           (cd relay && CGO_ENABLED=0 go build -o ../build/compose-test/relay .)
           cp relay/ui/legal/credits.txt relay/Dockerfile.binary /etc/ssl/certs/ca-certificates.crt build/compose-test/
-          image=$(awk '$1 == "image:" {print $2}' deploy/compose.yaml)
+          image=$(docker compose -f deploy/compose.yaml config --images)
           docker build --network=none -f build/compose-test/Dockerfile.binary -t "$image" build/compose-test
           TEST_RELAY=./build/test-relay node scripts/admin-passkey.cjs
           bash scripts/deploy-smoke.sh
@@ -53,6 +53,7 @@ jobs:
           node scripts/ui-test.cjs
           node scripts/people.cjs
           node scripts/pilot-load.cjs --push
+          python3 scripts/recovery-test.py
           node scripts/connected.cjs
           node scripts/operator.cjs
           node scripts/directory.cjs

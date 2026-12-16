@@ -3,7 +3,7 @@ const {chromium}=require('playwright')
 const {spawn}=require('node:child_process')
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),os=require('node:os')
-const {once}=require('node:events')
+const stopChild=require('./stop-child.cjs')
 const {setTimeout:delay}=require('node:timers/promises')
 const dir=fs.mkdtempSync(os.tmpdir()+'/sprigs-keys-')
 const remote=process.argv.includes('--https')
@@ -22,9 +22,7 @@ async function start(){
  }
  throw Error('Relay did not start')
 }
-async function stop(){
- if(relay&&relay.exitCode===null){relay.kill();await once(relay,'exit')}
-}
+const stop=()=>stopChild(relay)
 const button=(p,name)=>p.getByRole('button',{name,exact:true})
 async function click(p,name){await button(p,name).click()}
 const dashboard=p=>p.waitForSelector('#panel:not([hidden]) #refresh:enabled')

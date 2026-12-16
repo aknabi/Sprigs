@@ -1,6 +1,7 @@
 // Exercise the embedded console via a separate management origin. Enroll real
 // throwaway device keys on the delivery origin without modifying a running relay.
 const {chromium}=require('playwright')
+const stopChild=require('./stop-child.cjs')
 const {spawn}=require('node:child_process')
 const {generateKeyPairSync,sign,randomBytes,createHash}=require('node:crypto')
 const {setTimeout:delay}=require('node:timers/promises')
@@ -300,11 +301,7 @@ async function main(){
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
   if(browser)await browser.close()
-  if(relay.exitCode===null&&relay.signalCode===null){
-    const done=new Promise(resolve=>relay.once('exit',resolve))
-    relay.kill()
-    await done
-    if(!process.exitCode)assert.ok(JSON.parse(fs.readFileSync(dir+'/traffic.json')).responses>0)
-  }
+  await stopChild(relay)
+  if(!process.exitCode)assert.ok(JSON.parse(fs.readFileSync(dir+'/traffic.json')).responses>0)
   fs.rmSync(dir,{recursive:true,force:true})
 })

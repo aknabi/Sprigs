@@ -4,8 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 dest=build/deployment
 mkdir -p "$dest" build/legal
-image=$(awk '$1 == "image:" {print $2}' deploy/compose.yaml)
-grep -Fxq "image=$image" deploy/sprigs
+image=$(docker compose -f deploy/compose.yaml config --images)
+[[ -n $image && $image != *$'\n'* ]] || { echo "Expected one relay image." >&2; exit 1; }
 case ${1:-} in
   '') bash scripts/relay-package.sh ;;
   --built) python3 scripts/licenses.py ;; # The current checkout was just built by relay-package.sh
