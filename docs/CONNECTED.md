@@ -137,6 +137,8 @@ Files must be between 1 byte and 8 MiB. Downloads expire with the service’s re
 
 ## Notifications and temporary alerts
 
+Moving an unread message between topics can change a badge when one topic is muted. The move itself stays quiet. A genuinely new message can still alert you if another message was recalled at the same time.
+
 **To end all temporary alerts now**, hold the Android app icon and choose **End temporary alerts** (some launchers shorten this to **End timers**). You can also tap your initials and choose **End temporary alerts**, or use that button on the app lock screen. No PIN, confirmation, network or list of active timers is required. The action always looks the same. It leaves regular notifications enabled. Other devices keep their own settings.
 
 ### Android

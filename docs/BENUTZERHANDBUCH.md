@@ -6,7 +6,7 @@ Wähle nach der Einrichtung in der privaten Verwaltung **Passkeys einrichten**. 
 
 Scanne den QR-Code mit der iPhone-Kamera und öffne den Link innerhalb von zehn Minuten in Safari. Über eine SSH-App auf dem iPhone kannst du den ersten Link auch mit `bash sprigs phone` im Installationsordner eines vorbereiteten HTTPS-Servers erzeugen. Prüfe den Hostnamen. Wähle **Passkey erstellen** und anschließend **Passkey bestätigen**. Verwahre den persönlichen Notfallcode offline. Der ursprüngliche Verwaltungsschlüssel funktioniert danach nicht mehr zur Anmeldung.
 
-Unter **Verwaltungsteam** kannst du Personen mit eigenen Passkeys einladen. Wähle **Nur Lesen**, **Zulassung** oder **Inhaber**. Nutze einen vertraulichen Weg für den einmaligen Link. Richte möglichst einen zweiten unabhängigen Inhaber ein. Beende bei Geräteverlust laufende Sitzungen und entferne den betroffenen Passkey. Damit sperrst du auch synchronisierte Kopien. **Notfallcode verwenden** ersetzt deine Schlüssel und trennt das Firmenkonto. Für alte Sicherungen wird ein damals gültiger Notfallcode eines Inhabers benötigt. [Bebilderte Anleitung auf Englisch](ADMINISTRATION.md).
+Als Inhaber bestätigst du das Sperren, erneute Freigeben und Widerrufen eines Geräts jeweils mit deinem Passkey. Unter **Verwaltungsteam** kannst du Personen mit eigenen Passkeys einladen. Wähle **Nur Lesen**, **Zulassung** oder **Inhaber**. Nutze einen vertraulichen Weg für den einmaligen Link. Richte möglichst einen zweiten unabhängigen Inhaber ein. Beende bei Geräteverlust laufende Sitzungen und entferne den betroffenen Passkey. Damit sperrst du auch synchronisierte Kopien. **Notfallcode verwenden** ersetzt deine Schlüssel und trennt das Firmenkonto. Für alte Sicherungen wird ein damals gültiger Notfallcode eines Inhabers benötigt. [Bebilderte Anleitung auf Englisch](ADMINISTRATION.md).
 
 ## Eigenes Relay einrichten
 
@@ -51,6 +51,8 @@ Unter **Andere Relays anzeigen** siehst du, welche Dienste das Verzeichnis nennt
 Erlaubt das Verzeichnis nur eine Anfrage und eine Antwort, braucht ihr für einen dauerhaften Chat einen gemeinsamen Dienst. Ein separat versandter Code gilt nur beim ursprünglichen Dienst. Auf Android kannst du einen zweiten Dienst für neue Gespräche auswählen. Bestehende Chats behalten ihren Dienst.
 
 ## Benachrichtigungen und Timer
+
+Wenn eine ungelesene Nachricht in ein anderes Thema verschoben wird, kann sich der Zähler ändern. Das Verschieben löst keinen Hinweis aus. Eine neue Nachricht kann dich auch dann benachrichtigen, wenn gleichzeitig eine ältere zurückgerufen wird.
 
 Unter deinen Initialen aktivierst du **Benachrichtigungen im Hintergrund**. Android prüft das gewählte Profil regelmäßig. Je nach Installation kannst du unter **Zustellung** UnifiedPush oder Firebase auswählen. Der Dienst erhält dann eine Geräteadresse. Die Zustellung kann sich verzögern.
 

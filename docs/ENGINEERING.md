@@ -14,6 +14,14 @@ Draft order is local and independent of message IDs. Reopening a draft leaves it
 
 The name shows `unread`, the total across all visible branches, including muted ones. `badgeUnread` omits muted branches. Hidden branches never contribute a count, draft indicator or destination. Android supports in-app alerts in the foreground. Push hints and periodic checks use the same background decision. Android compares the new posts with the pre-sync identifiers after the sealed inbox commit. It rechecks boot, elapsed time, expiry and cancellation before an exceptional alert. See the [delivery guide](PUSH.md).
 
+## Code ownership
+
+See the [cross-codebase review](CODE-REVIEW.md) for recent changes and test coverage. The offline demo and connected Kotlin client share the topic label rule in `commonMain/kotlin/messaging/client/TopicTitle.kt`. Visibility rules for the offline simulation belong to the common inbox. The connected client uses its own authenticated state and visibility projection.
+
+For Apple platforms, `Connected.swift` hosts access, setup and inbox selection. `AppleConversation.swift` owns the topic view and export, `AppleAttachment.swift` owns media input and `AppleFiles.swift` owns the per-installation vault. The Linux Swift package includes the model, credential-independent timer rules and transport under `Sources/Relay`. XcodeGen includes the native views and Keychain integration from `Sources`.
+
+In the relay, `storage.go` stages replacements in a private file in the same directory. File synchronization and close precede rename. Callers update live state only after success. Directory snapshots and other callers of `writePrivateJSON` also sync the parent directory. If this final sync fails, the name may already have changed. Inspect the on-disk generation before retrying. This is single-file persistence. Multiple files can still require reconciliation after power loss.
+
 ## Components and trust boundaries
 
 The [managed contract](../protocol/MANAGED.md) describes the connected clients, distinct from the in-memory demos below. The JVM client and Compose UI use serialized writes. The Swift peer uses an actor. The connected browser uses Web Crypto and IndexedDB. These implementations interoperate at the wire layer. KMP shares the original model and its tests. The connected clients still duplicate application rules. Keep common fixtures and cross-language integration tests as a compatibility gate.

@@ -16,6 +16,12 @@ Only the recipient’s home relay can use their push registration. When Alex sen
 
 A wake asks the device to check for mail. The device applies its local visibility and mute rules. Hidden conversations stay silent by default. Existing time-limited exceptions and immediate cancellation remain device-local. Neither relay receives the hidden list or exception schedule. See the [federation test](TESTING.md#federated-private-messaging).
 
+## Message identity and retry behavior
+
+Compare message IDs within the same person or group before and after each delivery batch. A topic move can change the ordinary badge when a message crosses a mute boundary. It must not produce an arrival alert. A recall and a new post in the same batch can leave the count unchanged while still warranting an alert. The connected web client and its worker share this rule. Android applies it to in-app and background alerts. The Swift client also checks local history on cold wake. Temporary alert grants stay local and never add to the ordinary badge.
+
+The Go gateway treats HTTP 410 as a retired endpoint. It also recognizes HTTP 404 for Web Push and UnifiedPush, an FCM 404 with a structured `UNREGISTERED` detail and an APNs 400 with a `BadDeviceToken` reason. Free-form error text and truncated provider JSON do not retire a token. Check provider logs for other failures.
+
 ## First rehearsal
 
 From a source checkout with Go 1.26 or newer and Node 22 or newer, run the following in the repository root.

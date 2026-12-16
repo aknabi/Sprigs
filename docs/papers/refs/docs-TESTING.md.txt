@@ -2,6 +2,40 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
+## Cross-codebase review
+
+Baseline `b378626`. The [review](CODE-REVIEW.md) lists the behavior changes and residual risks. The full packaged deployment run checks that a second initialize request stays closed, HTTPS chat and management remain separate, QR enrollment works, and an encrypted restore requires an archived owner code. Use disposable profiles and local services. Run from the repository root with the build tools described in [engineering](ENGINEERING.md).
+
+- The seven browser reducer tests cover arrival identity across topics, unchanged counts, inactive groups, deleted posts, consent and topic names. Twenty shared scenarios run on both JVM and Kotlin/JS. The browser demo also runs desktop, narrow layout and multi-person tests.
+- The connected run passed 37 JVM tests and 14 Android unit and Robolectric tests with no skips. The additional two-device Compose exercise passed on Robolectric API 35. Android debug and unsigned release builds succeeded. The Swift harness exercised moves and recalls across a delivery batch, cold wake, both expiry clocks, cancellation and topic rules. Lint reported no errors and two version notices for ZXing and Robolectric. Neither dependency changed.
+- Go checks include the race detector, failed JSON replacement, owner confirmation on device restoration, pending administrator and passkey limits, failed account writes, structured push failures and writer and mirror continuity. The local 100-device test used 50 pairs, sent 100 separate 1 KiB envelopes and finished with an empty queue. It is a functional exercise and says little about sustained capacity.
+- Browser scenarios cover standalone and managed administration, connected chats, closed-tab wake, simulated push, cross-home delivery, groups, offline mirror operation and encrypted backup recovery. The test scripts wait for relay shutdown before reading final counters or removing temporary state.
+- The firmware harness rejects invalid time, duplicate IDs, oversized and revoked records and retains acknowledgement markers. The Droplet harness uses stubbed provisioning and SSH commands.
+
+```sh
+npm test && npm run build
+bash scripts/firmware-test.sh
+(cd relay && go vet ./... && go test -race -count=1 ./...)
+bash scripts/relay-lab.sh check
+export TEST_RELAY="$PWD/build/interop/relay"
+export SPRIGS_GO_TEST_RELAY="$TEST_RELAY"
+export SPRIGS_SWIFT_PEER="$PWD/build/interop/swift-build/debug/ApplePeer"
+export SPRIGS_HANDLE_BROWSER="$PWD/scripts/native-handles.cjs"
+export SPRIGS_LINK_TEST="$PWD/scripts/linked.cjs"
+"$SPRIGS_SWIFT_PEER" rules protocol/fixtures/titles.json
+./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:verifyRuntimeLicenses
+bash scripts/relay-lab.sh ui
+node scripts/pilot-load.cjs
+node scripts/pilot-load.cjs --push
+node scripts/connected.cjs
+node scripts/operator.cjs
+node scripts/directory.cjs
+node scripts/directory.cjs --federation
+python3 scripts/recovery-test.py
+```
+
+Run the administrator and Docker checks below as well. See [CI](../.github/workflows/check.yml) for the temporary HTTP server and sample browser journeys. Linux parses the SwiftUI sources and builds the Swift host peer. Native Apple UI, Keychain, live push, public DNS and certificates, production identity providers and physical ESP32-P4 storage need separate validation.
+
 ## Administrator passkeys and iPhone layouts
 
 The [dashboard guide](ADMINISTRATION.md) covers the phone and private tunnel flows. This run used temporary identities, a disposable Docker volume, a local TLS certificate and Chromium WebAuthn virtual authenticators. No live relay or corporate account was required.

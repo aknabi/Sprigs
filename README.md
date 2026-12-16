@@ -15,6 +15,7 @@ Select a person or group to resume your last draft, jump to the newest unread me
 
 - [First-user checklist and hardware roadmap](docs/MVP.md) · [Updated user guide](docs/CONNECTED.md) · [Verification](docs/TESTING.md)
 
+- [Cross-codebase review and cleanup](docs/CODE-REVIEW.md) · [PDF](docs/Code-review.pdf) · [Test record](docs/TESTING.md#cross-codebase-review) · [Operator changes](docs/ADMINISTRATION.md#manage-people-and-devices)
 - [What changed in 0.3.5 and how to upgrade](docs/REFACTORING.md) · Upgrade the Go relay before the clients. The owner and returning member both need current group support for a new invitation.
 
 **[Read the illustrated white papers](docs/index.html)** · Product, privacy, networks and operations. Each paper has a printable PDF.

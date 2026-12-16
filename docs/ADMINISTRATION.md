@@ -74,6 +74,6 @@ The owner check is enforced by the restore tool. Anyone controlling the host or 
 
 On the HTTPS dashboard, a server administrator can configure a dedicated OpenID Connect client. An owner then uses **Administrators → Manage** to bind an existing administrator to the exact subject from the identity provider. See [corporate configuration](../relay/OPERATIONS.md#corporate-dashboard-sign-in). Only mapped administrators can use **Use work account**. Require MFA at the provider. Sensitive changes still need a passkey.
 
-Removing someone at the company provider alone leaves passkey access intact. Remove them in Sprigs too. Work account linking, changing roles, managing keys or sessions, changing policy, suspending or revoking a device, cleanup and peer controls require a fresh passkey check.
+Removing someone at the company provider alone leaves passkey access intact. Remove them in Sprigs too. Work account linking, changing roles, managing keys or sessions, changing policy, suspending, restoring or revoking a device, cleanup and peer controls require a fresh passkey check.
 
 **Pilot scope.** Phone layouts and virtual passkeys were tested in Chromium. Real iPhone Safari, iCloud Keychain, individual security keys, public certificate issuance and a live company identity provider still need validation. Use sample data during the pilot.
