@@ -78,20 +78,21 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 	a := s.access
 	now := s.now().Unix()
 	op, session, authorized := s.consoleOperator(r, now)
-	if !authorized || !op.allows(cmd.Action) {
+	permission := op.authorize(cmd.Action)
+	if !authorized || permission == adminForbidden {
 		s.mu.Unlock()
 		w.WriteHeader(403)
 		return
 	}
-	if session != nil {
-		switch cmd.Action {
-		case "policy", "cleanup", "revoke", "suspend", "pausePeer", "resumePeer":
-			if !session.consume(body, now) {
-				s.mu.Unlock()
-				securityError(w, 428, "verify")
-				return
-			}
-		}
+	if permission == adminUnknownAction {
+		s.mu.Unlock()
+		w.WriteHeader(400)
+		return
+	}
+	if session != nil && permission == adminConfirm && !session.consume(body, now) {
+		s.mu.Unlock()
+		securityError(w, 428, "verify")
+		return
 	}
 	a.cleanup(now)
 	d := a.copy()

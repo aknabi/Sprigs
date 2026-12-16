@@ -187,19 +187,10 @@ func (s *spool) saveMediaLocked(name string, payload []byte, peer string) int {
 			return 503
 		}
 	}
-	f, err := os.CreateTemp(root, ".upload-")
-	if err != nil {
-		return 503
-	}
-	defer os.Remove(f.Name())
-	_, err = f.Write(payload)
-	if err == nil {
-		err = f.Sync()
-	}
-	if e := f.Close(); err == nil {
-		err = e
-	}
-	if err != nil || os.Rename(f.Name(), path) != nil {
+	if err := replacePrivateFile(path, ".upload-", func(w io.Writer) error {
+		_, err := w.Write(payload)
+		return err
+	}); err != nil {
 		return 503
 	}
 	return 201

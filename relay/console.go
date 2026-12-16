@@ -64,8 +64,6 @@ func (d *adminDirectory) hasName(name string) bool {
 
 var adminName = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}$")
 
-func validRole(role string) bool { return role == "owner" || role == "viewer" || role == "registrar" }
-
 type adminSession struct {
 	ID, User, Key, Label string
 	Created, Active      int64
@@ -89,8 +87,16 @@ type consoleService struct {
 	flows      map[string]workFlow
 }
 
-const adminIdle = 600
-const adminLifetime = 8 * 3600
+const (
+	maxAdministrators      = 128
+	maxAdminKeys           = 12
+	maxAdminGrants         = 128
+	maxAdminSessions       = 16
+	adminIdle              = 10 * 60
+	adminLifetime          = 8 * 3600
+	adminGrantLifetime     = 10 * 60
+	adminChallengeLifetime = 120
+)
 
 func (s *spool) openConsole(domain string) error {
 	d := s.access.Console
@@ -105,11 +111,11 @@ func (s *spool) openConsole(domain string) error {
 	if d == nil {
 		return nil
 	}
-	if d.owners() == 0 || len(d.Users) > 128 {
+	if d.owners() == 0 || len(d.Users) > maxAdministrators {
 		return errors.New("invalid administrator directory")
 	}
 	for id, user := range d.Users {
-		if id != user.ID || !canonical(id, 32) || !adminName.MatchString(user.Name) || !validRole(user.Role) || len(user.Keys) == 0 {
+		if id != user.ID || !canonical(id, 32) || !adminName.MatchString(user.Name) || !validRole(user.Role) || len(user.Keys) == 0 || len(user.Keys) > maxAdminKeys {
 			return errors.New("invalid administrator")
 		}
 		for k, key := range user.Keys {
@@ -169,11 +175,7 @@ func (c *consoleService) invalidate(user string) {
 			delete(c.sessions, k)
 		}
 	}
-	for k, v := range c.grants {
-		if v.User == user || v.Issuer == user {
-			delete(c.grants, k)
-		}
-	}
+	c.revokeGrants(user)
 	// Don't let an in-flight sign-in succeed after an account change.
 	clear(c.challenges)
 	clear(c.flows)
@@ -189,7 +191,7 @@ func (c *consoleService) createSession(user, key, label string, now int64) strin
 			}
 		}
 	}
-	if count >= 16 {
+	if count >= maxAdminSessions {
 		delete(c.sessions, oldest)
 	}
 	raw := token()
@@ -331,7 +333,7 @@ func (s *spool) consoleAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		clear(c.grants)
 		clear(c.challenges)
-		c.grant(w, adminGrant{User: token(), Name: cmd.Name, Role: "owner", Until: now + 600})
+		c.grant(w, adminGrant{User: token(), Name: cmd.Name, Role: "owner", Until: now + adminGrantLifetime})
 		return
 	}
 	if !sameConsole(r, c.origin) {
@@ -376,178 +378,6 @@ func (c *consoleService) grant(w http.ResponseWriter, g adminGrant) {
 		}
 	}
 	respond(w, 201, result)
-}
-
-func (s *spool) manageAdmins(w http.ResponseWriter, cmd securityCommand, ss *adminSession, now int64) {
-	c := s.console
-	d := s.access.copy()
-	d.Console = d.Console.clone()
-	users := d.Console.Users
-	actor := users[ss.User]
-	owner := actor.Role == "owner"
-	u, found := users[cmd.ID]
-	deny := func() { securityError(w, 409, "cannotChange") }
-	result := map[string]any{"ok": true}
-	var grant *adminGrant
-	var invalidate, keyToRemove, end string
-	ref := cmd.ID
-	switch cmd.Action {
-	case "newAdmin":
-		if !owner || len(users)+len(c.grants) >= 128 || !adminName.MatchString(cmd.Name) || !validRole(cmd.Role) || d.Console.hasName(cmd.Name) {
-			securityError(w, 400, "badName")
-			return
-		}
-		for _, g := range c.grants {
-			if strings.EqualFold(g.Name, cmd.Name) {
-				deny()
-				return
-			}
-		}
-		grant = &adminGrant{User: token(), Role: cmd.Role, Name: cmd.Name, Issuer: ss.User, Until: now + 600}
-		ref = cmd.Name
-	case "addKey":
-		if len(actor.Keys) >= 12 || len(c.grants) >= 128 {
-			deny()
-			return
-		}
-		grant = &adminGrant{User: actor.ID, Role: actor.Role, Name: actor.Name, Issuer: ss.User, Until: now + 600}
-		ref = actor.Name
-	case "cancelGrant":
-		g, ok := c.grants[cmd.ID]
-		if !ok || !owner && g.User != ss.User {
-			deny()
-			return
-		}
-		ref = g.Name
-	case "changeRole", "removeAdmin", "workAccount":
-		if !owner || !found {
-			deny()
-			return
-		}
-		ref = u.Name
-		if cmd.Action == "workAccount" {
-			if cmd.Subject != "" {
-				if c.work == nil || !validLabel(cmd.Subject, 255) {
-					deny()
-					return
-				}
-				for _, other := range users {
-					if other.ID != u.ID && other.Subject == cmd.Subject && other.Provider == c.work.binding {
-						deny()
-						return
-					}
-				}
-				u.Provider = c.work.binding
-			} else {
-				u.Provider = ""
-			}
-			u.Subject = cmd.Subject
-			users[u.ID] = u
-		} else {
-			if u.ID == actor.ID {
-				deny()
-				return
-			}
-			if cmd.Action == "changeRole" {
-				if !validRole(cmd.Role) || cmd.Role == u.Role {
-					deny()
-					return
-				}
-				u.Role = cmd.Role
-				users[u.ID] = u
-			} else {
-				delete(users, u.ID)
-			}
-			if d.Console.owners() == 0 {
-				deny()
-				return
-			}
-		}
-		invalidate = u.ID
-	case "renameKey", "removeKey":
-		if !found || !owner && ss.User != u.ID {
-			deny()
-			return
-		}
-		key, ok := u.Keys[cmd.Code]
-		if !ok {
-			deny()
-			return
-		}
-		u.Keys = maps.Clone(u.Keys)
-		if cmd.Action == "renameKey" {
-			if !validLabel(cmd.Label, 48) {
-				deny()
-				return
-			}
-			key.Label = cmd.Label
-			u.Keys[cmd.Code] = key
-		} else {
-			if len(u.Keys) <= 1 || ss.Key == cmd.Code {
-				deny()
-				return
-			}
-			delete(u.Keys, cmd.Code)
-			keyToRemove = cmd.Code
-		}
-		users[u.ID] = u
-		ref = u.Name
-	case "endSession":
-		for k, v := range c.sessions {
-			if v.ID == cmd.ID && (owner || v.User == ss.User) {
-				end = k
-				ref = users[v.User].Name
-			}
-		}
-		if end == "" {
-			deny()
-			return
-		}
-	case "rotateRecovery":
-		raw := token()
-		actor.Recovery = hash([]byte(raw))
-		users[ss.User] = actor
-		result["recovery"] = raw
-		ref = actor.Name
-	default:
-		deny()
-		return
-	}
-	detail := ""
-	if cmd.Action == "changeRole" || cmd.Action == "newAdmin" {
-		detail = cmd.Role
-	}
-	d.recordBy(actor.Name, now, "admin."+cmd.Action, ref, detail)
-	if s.access.save(d) != nil {
-		securityError(w, 503, "storage")
-		return
-	}
-	if invalidate != "" {
-		c.invalidate(invalidate)
-	}
-	if keyToRemove != "" {
-		for k, v := range c.sessions {
-			if v.Key == keyToRemove {
-				delete(c.sessions, k)
-			}
-		}
-		for k, v := range c.grants {
-			if v.User == u.ID || v.Issuer == u.ID {
-				delete(c.grants, k)
-			}
-		}
-	}
-	if end != "" {
-		delete(c.sessions, end)
-	}
-	if cmd.Action == "cancelGrant" {
-		delete(c.grants, cmd.ID)
-	}
-	if grant != nil {
-		c.grant(w, *grant)
-		return
-	}
-	respond(w, 200, result)
 }
 
 func recoveryMatches(u adminUser, secret string) bool {

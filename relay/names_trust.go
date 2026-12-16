@@ -14,7 +14,6 @@ import (
 	"io"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -46,32 +45,6 @@ func nameFile(f string, v any) error {
 		return err
 	}
 	return decodeNames(data, v)
-}
-func writePrivateJSON(f string, v any) error {
-	dir := filepath.Dir(f)
-	tmp, err := os.CreateTemp(dir, ".names-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if err = json.NewEncoder(tmp).Encode(v); err == nil {
-		err = tmp.Sync()
-	}
-	if e := tmp.Close(); err == nil {
-		err = e
-	}
-	if err != nil {
-		return err
-	}
-	if err = os.Rename(tmp.Name(), f); err != nil {
-		return err
-	}
-	fd, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer fd.Close()
-	return fd.Sync()
 }
 func canonical(s string, length int) bool {
 	b, e := name64.DecodeString(s)

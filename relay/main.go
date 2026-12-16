@@ -122,26 +122,13 @@ func (s *spool) commitMany(changes map[string]*slot) error {
 			next[id] = change
 		}
 	}
-	f, err := os.CreateTemp(filepath.Dir(s.file), ".pending-*")
-	if err != nil {
+	if err := replaceJSON(s.file, next); err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
-	err = json.NewEncoder(f).Encode(next)
-	if err == nil {
-		err = f.Sync()
-	}
-	if e := f.Close(); err == nil {
-		err = e
-	}
-	if err == nil {
-		err = os.Rename(f.Name(), s.file)
-	}
-	if err == nil {
-		s.slots = next
-	}
-	return err
+	s.slots = next
+	return nil
 }
+
 func (s *spool) purgeLocked() error {
 	now := s.now().Unix()
 	changes := map[string]*slot{}

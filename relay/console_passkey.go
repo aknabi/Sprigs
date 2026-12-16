@@ -46,7 +46,7 @@ func (s *spool) beginPasskey(w http.ResponseWriter, cmd securityCommand, ss *adm
 	}
 	var options any
 	var err error
-	ch := adminChallenge{Kind: cmd.Action, Until: now + 120}
+	ch := adminChallenge{Kind: cmd.Action, Until: now + adminChallengeLifetime}
 	deny := func() { securityError(w, 400, "invalidPasskey") }
 	switch cmd.Action {
 	case "beginJoin", "beginRecover":
@@ -212,12 +212,12 @@ func (s *spool) finishEnrollment(w http.ResponseWriter, ch adminChallenge, cmd s
 			return
 		}
 		if !exists {
-			if d.Console.hasName(g.Name) || len(users) >= 128 {
+			if d.Console.hasName(g.Name) || len(users) >= maxAdministrators {
 				deny()
 				return
 			}
 			u = adminUser{ID: g.User, Name: g.Name, Role: g.Role}
-		} else if g.Issuer != u.ID || len(u.Keys) >= 12 {
+		} else if g.Issuer != u.ID || len(u.Keys) >= maxAdminKeys {
 			deny()
 			return
 		}
@@ -241,7 +241,7 @@ func (s *spool) finishEnrollment(w http.ResponseWriter, ch adminChallenge, cmd s
 			return
 		}
 		ch.Data = data
-		ch.Until = now + 120
+		ch.Until = now + adminChallengeLifetime
 		c.challenge(w, ch, opts)
 		return
 	}

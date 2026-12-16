@@ -14,17 +14,39 @@ type operator struct {
 	Digest string `json:"sha256,omitempty"`
 }
 
-func (op operator) allows(action string) bool {
-	if action == "status" || op.Role == "owner" {
-		return true
-	}
-	if op.Role == "registrar" {
-		switch action {
-		case "invite", "cancel", "approve", "deny", "label":
-			return true
+func validRole(role string) bool { return role == "owner" || role == "viewer" || role == "registrar" }
+
+type adminPermission int
+
+const (
+	adminForbidden adminPermission = iota
+	adminUnknownAction
+	adminAllowed
+	adminConfirm
+)
+
+// Every owner-only action needs confirmation, including restoring access
+// to a suspended device. Distinguish invalid commands from missing privileges.
+func (op operator) authorize(action string) adminPermission {
+	switch action {
+	case "status":
+		if validRole(op.Role) {
+			return adminAllowed
+		}
+	case "invite", "cancel", "approve", "deny", "label":
+		if op.Role == "registrar" || op.Role == "owner" {
+			return adminAllowed
+		}
+	case "policy", "cleanup", "revoke", "suspend", "resume", "pausePeer", "resumePeer":
+		if op.Role == "owner" {
+			return adminConfirm
+		}
+	default:
+		if op.Role == "owner" {
+			return adminUnknownAction
 		}
 	}
-	return false
+	return adminForbidden
 }
 
 // The original service secret still derives pair capabilities. It cannot log in
@@ -60,13 +82,10 @@ func loadOperators(path, serviceDigest string) ([]operator, error) {
 		}
 		names[op.Name] = true
 		hashes[op.Digest] = true
-		switch op.Role {
-		case "owner":
-			owner = true
-		case "registrar", "viewer":
-		default:
+		if !validRole(op.Role) {
 			return nil, invalid
 		}
+		owner = owner || op.Role == "owner"
 	}
 	if !owner {
 		return nil, invalid

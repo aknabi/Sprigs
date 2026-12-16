@@ -9,10 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"example.org/messenger/relay/push"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -172,46 +174,29 @@ func (a *admission) allows(method string) bool {
 	}
 	return false
 }
+
+// A registry edit owns its mutable maps and event history. Optional maps may be
+// absent in older snapshots. The console is cloned separately on admin edits.
 func (a *admission) copy() registry {
-	d := registry{Console: a.Console, Installation: a.Installation, Policy: a.Policy, Devices: make(map[string]member), Invites: make(map[string]invitation), Events: append([]adminEvent(nil), a.Events...)}
-	d.PeerChanges = a.PeerChanges
+	d := a.registry
+	d.Devices = maps.Clone(a.Devices)
+	d.Invites = maps.Clone(a.Invites)
+	d.Events = slices.Clone(a.Events)
 	d.Pauses = make(map[string]string, len(a.Pauses))
-	for k, v := range a.Pauses {
-		d.Pauses[k] = v
-	}
+	maps.Copy(d.Pauses, a.Pauses)
 	d.Push = make(map[string]push.Lease, len(a.Push))
-	for k, v := range a.Push {
-		d.Push[k] = v
-	}
-	for k, v := range a.Devices {
-		d.Devices[k] = v
-	}
-	for k, v := range a.Invites {
-		d.Invites[k] = v
-	}
+	maps.Copy(d.Push, a.Push)
 	return d
 }
+
 func (a *admission) save(d registry) error {
-	f, err := os.CreateTemp(filepath.Dir(a.path), ".registry-")
-	if err != nil {
+	if err := replaceJSON(a.path, d); err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
-	err = json.NewEncoder(f).Encode(d)
-	if err == nil {
-		err = f.Sync()
-	}
-	if e := f.Close(); err == nil {
-		err = e
-	}
-	if err == nil {
-		err = os.Rename(f.Name(), a.path)
-	}
-	if err == nil {
-		a.registry = d
-	}
-	return err
+	a.registry = d
+	return nil
 }
+
 func respond(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

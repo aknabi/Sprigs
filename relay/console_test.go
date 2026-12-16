@@ -94,6 +94,16 @@ func TestConsoleSessions(t *testing.T) {
 	if admin(key, status) != 403 || admin(raw, status) != 200 || admin(other, cleanup) != 403 || admin(raw, cleanup) != 428 {
 		t.Fatal("wrong grants")
 	}
+	const alreadyInitialized = `{"action":"initialize"}`
+	if admin(raw, alreadyInitialized) != 400 || admin(other, alreadyInitialized) != 403 {
+		t.Fatal("initial setup must stay closed and preserve the operator protocol")
+	}
+	for _, action := range []string{"suspend", "resume", "revoke", "policy", "cleanup", "pausePeer", "resumePeer"} {
+		body := fmt.Sprintf(`{"action":%q}`, action)
+		if admin(raw, body) != 428 || admin(other, body) != 403 {
+			t.Errorf("%s must require an owner session with a fresh passkey", action)
+		}
+	}
 	if strings.Contains(securityRequest(s, "/v3/admin", origin, raw, status).Body.String(), owner.Recovery) {
 		t.Fatal("recovery digest exposed")
 	}
@@ -281,5 +291,55 @@ func TestWorkSignIn(t *testing.T) {
 	}
 	if len(c.sessions) != 1 {
 		t.Fatal("unexpected corporate sessions")
+	}
+}
+
+func TestPendingEnrollmentCapacity(t *testing.T) {
+	s, _, _ := testConsole(t)
+	c := s.console
+	d := &adminDirectory{Users: map[string]adminUser{}}
+	for range maxAdministrators - 2 {
+		id := token()
+		d.Users[id] = adminUser{ID: id}
+	}
+	actor := adminUser{ID: token(), Name: "Alex", Keys: map[string]adminKey{}}
+	for range maxAdminKeys - 1 {
+		actor.Keys[token()] = adminKey{}
+	}
+	if !c.canAddKey(actor) {
+		t.Fatal("final key slot unavailable")
+	}
+	// A grant for an existing account reserves a key, not another person.
+	d.Users[actor.ID] = actor
+	c.grants[token()] = adminGrant{User: actor.ID, Name: actor.Name}
+	if c.canAddKey(actor) || !c.canInvite(d, "Hans") {
+		t.Fatal("incorrect reservation")
+	}
+	c.grants[token()] = adminGrant{User: token(), Name: "Hans"}
+	if c.canInvite(d, "Pat") {
+		t.Fatal("oversubscribed team")
+	}
+}
+
+func TestAdminWriteFailurePreservesAccess(t *testing.T) {
+	s, _, now := testConsole(t)
+	c := s.console
+	if err := c.configure("https://manage.example.test"); err != nil {
+		t.Fatal(err)
+	}
+	owner := adminUser{ID: token(), Name: "Alex", Role: "owner"}
+	viewer := adminUser{ID: token(), Name: "Hans", Role: "viewer"}
+	s.access.Console = &adminDirectory{c.origin, map[string]adminUser{owner.ID: owner, viewer.ID: viewer}}
+	raw := c.createSession(owner.ID, token(), "Phone", *now)
+	other := c.createSession(viewer.ID, token(), "Tablet", *now)
+	ss := c.sessions[hash([]byte(raw))]
+	body, _ := json.Marshal(securityCommand{Action: "removeAdmin", ID: viewer.ID})
+	ss.Proof, ss.ProofUntil = hash(body), *now+60
+	s.access.path = t.TempDir() // A directory cannot be replaced with a registry file.
+	if got := securityRequest(s, "/v3/console", c.origin, raw, string(body)).Code; got != 503 {
+		t.Fatal(got)
+	}
+	if _, ok := s.access.Console.Users[viewer.ID]; !ok || c.sessions[hash([]byte(other))] == nil || len(s.access.Events) != 0 {
+		t.Fatal("failed commit changed account, session or audit history")
 	}
 }

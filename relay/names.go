@@ -49,6 +49,13 @@ type nameCard struct {
 	Proof    string `json:"proof"`
 }
 
+const maxNameCards = 20000
+
+// Both writer updates and mirror snapshots must preserve the identity bound to a handle.
+func (c nameCard) sameIdentity(other nameCard) bool {
+	return c.Owner == other.Owner && c.Box == other.Box && c.Home == other.Home && c.Account == other.Account
+}
+
 func (c nameCard) message() string {
 	return strings.Join([]string{"Sprigs/handle/v1", c.Network, c.Name, c.Home, c.Account, c.Owner, c.Box, c.Mode, strconv.FormatUint(c.Revision, 10)}, "/")
 }
@@ -76,7 +83,7 @@ func (s nameSnapshot) validate(trusted trustChain) error {
 		return err
 	}
 	p, b := s.Chain.current(), s.Book
-	if b.Policy != p.id() || b.Cards == nil || len(b.Cards) > 20000 || b.Sequence == 0 || b.Issued <= 0 || b.Until <= b.Issued || b.Until-b.Issued > nameLifetime || b.Until > p.Expires ||
+	if b.Policy != p.id() || b.Cards == nil || len(b.Cards) > maxNameCards || b.Sequence == 0 || b.Issued <= 0 || b.Until <= b.Issued || b.Until-b.Issued > nameLifetime || b.Until > p.Expires ||
 		!nameVerify(p.Primary, "book", b, s.Signature) {
 		return errTrust
 	}
@@ -99,7 +106,7 @@ func (s nameSnapshot) follows(prev nameSnapshot) bool {
 	}
 	for k, c := range prev.Book.Cards {
 		next := s.Book.Cards[k]
-		if next.Owner != c.Owner || next.Box != c.Box || next.Account != c.Account || next.Home != c.Home || next.Revision < c.Revision || next.Revision == c.Revision && c != next {
+		if !next.sameIdentity(c) || next.Revision < c.Revision || next.Revision == c.Revision && c != next {
 			return false
 		}
 	}
@@ -311,10 +318,10 @@ func (d *nameDirectory) register(c nameCard) int {
 	if exists && old == c {
 		return 200
 	}
-	if exists && (old.Owner != c.Owner || old.Box != c.Box || old.Home != c.Home || old.Account != c.Account) || c.Revision != old.Revision+1 {
+	if exists && !old.sameIdentity(c) || c.Revision != old.Revision+1 {
 		return 409
 	}
-	if !exists && len(d.snapshot.Book.Cards) >= 20000 {
+	if !exists && len(d.snapshot.Book.Cards) >= maxNameCards {
 		return 429
 	}
 	cards := map[string]nameCard{}

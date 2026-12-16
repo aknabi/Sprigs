@@ -87,3 +87,26 @@ func TestHints(t *testing.T) {
 type transport func(*http.Request) (*http.Response, error)
 
 func (f transport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestDeliveryResult(t *testing.T) {
+	for _, tt := range []struct {
+		provider string
+		status   int
+		body     string
+		want     Result
+	}{
+		{"apns", 200, "", Sent},
+		{"web", 404, "", Gone},
+		{"unified", 410, "", Gone},
+		{"apns", 400, `{"reason":"BadDeviceToken"}`, Gone},
+		{"apns", 400, `{"message":"BadDeviceToken"}`, Failed},
+		{"fcm", 404, `{"error":{"details":[{"errorCode":"UNREGISTERED"}]}}`, Gone},
+		{"fcm", 404, `{"error":{"message":"UNREGISTERED"}}`, Failed},
+		{"fcm", 404, `{"error":{"details":[{"errorCode":"UNREGISTERED"}`, Failed},
+		{"fcm", 503, "", Failed},
+	} {
+		if got := deliveryResult(tt.provider, tt.status, []byte(tt.body)); got != tt.want {
+			t.Errorf("%s %d %q: got %d want %d", tt.provider, tt.status, tt.body, got, tt.want)
+		}
+	}
+}

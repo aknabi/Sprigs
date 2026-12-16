@@ -108,19 +108,7 @@ func (b *mediaBudget) reserveFor(now time.Time, n int64, peer string) int {
 		next.Peers[peer] += n
 	}
 	next.Bytes += n
-	f, err := os.CreateTemp(filepath.Dir(b.path), ".transfer-")
-	if err != nil {
-		return http.StatusServiceUnavailable
-	}
-	defer os.Remove(f.Name())
-	err = json.NewEncoder(f).Encode(next)
-	if err == nil {
-		err = f.Sync()
-	}
-	if e := f.Close(); err == nil {
-		err = e
-	}
-	if err != nil || os.Rename(f.Name(), b.path) != nil {
+	if err := replaceJSON(b.path, next); err != nil {
 		return http.StatusServiceUnavailable
 	}
 	b.used = next

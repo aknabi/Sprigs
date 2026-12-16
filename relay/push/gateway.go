@@ -354,13 +354,41 @@ func (g *Gateway) Send(ctx context.Context, t Target) Result {
 	}
 	defer response.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(response.Body, 8192))
-	status := response.StatusCode
-	if status >= 200 && status < 300 {
+	return deliveryResult(t.Provider, response.StatusCode, b)
+}
+
+// Only an explicit permanent failure can retire a saved endpoint. A provider's
+// human-readable error message may mention a token error for other reasons.
+func deliveryResult(provider string, status int, body []byte) Result {
+	switch {
+	case status >= 200 && status < 300:
 		return Sent
-	}
-	if status == 410 || status == 404 && (t.Provider == "web" || t.Provider == "unified" || t.Provider == "fcm" && bytes.Contains(b, []byte("UNREGISTERED"))) ||
-		status == 400 && t.Provider == "apns" && bytes.Contains(b, []byte("BadDeviceToken")) {
+	case status == http.StatusGone:
 		return Gone
+	case status == http.StatusNotFound && (provider == "web" || provider == "unified"):
+		return Gone
+	case status == http.StatusNotFound && provider == "fcm":
+		var reply struct {
+			Error struct {
+				Details []struct {
+					ErrorCode string `json:"errorCode"`
+				} `json:"details"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(body, &reply) == nil {
+			for _, detail := range reply.Error.Details {
+				if detail.ErrorCode == "UNREGISTERED" {
+					return Gone
+				}
+			}
+		}
+	case status == http.StatusBadRequest && provider == "apns":
+		var reply struct {
+			Reason string `json:"reason"`
+		}
+		if json.Unmarshal(body, &reply) == nil && reply.Reason == "BadDeviceToken" {
+			return Gone
+		}
 	}
 	return Failed
 }
