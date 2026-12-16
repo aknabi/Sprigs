@@ -12,9 +12,13 @@ if not re.fullmatch(r"[\w -]+",name):
 for page in ('index.html', 'admin.html'):
     path = root / 'relay/ui' / page
     html = re.sub(r'(<(?:div|b) class="brand">(?:<img [^>]+>)?)[^<]+', lambda m:m.group(1)+name, path.read_text())
+    if page == 'admin.html':
+        html = re.sub(r'(<meta name="apple-mobile-web-app-title" content=")[^"]+', lambda m:m.group(1)+name+' Admin', html)
     if page == 'index.html':
         html = re.sub(r'<title>[^<]+</title>', f'<title>{name}</title>', html)
     path.write_text(html)
+passkeys = root / 'relay/console_passkey.go'
+passkeys.write_text(re.sub(r'(RPDisplayName: ")[^"]+', lambda m:m.group(1)+name+' administration', passkeys.read_text()))
 (root / 'relay/ui/mark.svg').write_bytes((root / 'web/mark.svg').read_bytes())
 
 ui=root/'relay/ui'

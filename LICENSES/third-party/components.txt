@@ -19,11 +19,13 @@ Apple and browser builds
 Go relay
   Go runtime, standard library, bundled golang.org/x packages and
   golang.org/x/crypto v0.61.0, golang.org/x/net v0.64.0,
-  golang.org/x/text v0.45.0 and golang.org/x/oauth2 v0.28.0.
+  golang.org/x/text v0.45.0, golang.org/x/sys v0.51.0 and golang.org/x/oauth2 v0.28.0.
   BSD 3-Clause, The Go Authors. See the Go license and patent grant.
   github.com/coreos/go-oidc/v3 v3.15.0, Apache License 2.0.
   github.com/go-jose/go-jose/v4 v4.0.5, Apache License 2.0.
   Its json package has its own Go BSD license reproduced separately.
+  Passkey and QR dependencies are listed individually with licenses
+  in the administrator console dependency notices below.
 
 Web fonts
   DM Sans and Newsreader are distributed under SIL Open Font License 1.1.

@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
-image=sprigs-relay:0.3.8-setup
+image=sprigs-relay:0.3.8-admin
 action=${1:-start}
 mode=local
 if [[ -f .mode ]]; then mode=$(cat .mode); fi
@@ -43,7 +43,7 @@ start(){
     for ((attempt=0;attempt<30;attempt++)); do
         if status=$(dc exec -T relay /relay probe 2>/dev/null); then
             echo "Relay $status. Private console http://127.0.0.1:${SPRIGS_ADMIN_PORT:-8791}/admin"
-            echo "Use bash sprigs token in a private terminal to unlock."
+            echo "Run bash sprigs token privately for the sign-in address or the initial operator token."
             return
         fi
         sleep 1
@@ -56,9 +56,10 @@ case "$action" in
     prepare) prepare;;
     status) dc ps; dc exec -T relay /relay probe;;
     token) dc exec -T relay /relay operator-token;;
+    phone) dc exec -T relay /relay phone;;
     logs) dc logs --tail 60 relay;;
     stop) dc stop relay;;
     update) prepare; start;;
     backup|restore|verify) python3 backup.py "$@";;
-    *) echo "Use start [--https], prepare, status, token, logs, stop, update, backup, verify or restore." >&2; exit 2;;
+    *) echo "Use start [--https], prepare, status, token, phone, logs, stop, update, backup, verify or restore." >&2; exit 2;;
 esac

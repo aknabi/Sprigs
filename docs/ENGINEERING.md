@@ -94,6 +94,10 @@ bash scripts/relay-lab.sh check
 
 The Kotlin peer is in `shared/src/jvmMain/kotlin/messaging/relay`. The Swift peer is in `iosApp/Sources/Relay`. Each generates its own secrets. The [format and trust model](../protocol/PAIR.md) include key comparison, encrypted confirmations, message framing, retries and limits. These adapters are temporary. Keep the shared Kotlin inbox rules separate from transport tests until a reviewed production protocol and durable store are in place.
 
+## Relay administration
+
+Start with the [iPhone and dashboard guide](ADMINISTRATION.md) and [authentication protocol](../protocol/MANAGED.md#dashboard-authentication). The Go service separates account and session state (`relay/console.go`), WebAuthn (`console_passkey.go`), hostname selection (`console_site.go`), SSH pairing (`console_phone.go`) and optional corporate login (`console_oidc.go`). The shared administration UI lives in `relay/ui/admin*.js`. Run the [passkey and deployment checks](TESTING.md#administrator-passkeys-and-iphone-layouts) after changes.
+
 ## Browser
 
 The connected inbox is embedded in the Go binary under `relay/ui`. Use the [operator guide](../relay/OPERATIONS.md) to start it. The remainder of this section covers the separate offline demo.

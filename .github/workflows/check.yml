@@ -38,6 +38,7 @@ jobs:
           cp relay/ui/legal/credits.txt relay/Dockerfile.binary /etc/ssl/certs/ca-certificates.crt build/compose-test/
           image=$(awk '$1 == "image:" {print $2}' deploy/compose.yaml)
           docker build --network=none -f build/compose-test/Dockerfile.binary -t "$image" build/compose-test
+          TEST_RELAY=./build/test-relay node scripts/admin-passkey.cjs
           bash scripts/deploy-smoke.sh
       - name: Synthetic people and client flows
         env:

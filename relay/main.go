@@ -48,6 +48,7 @@ type slot struct {
 	Messages              []record
 }
 type spool struct {
+	console                                  *consoleService
 	resources                                resourceMonitor
 	traffic                                  *trafficMeter
 	publicIngress, privateIngress            ingress
@@ -186,6 +187,9 @@ func (s *spool) maintenance() error {
 	err := s.purgeLocked()
 	if s.access != nil {
 		s.access.cleanup(s.now().Unix())
+		if s.console != nil {
+			s.console.expire(s.now().Unix())
+		}
 		if failure := s.expirePush(s.now().Unix()); failure != nil {
 			err = failure
 		}
@@ -450,6 +454,12 @@ func lockRelay(path string) (*os.File, error) {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "phone" {
+		if err := phoneSetup(os.Stdin, os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) == 2 && (os.Args[1] == "operator-token" || os.Args[1] == "probe") {
 		containerCommand(os.Args[1])
 		return
@@ -586,6 +596,12 @@ func main() {
 		if err := s.manage(*name, *methods); err != nil {
 			log.Fatal(err)
 		}
+		if err := s.openConsole(domain); err != nil {
+			log.Fatal(err)
+		}
+		if gate != nil && domain != "" {
+			s.configureWork("/integrations/admin-oidc.json")
+		}
 	}
 	if *pushConfig != "" {
 		g, err := push.Open(*pushConfig)
@@ -605,7 +621,7 @@ func main() {
 	}
 	if s.separateAdmin && gate == nil {
 		go func() {
-			server := http.Server{Addr: *adminAddr, Handler: s.privateIngress.wrap(http.HandlerFunc(s.managementOnly), true), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+			server := http.Server{Addr: *adminAddr, Handler: s.privateIngress.wrap(localControl(http.HandlerFunc(s.managementOnly)), true), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 			log.Fatal(server.ListenAndServe())
 		}()
 	}
@@ -623,8 +639,7 @@ func main() {
 	server.ReadHeaderTimeout = 5 * time.Second
 	if gate != nil {
 		if domain != "" {
-			server.TLSConfig = deploymentTLS(*dir, domain)
-			server.Handler = deploymentOrigin(domain, server.Handler)
+			s.attachDashboard(&server, *dir, domain)
 		} else {
 			server.Handler = localControl(server.Handler)
 		}

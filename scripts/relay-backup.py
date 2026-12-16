@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Offline managed-relay backup. Use private directories and a separate random key file."""
 import argparse
+import getpass
+import hashlib
+import hmac
 import fcntl
 import json
 import os
@@ -22,6 +25,27 @@ def validate_registry(folder):
     document = json.loads((folder / "members.json").read_bytes())
     require(all(isinstance(document.get(key), dict)
                 for key in ("policy", "devices", "invitations")), "Invalid managed registry")
+
+
+def authorize_restore(folder, location=None):
+    """Require independent owner confirmation before publishing a restored directory."""
+    registry = json.loads((folder / "members.json").read_bytes())
+    if "console" not in registry:
+        return
+    if location:
+        source = Path(location)
+        require(not source.is_symlink() and source.is_file() and
+                source.stat().st_mode & 0o077 == 0 and source.stat().st_size <= 256,
+                "Use a private owner recovery file with mode 0600")
+        code = source.read_text().strip()
+    else:
+        require(sys.stdin.isatty(), "Restore needs an owner recovery code. Use a terminal or SPRIGS_RESTORE_CODE_FILE.")
+        code = getpass.getpass("Owner recovery code from the backup date: ").strip()
+    digest = hashlib.sha256(code.encode()).hexdigest()
+    directory = registry["console"]
+    require(isinstance(directory, dict) and any(
+        user.get("role") == "owner" and hmac.compare_digest(user.get("recovery", ""), digest)
+        for user in directory.get("users", {}).values()), "Owner confirmation failed")
 
 
 def crypt(key, source, destination, decrypt=False):
@@ -101,6 +125,7 @@ def restore(archive, key, destination=None):
                     os.utime(path, (item.mtime, item.mtime))
             validate_registry(stage)
             if destination:
+                authorize_restore(stage, os.environ.get("SPRIGS_RESTORE_CODE_FILE"))
                 require(not os.path.lexists(destination), "Restore target appeared during validation")
                 stage.rename(destination)
 

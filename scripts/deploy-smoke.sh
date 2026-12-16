@@ -29,6 +29,8 @@ function cleanup(){
     clean_project basic
     clean_project restore
     clean_project tls
+    clean_project recovered
+    clean_project mobile
     python3 -c 'import shutil,sys;shutil.rmtree(sys.argv[1])' "$stage"
 }
 trap cleanup EXIT
@@ -76,25 +78,32 @@ else
   mkdir -p "$stage/public/integrations"
   cp sprigs compose*.yaml "$stage/public"
 fi
+cp backup.py relay-backup.py "$stage/public"
 cd "$stage/public"
 bash sprigs start --https
 # Test the real TLS listener using the ACME cache format and a private test
 # certificate. This needs no real name, DNS lookup, or certificate authority.
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
-  -subj '/CN=chat.example.test' -addext 'subjectAltName=DNS:chat.example.test' -days 180 \
+  -subj '/CN=chat.example.test' -addext 'subjectAltName=DNS:chat.example.test,DNS:manage.example.test' -days 180 \
   -keyout "$stage/key" -out "$stage/cert" 2>/dev/null
 mkdir "$stage/certificates"
 cat "$stage/key" "$stage/cert" >"$stage/certificates/chat.example.test"
+cp "$stage/certificates/chat.example.test" "$stage/certificates/manage.example.test"
 cid=$(docker compose -f compose.yaml -f compose.https.yaml ps -q relay)
 tar -C "$stage" --owner=65532 --group=65532 -cf - certificates | docker cp -a - "$cid:/data"
+if printf 'Cedar House\nchat.example.test\nmanage.example.test\nAlex\nNO\n' | bash sprigs phone > "$stage/decline" 2>&1;then exit 1;fi
+grep -q cancelled "$stage/decline"
 wizard --https
+printf 'manage.example.test\nAlex\nACCEPT\n' | bash sprigs phone > "$stage/link"
+grep -q 'https://manage.example.test/ui/admin.html#join=' "$stage/link"
+echo "PASS terminal setup consent and phone pairing"
 function public(){
   curl --noproxy '*' --max-time 10 --cacert "$stage/cert" -sS \
    --connect-to "chat.example.test:443:$SPRIGS_HTTPS_BIND" "https://chat.example.test$1" "${@:2}"
 }
 public /v3/capabilities -f |grep -q same-relay
 public /ui/ -f -o /dev/null
-for route in /admin /ui/admin.html /ui/admin-setup.js /v3/admin;do
+for route in /admin /ui/admin.html /ui/admin-setup.js /ui/admin-security.js /v3/console /v3/console/callback /v3/admin;do
   [[ $(public "$route" -o /dev/null -w '%{http_code}') == 404 ]]
 done
 [[ $(public /ui/ -H 'Host: wrong.example.test' -o /dev/null -w '%{http_code}') == 421 ]]
@@ -103,3 +112,40 @@ bash sprigs start
 public /healthz -f
 wizard --https --restored
 echo "PASS cached HTTPS, private management isolation, host binding, restart"
+
+export TEST_RECOVERY="$stage/admin-restore.code"
+bash sprigs token | node "$root/scripts/admin-passkey.cjs" --https
+function dashboard(){
+  curl --noproxy '*' --max-time 10 --cacert "$stage/cert" -sS \
+   --connect-to "manage.example.test:443:$SPRIGS_HTTPS_BIND" "https://manage.example.test$1" "${@:2}"
+}
+[[ $(public /admin -o /dev/null -w '%{http_code}') == 404 ]]
+[[ $(dashboard /ui/inbox.js -o /dev/null -w '%{http_code}') == 404 ]]
+[[ $(dashboard /v3/capabilities -o /dev/null -w '%{http_code}') == 404 ]]
+[[ $(dashboard /admin -H 'Host: chat.example.test' -o /dev/null -w '%{http_code}') == 421 ]]
+bash sprigs stop
+bash sprigs start
+bash sprigs token | grep -q 'Passkey sign-in is active'
+dashboard /ui/admin.html -f -o /dev/null
+export SPRIGS_BACKUPS="$stage/admin-archives"
+bash sprigs backup
+protected=("$SPRIGS_BACKUPS"/sprigs*.gpg)
+bash sprigs stop
+export COMPOSE_PROJECT_NAME="${base}recovered"
+printf 'wrong\n' >"$stage/wrong"
+if SPRIGS_RESTORE_CODE_FILE="$stage/wrong" bash sprigs restore "${protected[0]}" 2>"$stage/error"; then exit 1;fi
+grep -q 'Owner confirmation failed' "$stage/error"
+SPRIGS_RESTORE_CODE_FILE="$TEST_RECOVERY" bash sprigs restore "${protected[0]}"
+bash sprigs start
+dashboard /ui/admin.html -f -o /dev/null
+bash sprigs token | grep -q 'Passkey sign-in is active'
+echo "PASS dedicated phone origin, restart and restore with owner proof"
+if printf 'manage.example.test\nOther\nACCEPT\n' | bash sprigs phone > "$stage/locked" 2>&1;then exit 1;fi
+grep -q 'passkeys already enabled' "$stage/locked"
+bash sprigs stop
+export COMPOSE_PROJECT_NAME="${base}mobile"
+bash sprigs start
+printf 'Cedar House\nchat.example.test\nmanage.example.test\nAlex\nACCEPT\n' | bash sprigs phone > "$stage/fresh"
+grep -q 'https://manage.example.test/ui/admin.html#join=' "$stage/fresh"
+bash sprigs status | grep -q running
+echo "PASS phone-only first setup and no reactivation after enrollment"

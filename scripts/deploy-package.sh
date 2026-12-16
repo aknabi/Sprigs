@@ -37,6 +37,8 @@ with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
         z.write(Path("deploy") / name, prefix + name)
     z.write("scripts/relay-backup.py", prefix + "relay-backup.py")
     z.write("docs/Deployment.pdf", prefix + "Start here.pdf")
+    z.write("docs/Administration.pdf", prefix + "iPhone and passkeys.pdf")
+    z.writestr(prefix+"docs/ADMINISTRATION.md", Path("docs/ADMINISTRATION.md").read_text().replace("../deploy/DEPLOY.md", "../DEPLOY.md"))
     guide = Path("deploy/DEPLOY.md").read_text().replace("](../", "](")
     z.writestr(prefix+"DEPLOY.md", guide)
     for name in ("relay.tar.gz", "relay.sha256"):
@@ -44,8 +46,14 @@ with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
     for name in ("NOTICE", "LICENSE", "LICENSING.md", "docs/DEPENDENCIES.md", "docs/RESILIENCE.md",
                  "docs/PUSH.md", "protocol/FEDERATION.md", "protocol/DIRECTORY.md", "protocol/MANAGED.md",
                  "relay/OPERATIONS.md", "relay/ui/legal/credits.txt", "docs/screens/deploy-domain.png",
+                 "docs/screens/admin-connect.png", "docs/screens/admin-create.png", "docs/screens/admin-team.png",
+                 "docs/screens/admin-login.png", "docs/screens/admin-overview.png",
+                 "docs/screens/relay-overview.png", "docs/screens/relay-phone.png", "docs/screens/relay-isolation.png",
                  "docs/screens/deploy-access.png", "docs/screens/deploy-review.png"):
-        z.write(name, prefix + name)
+        if name.endswith(".md"):
+            z.writestr(prefix + name, Path(name).read_text().replace("../deploy/DEPLOY.md", "../DEPLOY.md"))
+        else:
+            z.write(name, prefix + name)
     for path in [*Path("LICENSES").rglob("*"), *Path("relay/ui/fonts").glob("*-OFL.txt")]:
         if path.is_file():
             z.write(path, prefix + str(path))

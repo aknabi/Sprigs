@@ -2,6 +2,23 @@
 
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
+## Administrator passkeys and iPhone layouts
+
+The [dashboard guide](ADMINISTRATION.md) covers the phone and private tunnel flows. This run used temporary identities, a disposable Docker volume, a local TLS certificate and Chromium WebAuthn virtual authenticators. No live relay or corporate account was required.
+
+- [Go tests](../relay/console_test.go) cover private bootstrap, origin checks, pending links, server-side timeouts, one-use action proofs, role boundaries and lockout protection. A local TLS OpenID Connect provider exercises discovery, signed tokens, PKCE, browser binding, invalid nonce, unmapped identity and replay refusal.
+- [Browser tests](../scripts/admin-passkey.cjs) use separate virtual authenticators and 320 and 390 CSS-pixel phone layouts plus desktop. They check enrollment and confirmation, recovery code acknowledgement, token retirement, setup link removal and single use, role changes, session revocation, key removal, recovery rotation and removing an administrator. The browser checks that the session stays out of persistent web storage.
+- [Packaged Compose tests](../scripts/deploy-smoke.sh) repeat the flow on a dedicated management hostname. They check phone-only initialization and existing installations, consent, no repeat bootstrap, delivery isolation, restart and restore with a valid archived owner code. The run with ZXing decoded the QR image and matched its private link. Set `ZXING_JAR` to the reviewed ZXing Core 3.5.3 JAR to repeat the optional QR assertion.
+- Run the commands below with the prerequisites in the Docker section. The package test uses its own locally trusted certificate fixture. Real Safari, Face ID, Touch ID, passkey synchronization, hardware keys, public certificate issuance and renewal and a live enterprise MFA policy still need device and operations tests.
+
+```sh
+mkdir -p build
+(cd relay && go build -o ../build/test-relay .)
+TEST_RELAY=./build/test-relay node scripts/admin-passkey.cjs
+bash scripts/deploy-package.sh
+bash scripts/deploy-smoke.sh --package
+```
+
 ## Docker setup and Droplet deployment
 
 0.3.8 alpha · The [deployment guide](../deploy/DEPLOY.md) covers local, self-hosted and DigitalOcean installations. Tests used disposable Linux Docker projects, temporary keys, synthetic devices and local browser profiles.

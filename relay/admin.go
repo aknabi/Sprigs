@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/mail"
 	"sort"
@@ -63,28 +64,43 @@ type adminCommand struct {
 }
 
 func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
-	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	op, authorized := s.authenticateOperator(raw)
-	if !ok || len(r.Header.Values("Authorization")) != 1 || r.URL.RawQuery != "" || !authorized {
-		w.WriteHeader(403)
-		return
-	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8192))
 	var cmd adminCommand
-	if !readJSON(r, w, &cmd) {
-		return
-	}
-	if !op.allows(cmd.Action) {
-		w.WriteHeader(403)
+	if err != nil || r.Method != "POST" || strings.Split(r.Header.Get("Content-Type"), ";")[0] != "application/json" || json.Unmarshal(body, &cmd) != nil {
+		if r.Header.Get("Authorization") == "" {
+			w.WriteHeader(403)
+		} else {
+			w.WriteHeader(400)
+		}
 		return
 	}
 	s.mu.Lock()
 	a := s.access
 	now := s.now().Unix()
+	op, session, authorized := s.consoleOperator(r, now)
+	if !authorized || !op.allows(cmd.Action) {
+		s.mu.Unlock()
+		w.WriteHeader(403)
+		return
+	}
+	if session != nil {
+		switch cmd.Action {
+		case "policy", "cleanup", "revoke", "suspend", "pausePeer", "resumePeer":
+			if !session.consume(body, now) {
+				s.mu.Unlock()
+				securityError(w, 428, "verify")
+				return
+			}
+		}
+	}
 	a.cleanup(now)
 	d := a.copy()
 	if cmd.Action == "status" {
 		status := s.operatorStatus(d, now, r.TLS != nil)
 		status["operator"] = op
+		if s.console != nil {
+			status["security"] = s.securityStatus(session)
+		}
 		s.mu.Unlock()
 		if s.traffic != nil {
 			status["resources"] = s.resources.latest.Load()
@@ -331,6 +347,7 @@ func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
 	}
 	d.Pauses = nil
 	d.Installation = nil
+	d.Console = nil
 	return map[string]any{
 		"snapshotUsed": snapshotUsed, "snapshotLimit": snapshotLimit,
 		"declined": s.publicIngress.declined.Load(), "peers": peers, "peerRevision": revision,

@@ -74,6 +74,6 @@ if ! $connect; then
     fi
 fi
 echo "Open http://127.0.0.1:8791/admin on this computer. Close the tunnel with Ctrl+C."
-echo "Read the operator token below in private and save it in a password manager."
+echo "Use your passkey if enrolled. Otherwise keep the initial operator token below private."
 exec ssh -t -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -L 127.0.0.1:8791:127.0.0.1:8791 \
   "$host" 'cd /opt/sprigs && bash sprigs token && exec sleep infinity'

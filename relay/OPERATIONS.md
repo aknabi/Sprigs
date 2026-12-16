@@ -1,6 +1,6 @@
 # Operating the managed relay · 0.3.8 alpha
 
-Use one process, one private data directory and synthetic users. Internet deployment, public enrollment and real company directory integration need a separate review. An operator can revoke delivery, observe metadata or withhold messages. An operator deploying the web client also controls its executable code. Keep access to the management interface on a restricted network.
+Use one process, one private data directory and synthetic users. Internet deployment, public enrollment and real company directory integration need a separate review. An operator can revoke delivery, observe metadata or withhold messages. An operator deploying the web client also controls its executable code. Keep the management listener on loopback. Review the additional exposure before enabling a dedicated HTTPS sign-in page.
 
 ## Docker and DigitalOcean
 
@@ -9,6 +9,30 @@ For a new installation, use the [illustrated deployment guide](../deploy/DEPLOY.
 The wizard starts with ten devices, one-use invitations, seven days of retention, 512 MiB of file storage and 50 GiB of monthly file downloads. Federation and push start off. Configure optional services before finishing setup. Docker uses a dedicated project and volume. Run `bash sprigs backup` on the host. Secure the resulting archive and key separately off-host. Review the guide before enabling scheduled backups, restoring, upgrading or resizing.
 
 The remaining launcher, flags and manual backup examples describe the standalone service. Do not mix those commands with the wizard’s volume.
+
+## Dashboard passkeys
+
+For a new team, follow the [iPhone and administrator guide](../docs/ADMINISTRATION.md). After launching the relay, choose **Set up passkeys** in the private console. On an HTTPS Docker host, an alternative is `bash sprigs phone` over SSH. Keep the chat address and dashboard address separate. Passkeys also work on `http://localhost:8791` through a private tunnel. Choose one sign-in address before enrollment. Protect its DNS and keep the original browser origin, including the port, through restores. Do not mix this mode with the legacy `-operators` file.
+
+After the first verified enrollment, token sign-in is disabled. Passkey users get individual sessions. Owners manage the team under **Administrators**. Give each person an individual name, a role and a single-use setup link. Only share the ten-minute link through a verified private channel. After an incident check administrator accounts, work bindings, passkeys, active sessions, pending links and **Activity**. Removing a synced passkey revokes every copy. The relay cannot identify separate physical copies held by a passkey provider.
+
+### Corporate dashboard sign-in
+
+Use a **dedicated** OpenID Connect web client for the opt-in HTTPS dashboard. Enable authorization code flow and PKCE. Register exactly `https://manage.example.org/v3/console/callback` with your own hostname. Enforce MFA at the provider. Keep membership providers separate.
+
+On the Docker host put this configuration in `integrations/admin-oidc.json`. Replace the examples with values from the provider. Restrict the regular file to mode 0600 and make it readable by the relay UID 65532. Protect the file separately from backups. Restart with `bash sprigs stop` followed by `bash sprigs start`.
+
+```json
+{
+  "issuer": "https://login.example.org/tenant",
+  "clientID": "sprigs-admin",
+  "clientSecret": "replace-with-the-private-client-secret"
+}
+```
+
+As an owner, open **Administrators → Manage** beside an enrolled person. Attach the exact OIDC subject (`sub`) verified by IT for this specific client. Changing that binding signs the person out. Only an existing mapped account can use **Use work account**. Identity comes from the issuer, client and subject. A matching email or chat registration grants no rights. Work sign-in still requires a personal passkey for sensitive operations. If discovery fails, the callback is unavailable and passkeys continue to work. Review logs and restart after correcting configuration.
+
+For offboarding, remove the administrator in Sprigs too. Provider deactivation alone does not end existing sessions or disable passkeys. There is no automatic employee provisioning or directory synchronization.
 
 ## Optional push notifications
 
@@ -34,25 +58,25 @@ bash scripts/start-relay.sh
 The launcher selects the executable for your computer. It starts a local relay called Friends with invitation-only enrollment on first use. Both ports are local to this computer. Keep the terminal open while using it. Press Ctrl+C to stop it. Run the same command to restart.
 
 1. Open [the operator console](http://127.0.0.1:8791/admin). The client is on [a different port](http://127.0.0.1:8790/ui/).
-2. In a separate private terminal, read the token with `cat "$HOME/.sprigs/friends/operator"`. Paste it into **Operator token** and choose **Unlock**. Avoid screen sharing, clipboard syncing and shell logs. Protect the file as you would a password. The token grants full control of this relay.
+2. In a separate private terminal, read the token with `cat "$HOME/.sprigs/friends/operator"`. Paste it into **Operator token** and choose **Unlock**. Avoid screen sharing, clipboard syncing and shell logs. Protect the file as you would a password. Before passkey enrollment, the token grants full control of this relay.
 3. Choose **Create invitation**. Add a private label, choose the lifetime and select **Generate ticket**. Copy the ticket before closing the window. The relay saves a hash and cannot display it again.
 4. Test with a separate browser profile on this computer. Open the client, enter a sample name, choose **Invitation** and paste the ticket. Refresh **Devices** in the console to confirm that the label followed the invitation. Each device needs its own ticket. Joining a relay gives no permission to message another person.
 5. Choose **Lock** when finished. The page also locks after ten minutes without input and when you leave it. The browser keeps the operator token in page memory only. Locking this page does not invalidate a copied credential.
 
 A local address such as `127.0.0.1` always points to the device using it. For people on other devices, configure the separate HTTPS service below before sharing an address. Never include a ticket or operator token in a URL.
 
-![Overview with sample devices and a monthly warning target. These readings belong to the demonstration server.](../docs/screens/relay-overview.png){width=5.5in}
+![Overview with sample devices and a monthly warning target. These readings belong to the demonstration server.](../docs/screens/relay-overview.png){width=4.75in}
 
 ## Day-to-day tasks
 
 [Desktop overview](../docs/screens/relay-overview.png) · [Phone overview](../docs/screens/relay-phone.png). The examples use disposable test devices and ports.
 
-- **Overview** shows server usage, pending requests, capacity, unused invitations, active sessions and recent changes. A session can remain valid for 15 minutes after the app closes. It is not a presence indicator. Overview and System refresh about every 30 seconds while visible and idle. An open dialog, focused control in the workspace or expanded peer details can pause refresh. Use **Refresh** for an immediate check.
+- **Overview** shows server usage, pending requests, capacity, unused invitations, active sessions and recent changes. A chat device session can remain valid for 15 minutes after the app closes. It is not a presence indicator. Overview and System refresh about every 30 seconds while visible and idle. An open dialog, focused control in the workspace or expanded peer details can pause refresh. Use **Refresh** for an immediate check.
 - **Devices** supports search by reported name, private label, ID, verified address or provider identity. Filter by state to find pending, suspended or revoked keys. Open **Review**, compare the full device ID with the person independently, then check the box and choose **Approve**. A reported name such as Browser or Hans is not proof of identity. **Decline** permanently blocks that key.
 - **Suspend** signs a device out and keeps its mailboxes subject to normal expiry. Use **Restore access** to allow a fresh sign-in. **Revoke** permanently blocks the key, voids its unused sponsorships and makes both halves of each affected connection eligible for removal. A revoked device needs a new key and admission. Other previously admitted devices stay admitted. Use identity search to check all of a departing employee’s keys.
 - **Invitations** lists outstanding tickets, restrictions, sponsors and expiry. To withdraw one, open **Details** and choose **Cancel invitation**. Changing the allowed methods can make a ticket inactive. Cancel it if it must remain unusable after the method returns. Redeemed tickets disappear. To stop the recipient’s access, use **Devices**.
 - **Access & limits** offers quick setup for invitation only, individual review or closed registration. Review enabled methods and choose **Save changes**. Clearing all methods pauses new registrations. Existing keys and pending requests keep their states. A warning appears before discarding edits. If another console changes the policy, refresh and reapply your changes to the current settings.
-- **Activity** retains the last 150 membership, invitation, settings and manual cleanup events. **Export log** downloads JSON with timestamps, action types, identifiers and selected method names. It excludes message contents, usable tickets and verification codes. Named mode records the operator identifier for successful console changes. With the shared credential the actor is always operator. This log can be overwritten or rolled back by someone with host access.
+- **Activity** retains the last 150 membership, invitation, settings and manual cleanup events. **Export log** downloads JSON with timestamps, action types, identifiers and selected method names. It excludes message contents, usable tickets and verification codes. Named mode records the operator identifier for successful console changes. Passkey and work sessions record the administrator name. With the shared credential the actor is always operator. This log can be overwritten or rolled back by someone with host access.
 - **System** reports relay transport, management isolation, configured sign-in methods, queue counts and attachment usage. **Clean up now** runs the same expiry rules as the minute timer. It removes expired records, stale pairings, expired attachments and permanently revoked mailboxes. It cannot retract copies already downloaded.
 
 ### Server usage
@@ -203,9 +227,9 @@ For a shared directory, `-monthly-snapshot-mib 10240` sets a separate example ca
 
 Back up `media-transfer.json`, `snapshot-transfer.json` and `media-sources.json` when present, with the rest of the state. Removing a ledger or restoring stale data can undercount this month’s traffic. Traffic during an interval with metering disabled is outside the allowance. Keep the host clock accurate and use one writer. This limit excludes ordinary API traffic, unsolicited requests, network overhead and other hosting charges. Set provider alerts and monitor actual outbound bytes separately. See the [hosting comparison](../docs/APP-REVIEW.md).
 
-## Delegating access
+## Delegating access with a legacy operator file
 
-A solo operator can keep the existing setup. To delegate, keep the original service key in place for pairing. Start with `-admin-listen 127.0.0.1:8791 -operators /private/operators.json`. The console then accepts only individual credentials. Changes to this file take effect after restart. Secure the management port through an SSH tunnel or an authentication gateway with MFA. The application token alone is a bearer credential.
+Use this section only on a server without a passkey directory. For legacy delegation, keep the original service key in place for pairing. Start with `-admin-listen 127.0.0.1:8791 -operators /private/operators.json`. The console then accepts only individual credentials. Changes to this file take effect after restart. Secure the management port through an SSH tunnel or an authentication gateway with MFA. The application token alone is a bearer credential.
 
 | Role | Authority |
 | --- | --- |
@@ -234,6 +258,8 @@ PY
 Use a unique lowercase identifier of up to 48 characters per person. Keep at least one owner. Remove a compromised credential and restart before trusting the console again. The last 150 changes are a local activity history. For regulated use, an external audit sink and stronger authentication remain necessary.
 
 ## Encrypted offline backup
+
+For a passkey-enabled registry, also archive each relevant owner recovery code separately and date it. Restore prompts for one that matched an owner at the backup date. For a noninteractive restore, supply the path to a private 0600 file via `SPRIGS_RESTORE_CODE_FILE`. The supported tool checks proof before publishing the restored directory. The backup key remains the decryption secret. Host administrators with the key can access the decrypted contents independently. A restored registry may revive revoked permissions and old recovery codes. Restore in isolation, review the team and rotate codes before admitting traffic.
 
 Run the following on the host from the repository root with Python 3 and GnuPG 2.4. Use a private, encrypted working volume with space for the data, a temporary tar file and the encrypted archive. Keep the key separately from the archive and the relay operator secret. Generate the backup key once.
 

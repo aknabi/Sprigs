@@ -144,6 +144,10 @@ func (g *setupGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/ui/admin.html?setup", 303)
 		return
 	}
+	if !g.ready.Load() && strings.HasPrefix(r.URL.Path, "/v3/console") {
+		http.NotFound(w, r)
+		return
+	}
 	if g.ready.Load() || r.URL.Path != "/v3/admin" {
 		g.spool.managementOnly(w, r)
 		return
@@ -200,6 +204,13 @@ func (g *setupGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func containerCommand(command string) {
 	switch command {
 	case "operator-token":
+		var registry registry
+		if err := nameFile("/data/members.json", &registry); err == nil && registry.Console != nil {
+			fmt.Println("Passkey sign-in is active. Open", registry.Console.Origin+"/admin")
+			return
+		} else if err != nil && !os.IsNotExist(err) {
+			log.Fatal("cannot read relay registry")
+		}
 		info, err := os.Lstat(containerOperator)
 		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
 			log.Fatal("operator file unavailable")

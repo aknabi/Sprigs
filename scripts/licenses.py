@@ -17,6 +17,7 @@ SECTIONS = [
     ("Go and golang.org/x", "LICENSES/third-party/Go-BSD.txt"),
     ("Go patent grant", "LICENSES/third-party/Go-PATENTS.txt"),
     ("go-jose JSON", "LICENSES/third-party/Go-JOSE-JSON.txt"),
+    ("Administrator console dependencies", "LICENSES/third-party/Go-Admin.txt"),
     ("DM Sans", "relay/ui/fonts/dm-sans-OFL.txt"),
     ("Newsreader", "relay/ui/fonts/newsreader-OFL.txt"),
     ("Documentation and artwork", "LICENSES/CC-BY-4.0.txt"),

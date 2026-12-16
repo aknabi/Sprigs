@@ -260,3 +260,23 @@ dialog .sectionHead{margin-bottom:18px}
  .setupPair{gap:10px;font-size:14px}
  .setupForm button{min-width:0}
 }
+
+.protect,.securityRow{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.protect{padding:18px 22px;background:var(--peach);border-color:transparent}
+.protect .sub,.securityRow .sub{margin-top:5px}
+.securityRow{padding-top:14px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.securityRow>div,.protect>div{min-width:0;flex:1 1 165px}
+.securityRow button,#passkeyGate button,.consoleLink{min-height:44px}
+#passkeyGate .primary{margin:0}
+.consoleLink{display:inline-flex;align-items:center;justify-content:center;color:var(--rust);font-weight:600;overflow-wrap:anywhere}
+.joinQR{width:min(100%,240px);height:auto;justify-self:center;display:block;border-radius:12px}
+#signin,.securityRow,.protect,#modalBody{overflow-wrap:anywhere}
+@media(max-width:600px){
+  #signin{margin:clamp(12px,6vh,52px) auto;padding:18px max(20px,env(safe-area-inset-left))}
+  #signin .brand{margin-bottom:32px}
+  #signin h1{font-size:35px}
+  #passkeyGate button,.securityRow button,.protect button,dialog .buttons>*,#body .buttons button{min-height:46px}
+  #rail.expanded #nav{max-height:calc(100dvh - 84px);overflow-y:auto}
+  .protect button{width:100%}
+  dialog{padding-bottom:max(24px,env(safe-area-inset-bottom))}
+}

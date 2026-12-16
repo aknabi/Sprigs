@@ -70,10 +70,22 @@ Open **Storage, traffic and services** only if you want to change the defaults. 
 
 **3 · Review** Check the spelling of the domain. The address, file store, hard download allowances, federation and push selections are fixed for this installation. Go back to change them before choosing **Start relay**. The private setup closes. You can still change access, device count, retention and the outbound warning in the console.
 
-1. For HTTPS, open `https://chat.example.org/ui/` using your real domain. The first connection triggers automatic certificate issuance. Retry after a short wait if necessary. Do not bypass a certificate warning. Check `/healthz` and `/v3/capabilities` on the same host. The public `/admin` should return 404.
+1. For HTTPS, open `https://chat.example.org/ui/` using your real domain. The first connection triggers automatic certificate issuance. Retry after a short wait if necessary. Do not bypass a certificate warning. Check `/healthz` and `/v3/capabilities` on the same host. On the chat hostname, `/admin` should return 404.
 2. In **Overview**, select **Create invitation**. Share a ticket and the relay address privately with each test device. A second browser profile makes a second independent device.
 3. Enroll both devices. Exchange a contact invitation, compare safety codes over a trusted channel, approve and send a test message. Relay access alone does not grant anyone permission to chat.
 4. Lock the console and close the tunnel. Keep the operator token out of URLs, screenshots, support logs and chat messages.
+
+## Sign in from an iPhone
+
+After the private setup, choose **Set up passkeys**. Keep the default private mode to use localhost over SSH. For easier phone access, point another DNS name such as `manage.example.org` to this Droplet, select **Enable iPhone access** and enter the separate name. This explicitly makes a sign-in page public on HTTPS. Keep 8791 private. Choose a stable address. The passkeys bind to it.
+
+![A separate HTTPS name lets an iPhone reach the dashboard on port 443.](../docs/screens/admin-connect.png)
+
+1. Choose **Get setup link**. Scan the QR code with the iPhone Camera and open it in Safari within ten minutes. Keep it private.
+2. Create and confirm a passkey. Save the one-use recovery code offline. The original token stops unlocking the console. Preserve its file in the Docker volume.
+3. Bookmark your dashboard address ending in `/admin`. Open **Administrators** to add people, authorize other devices, review sessions and replace recovery codes. Keep a second owner or an independent backup passkey.
+
+**Phone-only option.** From an iPhone SSH app, run `cd /opt/sprigs` and `bash sprigs phone` on a prepared HTTPS deployment. Follow the prompts and open the one-use link in Safari. On a new server this uses the default pilot settings. Existing settings stay unchanged. See the [iPhone and recovery guide](../docs/ADMINISTRATION.md) before enrollment.
 
 ## Keep the pilot affordable
 
@@ -122,6 +134,8 @@ bash sprigs verify /private/backup.gpg
 bash sprigs restore /private/backup.gpg
 bash sprigs start
 ```
+
+If passkeys were active, restore also prompts for an owner recovery code valid when the backup was made. Keep dated codes offline. The restore tool checks this code separately from GPG decryption. Review restored administrators, work bindings and passkeys before reconnecting.
 
 Restore requires an unused Docker project. It checks the archive and operator identity and leaves the container stopped until the last command. Reconnect privately. Reconcile revocations, outstanding tickets and [peer isolation](../docs/RESILIENCE.md) before redirecting DNS or admitting traffic. A backup can revive an old ticket. Keep the old writer offline.
 

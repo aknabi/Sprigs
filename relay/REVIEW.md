@@ -1,5 +1,7 @@
 # Sprigs relay operator review
 
+**Dashboard update.** [Individual passkeys and roles](../docs/ADMINISTRATION.md) are available after activation through the private console. A dedicated HTTPS dashboard is opt-in. The shared-token findings below apply before activation and to legacy deployments. The remaining pilot checks include real passkeys on Apple hardware, certificate renewal and live corporate MFA.
+
 14 December 2026 · 0.3.1 alpha
 
 **Use the [local launcher](OPERATIONS.md) for private trials with sample identities.** It starts an invitation-only relay and keeps management on a separate local port. An operator can run day-to-day membership and delivery checks in the browser. Installing a service, arranging trusted HTTPS, configuring external sign-in and backing up data still require access to the host.

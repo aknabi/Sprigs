@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
+  <meta name="apple-mobile-web-app-title" content="Sprigs Admin">
   <title>Relay administration</title>
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="admin.css">
@@ -14,11 +15,14 @@
       <div class="brand"><img src="mark.svg" alt="" width="42" height="42">Sprigs</div>
       <h1 id="welcome">Manage this relay</h1>
       <p class="address" id="destination"></p>
+      <div id="passkeyGate" hidden></div>
+      <div id="tokenForm">
       <label for="secret" id="keyLabel">Operator token</label>
       <input type="password" id="secret" required maxlength="4096" autocomplete="off" spellcheck="false">
       <button id="unlock" class="primary">Unlock</button>
-      <p id="signinError" role="alert"></p>
       <details><summary id="helpTitle"></summary><p id="helpText"></p></details>
+      </div>
+      <p id="signinError" role="alert"></p>
     </form>
   </main>
   <main id="setup" hidden></main>
@@ -54,5 +58,6 @@
   </dialog>
   <script src="admin-setup.js"></script>
   <script src="admin.js"></script>
+  <script src="admin-security.js"></script>
 </body>
 </html>

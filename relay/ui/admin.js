@@ -6,7 +6,7 @@ document.documentElement.lang = german ? 'de' : 'en'
 
 const pages = {
   overview:t('Overview','Übersicht'), devices:t('Devices','Geräte'), invitations:t('Invitations','Einladungen'),
-  access:t('Access & limits','Zugang & Limits'), activity:t('Activity','Aktivität'), service:t('System','System')
+  access:t('Access & limits','Zugang & Limits'), activity:t('Activity','Aktivität'), service:t('System','System'),security:t('Administrators','Verwaltungsteam')
 }
 const labels = {
   active:t('Active','Aktiv'), pending:t('Pending','Ausstehend'), suspended:t('Suspended','Pausiert'),
@@ -51,6 +51,7 @@ const issues = {
   offline:t('Cannot reach the relay. Check the service and refresh.','Relay nicht erreichbar. Prüfe den Dienst und aktualisiere.')
 }
 const paths = {
+  security:'M12 3 3 7v5c0 5 5 8 9 10 4-2 9-5 9-10V7L12 3Zm-4 9 3 3 5-6',
   overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   devices:'M14 4H4a2 2 0 0 0-2 2v10h10 M1 19h11 M15 7h7v14h-7z M18 18h1',
   invitations:'M3 5h18v14H3z M3 6l9 7 9-7',
@@ -154,14 +155,17 @@ function modal(title,...parts){
   $('modalHeading').textContent=title
   $('modalBody').replaceChildren(stack(...parts))
   $('modalError').hidden=true
+  const saved=$('savedCode')
+  $('close').hidden=!!saved
   if(!dialog.open)dialog.showModal()
   dialog.scrollTop=0
-  $('close').focus()
+  if(!saved)$('close').focus()
 }
 function ask(title,body,ok,action,danger=false){
   modal(title,body,buttons(btn(words.cancel,close,'outline'),btn(ok,action,danger?'danger':'primary')))
 }
 function lock(reason=''){
+  if(typeof leaveConsole==='function')leaveConsole()
   $('context').textContent=t('Relay administration','Relay-Verwaltung')
   epoch++
   flight?.abort()
@@ -178,6 +182,7 @@ function lock(reason=''){
   $('secret').value=''
   $('health').title=''
   $('signinError').textContent=reason
+  if(typeof loginOptions==='function')loginOptions()
   $('unlock').disabled=false
 }
 function active(){
@@ -193,11 +198,16 @@ function status(ok){
   $('health').textContent=ok?t('Connected','Verbunden'):t('Offline','Offline')
   $('health').title=updated?t('Last update ','Letztes Update ')+date(updated):''
 }
-async function request(action,data,signal){
+async function request(action,data,signal,auto=false,confirmed=false){
+  const body=JSON.stringify({action,...data})
   const response=await fetch('/v3/admin',{
-    method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-    body:JSON.stringify({action,...data}),signal,redirect:'error',cache:'no-store',credentials:'omit'
+    method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(auto?{'X-Sprigs-Poll':'1'}:{})},
+    body,signal,redirect:'error',cache:'no-store',credentials:'omit'
   })
+  if(response.status===428&&!confirmed){
+    await verifyChange(body)
+    return request(action,data,signal,auto,true)
+  }
   if(response.status===403)throw Error('unauthorized')
   const result=await response.json().catch(()=>({}))
   if(!response.ok)throw Error(result.error||(response.status===503?'storage':'changed'))
@@ -207,7 +217,7 @@ async function run(action='status',data={},success,auto=false){
   if(flight||!token)return
   const serial=epoch,controller=new AbortController()
   flight=controller
-  const timeout=setTimeout(()=>controller.abort(),15000)
+  const timeout=setTimeout(()=>controller.abort(),action==='status'?15000:150000)
   $('refresh').disabled=true
   if(action==='policy')$('settings').inert=true
   $('unlock').disabled=true
@@ -221,7 +231,7 @@ async function run(action='status',data={},success,auto=false){
       close()
       if(action==='invite')ticket(res)
     }
-    const result=await request('status',{},controller.signal)
+    const result=await request('status',{},controller.signal,auto)
     if(serial!==epoch)return
     if(result.setup){
       gate.hidden=true
@@ -244,8 +254,13 @@ async function run(action='status',data={},success,auto=false){
     if(success&&action!=='invite')message(success)
   }catch(err){
     if(serial!==epoch)return
-    if(err.message==='unauthorized'){lock(t('Check your operator token.','Prüfe deinen Verwaltungsschlüssel.'));return}
-    const msg=issues[err.message]||issues.offline
+    if(err.message==='unauthorized'){
+      lock(snapshot?.security?.user||$('tokenForm').hidden
+        ?t('Your session has ended. Sign in again.','Deine Sitzung wurde beendet. Melde dich erneut an.')
+        :t('Check your operator token.','Prüfe deinen Verwaltungsschlüssel.'))
+      return
+    }
+    const msg=err.name==='NotAllowedError'||err.message==='invalidPasskey'?t('Passkey verification was cancelled or failed.','Bestätigung abgebrochen oder fehlgeschlagen.'):issues[err.message]||issues.offline
     if(!snapshot){lock(msg);return}
     if(msg===issues.offline)status(false)
     if(saved)message(t('Change saved. Refresh to see the latest state.','Gespeichert. Aktualisiere die Ansicht.'),true)
@@ -294,6 +309,7 @@ function render(){
   const pending=devices().filter(m=>m.state==='pending').length
   $('nav').replaceChildren()
   for(const [key,label] of Object.entries(pages)){
+    if(key==='security'&&!snapshot.security)continue
     const b=btn(label,()=>go(key),'',key)
     if(section===key)b.setAttribute('aria-current','page')
     if(key==='devices'&&pending)b.append(text(pending,'count'))
@@ -306,7 +322,7 @@ function render(){
   }
   if(section==='activity')$('actions').append(btn(t('Export log','Protokoll exportieren'),exportLog,'outline','export'))
   $('body').replaceChildren()
-  ;({overview,devices:devicePage,invitations:invitePage,access:accessPage,activity:activityPage,service:servicePage})[section]()
+  ;({overview,devices:devicePage,invitations:invitePage,access:accessPage,activity:activityPage,service:servicePage,security:securityPage})[section]()
 }
 
 function metric(symbol,label,value,caption){
@@ -417,6 +433,7 @@ function overview(){
   const pending=all.filter(m=>m.state==='pending').sort((a,b)=>a.joined-b.joined)
   const active=all.filter(m=>m.state==='active')
   const used=all.filter(m=>m.state!=='revoked').length
+  if(s.security?.bootstrap)body.append(protectBanner())
   body.append(div('box stats',
     metric('devices',t('Active devices','Aktive Geräte'),active.length,t('With a session · ','Mit Sitzung · ')+s.sessions),
     metric('pending',t('Pending requests','Offene Anfragen'),pending.length,pending.length?words.pending:t('All reviewed','Alle geprüft')),
@@ -718,11 +735,11 @@ function eventRows(limit,list=events()){
   return list.slice(0,limit).map(e=>{
     const m=snapshot.registry.devices[e.ref]
     const name=m?.label||m?.name
-    const who=e.kind==='policy'?e.detail?.split(',').map(method).join(', ')||t('Registration closed','Registrierung geschlossen'):
+    const who=e.kind.startsWith('admin.')?[e.ref,e.detail].filter(Boolean).join(' · '):e.kind==='policy'?e.detail?.split(',').map(method).join(', ')||t('Registration closed','Registrierung geschlossen'):
       e.ref?((name?name+' · ':'')+short(e.ref)):''
     const glyph=['issued','cancel','redeemed'].includes(e.kind)?'invitations':m?'devices':'access'
     const when=el('time','',date(e.at));when.dateTime=new Date(e.at*1000).toISOString()
-    return div('event',text(icon(glyph),'avatar'),div('',bold(eventText[e.kind]||e.kind),text([e.actor,who].filter(Boolean).join(' · '),'sub ellipsis')),when)
+    return div('event',text(icon(glyph),'avatar'),div('',bold(eventText[e.kind]||adminEventName(e.kind)||e.kind),text([e.actor,who].filter(Boolean).join(' · '),'sub ellipsis')),when)
   })
 }
 function activityPage(){
@@ -843,12 +860,12 @@ control($('menu'),t('Navigation','Navigation'),'menu',true)
 control($('refresh'),words.refresh,'refresh')
 control($('close'),words.close,'close',true)
 $('close').onclick=close
-dialog.oncancel=e=>{e.preventDefault();close()}
+dialog.oncancel=e=>{e.preventDefault();if(!$('savedCode'))close()}
 $('menu').onclick=()=>menu(!$('rail').classList.contains('expanded'))
 document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)})
 $('signin').onsubmit=e=>{
   e.preventDefault()
-  if(flight)return
+  if(flight||$('tokenForm').hidden)return
   $('signinError').textContent=''
   token=$('secret').value.trim()
   $('secret').value=''

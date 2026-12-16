@@ -1,5 +1,13 @@
 # Sprigs ausprobieren
 
+## Dein Relay auf dem iPhone verwalten
+
+Wähle nach der Einrichtung in der privaten Verwaltung **Passkeys einrichten**. Für den Zugriff über Safari richte einen zweiten DNS-Namen wie `manage.example.org` ein. Beide Namen zeigen direkt auf den Server. Öffne TCP 443 und halte Port 8791 privat. Aktiviere **iPhone-Zugang** nur, wenn die Anmeldeseite über das Internet erreichbar sein soll. Alternativ kannst du mit deinem SSH-Tunnel und localhost auf demselben Gerät arbeiten. Die gewählte Adresse bleibt an die Passkeys gebunden.
+
+Scanne den QR-Code mit der iPhone-Kamera und öffne den Link innerhalb von zehn Minuten in Safari. Über eine SSH-App auf dem iPhone kannst du den ersten Link auch mit `bash sprigs phone` im Installationsordner eines vorbereiteten HTTPS-Servers erzeugen. Prüfe den Hostnamen. Wähle **Passkey erstellen** und anschließend **Passkey bestätigen**. Verwahre den persönlichen Notfallcode offline. Der ursprüngliche Verwaltungsschlüssel funktioniert danach nicht mehr zur Anmeldung.
+
+Unter **Verwaltungsteam** kannst du Personen mit eigenen Passkeys einladen. Wähle **Nur Lesen**, **Zulassung** oder **Inhaber**. Nutze einen vertraulichen Weg für den einmaligen Link. Richte möglichst einen zweiten unabhängigen Inhaber ein. Beende bei Geräteverlust laufende Sitzungen und entferne den betroffenen Passkey. Damit sperrst du auch synchronisierte Kopien. **Notfallcode verwenden** ersetzt deine Schlüssel und trennt das Firmenkonto. Für alte Sicherungen wird ein damals gültiger Notfallcode eines Inhabers benötigt. [Bebilderte Anleitung auf Englisch](ADMINISTRATION.md).
+
 ## Eigenes Relay einrichten
 
 Starte im Ordner **Sprigs-Deploy** mit `bash sprigs start` und zeige mit `bash sprigs token` den privaten Verwaltungsschlüssel an. Öffne [die Verwaltung](http://127.0.0.1:8791/admin) und wähle **Entsperren**. Standardmäßig sind zehn Geräte, sieben Tage Aufbewahrung, 512 MiB Dateispeicher und monatlich 50 GiB für Dateidownloads vorgesehen. Nur eingeladene Geräte können beitreten. Teile Einladungen, niemals den Verwaltungsschlüssel.

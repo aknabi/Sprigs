@@ -21,6 +21,7 @@ __pycache__/
 *.token
 backup.key
 operators.json
+admin-oidc.json
 # Push credentials and local test deployments
 *.p8
 *.pem

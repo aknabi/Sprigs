@@ -22,8 +22,9 @@ The default graph adds the Apache-2.0 UnifiedPush connector 3.3.6, Tink 1.24.0 a
 
 ### Go and Docker
 
-The portable relay binaries use Go 1.27.5. The Go standard library, its included golang.org/x packages and the linked x/crypto v0.61.0, x/net v0.64.0, x/text v0.45.0 and x/oauth2 v0.28.0 modules use the [Go BSD terms](../LICENSES/third-party/Go-BSD.txt). Keep the [Go patent grant](../LICENSES/third-party/Go-PATENTS.txt) too. The dependency list is in [go.mod](../relay/go.mod) with checksums in [go.sum](../relay/go.sum).
+The portable relay binaries use Go 1.27.5. The Go standard library, its included golang.org/x packages and the linked x/crypto v0.61.0, x/net v0.64.0, x/text v0.45.0, x/sys v0.51.0 and x/oauth2 v0.28.0 modules use the [Go BSD terms](../LICENSES/third-party/Go-BSD.txt). Keep the [Go patent grant](../LICENSES/third-party/Go-PATENTS.txt) too. The dependency list is in [go.mod](../relay/go.mod) with checksums in [go.sum](../relay/go.sum).
 
+- The [administrator dependency inventory and notices](../LICENSES/third-party/Go-Admin.txt) include go-webauthn v0.18.2 and go-webauthn/x under BSD 3-Clause, the MIT-licensed QR encoder, and their linked dependencies under MIT, BSD or Apache 2.0. Preserve the complete notices in binary redistributions. The QR integration test can use the existing Android ZXing Core dependency.
 - CoreOS go-oidc/v3 v3.15.0 uses Apache-2.0 with a [separate notice](../LICENSES/third-party/CoreOS-NOTICE.txt).
 - go-jose/v4 v4.0.5 uses Apache-2.0. Its JSON package carries a separate [2012 BSD notice](../LICENSES/third-party/Go-JOSE-JSON.txt).
 
