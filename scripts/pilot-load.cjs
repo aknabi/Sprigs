@@ -110,7 +110,7 @@ async function run(){
   timings.sort((a,b)=>a-b)
   console.log(JSON.stringify({devices:100,pairs:50,envelopes:100,bytesEach:1024,queued:0,
     elapsedMs:Math.round(elapsed),medianMs:Math.round(timings[49]),p95Ms:Math.round(timings[94]),
-    snapshotBytes:fs.statSync(dir+'/spool.json').size}))
+    databaseBytes:require('./mail-test.cjs')(dir).length}))
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
   await stopChild(relay)

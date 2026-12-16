@@ -9,6 +9,7 @@ import os
 import secrets
 import select
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -71,23 +72,34 @@ class Relay:
             return ".".join(["spr1", own["slot"], own["read"], other["slot"], other["write"]])
         return setup(a, b), setup(b, a)
 
-    @property
-    def file(self):
-        return self.path / "spool.json"
+    def snapshot(self):
+        with sqlite3.connect(self.path / "mail.sqlite") as db:
+            slots = {key: json.loads(data) for key,data in db.execute("SELECT id,metadata FROM mailboxes")}
+            for key, slot in slots.items():
+                slot["Messages"] = [
+                    dict(ID=i, Bytes=base64.b64encode(b).decode() if b else None,
+                         Digest=d, Media=m, Until=u) for i,b,d,m,u in db.execute(
+                             "SELECT id,payload,digest,media,expires FROM deliveries WHERE mailbox=? ORDER BY sequence", (key,))
+                ]
+        return json.dumps(slots).encode()
 
     def record(self, code):
-        slot = code.split(".")[1]
-        records = json.loads(self.file.read_bytes())[slot]["Messages"]
-        return next((r for r in records or [] if r["Bytes"]), None)
+        records = json.loads(self.snapshot())[code.split(".")[1]]["Messages"]
+        return next((r for r in records if r["Bytes"]), None)
 
     def simulate(self, snapshot, change=None):
-        # Faults are injected only into this disposable test directory with the relay stopped.
+        # Only the disposable lab restores and edits deliveries with the relay stopped.
         self.stop()
         data = json.loads(snapshot)
         if change:
-            r = next(r for s in data.values() for r in (s["Messages"] or []) if r["Bytes"])
-            change(r)
-        self.file.write_text(json.dumps(data))
+            change(next(r for s in data.values() for r in s["Messages"] if r["Bytes"]))
+        with sqlite3.connect(self.path / "mail.sqlite") as db:
+            db.execute("DELETE FROM deliveries")
+            for key,slot in data.items():
+                for r in slot["Messages"]:
+                    db.execute("INSERT INTO deliveries(mailbox,id,payload,digest,media,expires) VALUES (?,?,?,?,?,?)",
+                               (key,r["ID"],base64.b64decode(r["Bytes"]) if r["Bytes"] else None,
+                                r["Digest"],r["Media"],r["Until"]))
         self.start()
 
 
@@ -159,7 +171,7 @@ def check_pairing(other, label):
         c = stack.enter_context(device(ANDROID, extra, relay.port))
         a = stack.enter_context(device(ANDROID, left, relay.port))
         b = stack.enter_context(device(other, right, relay.port))
-        empty = relay.file.read_bytes()
+        empty = relay.snapshot()
         c("sync")
         replacement = relay.record(dest)
         relay.simulate(empty)
@@ -167,7 +179,7 @@ def check_pairing(other, label):
         require(replacement["Bytes"] != relay.record(right)["Bytes"], "Public key reused")
         def substitute(record):
             record.update(Bytes=replacement["Bytes"], Digest=replacement["Digest"])
-        relay.simulate(relay.file.read_bytes(), substitute)
+        relay.simulate(relay.snapshot(), substitute)
         fb = b("sync")["fp"]
         fa = a("sync")["fp"]
         require(fa != fb and "-" not in (fa, fb), "Replacement key undetected")
@@ -203,7 +215,7 @@ def exchange(other, label):
             wire = base64.b64decode(record["Bytes"])
             require(wire[0] == 2 and body.encode() not in wire and (not topic or topic.encode() not in wire),
                     "Expected encrypted payload including topic")
-            snapshot = relay.file.read_bytes()
+            snapshot = relay.snapshot()
             for token in left.split(".")[2::2] + right.split(".")[2::2]:
                 require(token.encode() not in snapshot, "Exposed capability in spool")
             if restart:
@@ -232,7 +244,7 @@ def exchange(other, label):
         # A corrupt record must never enter history or be acknowledged, in either direction.
         for n, sender, receiver, dest in [(4, a, b, right), (5, b, a, left)]:
             sender("send", "Integrity test", "Authentic text " + str(n))
-            snapshot = relay.file.read_bytes()
+            snapshot = relay.snapshot()
             def flip(record):
                 data = bytearray(base64.b64decode(record["Bytes"]))
                 data[-1] ^= 1

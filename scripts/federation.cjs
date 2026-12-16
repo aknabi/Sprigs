@@ -76,7 +76,7 @@ module.exports=async({person,hosts,claim,click,inbox,closed,find,visible,wait,st
  await click(hans,'Recall for everyone')
  await line(alex,'sample.bin').waitFor({state:'detached'})
  for(const i of [0,1]){
-  const spool=fs.readFileSync(f('data'+i+'/spool.json'),'utf8')
+  const spool=require('./mail-test.cjs')(f('data'+i))
   for(const value of ['Drinks next week','Thursday at seven?','sample.bin','See you at the station'])assert.ok(!spool.includes(value))
  }
  console.log('PASS Main, topic messages, encrypted attachment download and recall across homes')

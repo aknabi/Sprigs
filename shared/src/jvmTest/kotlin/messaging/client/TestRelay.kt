@@ -1,11 +1,9 @@
 package messaging.client
 
-import com.google.gson.JsonParser
 import java.io.BufferedReader
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Files
-import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
@@ -42,21 +40,21 @@ internal class TestRelay(
             }
     private var process = launcher.start()
 
-    fun spool() = path.resolve("spool.json").readText()
+    fun spool() = listOf("mail.sqlite", "mail.sqlite-wal").map { path.resolve(it) }
+        .filter { it.exists() }.joinToString("") { it.readText(Charsets.ISO_8859_1) }
 
-    // Only inspect the queued ciphertext in this disposable local test relay.
     fun queuedEnvelope(): ByteArray {
-        val slots = JsonParser.parseString(spool()).asJsonObject
-        val encoded =
-            slots.entrySet().flatMap { (_, slot) ->
-                val messages = slot.asJsonObject.get("Messages")
-                if (messages.isJsonNull) emptyList()
-                else
-                    messages.asJsonArray.mapNotNull { item ->
-                        item.asJsonObject.get("Bytes").takeUnless { it.isJsonNull }?.asString
-                    }
-            }
-        return Base64.getDecoder().decode(encoded.single { it.isNotEmpty() })
+        val query = """
+            import sqlite3,sys
+            db = sqlite3.connect(sys.argv[1])
+            (body,), = db.execute("SELECT payload FROM deliveries WHERE payload IS NOT NULL")
+            sys.stdout.buffer.write(body)
+        """.trimIndent()
+        val p = ProcessBuilder("python3", "-c", query, path.resolve("mail.sqlite").path)
+            .redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        val bytes = p.inputStream.readBytes()
+        check(p.waitFor() == 0)
+        return bytes
     }
 
     fun restart() {

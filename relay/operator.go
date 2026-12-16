@@ -67,7 +67,7 @@ func operatorCredential(file, dir string) (string, error) {
 	if !os.IsNotExist(err) {
 		return "", err
 	}
-	for _, name := range []string{"members.json", "spool.json"} {
+	for _, name := range []string{"members.json", "spool.json", "mail.sqlite"} {
 		if _, err := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(err) {
 			return "", errors.New("existing relay found, restore its original operator file")
 		}

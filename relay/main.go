@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -48,6 +49,7 @@ type slot struct {
 	Messages              []record
 }
 type spool struct {
+	db                                       *sql.DB
 	console                                  *consoleService
 	resources                                resourceMonitor
 	traffic                                  *trafficMeter
@@ -83,7 +85,7 @@ func openSpool(dir, admin string) (*spool, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	s := &spool{slots: make(map[string]*slot), file: filepath.Join(dir, "spool.json"), admin: hash([]byte(admin)), now: time.Now}
+	s := &spool{slots: make(map[string]*slot), file: filepath.Join(dir, "mail.sqlite"), admin: hash([]byte(admin)), now: time.Now}
 	if err := nameFile(filepath.Join(dir, "media-sources.json"), &s.mediaSources); err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
@@ -92,43 +94,17 @@ func openSpool(dir, admin string) (*spool, error) {
 			return nil, errors.New("invalid media attribution")
 		}
 	}
-	data, err := os.ReadFile(s.file)
-	if errors.Is(err, os.ErrNotExist) {
-		return s, nil
-	}
+	db, err := openMailStore(s.file, s.slots)
 	if err != nil {
 		return nil, err
 	}
-	if err = json.Unmarshal(data, &s.slots); err != nil || s.slots == nil {
-		return nil, errors.New("invalid data file")
-	}
+	s.db = db
 	return s, nil
 }
 
-// Atomic full snapshots bound the complexity of this tiny development store.
-// Stage mutations in a copy so a failed write cannot expose uncommitted changes.
 func (s *spool) commit(id string, change *slot) error {
 	return s.commitMany(map[string]*slot{id: change})
 }
-func (s *spool) commitMany(changes map[string]*slot) error {
-	next := make(map[string]*slot, len(s.slots)+1)
-	for key, value := range s.slots {
-		next[key] = value
-	}
-	for id, change := range changes {
-		if change == nil {
-			delete(next, id)
-		} else {
-			next[id] = change
-		}
-	}
-	if err := replaceJSON(s.file, next); err != nil {
-		return err
-	}
-	s.slots = next
-	return nil
-}
-
 func (s *spool) purgeLocked() error {
 	now := s.now().Unix()
 	changes := map[string]*slot{}
@@ -533,6 +509,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	defer s.db.Close()
 	s.operators, err = loadOperators(*operatorList, s.admin)
 	if err != nil {
 		log.Fatal(err)

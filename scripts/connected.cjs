@@ -372,7 +372,7 @@ async function run(){
   await click(admin,'Done')
   await click(admin,'Lock')
   await admin.waitForSelector('#signin')
-  const spool=fs.readFileSync(dir+'/spool.json','utf8')
+  const spool=require('./mail-test.cjs')(dir)
   for(const sample of ['Tuesday works well','Jobs','Chapter four','Book club','sample.bin'])assert.ok(!spool.includes(sample))
   assert.deepEqual(errors,[])
   console.log('PASS owner adds a member, mobile and desktop group replies, no new DM edge, operator invitation')

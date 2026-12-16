@@ -53,7 +53,13 @@ func TestSpool(t *testing.T) {
 	check(put(a["write"], payload), 204)
 	check(put(a["write"], []byte{1}), 409)
 	check(get(a["write"]), 403)
-	data, _ := os.ReadFile(filepath.Join(dir, "spool.json"))
+	if err := s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "mail.sqlite"))
+	if err != nil || len(data) == 0 {
+		t.Fatal("missing database")
+	}
 	if bytes.Contains(data, []byte(a["write"])) {
 		t.Fatal("raw credential on disk")
 	}

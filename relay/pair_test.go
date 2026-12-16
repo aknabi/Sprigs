@@ -42,6 +42,7 @@ func TestInvitation(t *testing.T) {
 	request("join", c, 404)
 	request("cancel", a, 409)
 	checkStatus(a, "claimed")
+	s.db.Close()
 	s, _ = openSpool(dir, admin)
 	s.invites = true
 	if request("join", b, 200) != second || request("invite", a, 200) != first {

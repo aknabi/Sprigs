@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Queue entries live in spool.json. Only scheduling and retry delays are
+// Queue entries live in mail.sqlite. Only scheduling and retry delays are
 // transient. Each outgoing slot has at most one transfer in flight.
 type federation struct {
 	incoming chan struct{}
