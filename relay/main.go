@@ -42,6 +42,7 @@ type record struct {
 	Until  int64
 }
 type slot struct {
+	Group                 *groupRoute  `json:",omitempty"`
 	Remote                *remoteRoute `json:",omitempty"`
 	ReadID, WriteID       string
 	Pair                  *pairInfo `json:",omitempty"`
@@ -79,6 +80,19 @@ func token() string {
 }
 func hash(data []byte) string { d := sha256.Sum256(data); return hex.EncodeToString(d[:]) }
 func openSpool(dir, admin string) (*spool, error) {
+	s, err := prepareSpool(dir, admin)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.openMail(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// Container onboarding must see the original directory before SQLite
+// creates a database, WAL and shared memory files.
+func prepareSpool(dir, admin string) (*spool, error) {
 	if len(admin) < 32 {
 		return nil, errors.New("set RELAY_ADMIN to a private random token of at least 32 characters")
 	}
@@ -94,12 +108,16 @@ func openSpool(dir, admin string) (*spool, error) {
 			return nil, errors.New("invalid media attribution")
 		}
 	}
+	return s, nil
+}
+
+func (s *spool) openMail() error {
 	db, err := openMailStore(s.file, s.slots)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	s.db = db
-	return s, nil
+	return nil
 }
 
 func (s *spool) commit(id string, change *slot) error {
@@ -112,6 +130,10 @@ func (s *spool) purgeLocked() error {
 		if _, removed := changes[id]; removed {
 			continue
 		}
+		if g := box.Group; g != nil && (g.PendingUntil != 0 && g.PendingUntil <= now || s.access != nil && s.access.Devices[g.Owner].State == "revoked") {
+			changes[id] = nil
+			continue
+		}
 		if box.Pair != nil && box.Pair.Claim == "" && box.Pair.Expiry <= now {
 			changes[id] = nil
 			changes[box.Pair.Other] = nil
@@ -119,6 +141,16 @@ func (s *spool) purgeLocked() error {
 		}
 		// Both halves of a managed pair contain the two device IDs. Only
 		// permanent revocation removes queues. A suspension is reversible.
+		// Keep an enrolled guest's delivery marker until an owner commit
+		// removes its device. Never queue data for a revoked device.
+		if box.Group != nil && box.Group.PendingUntil == 0 && s.access != nil && s.access.Devices[box.ReadID].State == "revoked" {
+			if len(box.Messages) > 0 {
+				clone := *box
+				clone.Messages = nil
+				changes[id] = &clone
+			}
+			continue
+		}
 		if s.access != nil && (s.access.Devices[box.ReadID].State == "revoked" || s.access.Devices[box.WriteID].State == "revoked") {
 			changes[id] = nil
 			continue
@@ -201,6 +233,10 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				dest += "admin.html"
 			}
 			http.Redirect(w, r, dest, 303)
+			return
+		}
+		if r.URL.Path == "/v4/group" {
+			s.groupAPI(w, r)
 			return
 		}
 		if r.URL.Path == "/v3/capabilities" {
@@ -505,11 +541,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	s, err := openSpool(*dir, credential)
+	s, err := prepareSpool(*dir, credential)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer s.db.Close()
 	s.operators, err = loadOperators(*operatorList, s.admin)
 	if err != nil {
 		log.Fatal(err)
@@ -537,6 +572,10 @@ func main() {
 			*publicURL = "https://" + domain
 		}
 	}
+	if err := s.openMail(); err != nil {
+		log.Fatal(err)
+	}
+	defer s.db.Close()
 	s.invites = *invites
 	if *monthlyMedia != 0 && !*managed {
 		log.Fatal("-monthly-media-mib requires -managed")

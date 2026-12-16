@@ -1,4 +1,5 @@
 //! Stateless boundary. Commit the returned checkpoint and outbox atomically before delivery.
+mod event;
 mod identity;
 mod mls;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as BASE, Engine};
@@ -16,8 +17,10 @@ fn field<'a>(req: &'a Value, k: &str) -> Result<&'a str> {
 
 pub fn execute(req: &Value) -> Result<Value> {
     match field(req, "op")? {
+        "encode" => Ok(json!({"data":event::encode_json(&req["event"])?})),
         "key" => Ok(identity::keys()),
         "authorize" => identity::sign(req),
+        "revise" => identity::revise(req),
         "verify" => identity::accept(req),
         _ => mls::step(req),
     }

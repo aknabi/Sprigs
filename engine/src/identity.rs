@@ -87,3 +87,33 @@ pub fn accept(req: &Value) -> Result<Value> {
     }
     Ok(json!(entry))
 }
+
+// Start from the authenticated current revision. The caller must persist the
+// result before publishing it. Removing a grant also requires MLS removal in
+// each affected group. A listing is never an invitation or a Welcome.
+pub fn revise(req: &Value) -> Result<Value> {
+    let mut listing: Directory =
+        serde_json::from_value(req["listing"].clone()).map_err(|_| "listing")?;
+    listing.verify()?;
+    if req["revision"].as_u64() != Some(listing.revision) {
+        return Err("wrong base revision");
+    }
+    let key = field(req, "key")?.to_owned();
+    let (keys, grant) = match field(req, "change")? {
+        "grant" => (&mut listing.devices, true),
+        "revoke" => (&mut listing.devices, false),
+        "route" => (&mut listing.routes, true),
+        "retire" => (&mut listing.routes, false),
+        _ => return Err("unknown change"),
+    };
+    if keys.contains(&key) == grant {
+        return Err("unchanged listing");
+    }
+    if grant {
+        keys.push(key);
+    } else {
+        keys.retain(|v| v != &key);
+    }
+    listing.revision += 1;
+    sign(&json!({"private":req["private"], "listing":listing}))
+}

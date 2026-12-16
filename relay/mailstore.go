@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 
 	_ "github.com/ncruces/go-sqlite3/driver"
-	_ "github.com/ncruces/go-sqlite3/embed"
 )
 
 // Every mailbox and its pending retries share one transaction. Sequence numbers

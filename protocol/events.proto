@@ -1,0 +1,18 @@
+syntax = "proto3";
+package sprigs.v4;
+
+// Inside an MLS PrivateMessage. The MLS group and verified sender supply scope
+// and authorship. IDs are unpadded base64url strings encoding 16 random bytes.
+message Event {
+  uint32 version = 1;
+  string event_id = 2;
+  string message_id = 3;
+  enum Action { UNSPECIFIED = 0; POST = 1; MOVE = 2; RECALL = 3; EDIT = 4; }
+  Action action = 4;
+  uint64 revision = 5;
+  string topic = 6;
+  string title = 7;
+  string body = 8;
+  string reply_to = 9;
+  string attachment = 10;
+}

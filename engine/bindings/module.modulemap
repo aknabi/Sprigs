@@ -1,0 +1,5 @@
+module SprigsEngine {
+  header "sprigs.h"
+  link "sprigs_engine"
+  export *
+}

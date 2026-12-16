@@ -109,3 +109,21 @@ func TestSetupOnlyOnce(t *testing.T) {
 		t.Fatal("replaced lost owner key")
 	}
 }
+
+func TestWizardSeesPristineVolumeBeforeMailOpens(t *testing.T) {
+	dir := t.TempDir()
+	s, err := prepareSpool(dir, token())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatal("mail created before setup", entries, err)
+	}
+	if err := s.openMail(); err != nil {
+		t.Fatal(err)
+	}
+	defer s.db.Close()
+	if _, err := os.Stat(filepath.Join(dir, "mail.sqlite")); err != nil {
+		t.Fatal(err)
+	}
+}

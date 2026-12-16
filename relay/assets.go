@@ -15,6 +15,15 @@ func serveAssets(w http.ResponseWriter, r *http.Request) bool {
 	}
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; img-src 'self' blob: data:; media-src 'self' blob:")
 	w.Header().Set("Referrer-Policy", "no-referrer")
+	if _, err := assets.Open("ui/engine/sprigs_engine.js"); err == nil {
+		if r.URL.Path == "/ui/" || r.URL.Path == "/ui/index.html" || r.URL.Path == "/ui/wake-worker.js" {
+			w.Header().Set("Content-Security-Policy", w.Header().Get("Content-Security-Policy")+"; script-src 'self' 'wasm-unsafe-eval'")
+		}
+	} else if r.URL.Path == "/ui/engine/sprigs_engine.js" {
+		w.Header().Set("Content-Type", "text/javascript")
+		w.Write([]byte("export const transition=null; export default async function init(){}"))
+		return true
+	}
 	http.FileServer(http.FS(assets)).ServeHTTP(w, r)
 	return true
 }

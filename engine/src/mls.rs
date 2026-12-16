@@ -16,6 +16,7 @@ struct Session {
     device: String,
     group: String,
     direct: bool,
+    history: crate::event::History,
     known: BTreeMap<String, Directory>,
     store: BTreeMap<String, String>,
 }
@@ -87,6 +88,7 @@ pub fn step(req: &Value) -> Result<Value> {
             device: device.clone(),
             group: field(req, "group")?.into(),
             direct: req["direct"].as_bool().ok_or("kind")?,
+            history: Default::default(),
             known: BTreeMap::new(),
             store: BTreeMap::new(),
         }
@@ -213,7 +215,10 @@ pub fn step(req: &Value) -> Result<Value> {
                 if g.members().count() < 2 {
                     return Err("no recipient");
                 }
-                let data = decode(field(req, "data")?)?;
+                let event: crate::event::Event =
+                    serde_json::from_value(req["event"].clone()).map_err(|_| "invalid event")?;
+                let data = event.encode_event()?;
+                reply["change"] = session.history.apply(me, event)?;
                 if data.is_empty() || data.len() > 16000 {
                     return Err("event size");
                 }
@@ -236,7 +241,8 @@ pub fn step(req: &Value) -> Result<Value> {
                 let author = check_member(&session, &member.credential, &member.signature_key)?;
                 match processed.into_content() {
                     ProcessedMessageContent::ApplicationMessage(message) => {
-                        reply["data"] = json!(b64(message.into_bytes()));
+                        let event = crate::event::Event::unpack(&message.into_bytes())?;
+                        reply["change"] = session.history.apply(&author, event)?;
                         reply["author"] = json!(author);
                         reply["device"] = json!(b64(member.signature_key));
                     }
