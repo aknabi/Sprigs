@@ -1,8 +1,10 @@
-# Sprigs 0.3.8 · Getting started
+# Sprigs 0.4.0-alpha.1 · Getting started
 
-**15 December 2026 · Test build**
+**Testing MLS with Hans?** Follow the [0.4 private test guide](FOUNDATION.md). Choose an MLS build on each side and a fresh profile on the same relay. Complete normal approval first. Creating or accepting an MLS chat disables device transfer. The ordinary conversations described below use the original pair protocol.
 
-Use invented names, messages, PINs and files. The encryption protocol is experimental. It has no forward secrecy or independent security review. A person controlling the relay can see delivery metadata. A compromised web host could change the code your browser runs.
+**16 December 2026 · Test build**
+
+Use invented names, messages, PINs and files. Ordinary chats lack forward secrecy. All builds still need independent security review. A person controlling the relay can see delivery metadata. A compromised web host could change the code your browser runs.
 
 ## First use
 

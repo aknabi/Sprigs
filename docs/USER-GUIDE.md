@@ -1,6 +1,8 @@
 # Try Sprigs
 
-**Version 0.3** · See the [connected app guide](CONNECTED.md) for private services, invitations, file sharing, device transfer and linking an Android topic to the browser.
+For the **0.4 test build** use [the setup and troubleshooting guide](FOUNDATION.md). Start with an empty profile on a separate service. An MLS chat is a new conversation and keeps its history separate from your earlier chats.
+
+**Ordinary chats** · See the [connected app guide](CONNECTED.md) for private services, invitations, file sharing, device transfer and linking an Android topic to the browser.
 
 ## Android quick start
 

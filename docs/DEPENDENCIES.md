@@ -1,10 +1,14 @@
 # Sprigs · Third-party software and credits
 
-**0.3.8 alpha · 15 December 2026**
+[Rust engine inventory](../LICENSES/third-party/Foundation.txt) · [Go SQLite notices](../LICENSES/third-party/Go-SQLite.txt). The check covers Cargo.toml, Cargo.lock, go.mod, go.sum and both inventories. OpenMLS is MIT licensed. The bundled HPKE Rust components are unmodified MPL-2.0 files. Keep their license and exact upstream source locations with binaries, provide the corresponding sources and re-review any modifications. The Rust graph is in addition to the Gradle graph. The SQLite driver and translated SQLite module run without cgo. Recheck both the Go and browser payload when building a combined image.
+
+**0.4.0-alpha.1 · 16 December 2026**
 
 Sprigs contributors license their own work under the [project terms](../LICENSING.md). Third-party licenses travel with their components. Keep [LICENSE](../LICENSE), [NOTICE](../NOTICE), the [license directory](../LICENSES/) and [bundled credits](../relay/ui/legal/credits.txt) with source distributions. When distributing binaries, include the applicable license texts and notices even if you rename the project or remove the settings screen.
 
 The [optional Firebase graph](../LICENSES/android-firebase-runtime.txt) has 154 module versions and [116 external archives](../LICENSES/android-firebase-artifacts.sha256). Its Google Play services components have additional provider terms. Keep the default distribution Google messaging SDK free. Before distributing an optional Firebase APK, review the SDK agreements and supply variant-specific notices. The optional build was compiled for testing and is excluded from the downloadable APK. The Go gateway reuses the existing OAuth module and standard library.
+
+Run `python3 scripts/engine-licenses.py` to compare active dependencies for all seven Rust targets with the reviewed inventory. This complements the manifest hash check. It cannot replace review of source terms.
 
 ## Finding the credits
 

@@ -1,5 +1,7 @@
 # Sprigs private chat across relays
 
+**Version boundary.** See the [0.4 contract](FOUNDATION.md) for shared MLS state, signed listings, application events, SQLite delivery and encrypted chunks. Pair enrollment, ordinary chats and cross-relay delivery use the protocol below. MLS application messages currently stay on one managed relay.
+
 **0.3.8 alpha · Operator and protocol guide**
 
 Alex registers at Makers. Hans registers at his own relay. To start, Hans allows requests at @hans. Alex finds him in the shared directory and sends a request. Hans uses the single encrypted reply to invite Alex to chat. After they compare the eight safety-code groups and approve, the two services exchange sealed messages directly.

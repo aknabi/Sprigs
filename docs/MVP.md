@@ -1,6 +1,8 @@
 # First-user release checklist
 
-This is the working checklist for the 0.3.8 alpha. Use synthetic identities until the security and device gates pass. Each feature change should include a user instruction, its security limits and a repeatable check in the same commit.
+The [0.4 experiment](FOUNDATION.md) adds an optional MLS path for Android, Apple and browser profiles on one relay. The table covers ordinary conversations unless indicated. Physical validation and independent review remain release gates.
+
+This is the working checklist for the 0.4 alpha. Use synthetic identities until the security and device gates pass. Each feature change should include a user instruction, its security limits and a repeatable check in the same commit.
 
 | Area | In this tree | Required before a real pilot |
 | --- | --- | --- |
@@ -18,12 +20,11 @@ The [31-item backlog](Backlog.xlsx) records implementation evidence and completi
 
 See the [setup guide](CONNECTED.md), [test record](TESTING.md), [risk register](SECURITY.md), [continuity exercise](CONTINUITY.md) and [implementation plan](PLAN.md).
 
-## Upgrade and verification
+## 0.4 cutover and verification
 
-1. Stop the relay and [create an encrypted backup](../relay/OPERATIONS.md#encrypted-offline-backup). Restore a test copy separately. Preserve the original pairing secret and TLS configuration.
-2. Upgrade the Go relay and its embedded browser together. Named operators are optional. Older clients may keep polling normally. For federation, upgrade all participating relays before enabling the signed policy and update both clients. Reload browser tabs before using new features. Save a browser export before moving profiles.
-3. Install the Android update with the same signing key. Unlock existing hidden history with the primary PIN once to migrate it. Prior exports retain their former security properties. If replacing a lost service, read the [manual recovery limits](CONTINUITY.md) first.
-4. Build the iOS and Mac targets on a Mac. Check biometric prompts, activation, real camera and microphone, connectivity loss, idle delivery, links and assistive technologies with sample users before release.
+1. Preserve the baseline and stop any old test service. Use a separate empty volume, a fresh browser profile and a separate Android app installation. The SQLite service rejects old mail spools.
+2. Follow the [build and test guide](FOUNDATION.md). Check consent, group membership, stale delivery, media, hidden alerts and the existing federated path separately.
+3. Build and verify the iOS and Mac apps on a Mac. Validate the SwiftUI MLS integration, device linking, owner and offline recovery and external review before public rollout.
 
 ## Hardware work retained after the MVP
 

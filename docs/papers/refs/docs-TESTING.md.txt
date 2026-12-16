@@ -1,5 +1,22 @@
 # Verification record
 
+## 0.4.0-alpha.1 · 16 December 2026
+
+Use the [build guide](FOUNDATION.md). Local observations were made on Linux with synthetic data. Historical results further down concern earlier builds.
+
+- `bash scripts/test-foundation.sh` exercises Rust tests, C and JNI adapters and Chromium WebAssembly. Kotlin, Swift and Chromium agreed on membership and private group replies, rejected unauthorized changes and isolated a removed member. A Swift process on Linux is not an iPhone simulator.
+- `FoundationTest` uses the real Kotlin messenger, a disposable Go process and a Chromium UI. The Kotlin model exchanged 600,000 attachment bytes both ways with Chromium and again with the connected Swift model. Three Swift model profiles verified offline-owner delivery, restart, a 710,000-byte file, recall and removal. ARM64 iOS, simulator and macOS static libraries cross-compiled. SwiftUI code was parsed on Linux. Xcode generation and Apple hardware tests remain open. Three Kotlin accounts exercised owner absence, restart, removal, stale pending sends and recovery after a changed epoch.
+- `TEST_RELAY=build/foundation/relay node scripts/connected.cjs --mls` uses three independent browser profiles. The second PUT of a 715,000-byte file deliberately returns 503. Check that the retry after reload takes one PUT, verifies all bytes and does not duplicate the post. Also exercise direct enrollment, group recall and removal.
+- Go module verification, vet and race tests cover rollback, durable ordering, expiry, retry conflict, owner-only admission and guest revocation. The backup exercise restores an invitation and rejects a wrong secret or truncated copy. The Docker package test caught an empty-volume rejection caused by premature database creation. After moving SQLite initialization behind the setup gate, wizard onboarding, image update, restore, mobile administration, passkeys and two-operator checks passed.
+- Run `node scripts/pilot-load.cjs` and `node scripts/pilot-load.cjs --push` separately with TEST_RELAY set. The loopback run used 100 devices, 50 ordinary pairs and 100 one-KiB messages. The send/read/ack median was 174 ms, p95 was 191 ms and zero remained queued. This short run measures neither group fan-out nor sustained server capacity.
+- Ordinary chat, push, federation, operator pause, directory mirror, recovery, common JVM/JS rules and firmware host checks passed. Continue to require physical device, public-network and external review gates.
+
+The final Gradle run used the optional native bridge, Go test service, Swift model and Chromium peers. All 41 JVM tests and 15 Android tests passed with no skips. Android lint reported zero errors and two dependency version warnings. The Android MLS privacy scenario verified ordinary silence, an empty alternate-PIN view and restoration under the primary PIN after restart. The 12 ordinary Kotlin and Swift transport checks also passed independently.
+
+For the four-page test guide, install Pandoc and run `node scripts/print-foundation.cjs`. For the complete paper collection use [the publishing instructions](../scripts/whitepapers/README.md).
+
+## Earlier verification
+
 13 December 2026 · Linux x86-64 · Kotlin 2.2.21 · Java 21 for CLI tests · JDK 17 for Gradle · Go 1.27.5 · Playwright 1.58.2 with system Chromium.
 
 ## Cross-codebase review

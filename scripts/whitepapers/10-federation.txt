@@ -3,7 +3,7 @@ Federation · tested alpha
 Alex uses a relay at a makerspace. Hans runs his own. They want to plan drinks on Thursday without asking either operator for another account.
 Hans allows requests at @hans. Alex checks the address, then asks to connect. Hans replies with a private invitation. They compare the safety code in person and both approve. Each app keeps using its own relay. Their conversation can grow from Main into topics, files and a group.
 The dashed lines show how each relay learns which operators it can trust. Sealed messages travel directly between the two homes. The directory writer stays out of that exchange unless it is itself a home.
-A shared directory can offer introductions alone. Operators explicitly authorize private delivery in the signed network policy.
+The tested federated route uses approved pairs and ordinary groups. The separate 0.4 MLS experiment requires one shared relay.
 
 What happens after Send?
 Alex’s app encrypts “Thursday at seven?” and gives it to the makerspace relay. That relay saves the envelope and signs a transfer to Hans’s relay. Hans’s relay verifies the route and contents, stores the envelope and returns a signed receipt. Only then can the makerspace release its queued copy.

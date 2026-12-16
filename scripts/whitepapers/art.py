@@ -37,6 +37,15 @@ def diagram(slug, caption):
         line('M550 123 H475 V157',orange,False,True)
         box(166,188,'Keep silent','Default for hidden chats',0,251)
         box(475,188,'New message','Temporary · no badge',1,251)
+    elif slug=='foundation':
+        box(91,119,'Alex','Seals once',1,168)
+        flow(176,119,226,119)
+        box(316,119,'Relay','One transaction',0,174)
+        line('M403 119 H426 V57 H458',orange,False,True)
+        line('M426 119 V182 H458',orange,True,True)
+        box(548,57,'Hans','Reads now',2,168)
+        box(548,182,'Mina · owner','Reads later',0,168)
+        text(210,205,'The owner can be offline',17,green)
     elif slug=='sprigs':
         person(72,113,'Hans','H')
         line('M101 113 H195 M195 39 V210',ink)

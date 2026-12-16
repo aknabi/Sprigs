@@ -1,5 +1,7 @@
 # Managed delivery and device identity
 
+**Version boundary.** See the [0.4 contract](FOUNDATION.md) for shared MLS state, signed listings, application events, SQLite delivery and encrypted chunks. Pair enrollment, ordinary chats and cross-relay delivery use the protocol below. MLS application messages currently stay on one managed relay.
+
 The managed Go service layers admission on the existing [pair framing](PAIR.md) and [mobile event protocol](MOBILE.md). Encrypted payloads and private keys never belong in the admission database. The relay can correlate sessions and observe sizes and timing. A signed card proves possession of a key. A first encounter still requires a trusted comparison.
 
 ## Relay capabilities

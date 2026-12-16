@@ -13,7 +13,7 @@ Personal contact|The user|Approve, decline or block a person
 Peer relay|Local owner|Pause directed exchanges with a key and address
 Network membership|Offline custodians|Sign a new policy and distribute it
 Notification delivery|Gateway operator|Withdraw one forwarding credential
-These controls protect different things. A compromised web host could change the code a browser runs. Both home operators see timing, sizes and routing links. A dishonest peer can acknowledge a message and then discard it.
+The 0.4 mailbox transaction prevents partial local fan-out. A compromised origin can still change browser code. Operators see routing links and timing. A dishonest peer can acknowledge a message and discard it.
 
 A practical rehearsal
 Start with invented names and files. Ask one operator to manage the test and a second to check the outcome. Keep an independent contact channel available. Record what worked and how long recovery took.

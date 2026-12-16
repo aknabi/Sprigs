@@ -1,5 +1,9 @@
 # Implementation plan
 
+## December 2026 · 0.4
+
+The [optional Foundation builds](FOUNDATION.md) now exercise MLS, offline-owner delivery, device and route signing, revisioned Protobuf events and file chunks. The first rollout gate is Xcode and hardware validation of the SwiftUI integration and Apple storage. Next exercise key replacement and owner recovery, then signed inter-relay delivery of MLS changes and a companion flow restricted to explicitly selected content. Keep ordinary federation distinct. Require review of storage rollback, backups and hidden metadata before enabling the new path by default.
+
 Track first-user features and the separate ESP32-P4 and LoRa milestones in the [MVP checklist](MVP.md).
 
 The first product milestone is an encrypted two-person exchange across an iPhone and Android phone. The separate [relay test](../protocol/PAIR.md) has passed Android simulations and a Kotlin-to-Swift exchange on Linux. The Android launcher uses a [persistent connected inbox](../protocol/MOBILE.md). The Swift transport and connected browser exchange encrypted messages. Native Apple screens still need a Mac. See [current evidence](TESTING.md). Each stage below ends with an observable result. No calendar estimates are assumed.

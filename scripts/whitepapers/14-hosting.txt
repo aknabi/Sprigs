@@ -16,7 +16,7 @@ The default 512 MiB attachment store can fill at well under a hundred active sen
 
 Which host fits the next stage?
 Use a spare host or a small Linux VM. The Docker wizard starts one Go relay with ten invitation-only device slots. Keep administration on loopback through SSH. For automatic HTTPS, point DNS directly at the host on TCP 443. Choose DNS only with Cloudflare.
-Admit in batches|Start with ten test devices and invite toward 100 after observing queue depth, tail latency, disk writes, outbound bytes and restore time. Freeze new enrollment before saturation.
+Admit in batches|Start with ten devices. Monitor queue depth, tail latency, SQLite log growth and bandwidth. Restore the entire stopped service on an isolated host before expanding.
 Reduce traffic first|Batch mailbox reads or send lightweight wake-ups. Evaluate private object storage for encrypted media with scoped transfers and expiry. Direct downloads can avoid paying for the same bytes through the VM.
 Revisit managed hosting|A Worker, Durable Objects and R2 could replace parts of the Go service. This requires new code and compatibility tests. An ephemeral container disk cannot be the authoritative mailbox store.
 These estimates describe a workload. Capacity and pricing require separate checks. Establish provider alerts and a tested traffic cutoff. Recheck current prices before deployment. Sustained testing, durable storage and a recovery plan are required for ten thousand users.

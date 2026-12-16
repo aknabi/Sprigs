@@ -1,6 +1,6 @@
 # Go development relay
 
-**Start with [managed relay operations](OPERATIONS.md)** for Android, Apple and the connected browser. This independent Go module supports TLS, per-device membership, multiple enrollment methods, an operator console and temporary encrypted media. Keep it private and use synthetic data. The custom protocol and single-writer snapshots need further work before production.
+**Start with [managed relay operations](OPERATIONS.md)** for Android, Apple and the connected browser. This independent Go module supports TLS, per-device membership, multiple enrollment methods, an operator console and temporary encrypted media. Keep it private and use synthetic data. Follow the [0.4 build instructions](../docs/FOUNDATION.md) to include the optional browser engine. Use a new directory for the SQLite relay.
 
 ## Docker setup wizard
 
@@ -48,7 +48,7 @@ The service runs as UID 65532. Ensure the volume is writable by that user. The i
 
 ## Legacy diagnostic limits
 
-A single process owns a directory. It saves an atomic JSON snapshot to spool.json, hashes credentials and expires envelopes after seven days. It writes every change to disk. The queue holds 32 slots with 32 records each including acknowledged retry markers. There is no slot creation retry recovery. Lost tokens require administrative cleanup. These intentionally low limits are unsuitable for production traffic or flash devices. A restart is not a tested power-loss guarantee.
+A single process owns a directory. It commits mailboxes in mail.sqlite with WAL, hashes credentials and expires envelopes after seven days. It writes every change to disk. The queue holds 32 slots with 32 records each including acknowledged retry markers. There is no slot creation retry recovery. Lost tokens require administrative cleanup. These intentionally low limits are unsuitable for production traffic or flash devices. A restart is not a tested power-loss guarantee.
 
 For a Pi, Mac mini, GCP or DigitalOcean deployment, first meet the [security gates](../docs/SECURITY.md). Use a transactional queue, TLS, restricted management access, encrypted storage, monitored resource limits and a tested backup/restore policy. Provision separate private endpoints and credentials for Work. Do not copy work traffic to Personal during failover. Multiple nodes must share consistent queue and revocation state.
 

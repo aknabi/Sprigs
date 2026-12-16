@@ -1,5 +1,7 @@
 # Two-device relay test
 
+**Version boundary.** See the [0.4 contract](FOUNDATION.md) for shared MLS state, signed listings, application events, SQLite delivery and encrypted chunks. Pair enrollment, ordinary chats and cross-relay delivery use the protocol below. MLS application messages currently stay on one managed relay.
+
 **Experimental, local and disposable. Use invented text only.** This test connects the Android and Apple messaging code through the [Go mailbox API](README.md). It exercises platform key agreement, encryption, consent and retries. The normal inbox and browser remain separate simulations. See [running the test](../docs/ENGINEERING.md#two-device-relay-test) and [the walkthrough](../docs/USER-GUIDE.md#relay-test).
 
 ## What the two people verify

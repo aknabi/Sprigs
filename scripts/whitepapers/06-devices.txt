@@ -9,14 +9,14 @@ What the browser receives
 The phone and browser first establish an approved connection. A five-minute code confirms the link. The user selects a visible direct topic on the same service. The grant has a random scope and lasts up to 24 hours. Future matching text can be forwarded. The browser sends new replies back through the phone.
 When the phone is unavailable, the relay can hold encrypted work until it returns, within service retention limits. During that interval the browser cannot act as the phone by itself. A future design can use separate encrypted queues per device without requiring all of them to be online simultaneously.
 Mode|Scope|Consequence of losing the device
-Independent browser|Own keys and profile|A same-site encrypted export can recover the profile
+Ordinary browser|Own keys and profile|A same-site encrypted export can recover an eligible profile
 Linked topic|Future text for one approved topic|Revoke the grant and assume prior copies remain
-Android transfer|Complete snapshot with separate hidden-history encryption|Both the recovery key and file can recreate the profile
-Future companion|Separate signed device keys and selected history|Remove the device and rotate affected keys
+Ordinary Android transfer|Complete snapshot with separate hidden protection|Both the recovery key and file can recreate the profile
+MLS test identity|Signed revisions of authorized devices and routes|Revocation also requires a group key change
 Hiding the topic, hiding a participating person or explicitly disconnecting stops future forwarding. Once the browser processes revocation or expiry it clears the linked view and unsent replies. Offline screens, saved copies and messages already in transit may outlive that decision.
 
 A safer path to three devices
-Give every companion its own key pair. Have the primary authorize a short-lived pairing challenge and sign a versioned roster entry after the person verifies both screens. Each contact should learn which devices are allowed to speak for this identity. A copied database must never create a second active writer.
+The 0.4 engine signs a list of independent device and relay keys. It checks signatures and rejects older revisions. The apps currently enroll one device and disable transfer once an MLS chat is set up. A pairing screen must still verify both devices before granting access.
 Select content|Default to future visible conversations. Keep hidden content, PIN state and local notification preferences off companion queues. Ask separately before transferring any historical media.
 Reconcile safely|Assign stable event IDs. Resolve drafts, edits and read positions independently. Keep revocation and deletion records long enough to reject an offline device’s stale replay.
 Recover from loss|Show last contact and enrollment details for each authorized device. Revoke a lost companion and rotate the keys protecting future traffic. Establish a separate high-assurance process for losing the primary.

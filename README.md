@@ -1,8 +1,10 @@
-# Sprigs · 0.3.8 alpha
+# Sprigs · 0.4.0-alpha.1
+
+**Start with fresh test data.** [Set up the 0.4 builds](docs/FOUNDATION.md) · [PDF guide](docs/Foundation.pdf) · [Read the MLS paper](docs/papers/foundation.html) · [Check the protocol](protocol/FOUNDATION.md). Keep `sprigs-0.3.8-baseline` and its data separate. The Go relay now uses SQLite WAL. Optional Android, Apple and browser builds share a Rust engine, versioned events and resumable uploads. The Swift inbox model runs in a host test. Its UI still needs Xcode validation. Ordinary and federated chats keep the earlier protocol.
 
 Select a person or group to resume your last draft, jump to the newest unread message or open **Main**, in that order. Each **topic** has its own history, draft and unread count. The project is organized for one Git repository with independent app, relay and firmware builds.
 
-**Use sample data only.** Android, the connected browser and Swift transport exchange encrypted text over the Go relay. Android, SwiftUI and the connected browser include optional @handles for a private or shared directory. First messages land in Requests. Private chats still require an invitation, a safety-code comparison and two approvals. The protocol is experimental and lacks forward secrecy. An independent audit, Apple platform validation and production infrastructure are outstanding.
+**Use sample data only.** Android, the connected browser and Swift transport exchange encrypted text over the Go relay. Android, SwiftUI and the connected browser include optional @handles for a private or shared directory. First messages land in Requests. Private chats still require an invitation, a safety-code comparison and two approvals. Ordinary pair chats lack forward secrecy. New same-relay test conversations use OpenMLS when the experimental module is included. An independent audit, Apple platform validation and production infrastructure are outstanding.
 
 ![The connected web client showing a test group and separate topics](docs/screens/connected.png)
 

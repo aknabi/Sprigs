@@ -1,8 +1,16 @@
-# Sprigs security review · 0.3.8 alpha
+# Sprigs security review · 0.4.0-alpha.1
+
+## New boundaries in 0.4 · internal assessment
+
+The [experimental MLS path](../protocol/FOUNDATION.md) uses OpenMLS for two-person and group key changes. Ordinary and federated chats retain the 0.3 pair risks below. The relay can observe membership, sizes, media fetches and timing. A dishonest operator can interrupt delivery, serve changed browser code, omit updates or return old data. Clients pin the first person key received on the approved channel. An existing pair compromise during bootstrap or a dishonest roster introducer still warrants independent identity verification.
+
+Do not infer production forward secrecy from a library choice. Group ratchets, enrollment, retained private keys, deleted SQLite pages, browser persistence and recovery procedures form a single security boundary. Copying client state can duplicate sending secrets. Profile export is disabled after MLS enrollment. Loss of an owner, expiration of a required commit, a malformed queue head and restoration of an older vault can still interrupt a group. A signed device list requires fresh distribution and actual removal commits. Terminal recall suppresses a late post locally. Recipient copies and previous backups can survive.
+
+The test harness uses invented data. Require an external review, device-backed key release checks, controlled failure injection and a verified recovery design before using confidential conversations. Tests cover a rejected membership change, replay, stale listings, revocation and transactional rollback. No independent audit was performed.
 
 **Release decision — sample data only.** No production use, confidential conversations, public relay deployment or claims of production security. The current work is an engineering prototype. The separate design describes intended protections.
 
-## Resilience review · 0.3.8
+## Resilience review · 0.4.0-alpha.1
 
 The [threat assessment, plan and implementation record](RESILIENCE.md) covers the trust boundaries, failure modes, prioritized findings, code changes, resource ceilings and outstanding gates. Local owners can pause a home, custodians can prepare a signed key removal, and the delivery service now separates capacity between peers. A separate push gateway can revoke a relay’s grant independently. See the [operator procedure](../relay/OPERATIONS.md#emergency-peer-isolation) and [verification record](TESTING.md#resilience-and-isolation).
 

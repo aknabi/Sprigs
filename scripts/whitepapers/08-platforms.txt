@@ -6,7 +6,7 @@ A narrow screen shows the selected topic. A wider window can add people and topi
 Treat a change of window size as a change of layout. Never create a new conversation, mark a message read or send an unfinished draft as a side effect.
 
 What belongs in common code
-The product contract specifies how consent, topic selection, unread counts, message operations and delivery acknowledgments behave. Shared fixtures can drive identical scenarios in each implementation. Some Kotlin domain code is common today. The connected Android engine also includes JVM-specific code, and the connected browser implements the wire contract independently.
+Kotlin shares selected rules and fixtures. In optional MLS chats the same Rust crate handles group keys and versioned events through Android JNI, browser WebAssembly and the Swift C interface. Each client owns local storage, navigation and the decision to display an alert.
 Each operating system has its own rules for background work, secure storage, biometric prompts, keyboard focus, media pickers and accessibility. Keep these decisions close to the platform. Wrap them in a narrow interface so that conversation logic can be tested without physical hardware.
 Platform|Presentation|Validation needed
 Android|Compose with adaptive panes|Posture changes, hinges, large fonts and back behavior
@@ -20,7 +20,7 @@ Start a reply to Hans in a topic, scroll away from the latest message and select
 Check narrow layouts|Open a deep link, dismiss a keyboard and navigate back. The controls should remain reachable in one column. Test large type, screen readers and a long translated label.
 Check wide layouts|Resize through the point where a new pane appears. Retain the selected conversation, focus and unsent text. Test the divider and hinge without assuming a single fold direction.
 Check the handoff|Compare message fixtures, invalid inputs, recall and restart across the Kotlin engine, Swift peer and browser. Mark any capability unavailable on one platform clearly in that client.
-The Android simulator and browser provide useful layout evidence. The Linux Swift harness exercises the connected model, group rules, encrypted files and transport. Physical foldables, native Apple builds, permissions and accessibility still require validation before claiming parity.
+Kotlin, Chromium and the Swift inbox model exchanged text and files. Swift ran on Linux. The optional Apple project still needs Xcode validation. Physical foldables, native Apple builds, permissions and accessibility still require validation.
 
 docs/PLATFORMS.md|Target matrix and release order
 docs/ENGINEERING.md|Shared and platform-specific implementation

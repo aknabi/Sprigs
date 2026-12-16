@@ -1,5 +1,9 @@
 # Engineering guide
 
+## 0.4 implementation
+
+See [build instructions](FOUNDATION.md) and [the transition contract](../protocol/FOUNDATION.md). One shared Rust library owns MLS credentials, ratchets, author checks and revision ordering. Kotlin, Swift and JavaScript own outboxes and local views. Go owns an opaque transactional mailbox. `mailstore.go` handles mail and delivery markers. File replacement remains in use for configuration, admin and directory records. The following connected pair and demo descriptions apply to their respective paths.
+
 The [connected Android client](../protocol/MOBILE.md) uses a persistent JVM repository and device-specific vault. The shared sample model below remains the basis for the browser, Apple demo and isolated Android regression tests.
 
 ## Product language

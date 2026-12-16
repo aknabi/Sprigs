@@ -1,5 +1,7 @@
 # Operating the managed relay · 0.3.8 alpha
 
+**Fresh installation for 0.4.** Use a new local data directory or Docker volume. The relay refuses a previous `spool.json`. Keep that directory intact for its original binary. There is no in-place conversion. One writer owns `mail.sqlite`. Stop it before copying the entire private directory, including WAL and SHM files when present, registry, secrets, ledgers and media. Never copy a running database by itself. Restore into an empty isolated directory with matching keys. The [MLS test guide](../docs/FOUNDATION.md) explains the optional module, enrollment and recovery limits. Budget up to sixteen stored objects per 8 MiB MLS file.
+
 Use one process, one private data directory and synthetic users. Internet deployment, public enrollment and real company directory integration need a separate review. An operator can revoke delivery, observe metadata or withhold messages. An operator deploying the web client also controls its executable code. Keep the management listener on loopback. Review the additional exposure before enabling a dedicated HTTPS sign-in page.
 
 ## Docker and DigitalOcean
@@ -273,10 +275,9 @@ python3 scripts/relay-backup.py restore --data recovered --key backup.key --arch
 
 Stop the writer before creation. The tool takes the relay lock, excludes the lock file and refuses links, special files and existing targets. It authenticates the encrypted stream, checks archive paths and validates the registry before making the restored directory available. It preserves attachment timestamps. Verification does not establish that the copy is current or that every provider is configured correctly. Run the following recovery checklist before serving traffic.
 
-
 ## Recovery and capacity
 
-1. Stop the process before backing up. Securely copy the entire private data directory, including `members.json`, `spool.json`, any `traffic.json`, `snapshot-transfer.json` and `media-transfer.json` files, and `attachments/`. Preserve permissions and timestamps. Back up the operator file separately along with any TLS and provider configuration. Use protected storage.
+1. Stop the process before backing up. Securely copy the entire private data directory, including `members.json`, `mail.sqlite` and its sidecars, any `traffic.json`, `snapshot-transfer.json` and `media-transfer.json` files, and `attachments/`. Preserve permissions and timestamps. Back up the operator file separately along with any TLS and provider configuration. Use protected storage.
 2. Restore to a new private directory on one host. Use the same operator secret. Changing it affects the relay’s ability to reissue pairing capabilities. Never run two writers against the same directory.
 3. Start with the same options. Check the relay name, enabled methods, device and invitation lists, queue totals and recent events before allowing traffic. An old backup can undo revocations or revive redeemed tickets. Revoke lost devices and cancel outstanding invitations again as needed. Clients must authenticate again after restart.
 
@@ -290,4 +291,4 @@ The standalone defaults are 100 devices, 32 connections per device, 256 records 
 | Messages stop arriving | Check for a full queue, expired session, paused device or storage warning. Let recipients reconnect and acknowledge deliveries. Check directory ownership and free disk space. |
 | Someone left the company | Remove provider access and revoke all their relay keys. Check outstanding invitations and pending requests separately. |
 
-The registry holds device IDs, operator labels, reported names, verified addresses, external subjects, timestamps, admission methods, invitation hashes and recent activity. Delivery storage includes token hashes, metadata and ciphertext. Attachments expire independently. Local disconnects between active devices can leave allocated mailboxes. The single-writer snapshots, full-authority token and limited activity history are suitable for private testing. Production use needs transactional storage, broader reclamation, multi-factor administrator authentication, independent security review and tested offboarding.
+The registry holds device IDs, operator labels, reported names, verified addresses, external subjects, timestamps, admission methods, invitation hashes and recent activity. Delivery storage includes token hashes, metadata and ciphertext. Attachments expire independently. Local disconnects between active devices can leave allocated mailboxes. Mailbox and delivery records share SQLite transactions. Registration and configuration remain separate. Use the passkey console, rehearse offboarding and require independent security review before wider operation.

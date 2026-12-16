@@ -1,5 +1,11 @@
 # Sprigs ausprobieren
 
+## MLS mit Testdaten ausprobieren
+
+Für Version 0.4 brauchst du ein neues Testprofil und ein separates Relay. Nutzt beide dasselbe Relay und die MLS-Testversion für Android, Apple oder den Browser. Vergleicht vor dem Bestätigen den Sicherheitscode. Unter **Neue Gruppe** wählst du auf Android oder Apple eine Person für einen Zweierchat oder mehrere für eine Gruppe und aktivierst **MLS verwenden (Test)**. Im Browser kannst du MLS auch über die Kontaktdetails starten. Nimm die Einladung an und warte, bis die Einrichtung abgeschlossen ist.
+
+Danach können Mitglieder schreiben, wenn der Gruppeninhaber offline ist. Wähle bei einer unterbrochenen Übertragung dieselbe Datei innerhalb von 15 Minuten erneut. Ist die Zustellung unklar, prüfe vor dem erneuten Senden die Mitglieder. Mit einem MLS-Chat entfällt die Profilübertragung. Verwende ausschließlich erfundene Daten. [Anleitung auf Englisch](FOUNDATION.md).
+
 ## Dein Relay auf dem iPhone verwalten
 
 Wähle nach der Einrichtung in der privaten Verwaltung **Passkeys einrichten**. Für den Zugriff über Safari richte einen zweiten DNS-Namen wie `manage.example.org` ein. Beide Namen zeigen direkt auf den Server. Öffne TCP 443 und halte Port 8791 privat. Aktiviere **iPhone-Zugang** nur, wenn die Anmeldeseite über das Internet erreichbar sein soll. Alternativ kannst du mit deinem SSH-Tunnel und localhost auf demselben Gerät arbeiten. Die gewählte Adresse bleibt an die Passkeys gebunden.

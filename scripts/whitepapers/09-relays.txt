@@ -20,7 +20,7 @@ Start a disposable installation on a private host. The launcher binds delivery a
 Admit two devices|Issue an invitation, observe the claim and let two people approve each other. Decline an unknown device. Verify that a revoked device cannot use a previous session.
 Lose the server|Stop the process and restore a protected copy of the complete data directory and operator secret on an isolated host. Check registrations, mailboxes and pending files before reconnecting clients.
 Plan the exit|Publish a retirement notice through an independent channel. Give people time to pause delivery and establish a new route. Retire sign-in redirects, tickets and backups under a documented retention policy.
-The current Go implementation uses a single-process development spool. Do not mount that store behind multiple writers. Transactional storage, load tests, recovery drills and external security review are prerequisites for public operation.
+The Go relay commits mailbox changes in SQLite with a write-ahead log. Stop the service and copy the whole directory for backup. Use one writer on local disk. An old JSON spool requires a separate installation. External review remains open.
 
 relay/OPERATIONS.md|Private setup and the management console
 protocol/FEDERATION.md|Enabling private chat between relays

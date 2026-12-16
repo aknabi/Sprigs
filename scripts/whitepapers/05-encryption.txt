@@ -5,9 +5,9 @@ Alex and Hans hold the keys that protect their conversation. The service admits 
 The sender seals an event locally. The receiver verifies and saves it before acknowledging. Only ciphertext belongs in the relay’s message queue.
 A successful upload establishes acceptance by the relay. The other person may still be offline, and there is no evidence that they have read it.
 
-The life of one envelope
+Two ways to seal a message
 Each profile has a signing identity. Each service also has a distinct device key. Each approved pair establishes a separate P-256 key agreement. The clients bind the two public introductions to their mailbox identifiers and display the same safety code. Comparing all eight groups over another trusted channel helps expose substitution during setup.
-The current experiment derives a per-envelope key using HKDF-SHA-256. AES-256-GCM protects the serialized event. The sender and receiver mailbox identifiers and a fresh envelope identifier are bound to authentication. A random 12-byte nonce and a 16-byte tag accompany the encrypted bytes. The event may contain a topic, reply, text or a separate media key.
+Ordinary chats derive a per-envelope key using HKDF-SHA-256 and protect each event with AES-256-GCM. In a separate same-relay MLS chat, OpenMLS manages sending keys. An encrypted Protobuf event identifies a post, reply or later change. Both paths keep media keys inside encrypted content.
 Stage|Durable state|Reason
 Before upload|Exact ciphertext, nonce and identifier|A retry resends identical bytes
 Relay acceptance|A record or a matching retry marker|Conflicting reuse can be rejected
@@ -16,13 +16,13 @@ After acknowledgment|Bounded duplicate history|Suppress repeats during the retry
 The connected clients and the older in-memory transport lab have different persistence guarantees. Tests of the lab alone cannot establish that a real inbox survives interruption. A production client also needs limits on malformed messages and a safe way to recover a blocked queue.
 
 What encryption leaves exposed
-A malicious website can replace executable browser code, even when the network connection has a valid certificate. A compromised endpoint can read content after decryption. Group owners currently receive and forward messages. The protocol lacks forward secrecy and post-compromise recovery. Copies of old ciphertext can become readable after later key compromise.
+A compromised web origin can replace executable browser code. A compromised device can read decrypted content. Ordinary groups use owner forwarding and their pair protocol lacks forward secrecy. MLS adds ratchets and membership updates. Old device snapshots, bootstrap keys and saved plaintext still warrant scrutiny.
 Protect the first exchange|Compare the safety code and both approvals. Abort on mismatches, unexpected key changes, a reflected public key or missing consent. A matching display name supplies no cryptographic evidence.
 Interrupt every write|Reorder deliveries, repeat acknowledgments and simulate disk failure around each commit. Confirm that a crash never turns an unverified message into a trusted one.
-Replace the experiment|Evaluate reviewed ratcheting protocols and maintained implementations, with independent review of storage, device changes, migration and side channels. Preserve interoperation fixtures across clients.
+Evaluate the integration|Review enrollment, replay windows, storage rollback and removal. Verify that every supported platform agrees on author identity and rejects an old membership.
 The Swift transport, Android engine and browser have exchanged encrypted sample text through a Go relay. That demonstrates compatibility under test. It gives no production security guarantee. Independent review is required before using confidential conversations.
 
-protocol/PAIR.md|Key agreement and wire framing
+protocol/FOUNDATION.md|MLS and application records
 protocol/MANAGED.md|Device signatures, persistence and media
 docs/SECURITY.md|First-party audit and release blockers
 https://www.rfc-editor.org/rfc/rfc5869|RFC 5869 · HKDF

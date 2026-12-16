@@ -13,7 +13,7 @@ Original source and examples|Apache-2.0|Include license, notices and modificatio
 Original papers and diagrams|CC BY 4.0|Credit contributors, link terms and identify changes
 DM Sans and Newsreader|SIL OFL 1.1|Keep the supplied copyright and font license files
 Relay and system components|Several upstream licenses|Ship applicable texts and provide required sources
-The Android review identified 100 runtime module entries and 66 external archives for each build variant. The Go relay includes a JSON package with a separate BSD notice. Mozilla trust data in the packaged Linux image has source availability obligations under MPL 2.0. First-party licenses cannot override these terms.
+Review the Gradle graph alongside the Rust and Go inventories. Ship the MPL 2.0 notices and corresponding source for the HPKE components and the packaged Mozilla trust data. Preserve upstream copyright and source links. First-party licenses cannot override these terms.
 
 Rehearse a handover
 A convincing exit exercise starts with an empty machine, an independently held source copy and no access to the project’s domain. Build the client, start a separate relay, inspect the offline credits and exchange a message. The exercise should reveal any undocumented dependency on the founder.

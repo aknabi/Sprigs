@@ -1,5 +1,7 @@
 # Development mailbox contract v1
 
+**Version boundary.** See the [0.4 contract](FOUNDATION.md) for shared MLS state, signed listings, application events, SQLite delivery and encrypted chunks. Pair enrollment, ordinary chats and cross-relay delivery use the protocol below. MLS application messages currently stay on one managed relay.
+
 The transport carries opaque byte strings. The server cannot tell whether a client encrypted them properly. This subset has no contact invitations, group roster, push or media endpoints. All traffic must be protected by TLS outside isolated local testing. The legacy local diagnostic uses HTTP. See [managed delivery](MANAGED.md) for the authenticated service and [TLS setup](../relay/OPERATIONS.md).
 
 Use Authorization with a Bearer credential. Provisioning alone uses a private operator token. All other operations need X-Slot with the returned slot ID and the correct per-slot token. Do not put credentials in URLs. Clients must never ship with the operator token.

@@ -1,5 +1,7 @@
 # Connected Android client · development contract
 
+**Version boundary.** See the [0.4 contract](FOUNDATION.md) for shared MLS state, signed listings, application events, SQLite delivery and encrypted chunks. Pair enrollment, ordinary chats and cross-relay delivery use the protocol below. MLS application messages currently stay on one managed relay.
+
 The Android launcher uses the JVM implementation under `shared/src/jvmMain/kotlin/messaging/client`. Its Compose screens use a serialized worker and a detached inbox projection. The [managed service](MANAGED.md) also supports the real browser and Swift transport. The common sample model and JS demo have separate state. The old [pair test](PAIR.md) verifies a subset of the transport. It cannot join these Android conversations.
 
 For a handle on another service, the [federation extension](FEDERATION.md) replaces the code exchange and slot provisioning in steps 2–4. A `sprf.` setup stays tied to the local authenticated service. Encrypted attachment envelopes add the ciphertext digest as `X-Media`. The user verification and application protocol stay the same.

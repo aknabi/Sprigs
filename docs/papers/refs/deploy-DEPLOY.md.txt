@@ -1,6 +1,8 @@
 # Sprigs · Deploy your relay
 
-**Private pilot · 0.3.8 alpha**
+**Fresh installation for 0.4.** Use a new local data directory or Docker volume. The relay refuses a previous `spool.json`. Keep that directory intact for its original binary. There is no in-place conversion. One writer owns `mail.sqlite`. Stop it before copying the entire private directory, including WAL and SHM files when present, registry, secrets, ledgers and media. Never copy a running database by itself. Restore into an empty isolated directory with matching keys. The [MLS test guide](../docs/FOUNDATION.md) explains the optional module, enrollment and recovery limits. Budget up to sixteen stored objects per 8 MiB MLS file.
+
+**Private pilot · 0.4.0-alpha.1**
 
 One container runs the relay, web client and private setup wizard. The server stores its own identity in a persistent Docker volume. You can use a domain you control without any Sprigs account or registry. Use invented names, messages and attachments during this pilot.
 
