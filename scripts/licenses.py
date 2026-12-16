@@ -12,6 +12,8 @@ SECTIONS = [
     ("Sprigs", "NOTICE"),
     ("Components", "LICENSES/third-party/components.txt"),
     ("Upstream notice for OpenID Connect", "LICENSES/third-party/CoreOS-NOTICE.txt"),
+    ("Go SQLite", "LICENSES/third-party/Go-SQLite.txt"),
+    ("Foundation engine", "LICENSES/third-party/Foundation.txt"),
     ("Kotlin", "LICENSES/third-party/Kotlin-NOTICE.txt"),
     ("Apache License 2.0", "LICENSE"),
     ("Go and golang.org/x", "LICENSES/third-party/Go-BSD.txt"),
@@ -39,7 +41,7 @@ def review_errors():
     # Keep the review independent of the output generator. A different lockfile,
     # font, or upstream notice needs an explicit provenance review.
     inputs = [
-        "relay/go.mod", "relay/go.sum", "iosApp/Package.swift", "package-lock.json",
+        "engine/Cargo.lock", "engine/Cargo.toml", "relay/go.mod", "relay/go.sum", "iosApp/Package.swift", "package-lock.json",
         "package.json", "gradle/wrapper/*", "gradlew", "gradlew.bat",
         "web/fonts/*", "relay/ui/fonts/*", "LICENSE", "LICENSES/CC-BY-4.0.txt",
         "LICENSES/third-party/*", "LICENSES/android-*",

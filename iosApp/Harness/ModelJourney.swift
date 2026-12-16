@@ -120,6 +120,46 @@ private struct TestStore: ProfileStorage {
   try pat.modify(group) { $0.expel(member, display: "Pat") }
   await sync()
   guard alex.group(group)?.closed == true else { throw DeviceError.invalid }
+  if MLSDelivery.available {
+    try pat.createGroup("Garden", Set(pat.contacts), secure: true)
+    await sync()
+    guard let group = pat.selected, hans.group(group)?.mls != nil else { throw DeviceError.invalid }
+    try hans.modify(group) { try $0.join() }
+    await sync()
+    try alex.modify(group) { try $0.join() }
+    await sync()
+    guard hans.group(group)?.joined == true, alex.group(group)?.joined == true else {
+      throw DeviceError.invalid
+    }
+    try await hans.send(group, topic, "Jobs", "Offline owner")
+    await hans.poll()
+    await alex.poll()
+    guard let message = alex.lines(group).last, message.body == "Offline owner",
+      message.writer == "Hans"
+    else { throw DeviceError.invalid }
+    let bytes = Data(repeating: 75, count: 710000)
+    try await alex.attach(group, topic, "Jobs", "sample.bin", "application/octet-stream", bytes)
+    await alex.poll()
+    hans = person("Hans")
+    await hans.poll()
+    guard let file = hans.lines(group).last?.file, file.chunks?.count == 2,
+      try await hans.download(file) == bytes
+    else { throw DeviceError.invalid }
+    try await hans.change(group, hans.lines(group)[0])
+    await hans.poll()
+    await alex.poll()
+    guard alex.lines(group).first?.body == "" else { throw DeviceError.invalid }
+    await sync()
+    try pat.modify(group) { $0.expel(member, display: "Pat") }
+    await sync()
+    guard alex.group(group)?.closed == true else { throw DeviceError.invalid }
+    try await hans.send(group, "main", "", "After removal")
+    await sync()
+    guard pat.lines(group).last?.body == "After removal", alex.lines(group).count == 2 else {
+      throw DeviceError.invalid
+    }
+    print("PASS Swift MLS enrollment, offline owner, restart, chunked file, recall and removal")
+  }
   try pat.remove(member, block: true)
   guard pat.blocked.count == 1, pat.contacts.count == 1 else { throw DeviceError.invalid }
   print(
@@ -146,4 +186,50 @@ private struct TestStore: ProfileStorage {
     throw DeviceError.invalid
   }
   print("PASS Swift registration preserves pending key")
+}
+
+// Same control pipe as the Chromium driver. All messages and files travel
+// over an actual disposable relay using the connected Apple application model.
+@MainActor func mlsPeer(_ origin: String) async throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let peer = ConnectedModel { try TestStore(root) }
+  func signal(_ value: String) {
+    print(value)
+    fflush(stdout)
+  }
+  func until(_ done: () -> Bool) async throws {
+    for _ in 0..<160 {
+      if done() { return }
+      await peer.poll()
+      try await Task.sleep(nanoseconds: 100_000_000)
+    }
+    throw DeviceError.unavailable
+  }
+  try await peer.create("Hans", origin, "")
+  try await peer.pair(nil)
+  guard let id = peer.selected, let code = peer.invitation(id) else { throw DeviceError.invalid }
+  signal(code)
+  try await until { peer.views[id]?.name == "Pat" }
+  guard let fingerprint = peer.views[id]?.fingerprint else { throw DeviceError.invalid }
+  signal(fingerprint)
+  guard readLine() == "accept" else { throw DeviceError.invalid }
+  try await peer.approve(id)
+  try await until { peer.views[id]?.ready == true }
+  signal("ready")
+  try await until { peer.ids.contains { peer.group($0)?.name == "Weekend" } }
+  guard let group = peer.ids.first(where: { peer.group($0)?.mls?.direct == true }) else {
+    throw DeviceError.invalid
+  }
+  try peer.modify(group) { try $0.join() }
+  try await until { peer.group(group)?.joined == true }
+  try await peer.send(group, "main", "", "How about Friday?")
+  try await until { peer.lines(group).last?.file != nil }
+  guard let descriptor = peer.lines(group).last?.file else { throw DeviceError.invalid }
+  let bytes = try await peer.download(descriptor)
+  guard bytes.count == 600000, bytes.enumerated().allSatisfy({ Int($0.element) == $0.offset % 223 })
+  else { throw DeviceError.invalid }
+  try await peer.attach(group, "main", "", "copy.bin", "application/octet-stream", bytes)
+  try await until { peer.lines(group).last?.body == "Confirmed" }
+  signal("complete")
 }

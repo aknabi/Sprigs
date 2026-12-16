@@ -71,7 +71,7 @@ internal fun Details(vm: ClientModel, state: InboxView) {
                     else if (member.id == "owner") Small(stringResource(R.string.owner))
                 }
             }
-            Small(stringResource(R.string.group_info))
+            Small(stringResource(if (c.isMls) R.string.mls_hint else R.string.group_info))
             Option(if (c.owner) R.string.end_group else R.string.leave, true) {
                 vm.popup = Popup.LEAVE
             }
@@ -106,6 +106,7 @@ internal fun GroupEditor(vm: ClientModel, state: InboxView) {
                 (group == null || group.origin == it.origin) &&
                 group?.members?.none { m -> m.id == it.id } != false
         }
+    var secure by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var name by remember { mutableStateOf("") }
     Header(vm, stringResource(if (group == null) R.string.new_group else R.string.invite_member))
@@ -144,12 +145,21 @@ internal fun GroupEditor(vm: ClientModel, state: InboxView) {
                 if (group == null) Checkbox(checked, null)
             }
         }
+        if (group == null && messaging.foundation.Engine.available) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(secure, { secure = it })
+                Text(stringResource(R.string.mls_option))
+            }
+            if (secure) Small(stringResource(R.string.mls_hint))
+        }
         if (group == null)
             Primary(R.string.create_group, !vm.busy && selected.isNotEmpty() && name.isNotBlank()) {
                 var id = ""
                 val title = name
                 val people = selected
-                vm.runAction({ id = createGroup(title, people) }) {
+                vm.runAction({
+                    id = createGroup(title, people, secure, secure && people.size == 1)
+                }) {
                     vm.state?.chats?.find { it.id == id }?.let { vm.open(it) }
                 }
             }

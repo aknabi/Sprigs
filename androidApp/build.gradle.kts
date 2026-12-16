@@ -75,11 +75,19 @@ android {
     if (withFirebase) {
         sourceSets.getByName("main").java.srcDir("src/firebase/kotlin")
     } else sourceSets.getByName("main").java.srcDir("src/free/kotlin")
+    if (providers.gradleProperty("sprigsFoundation").orNull == "true") {
+        val native = rootProject.file("build/foundation/jni")
+        require(listOf("arm64-v8a", "x86_64").all { native.resolve("$it/libsprigs_jni.so").isFile }) {
+            "Run scripts/android-engine.sh first"
+        }
+        sourceSets.getByName("main").jniLibs.srcDir(native)
+    }
     namespace = "messaging.android"
     compileSdk = 36
     sourceSets.getByName("main").assets.srcDir(rootProject.file("relay/ui/legal"))
     defaultConfig {
         applicationId = "org.example.messaging.preview"
+        if (providers.gradleProperty("sprigsFoundation").orNull == "true") applicationIdSuffix = ".foundation"
         minSdk = 26
         targetSdk = 36
         manifestPlaceholders["firebaseEnabled"] = withFirebase.toString()
@@ -92,8 +100,8 @@ android {
                 }
             }
         }
-        versionCode = 10
-        versionName = "0.3.8-alpha"
+        versionCode = 11
+        versionName = "0.4.0-alpha.1"
         manifestPlaceholders["relayNetwork"] =
             if (relayPins == null) "@xml/relay_network" else "@xml/pinned_relay_network"
         buildConfigField("String", "DEFAULT_RELAY", "\"$starterRelay\"")

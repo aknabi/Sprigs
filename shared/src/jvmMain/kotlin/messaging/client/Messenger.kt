@@ -137,6 +137,7 @@ class Messenger(
         get() = db.signing?.id.orEmpty()
 
     fun exportDevice(): Transfer {
+        check(db.mls == null)
         requireNormal()
         check(db.name.isNotBlank())
         // Hidden history requires a second, explicit authorization.
@@ -145,6 +146,7 @@ class Messenger(
     }
 
     fun exportProtectedDevice(pin: String): Transfer {
+        check(db.mls == null)
         requireNormal()
         check(db.name.isNotBlank() && unlock(pin))
         try {
@@ -159,6 +161,7 @@ class Messenger(
         requireNormal()
         check(db.name.isEmpty() && db.contacts.isEmpty())
         val restored = Archive.open(bytes, recovery)
+        check(restored.mls == null)
         restored.deviceLock = false
         endTemporaryAlerts()
         db = restored
@@ -228,6 +231,8 @@ class Messenger(
                     result.topics.addAll(rows)
                     // Detach UI state from the writer even when a background poll arrives.
                     json.fromJson(json.toJson(result), Chat::class.java).also {
+                        it.isMls = c.mls != null
+                        it.awaitingWelcome = !c.joined && c.mls?.checkpoint != null
                         if (c.hidden) it.alertUntil = alerts.until(c.id, null)
                         it.topics.forEach { topic ->
                             if (c.hidden || topic.hidden || topic.muted)
@@ -307,6 +312,7 @@ class Messenger(
             else emptyList(),
             identity,
             if (access == Access.NORMAL) route(db.primaryRelay).introCount else 0,
+            canTransfer = db.mls == null,
         )
     }
 
@@ -698,6 +704,18 @@ class Messenger(
                 failed.add(c.origin)
             }
         }
+        for (chat in db.chats.filter { it.mls != null && !it.closed }) {
+            val service = route(chat.origin)
+            if (service.paused || service.deferred()) continue
+            try {
+                secure.sync(chat, service, ::commit)
+            } catch (e: VaultFailure) {
+                throw e
+            } catch (_: Exception) {
+                service.expires = 0
+                failed.add(chat.origin)
+            }
+        }
         if (unavailable != failed) {
             unavailable = failed
             revision++
@@ -707,18 +725,27 @@ class Messenger(
     private fun markSent() {
         val waiting = db.contacts.flatMap { it.queue }.map { it.id }.toSet()
         for (c in db.chats) for (t in c.topics) for (m in t.posts) {
-            if (m.pending && m.id !in waiting) m.pending = false
+            if (c.mls == null && m.pending && m.id !in waiting) m.pending = false
         }
     }
+
+    private val secure
+        get() = MlsDelivery(db, messages)
 
     private val groups
         get() = GroupDelivery(db, messages)
 
     private fun distribute(c: Chat, event: Event) {
-        if (c.group) groups.distribute(c, event) else contact(c.id).queue.add(event)
+        if (c.mls != null) secure.post(c, event)
+        else if (c.group) groups.distribute(c, event) else contact(c.id).queue.add(event)
     }
 
-    fun createGroup(name: String, recipients: Set<String>): String {
+    fun createGroup(
+        name: String,
+        recipients: Set<String>,
+        mls: Boolean = false,
+        direct: Boolean = false,
+    ): String {
         requireNormal()
         require(name.trim().length in 1..48 && recipients.size in 1..20)
         val g = Chat(id(), name.trim(), true)
@@ -730,8 +757,13 @@ class Messenger(
                 it.phase == Phase.CONNECTED && !chat(it.id).hidden && replacement(it.id) == null
             }
         )
+        if (mls) {
+            require(!direct || people.size == 1)
+            require(people.none { it.setup.startsWith("sprf.") })
+            secure.create(g, direct)
+            people.forEach { secure.invite(g, it) }
+        } else people.forEach { groups.invite(g, it) }
         db.chats.add(g)
-        people.forEach { groups.invite(g, it) }
         commit()
         return g.id
     }
@@ -741,13 +773,15 @@ class Messenger(
         check(!chat(group).hidden && !chat(person).hidden)
         route(chat(group).origin).requireEnabled()
         check(replacement(person) == null)
-        groups.invite(chat(group), contact(person))
+        if (chat(group).mls != null) secure.invite(chat(group), contact(person))
+        else groups.invite(chat(group), contact(person))
         commit()
     }
 
     fun expel(group: String, person: String) {
         val g = chat(group)
-        groups.remove(g, person, notify = true)
+        if (g.mls != null) secure.remove(g, person, true)
+        else groups.remove(g, person, notify = true)
         commit()
     }
 
@@ -755,14 +789,17 @@ class Messenger(
         val g = chat(group)
         check(g.group && !g.joined && !g.closed && !g.owner)
         route(g.origin).requireEnabled()
-        groups.distribute(g, Event("join", g.id))
-        g.joined = true
+        if (g.mls != null) secure.join(g)
+        else {
+            groups.distribute(g, Event("join", g.id))
+            g.joined = true
+        }
         commit()
     }
 
     fun leave(group: String) {
         val g = chat(group)
-        groups.leave(g)
+        if (g.mls != null) secure.leave(g, route(g.origin)) else groups.leave(g)
         commit()
     }
 
@@ -784,13 +821,24 @@ class Messenger(
                 return
             }
             if (messages.apply(direct, e, c.id, c.name, false)) {
-                if (e.type != "text" || direct.topics.any { topic ->
-                        topic.id == e.topic && topic.posts.any { it.id == e.id && !it.recalled }
-                    }) forward(direct, e, false)
+                if (
+                    e.type != "text" ||
+                        direct.topics.any { topic ->
+                            topic.id == e.topic && topic.posts.any { it.id == e.id && !it.recalled }
+                        }
+                )
+                    forward(direct, e, false)
             }
             return
         }
-        groups.receive(c, e, direct.hidden)
+        if (e.type.startsWith("mls")) {
+            if (messaging.foundation.Engine.available && !c.setup.startsWith("sprf.")) {
+                // Invalid controls cannot change an existing chat to a weaker transport.
+                runCatching { secure.receive(c, e, direct.hidden) }
+            }
+        } else if (db.chats.none { it.id == e.group && it.mls != null }) {
+            groups.receive(c, e, direct.hidden)
+        }
     }
 
     fun read(chat: String, topic: String, through: String? = null) {
@@ -835,7 +883,15 @@ class Messenger(
                 .filterNot { it.isISOControl() || it == '/' || it.code == 92 }
                 .take(96)
                 .ifBlank { "File" }
-        val media = Attachment.upload(relay, relay.token(db), data, type)
+        val media =
+            c.mls?.let {
+                if (c.hidden || c.topic(topic).hidden) {
+                    // A resumable upload record includes a file key. Keep it out of the
+                    // ordinary profile when the content is protected by the hidden PIN.
+                    val temporary = MlsConversation(it.route, it.owner, it.direct)
+                    Attachment.uploadParts(relay, relay.token(db), data, type, temporary) {}
+                } else Attachment.uploadParts(relay, relay.token(db), data, type, it, ::commit)
+            } ?: Attachment.upload(relay, relay.token(db), data, type)
         sendEvent(chat, topic, label, null, media)
     }
 
@@ -891,13 +947,14 @@ class Messenger(
                 event.body.isNotBlank() &&
                 json.toJson(event).encodeToByteArray().size <= 14000
         )
+        if (c.mls != null) distribute(c, event)
         check(messages.apply(c, event, c.me, db.name, true))
         if (newTitle == null && attachment == null && !body.startsWith("sprigs://relay/")) {
             t.draft = ""
             t.edited = 0
             t.replying = ""
         }
-        distribute(c, event)
+        if (c.mls == null) distribute(c, event)
         forward(c, event, true)
         markSent()
         commit()
@@ -927,8 +984,9 @@ class Messenger(
                     author = c.me,
                     writer = db.name,
                 )
+            if (c.mls != null) distribute(c, e)
             check(messages.apply(c, e, c.me, db.name, true))
-            distribute(c, e)
+            if (c.mls == null) distribute(c, e)
             forward(c, e, true)
         }
         commit()
@@ -1255,6 +1313,7 @@ class Messenger(
             alerts.change(chat, topic, 0)
             t.hidden = !t.hidden
         }
+        c.mls?.upload = null
         commit()
     }
 }

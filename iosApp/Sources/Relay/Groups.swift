@@ -7,6 +7,7 @@ struct AppleGroup: Codable, Identifiable, Sendable {
   let name: String
   let owner: String?
   let me: String
+  var mls: MLSDelivery?
   var epoch = 0
   var joined = false
   var closed = false
@@ -43,10 +44,22 @@ struct AppleGroup: Codable, Identifiable, Sendable {
     guard owner == nil, !closed, members.count < 20, !members.contains(where: { $0.id == person })
     else { throw DeviceError.invalid }
     members.append(Member(id: person, name: name, active: false))
+    if let mls {
+      guard !mls.direct || members.count == 1 else { throw DeviceError.invalid }
+      control(
+        "mlsInvite",
+        MLSFields(name: self.name, route: mls.route, direct: mls.direct, card: mls.card), to: person
+      )
+      return
+    }
     enqueue(ChatEvent(type: "invite", group: id, title: self.name, author: person), to: person)
   }
   mutating func join() throws {
     guard let owner, !joined, !closed else { throw DeviceError.invalid }
+    if mls != nil {
+      try mls?.begin(owner: false)
+      return
+    }
     joined = true
     enqueue(ChatEvent(type: "join", group: id), to: owner)
   }
@@ -54,12 +67,34 @@ struct AppleGroup: Codable, Identifiable, Sendable {
     guard owner == nil, !closed, members.contains(where: { $0.id == person }) else { return }
     members.removeAll { $0.id == person }
     outbox.removeAll { $0.to == person }
+    if mls != nil {
+      do { try mls?.remove(person) } catch {
+        close()
+        return
+      }
+      if notify { control("mlsClose", MLSFields(), to: person) }
+      announce()
+      return
+    }
     if notify { enqueue(ChatEvent(type: "close", group: id), to: person) }
     generations[person, default: 0] += 1
     roster(display)
   }
   mutating func close() {
     guard !closed else { return }
+    if let mls {
+      if let owner {
+        control("mlsLeave", MLSFields(), to: owner)
+      } else {
+        for member in members { control("mlsClose", MLSFields(), to: member.id) }
+      }
+      closed = true
+      self.mls?.checkpoint = nil
+      self.mls?.upload = nil
+      self.mls?.pending =
+        owner == nil ? [.init(command: MLSCommand(action: "close", group: mls.route))] : []
+      return
+    }
     if let owner {
       enqueue(ChatEvent(type: "leave", group: id), to: owner)
     } else {
@@ -69,7 +104,9 @@ struct AppleGroup: Codable, Identifiable, Sendable {
   }
 
   private mutating func apply(_ e: ChatEvent, from: String, name: String) -> Bool {
-    guard (0...9_007_199_254_740_991).contains(e.revision ?? 0), UUID(uuidString: e.id) != nil, e.file?.valid != false, (try? e.encoded()) != nil else {
+    guard (0...9_007_199_254_740_991).contains(e.revision ?? 0), UUID(uuidString: e.id) != nil,
+      e.file?.valid != false, (try? e.encoded()) != nil
+    else {
       return false
     }
     if let i = lines.firstIndex(where: { $0.id == e.id }) {
@@ -103,10 +140,10 @@ struct AppleGroup: Codable, Identifiable, Sendable {
     event.author = me
     event.writer = display
     guard joined, !closed, apply(event, from: me, name: display) else { throw DeviceError.invalid }
-    distribute(event)
+    if mls != nil { try mls?.post(event) } else { distribute(event) }
   }
   mutating func receive(_ e: ChatEvent, from peer: String, name: String, display: String) {
-    guard !closed, id == e.group else { return }
+    guard mls == nil, !closed, id == e.group else { return }
     let generation = e.generation ?? 0
     if let owner {
       guard peer == owner, generation == epoch else { return }
@@ -154,18 +191,27 @@ struct AppleGroup: Codable, Identifiable, Sendable {
 struct GroupBook: Codable, Sendable {
   var groups = [String: AppleGroup]()
   private var positions = [String: Int]()
+  var profile: MLSProfile?
+  var pins: [String: String]?
 
   func needsUpdate(_ view: PeerView, from peer: String) -> Bool {
     (positions[peer] ?? 0) < view.messages.count
   }
-  mutating func consume(_ view: PeerView, from peer: String, display: String) {
+  mutating func consume(_ view: PeerView, from peer: String, display: String, local: Bool = true) {
     guard view.ready, let name = view.name else { return }
     let offset = positions[peer] ?? 0
     for message in view.messages.dropFirst(offset) where !message.outgoing {
+      if let e = try? JSONDecoder().decode(MLSControl.self, from: Data(message.body.utf8)),
+        e.type.hasPrefix("mls")
+      {
+        if local && MLSDelivery.available { try? enrollment(e, from: peer, display: display) }
+        continue
+      }
       guard let e = try? JSONDecoder().decode(ChatEvent.self, from: Data(message.body.utf8)),
         UUID(uuidString: e.group) != nil, e.group == e.group.lowercased(),
         (0...9_007_199_254_740_991).contains(e.generation ?? 0)
       else { continue }
+      guard groups[e.group]?.mls == nil else { continue }
       if e.type == "invite" {
         let epoch = e.generation ?? 0
         guard UUID(uuidString: e.author) != nil, (1...64).contains(e.title.utf16.count) else {
@@ -184,5 +230,107 @@ struct GroupBook: Codable, Sendable {
       }
     }
     positions[peer] = view.messages.count
+  }
+}
+
+extension AppleGroup {
+  private mutating func control(_ type: String, _ fields: MLSFields, to: String) {
+    enqueue(ChatEvent(type: type, group: id, foundation: fields), to: to)
+  }
+  fileprivate mutating func announce() {
+    guard let mls else { return }
+    let update = MLSFields(roster: mls.roster)
+    for member in members where member.active { control("mlsRoster", update, to: member.id) }
+  }
+  mutating func sent(_ pending: MLSDelivery.Pending, conflict: Bool) {
+    if conflict, let id = pending.localMessage,
+      let i = lines.firstIndex(where: { $0.id == id && $0.outgoing })
+    {
+      lines[i].deliveryUnconfirmed = true
+    }
+    mls?.pending.removeFirst()
+    if let owner, let mls, let wire = mls.offer {
+      control("mlsOffer", MLSFields(card: mls.card, wire: wire, target: mls.target), to: owner)
+      self.mls?.offer = nil
+    }
+  }
+  mutating func accept(_ packet: MLSPacket) throws {
+    if let event = try mls?.receive(packet.wire, joined: joined) {
+      if event.type == "edit" {
+        if let i = lines.firstIndex(where: {
+          $0.id == event.id && $0.author == event.author && !$0.body.isEmpty
+        }) {
+          lines[i].body = event.body
+        }
+      } else {
+        _ = apply(event, from: event.author, name: event.writer)
+      }
+    }
+    joined = true
+    mls?.ack = packet.id
+  }
+}
+
+extension GroupBook {
+  mutating func identity(_ name: String) throws -> MLSProfile {
+    if let profile { return profile }
+    let generated = try MLSProfile(name)
+    profile = generated
+    return generated
+  }
+  private mutating func enrollment(_ e: MLSControl, from peer: String, display: String) throws {
+    guard UUID(uuidString: e.group) != nil, e.group == e.group.lowercased() else { return }
+    let fields = e.foundation
+    if e.type == "mlsInvite", groups[e.group] == nil {
+      guard let name = fields.name, (1...64).contains(name.utf16.count),
+        let route = fields.route, let owner = fields.card, let direct = fields.direct,
+        pins?[peer] == nil || pins?[peer] == owner.listing.person,
+        !groups.values.contains(where: { $0.mls?.route == route })
+      else { return }
+      _ = try owner.verify()
+      let profile = try identity(display)
+      let transport = try MLSDelivery(
+        profile: profile, ownerCard: owner, direct: direct, route: route)
+      var g = AppleGroup(
+        id: e.group, name: name, owner: peer, me: profile.card.listing.person, mls: transport)
+      g.members = [.init(id: owner.listing.person, name: owner.name, active: true)]
+      groups[e.group] = g
+      if pins == nil { pins = [:] }
+      pins?[peer] = owner.listing.person
+      return
+    }
+    guard var g = groups[e.group], var m = g.mls, !g.closed else { return }
+    if g.owner == peer {
+      if e.type == "mlsClose" {
+        g.closed = true
+        m.pending = []
+        m.checkpoint = nil
+        m.upload = nil
+      } else if e.type == "mlsRoster", m.checkpoint != nil {
+        guard let list = fields.roster, (2...(m.direct ? 2 : 21)).contains(list.count),
+          try list[0].verify() == m.owner,
+          list.contains(where: { $0.listing.person == m.card.listing.person })
+        else { return }
+        for item in list { _ = try item.verify() }
+        m.roster = list
+        m.confirmed = true
+        g.members = list.map { .init(id: $0.listing.person, name: $0.name, active: true) }
+      }
+      g.mls = m
+    } else if g.owner == nil, let i = g.members.firstIndex(where: { $0.id == peer }) {
+      if e.type == "mlsLeave" { g.expel(peer, display: display, notify: false) }
+      if e.type == "mlsOffer", !g.members[i].active, let target = fields.target,
+        let guest = fields.card, let wire = fields.wire,
+        pins?[peer] == nil || pins?[peer] == guest.listing.person
+      {
+        try m.admit(guest, peer: peer, target: target, package: wire)
+        if pins == nil { pins = [:] }
+        pins?[peer] = guest.listing.person
+        g.mls = m
+        g.members[i].active = true
+        g.announce()
+      }
+    }
+    groups[e.group] = g
   }
 }

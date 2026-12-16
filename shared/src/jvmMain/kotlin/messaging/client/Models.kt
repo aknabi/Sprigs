@@ -157,6 +157,7 @@ class Post(
     internal var sealedBody: String? = null,
     internal var originalRelay: String? = null,
     internal var revision: Long = 0,
+    var deliveryUnconfirmed: Boolean = false,
 )
 
 class Topic(val id: String = MAIN, var title: String = "") {
@@ -205,6 +206,9 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
     var origin = ""
     var me = OWNER
     internal var generation = 0L
+    internal var mls: MlsConversation? = null
+    @Transient var isMls = false
+    @Transient var awaitingWelcome = false
     internal val generations = mutableMapOf<String, Long>()
     internal val deferred = mutableMapOf<String, Event>()
     internal val removedAuthors = mutableMapOf<String, String>()
@@ -229,8 +233,10 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
                 ?.let {
                     return it
                 }
-        return topics.mapNotNull { t -> t.latestUnread?.let { t to it.time } }
-            .maxByOrNull { it.second }?.first ?: topics.first()
+        return topics
+            .mapNotNull { t -> t.latestUnread?.let { t to it.time } }
+            .maxByOrNull { it.second }
+            ?.first ?: topics.first()
     }
 }
 
@@ -259,6 +265,7 @@ class InboxView(
     val relays: List<RelayView> = emptyList(),
     val identity: String = "",
     val firstContacts: Int = 0,
+    val canTransfer: Boolean = true,
 )
 
 internal data class Event(
@@ -274,6 +281,7 @@ internal data class Event(
     val replyTo: String = "",
     var file: Attachment? = null,
     val linkUntil: Long? = null,
+    val foundation: com.google.gson.JsonObject? = null,
     val generation: Long? = null,
     val revision: Long? = null,
 ) {
@@ -285,6 +293,7 @@ internal data class Event(
 internal class TopicGrant(val scope: String, val chat: String, val topic: String, val until: Long)
 
 internal class Contact {
+    var mlsPerson: String? = null
     var offer = ""
     var offerUntil = 0L
     var grant: TopicGrant? = null
@@ -319,6 +328,7 @@ internal class Contact {
 internal class Membership(val host: String, val generation: Long)
 
 internal class Account {
+    var mls: MlsIdentity? = null
     val departed = mutableMapOf<String, Membership>()
     val version = 1
     val uid = id()

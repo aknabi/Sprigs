@@ -84,9 +84,10 @@ private struct AccountIndex: Codable {
   var badge: Int {
     ids.filter { views[$0]?.ready == true }.reduce(0) { count, id in
       let settings = preferences(id)
-      return count + (views[id]?.direct ?? []).lazy.filter {
-        settings.isUnread($0) && settings.muted?.contains($0.topic) != true
-      }.count
+      return count
+        + (views[id]?.direct ?? []).lazy.filter {
+          settings.isUnread($0) && settings.muted?.contains($0.topic) != true
+        }.count
     }
   }
   enum Alert: Equatable {
@@ -267,8 +268,18 @@ private struct AccountIndex: Codable {
       if busy || Task.isCancelled { return }
       do {
         try await refresh(id)
-        try await drain(id)
       } catch { failed = true }
+    }
+    // Finish processing enrollment first. A late offer may enqueue signed
+    // credentials for contacts visited earlier in this poll.
+    for id in ids where peers[id] != nil {
+      if busy || Task.isCancelled { return }
+      do { try await drain(id) } catch { failed = true }
+    }
+    guard let access, MLSDelivery.available else { return }
+    for id in ids where group(id)?.mls != nil {
+      if busy || Task.isCancelled { return }
+      do { try await drainMLS(id, access: access) } catch { failed = true }
     }
   }
   private func refresh(_ id: String) async throws {
@@ -286,7 +297,7 @@ private struct AccountIndex: Codable {
       if view.ready {
         var book = index.book ?? GroupBook()
         if book.needsUpdate(view, from: id) {
-          book.consume(view, from: id, display: display)
+          book.consume(view, from: id, display: display, local: localContact(id))
           index.book = book
           rebuildGroups()
           try persist()
@@ -323,7 +334,26 @@ private struct AccountIndex: Codable {
     _ id: String, _ topic: String, _ title: String, _ name: String, _ type: String, _ data: Data
   ) async throws {
     guard let access, views[id]?.ready == true else { throw DeviceError.invalid }
-    let descriptor = try await access.upload(data, type: type)
+    let descriptor: MediaDescriptor
+    if group(id)?.mls != nil {
+      guard (1...MediaDescriptor.limit).contains(data.count) else { throw DeviceError.invalid }
+      var upload = MLSUpload(data, type)
+      if let prior = group(id)?.mls?.upload, prior.type == type, prior.digest == upload.digest,
+        (0...900).contains(Date().timeIntervalSince(prior.started))
+      {
+        upload = prior
+      }
+      try modify(id) { $0.mls?.upload = upload }
+      while upload.chunks.count * MediaDescriptor.partSize < data.count {
+        let hash = try await access.uploadPart(upload, data: data)
+        upload.chunks.append(hash)
+        try modify(id) { $0.mls?.upload = upload }
+      }
+      descriptor = MediaDescriptor(
+        key: upload.key, type: type, size: data.count, chunks: upload.chunks)
+    } else {
+      descriptor = try await access.upload(data, type: type)
+    }
     try await send(id, topic, title, name, file: descriptor)
   }
   func download(_ file: MediaDescriptor) async throws -> Data {
@@ -341,7 +371,10 @@ private struct AccountIndex: Codable {
   }
   private func transmit(_ id: String, _ event: ChatEvent) async throws {
     if group(id) != nil {
-      try modify(id) { try $0.send(event, display: display) }
+      try modify(id) {
+        try $0.send(event, display: display)
+        if event.file != nil { $0.mls?.upload = nil }
+      }
       return
     }
     guard let peer = peers[id] else { throw DeviceError.invalid }
@@ -409,13 +442,28 @@ private struct AccountIndex: Codable {
       views[id] = view
     }
   }
-  func createGroup(_ name: String, _ participants: Set<String>) throws {
+  func localContact(_ id: String) -> Bool {
+    index.contacts.contains { $0.id == id && !$0.route.hasPrefix("sprf.") && !$0.route.isEmpty }
+  }
+
+  func createGroup(_ name: String, _ participants: Set<String>, secure: Bool = false) throws {
     let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard (1...48).contains(title.utf16.count), (1...20).contains(participants.count),
       participants.isSubset(of: contacts)
     else { throw DeviceError.invalid }
     var g = AppleGroup(
       id: UUID().uuidString.lowercased(), name: title, owner: nil, me: "owner", joined: true)
+    if secure {
+      guard MLSDelivery.available, participants.allSatisfy(localContact) else {
+        throw DeviceError.invalid
+      }
+      var book = index.book ?? GroupBook()
+      let identity = try book.identity(display)
+      g.mls = try MLSDelivery(
+        profile: identity, ownerCard: identity.card, direct: participants.count == 1)
+      try g.mls?.begin(owner: true)
+      index.book = book
+    }
     for member in participants { try g.invite(member, name: views[member]?.name ?? "") }
     if index.book == nil { index.book = GroupBook() }
     index.book?.groups[g.id] = g
@@ -430,6 +478,37 @@ private struct AccountIndex: Codable {
     rebuildGroups()
     try persist()
   }
+  // Do not advance to the next packet until both the application projection
+  // and ratchet state have made it into the same encrypted index record.
+  private func drainMLS(_ id: String, access: DeviceAccess) async throws {
+    for _ in 0..<64 {
+      guard !busy, !Task.isCancelled, let g = group(id), let m = g.mls else { return }
+      if let ack = m.ack {
+        try persist()
+        _ = try await access.deliver(MLSCommand(action: "ack", group: m.route, id: ack))
+        try modify(id) { $0.mls?.ack = nil }
+      } else if let pending = m.pending.first {
+        try persist()
+        var conflict = false
+        do { _ = try await access.deliver(pending.command) } catch is MLSConflict {
+          guard pending.localMessage != nil else { throw DeviceError.unavailable }
+          conflict = true
+        }
+        try modify(id) {
+          guard $0.mls?.pending.first?.command.id == pending.command.id,
+            $0.mls?.pending.first?.command.action == pending.command.action
+          else { return }
+          $0.sent(pending, conflict: conflict)
+        }
+      } else {
+        guard !g.closed, g.joined || m.confirmed,
+          let packet = try await access.deliver(MLSCommand(action: "read", group: m.route))
+        else { return }
+        try modify(id) { if !$0.closed { try $0.accept(packet) } }
+      }
+    }
+  }
+
   private func drain(_ id: String) async throws {
     guard let peer = peers[id], views[id]?.ready == true, let book = index.book else { return }
     for key in book.groups.keys {

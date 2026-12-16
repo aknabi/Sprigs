@@ -43,7 +43,7 @@ with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
     z.writestr(prefix+"DEPLOY.md", guide)
     for name in ("relay.tar.gz", "relay.sha256"):
         z.write(dest / name, prefix + name)
-    for name in ("NOTICE", "LICENSE", "LICENSING.md", "docs/DEPENDENCIES.md", "docs/RESILIENCE.md",
+    for name in ("NOTICE", "LICENSE", "LICENSING.md", "docs/FOUNDATION.md", "protocol/FOUNDATION.md", "protocol/events.proto", "docs/DEPENDENCIES.md", "docs/RESILIENCE.md",
                  "docs/PUSH.md", "protocol/FEDERATION.md", "protocol/DIRECTORY.md", "protocol/MANAGED.md",
                  "relay/OPERATIONS.md", "relay/ui/legal/credits.txt", "docs/screens/deploy-domain.png",
                  "docs/screens/admin-connect.png", "docs/screens/admin-create.png", "docs/screens/admin-team.png",
@@ -57,6 +57,15 @@ with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
     for path in [*Path("LICENSES").rglob("*"), *Path("relay/ui/fonts").glob("*-OFL.txt")]:
         if path.is_file():
             z.write(path, prefix + str(path))
+    if Path("relay/ui/engine/sprigs_engine_bg.wasm").is_file():
+        import hashlib, os, tomllib
+        source = Path(os.environ.get("CARGO_HOME", Path.home()/".cargo")) / "registry/cache"
+        for package in tomllib.loads(Path("engine/Cargo.lock").read_text())["package"]:
+            if package["name"].startswith("hpke-rs"):
+                filename = package["name"] + "-" + package["version"] + ".crate"
+                archive_path = next(source.glob("*/" + filename))
+                assert hashlib.sha256(archive_path.read_bytes()).hexdigest() == package["checksum"]
+                z.write(archive_path, prefix+"sources/hpke/"+filename)
     with tarfile.open("build/legal/debian-ca.tar.xz") as source:
         for name in ("certdata.txt", "nssckbi.h"):
             z.writestr(prefix + "sources/mozilla/" + name, source.extractfile("ca-certificates/mozilla/" + name).read())

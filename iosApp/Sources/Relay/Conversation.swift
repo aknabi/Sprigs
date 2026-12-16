@@ -14,6 +14,7 @@ struct ChatEvent: Codable, Sendable {
   var file: MediaDescriptor?
   var generation: Int?
   var revision: Int?
+  var foundation: MLSFields?
   struct Participant: Codable, Sendable {
     var id: String
     var name: String
@@ -48,6 +49,7 @@ struct Line: Identifiable, Sendable, Codable {
   var title: String
   var body: String
   let outgoing: Bool
+  var deliveryUnconfirmed: Bool?
   var file: MediaDescriptor?
   var replyTo = ""
   var author = ""
@@ -64,7 +66,8 @@ struct EarlyChanges: Codable, Sendable {
     guard e.type == "move" || e.type == "recall", old != nil || pending.count < 256,
       old?.type != "recall", e.type == "recall" || (old?.revision ?? 0) <= (e.revision ?? 0)
     else { return false }
-    pending[key] = ChatEvent(type: e.type, id: e.id, topic: e.topic, title: e.title, revision: e.revision)
+    pending[key] = ChatEvent(
+      type: e.type, id: e.id, topic: e.topic, title: e.title, revision: e.revision)
     return true
   }
   mutating func resolve(_ line: inout Line, from: String) {

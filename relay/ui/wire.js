@@ -132,7 +132,7 @@ export async function storage(){
 const moveHeader=utf('sprigs-browser-1')
 const moveContext=()=>concat(moveHeader,utf(location.origin))
 export async function exportProfile(state){
-  check(state.registered)
+  check(state.registered&&!state.foundation)
   const copy=structuredClone(state)
   delete copy.alerts
   delete copy.webPush
@@ -153,7 +153,7 @@ export async function importProfile(file,code){
   check(moveHeader.every((b,i)=>data[i]===b))
   const key=await api.importKey('raw',bin(code),'AES-GCM',false,['decrypt'])
   const state=JSON.parse(decode(await open(key,data.slice(moveHeader.length),moveContext())))
-  check(state.registered&&state.name&&Array.isArray(state.groups)&&Array.isArray(state.peers)&&state.peers.every(p=>!p.link&&!p.out.length&&!p.pending.length))
+  check(!state.foundation&&state.registered&&state.name&&Array.isArray(state.groups)&&Array.isArray(state.peers)&&state.peers.every(p=>!p.link&&!p.out.length&&!p.pending.length))
   const challenge=b64(random(32))
   for(const pair of [state.identity,state.device])await checkSignature(pair.pub,challenge,await sign(pair,challenge))
   check((await enroll(state,{mode:'resume'})).status==='active')
@@ -363,9 +363,31 @@ export async function disconnect(state,p){
     p.ended=true
   }
 }
-export async function upload(state,file){
+const partSize=512*1024
+const chunkAAD=(type,size,i)=>utf('Sprigs/media/4/'+size+'/'+i+'/'+type)
+async function uploadParts(state,file,type,conversation,save){
+  const digest=hex(await sum(await file.arrayBuffer()))
+  let pending=conversation.upload
+  if(!pending||pending.digest!==digest||pending.type!==type||Date.now()-pending.started>900000){
+    pending=conversation.upload={started:Date.now(),digest,type,key:b64(random(32)),chunks:[]}
+    await save()
+  }
+  const key=await api.importKey('raw',bin(pending.key),'AES-GCM',false,['encrypt'])
+  for(let i=pending.chunks.length;i*partSize<file.size;i++){
+    const block=await file.slice(i*partSize,(i+1)*partSize).arrayBuffer()
+    const blob=await seal(key,block,chunkAAD(type,file.size,i))
+    const hash=hex(await sum(blob))
+    await request('/v3/media/'+hash,'PUT',await device(state),blob)
+    pending.chunks.push(hash)
+    await save()
+  }
+  delete conversation.upload
+  return {chunks:pending.chunks,key:pending.key,type,size:file.size}
+}
+export async function upload(state,file,conversation,save){
   check(file.size>0&&file.size<=8388608)
   const type=/^[\w.+-]+\/[\w.+-]{1,90}$/.test(file.type)?file.type:'application/octet-stream'
+  if(conversation)return uploadParts(state,file,type,conversation,save)
   const secret=random(32),key=await api.importKey('raw',secret,'AES-GCM',false,['encrypt'])
   const blob=await seal(key,bytes(await file.arrayBuffer()),utf(type))
   const hash=hex(await sum(blob))
@@ -373,12 +395,22 @@ export async function upload(state,file){
   return {hash,key:b64(secret),type,size:file.size}
 }
 export async function download(state,file){
-  check(/^[a-f0-9]{64}$/.test(file.hash)&&file.size>0&&file.size<=8388608)
-  const r=await request('/v3/media/'+file.hash,'GET',await device(state))
-  const data=bytes(await r.arrayBuffer())
-  check(data.length===file.size+28&&hex(await sum(data))===file.hash)
+  check(Number.isSafeInteger(file.size)&&file.size>0&&file.size<=8388608)
+  const {chunks,size,type}=file
+  const parts=chunks??[file.hash]
+  check(Array.isArray(parts)&&parts.length===(chunks?Math.ceil(size/partSize):1))
+  check(parts.every(hash=>typeof hash==='string'&&/^[a-f0-9]{64}$/.test(hash)))
+  check(typeof type==='string'&&type.length<=120&&/^[\w.+-]+\/[\w.+-]+$/.test(type)&&/^[\w-]{43}$/.test(file.key))
   const key=await api.importKey('raw',bin(file.key),'AES-GCM',false,['decrypt'])
-  return new Blob([await open(key,data,utf(file.type))],{type:'application/octet-stream'})
+  const result=[]
+  for(const [i,hash] of parts.entries()){
+    const response=await request('/v3/media/'+hash,'GET',await device(state))
+    const data=bytes(await response.arrayBuffer())
+    const length=chunks?Math.min(partSize,size-i*partSize):size
+    check(data.length===length+28&&hex(await sum(data))===hash)
+    result.push(await open(key,data,chunks?chunkAAD(type,size,i):utf(type)))
+  }
+  return new Blob(result,{type:'application/octet-stream'})
 }
 
 // A public contact uses its own signing and receiving keys. No device,
@@ -573,4 +605,9 @@ export async function answerIntro(state,info,item,save,{text='',invite=false,ret
   delete replies[item.id]
   await save()
   return state.peers.find(p=>p.id===saved.peerId)
+}
+
+export async function groupRequest(state,group,command){
+  const res=await request('/v4/group','POST',{'Content-Type':'application/json',...await device(state)},JSON.stringify({group,...command}))
+  return res.status===200?res.json():null
 }

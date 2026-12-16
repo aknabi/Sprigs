@@ -48,7 +48,10 @@ internal class GroupDelivery(private val db: Account, private val messages: Mess
     fun detach(person: String) {
         for (group in db.chats.filter { it.group && !it.closed }) {
             if (group.host == person) group.closed = true
-            if (group.owner && group.members.any { it.id == person }) remove(group, person)
+            if (group.owner && group.members.any { it.id == person }) {
+                if (group.mls != null) MlsDelivery(db, messages).remove(group, person, false)
+                else remove(group, person)
+            }
         }
     }
 

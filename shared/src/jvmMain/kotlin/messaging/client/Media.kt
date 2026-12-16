@@ -25,14 +25,33 @@ fun InputStream.bounded(max: Int = LIMIT): ByteArray {
     return out.toByteArray()
 }
 
+private const val PART_SIZE = 512 * 1024
+private val mediaId = Regex("[a-f0-9]{64}")
+
+private fun aad(type: String, size: Int, index: Int) =
+    "Sprigs/media/4/$size/$index/$type".encodeToByteArray()
+
+internal class PendingFile(
+    val digest: String,
+    val type: String,
+    val key: String = encode(random(32)),
+    val started: Long = System.currentTimeMillis(),
+    val chunks: MutableList<String> = mutableListOf(),
+)
+
 class Attachment(
     val hash: String = "",
     val key: String = "",
     val type: String = "",
     val size: Int = 0,
+    val chunks: List<String>? = null,
 ) {
     fun valid() =
-        hash.matches(Regex("[a-f0-9]{64}")) &&
+        (if (chunks == null) hash.matches(mediaId)
+        else
+            hash.isEmpty() &&
+                chunks.size == (size + PART_SIZE - 1) / PART_SIZE &&
+                chunks.all { it.matches(mediaId) }) &&
             key.matches(Regex("[a-zA-Z0-9_-]{43}")) &&
             type.matches(Regex("[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+")) &&
             type.length <= 120 &&
@@ -40,19 +59,32 @@ class Attachment(
 
     internal fun download(relay: Relay, token: String): ByteArray {
         require(valid())
-        val payload = exchange(relay, token, null)
-        require(payload.size == size + 28 && digest(payload) == hash)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            SecretKeySpec(decode(key), "AES"),
-            GCMParameterSpec(128, payload, 0, 12),
-        )
-        cipher.updateAAD(type.encodeToByteArray())
-        return cipher.doFinal(payload, 12, payload.size - 12)
+        val out = ByteArrayOutputStream(size)
+        for ((index, id) in (chunks ?: listOf(hash)).withIndex()) {
+            val length = if (chunks == null) size else minOf(PART_SIZE, size - index * PART_SIZE)
+            val payload = exchange(relay, token, null, id, length + 28)
+            require(payload.size == length + 28 && digest(payload) == id)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                SecretKeySpec(decode(key), "AES"),
+                GCMParameterSpec(128, payload, 0, 12),
+            )
+            cipher.updateAAD(
+                if (chunks == null) type.encodeToByteArray() else aad(type, size, index)
+            )
+            out.write(cipher.doFinal(payload, 12, length + 16))
+        }
+        return out.toByteArray()
     }
 
-    private fun exchange(relay: Relay, token: String, payload: ByteArray?): ByteArray {
+    private fun exchange(
+        relay: Relay,
+        token: String,
+        payload: ByteArray?,
+        hash: String = this.hash,
+        limit: Int = LIMIT + 28,
+    ): ByteArray {
         val connection =
             URL(relayOrigin(relay.origin) + "/v3/media/" + hash).openConnection(Proxy.NO_PROXY)
                 as HttpURLConnection
@@ -71,7 +103,7 @@ class Attachment(
             if (payload == null && connection.responseCode == 429) throw DownloadLimited()
             if (connection.responseCode !in 200..204)
                 throw java.io.IOException("Attachment unavailable")
-            return if (payload == null) connection.inputStream.use { it.bounded(LIMIT + 28) }
+            return if (payload == null) connection.inputStream.use { it.bounded(limit) }
             else ByteArray(0)
         } finally {
             connection.disconnect()
@@ -79,6 +111,46 @@ class Attachment(
     }
 
     companion object {
+        internal fun uploadParts(
+            relay: Relay,
+            token: String,
+            data: ByteArray,
+            type: String,
+            conversation: MlsConversation,
+            save: () -> Unit,
+        ): Attachment {
+            require(data.size in 1..LIMIT && type.length <= 120)
+            val digest = digest(data)
+            val pending =
+                conversation.upload?.takeIf {
+                    it.digest == digest &&
+                        it.type == type &&
+                        System.currentTimeMillis() - it.started in 0..900000
+                }
+                    ?: PendingFile(digest, type).also {
+                        conversation.upload = it
+                        save()
+                    }
+            val key = SecretKeySpec(decode(pending.key), "AES")
+            while (pending.chunks.size * PART_SIZE < data.size) {
+                val index = pending.chunks.size
+                val offset = index * PART_SIZE
+                val nonce = random(12)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
+                cipher.updateAAD(aad(type, data.size, index))
+                val payload =
+                    nonce + cipher.doFinal(data, offset, minOf(PART_SIZE, data.size - offset))
+                val chunk = Attachment(digest(payload), pending.key, type, payload.size - 28)
+                require(chunk.valid())
+                chunk.exchange(relay, token, payload)
+                pending.chunks.add(chunk.hash)
+                save()
+            }
+            conversation.upload = null
+            return Attachment("", pending.key, type, data.size, pending.chunks.toList())
+        }
+
         internal fun upload(
             relay: Relay,
             token: String,

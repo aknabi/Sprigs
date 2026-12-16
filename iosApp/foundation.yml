@@ -1,0 +1,21 @@
+# Generate with xcodegen generate --spec foundation.yml after building the XCFramework.
+include:
+  - project.yml
+name: MessengerFoundation
+targets:
+  Messenger:
+    dependencies:
+      - framework: ../build/foundation/apple-libs/SprigsEngine.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.messaging.preview.foundation
+        ARCHS: arm64
+  MessengerMac:
+    dependencies:
+      - framework: ../build/foundation/apple-libs/SprigsEngine.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.messaging.preview.mac.foundation
+        ARCHS: arm64

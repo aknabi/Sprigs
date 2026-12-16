@@ -78,6 +78,7 @@ import SwiftUI
   @State private var findAfterDismiss = false
   @State private var add = false
   @State private var makingGroup = false
+  @State private var secureGroup = false
   @State private var groupTitle = ""
   @State private var participants = Set<String>()
   @State private var credits = false
@@ -297,6 +298,10 @@ import SwiftUI
             VStack(spacing: 18) {
               if makingGroup {
                 TextField("Group name", text: $groupTitle).textFieldStyle(.roundedBorder)
+                if MLSDelivery.available {
+                  Toggle("Use MLS (test)", isOn: $secureGroup)
+                  if secureGroup { Text("mls_scope").font(.footnote).foregroundStyle(.secondary) }
+                }
                 ForEach(model.contacts, id: \.self) { person in
                   Toggle(
                     model.views[person]?.name ?? "",
@@ -308,7 +313,8 @@ import SwiftUI
                 }
                 Button("Create group") {
                   model.action {
-                    try model.createGroup(groupTitle, participants)
+                    try model.createGroup(groupTitle, participants, secure: secureGroup)
+                    secureGroup = false
                     groupTitle = ""
                     participants = []
                     makingGroup = false
@@ -316,6 +322,7 @@ import SwiftUI
                   }
                 }.disabled(
                   participants.isEmpty || participants.count > 20 || groupTitle.isEmpty
+                    || (secureGroup && !participants.allSatisfy(model.localContact))
                     || groupTitle.utf16.count > 48)
               } else {
                 if !model.contacts.isEmpty { Button("New group") { makingGroup = true } }

@@ -7,7 +7,14 @@ case "${1:-ios}" in
   macos) scheme=MessengerMac; destination="platform=macOS,arch=$(uname -m)" ;;
   *) echo "Use ios or macos" >&2; exit 2 ;;
 esac
-xcodegen generate
-xcodebuild -project Messenger.xcodeproj -scheme "$scheme" \
+project=Messenger
+if [[ ${SPRIGS_FOUNDATION:-0} == 1 ]]; then
+  bash ../scripts/apple-engine.sh
+  xcodegen generate --spec foundation.yml
+  project=MessengerFoundation
+else
+  xcodegen generate
+fi
+xcodebuild -project "$project.xcodeproj" -scheme "$scheme" \
   -configuration Debug -destination "$destination" \
   -derivedDataPath "../build/apple/$scheme" CODE_SIGNING_ALLOWED=NO build

@@ -120,6 +120,10 @@ internal fun TransferScreen(vm: ClientModel, state: InboxView) {
         }
     Header(vm, stringResource(R.string.transfer))
     ScrollForm {
+        if (!state.canTransfer) {
+            Small(stringResource(R.string.transfer_unavailable))
+            return@ScrollForm
+        }
         Small(stringResource(R.string.move_warning))
         if (recovery.isNotEmpty()) {
             Section(R.string.recovery)

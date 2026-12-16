@@ -111,6 +111,9 @@ import UniformTypeIdentifiers
   @ViewBuilder private func bubble(_ line: Line) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       if !line.writer.isEmpty && !line.outgoing { Text(line.writer).font(.caption.bold()) }
+      if line.deliveryUnconfirmed == true {
+        Text("mls_uncertain").font(.caption).foregroundStyle(.secondary)
+      }
       if !line.body.isEmpty, let quote = quoted(line.replyTo) {
         Text(quote.body).font(.caption).lineLimit(2).foregroundStyle(.secondary)
       }
@@ -230,10 +233,13 @@ import UniformTypeIdentifiers
           Text(member.name)
         }
       }
-      if g.owner == nil && !g.closed {
+      if g.owner == nil && !g.closed && g.mls?.direct != true {
         Menu("Invite someone") {
           ForEach(
-            model.contacts.filter { person in !g.members.contains(where: { $0.id == person }) },
+            model.contacts.filter { person in
+              (g.mls == nil || model.localContact(person))
+                && !g.members.contains(where: { $0.id == person })
+            },
             id: \.self
           ) { person in
             Button(model.views[person]?.name ?? "") {
@@ -261,8 +267,13 @@ import UniformTypeIdentifiers
       } else if let group {
         Text(group.name).font(.title2)
         Text(group.members.first?.name ?? "")
-        Button("Join group") { model.action { try model.modify(id) { try $0.join() } } }
-          .buttonStyle(.borderedProminent)
+        if group.mls != nil { Text("mls_scope").font(.footnote) }
+        if group.mls?.checkpoint != nil {
+          Text("mls_wait")
+        } else {
+          Button("Join group") { model.action { try model.modify(id) { try $0.join() } } }
+        }
+        .buttonStyle(.borderedProminent)
       } else if let code = view.fingerprint, view.name != nil {
         Text("Compare all eight groups over a trusted channel. Stop if they differ.")
         Text(code).font(.system(.title3, design: .monospaced))

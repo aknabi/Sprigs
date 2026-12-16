@@ -1,4 +1,5 @@
-import {receiveMail} from './mail.js'
+import * as mls from './foundation.js'
+import {initialized,receiveMail} from './mail.js'
 import {webPush,temporary} from './notifications.js'
 import {attachmentMenu} from './capture.js'
 import {directory} from './names.js'
@@ -323,12 +324,17 @@ function render(scroll=false){
         quote.append(el('strong',source.mine?you:source.writer),el('span',snippet(source),'clip'))
         line.append(quote)
       }
+      if(l.unconfirmed)line.append(el('small',t('Delivery unconfirmed. Check members before resending.','Zustellung unklar. Prüfe vor dem erneuten Senden die Mitglieder.')))
+      else if(c.mls?.pending.some(q=>q.localMessage===l.id))line.append(el('small',t('Sending…','Wird gesendet…')))
       line.append(snippet(l),
         el('small',(l.waiting?t('Awaiting phone · ','Warte auf Telefon · '):'')+time(l.time)))
       h.append(line)
     }
     h.scrollTop=scroll||down?h.scrollHeight:top
+  }else if(c.mls?.checkpoint){
+    box.append(el('h2',c.name),el('p',t('Waiting for the owner to finish setup','Warten auf Abschluss der Einrichtung')))
   }else if(c.group){
+    if(c.mls)box.append(el('p',t('Joining this MLS test chat disables profile export.','Mit dem MLS-Beitritt wird der Profilexport deaktiviert.')))
     box.append(el('h2',c.name),el('p',chat.contact(state,c.host).name),button(t('Join group','Gruppe beitreten'),()=>act(()=>chat.join(state,c)),'primary'))
   }else if(c.identity){
     box.append(el('h2',c.name),el('p',t('Compare all eight groups in person or on a trusted call. Stop if any differ.','Vergleicht alle acht Gruppen über einen vertrauten Kanal. Bei Abweichung abbrechen.')),
@@ -403,20 +409,23 @@ function openConnect(){
   })
   input.onkeydown=e=>{if(e.key==='Enter')join.click()}
   sheet(connect,button(invite,createInvitation,'primary'),button(handles.labels.find,()=>handles.find()),input,join)
-  if(state.peers.some(net.ready))$('content').append(button(group,makeGroup))
+  if(state.peers.some(net.ready))$('content').append(button(group,()=>makeGroup()))
+  if(mls.available()&&state.peers.some(p=>net.ready(p)&&!p.federated))
+    $('content').append(button(t('New MLS group','Neue MLS-Gruppe'),()=>makeGroup(true)))
 }
-function makeGroup(){
+function makeGroup(secure=false){
   const input=field(t('Group name','Gruppenname'))
   const chosen=new Set()
   sheet(group,input)
-  for(const p of state.peers.filter(net.ready)){
+  if(secure)$('content').append(el('p',t('Test only. Everyone needs an MLS test build on this relay. Profile export will be unavailable.','Nur zum Testen. Alle benötigen eine MLS-Testversion auf diesem Dienst. Der Profilexport wird deaktiviert.')))
+  for(const p of state.peers.filter(p=>net.ready(p)&&(!secure||!p.federated))){
     const label=el('label'),check=el('input')
     check.type='checkbox'
     check.onchange=()=>check.checked?chosen.add(p):chosen.delete(p)
     label.append(check,p.name)
     $('content').append(label)
   }
-  $('content').append(button(t('Invite','Einladen'),()=>act(()=>select(chat.group(state,input.value.trim(),[...chosen]))),'primary'))
+  $('content').append(button(t('Invite','Einladen'),()=>act(()=>select((secure?mls.create:chat.group)(state,input.value.trim(),[...chosen]))),'primary'))
 }
 function newTopic(){
   const c=current,input=field(t('Topic name','Themenname'),256)
@@ -529,7 +538,7 @@ function info(){
   function remove(block){
     if(!confirm(t('Remove this chat and its local history?','Chat und lokalen Verlauf löschen?')))return
     act(async()=>{
-      if(c.group)chat.leave(state,c)
+      if(c.group)await chat.leave(state,c)
       else{
         if(block)state.blocked.push(c.identity)
         chat.detach(state,c)
@@ -543,6 +552,11 @@ function info(){
     })
   }
   if(!c.group){
+    if(mls.available()&&net.ready(c)&&!c.federated)$('content').append(
+      button(t('Start MLS chat','MLS-Chat starten'),()=>{
+        if(confirm(t('Both people need an MLS test build on this relay. Profile export will be unavailable.','Beide benötigen diese Testversion. Der Profilexport wird deaktiviert.')))
+          act(()=>select(mls.create(state,c.name+' · MLS',[c],true)))
+      }))
     if(c.fingerprint)$('content').append(el('code',c.fingerprint))
     if(net.ready(c)&&(!c.link||c.link.ended)){
       if(c.offer&&c.offer.expires>Date.now()){
@@ -562,7 +576,7 @@ function info(){
       if(!c.host)row.append(button(t('Remove','Entfernen'),()=>act(()=>chat.expel(state,c,m))))
       $('content').append(row)
     }
-    if(!c.host)for(const p of state.peers.filter(p=>net.ready(p)&&!c.members.some(m=>m.id===p.id))){
+    if(!c.host&&!c.mls?.direct)for(const p of state.peers.filter(p=>net.ready(p)&&(!c.mls||!p.federated)&&!c.members.some(m=>m.id===p.id))){
       $('content').append(button(t('Invite ','Einladen ')+p.name,()=>act(()=>chat.invite(state,c,p))))
     }
   }
@@ -683,11 +697,12 @@ function settings(){
     }),el('small',t('Optional when closed. The service receives this browser endpoint. Some browsers may show their own background activity notice.','Optional bei geschlossenem Tab. Der Dienst erhält die Push-Adresse. Der Browser kann eigene Systemhinweise anzeigen.')))
   }
   address.after(serviceSummary(state,enable))
-  $('content').append(button(t('Export browser profile','Browserprofil exportieren'),exportProfile))
+  if(state.foundation)$('content').append(el('p',t('Profile export is disabled after MLS enrollment.','Nach der MLS-Einrichtung ist der Profilexport deaktiviert.')))
+  else $('content').append(button(t('Export browser profile','Browserprofil exportieren'),exportProfile))
   if(navigator.storage?.persist)$('content').append(button(t('Protect against automatic cleanup','Vor automatischem Löschen schützen'),async e=>{
     e.currentTarget.disabled=true
     const kept=await navigator.storage.persist().catch(()=>false)
-    $('content').append(el('p',kept?t('Persistent storage granted. Clearing site data still deletes this profile.','Dauerhafte Speicherung erlaubt. Löschen der Websitedaten entfernt weiterhin dieses Profil.'):t('Browser did not grant persistent storage. Export a copy.','Speichern nicht gewährt. Exportiere eine Kopie.')))
+    $('content').append(el('p',kept?t('Persistent storage granted. Clearing site data still deletes this profile.','Dauerhafte Speicherung erlaubt. Löschen der Websitedaten entfernt weiterhin dieses Profil.'):t('Storage is temporary. Clearing site data deletes this profile.','Speicher ist vorübergehend. Das Löschen der Websitedaten entfernt das Profil.')))
   }))
   const credits=el('a',t('Licenses and credits','Lizenzen und Mitwirkende'))
   credits.href='legal/credits.txt'
@@ -749,7 +764,7 @@ function inbox(){
     act(async()=>{
       net.check(c===current&&k===branch)
       const name=file.name.replace(/[/\\\p{Cc}]/gu,'_').slice(0,96).trim()||'File'
-      chat.send(state,c,k,name,await net.upload(state,file))
+      chat.send(state,c,k,name,await net.upload(state,file,c.mls,save))
     })
   }
   let target
@@ -818,6 +833,7 @@ function inbox(){
   void listen()
 }
 async function start(){
+  await initialized
   vault=await net.storage()
   state=vault.value
   if(state?.registered)return inbox()

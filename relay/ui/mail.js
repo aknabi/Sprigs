@@ -1,8 +1,12 @@
+import init,{transition} from './engine/sprigs_engine.js'
+import * as mls from './foundation.js'
+export const initialized=transition?init().then(()=>mls.install(transition)).catch(()=>{}):Promise.resolve()
 import * as net from './wire.js'
 import * as chat from './conversations.js'
 
 // Called by the open inbox or its service worker, under the same exclusive lock.
 export async function receiveMail(state,save){
+  await initialized
   let offline=false,changed=chat.expireLinks(state)
   for(const p of state.peers){
     const previous=Object.keys(p.accepted).length
@@ -14,6 +18,11 @@ export async function receiveMail(state,save){
       if(p.ended)chat.detach(state,p)
       changed=true
     }
+  }
+  for(const g of state.groups)if(g.mls&&!g.ended){
+    try{
+      if(await mls.sync(state,g,save))changed=true
+    }catch{offline=true}
   }
   if(changed)await save()
   return {changed,offline}

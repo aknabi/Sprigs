@@ -1,3 +1,4 @@
+import * as mls from './foundation.js'
 import {check,ready} from './wire.js'
 const uuid=()=>crypto.randomUUID()
 const isID=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/i.test(id)
@@ -116,11 +117,13 @@ function roster(state,g){
   circulate(state,g,frame('roster',g.id,{members}))
 }
 export function invite(state,g,p){
+  if(g.mls)return mls.invite(state,g,p)
   check(g.group&&!g.host&&!g.ended&&ready(p)&&g.members.length<20&&!g.members.some(m=>m.id===p.id))
   g.members.push({id:p.id,name:p.name,active:false})
   enqueue(state,g,p.id,frame('invite',g.id,{title:g.name,author:p.id}))
 }
 export function expel(state,g,member){
+  if(g.mls)return mls.expel(state,g,member)
   check(g.group&&!g.host&&!g.ended&&g.members.some(m=>m.id===member.id))
   enqueue(state,g,member.id,frame('close',g.id))
   removeMember(state,g,member.id)
@@ -139,11 +142,13 @@ export function group(state,name,peers){
   return g
 }
 export function join(state,g){
+  if(g.mls)return mls.join(state,g)
   check(!g.joined&&!g.ended&&ready(contact(state,g.host)))
   circulate(state,g,frame('join',g.id))
   g.joined=true
 }
 export function leave(state,g){
+  if(g.mls)return mls.leave(state,g)
   if(g.host){
     state.departed??={}
     state.departed[g.id]={host:g.host,generation:g.generation??0}
@@ -160,7 +165,8 @@ export function detach(state,p){
   for(const g of state.groups){
     if(g.host===p.id)g.ended=true
     if(!g.host&&g.members.some(m=>m.id===p.id)){
-      removeMember(state,g,p.id)
+      if(g.mls)mls.expel(state,g,g.members.find(m=>m.id===p.id))
+      else removeMember(state,g,p.id)
     }
   }
 }
@@ -240,11 +246,20 @@ export function send(state,c,topic,body,file=null,action='text',id=uuid()){
   }
   const e=frame(action,c.group?c.id:'',{id,topic,title:topic==='main'?'':topics(c).get(topic),body,replyTo:action==='text'?replying(c,topic)?.id||'':'',author:c.me||'owner',writer:state.name,file})
   if(action!=='text')e.revision=(c.lines.find(l=>l.id===id)?.revision??0)+1
-  check(text(e.title,64)&&new TextEncoder().encode(body).length<=12000&&fits(e)&&apply(c,e,e.author,e.writer,true))
-  circulate(state,c,e)
+  check(text(e.title,64)&&new TextEncoder().encode(body).length<=12000&&fits(e))
+  if(c.mls){
+    check(authorized(c,e,e.author,c.lines.find(l=>l.id===id)))
+    mls.post(state,c,e)
+  }
+  check(apply(c,e,e.author,e.writer,true))
+  if(!c.mls)circulate(state,c,e)
   if(action==='text'&&!file){draft(c,topic,e.title,'');reply(c,topic,null)}
 }
 export function receive(state,p,e){
+  if(e&&typeof e.type==='string'&&e.type.startsWith('mls')){
+    try{mls.incoming(state,p,e)}catch{ /* Reject malformed enrollment without changing delivery mode. */ }
+    return
+  }
   if(!ready(p)||!e||!text(e.type,12)||!text(e.body,12000)||!text(e.title,64)||!text(e.writer,40)||
      !text(e.author,36)||!text(e.topic,36)||!fits(e))return
   if(e.group===''&&e.type.startsWith('link')){
@@ -273,6 +288,7 @@ export function receive(state,p,e){
   const generation=e.generation??0
   if(!isID(e.group)||!Number.isSafeInteger(generation)||generation<0)return
   const g=state.groups.find(g=>g.id===e.group)
+  if(g?.mls)return
   if(e.type==='invite'){
     if(!e.title.trim()||!isID(e.author))return
     const prior=g??state.departed?.[e.group]

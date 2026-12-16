@@ -1,0 +1,71 @@
+name: MLS clients and relay
+on:
+  pull_request:
+    paths:
+      - 'engine/**'
+      - 'protocol/events.proto'
+      - 'relay/**'
+      - 'shared/**'
+      - 'iosApp/**'
+      - 'androidApp/**'
+      - 'scripts/*engine.sh'
+      - 'scripts/*foundation*'
+      - 'scripts/interop/v4/**'
+      - '.github/workflows/foundation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  messaging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: relay/go.mod
+          cache-dependency-path: relay/go.sum
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install browser and native toolchains
+        run: |
+          swift --version
+          rustup target add wasm32-unknown-unknown aarch64-linux-android x86_64-linux-android
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.3.13750724"
+      - name: Run cross-client journeys on a private loopback relay
+        run: |
+          export CHROMIUM="$(node -p "require('playwright').chromium.executablePath()")"
+          python3 scripts/licenses.py
+          bash scripts/test-foundation.sh
+      - name: Compile Android JNI and package the test application
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
+          bash scripts/android-engine.sh
+          ./gradlew -Pandroid -PsprigsFoundation=true :androidApp:assembleDebug :androidApp:lintDebug
+  apple:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile both unsigned Apple applications on Apple Silicon
+        run: |
+          command -v xcodegen || brew install xcodegen
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin
+          export SPRIGS_FOUNDATION=1
+          bash scripts/apple-build.sh ios
+          bash scripts/apple-build.sh macos

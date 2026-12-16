@@ -2,6 +2,7 @@ plugins { kotlin("multiplatform") }
 kotlin {
     sourceSets.commonTest.dependencies { implementation(kotlin("test")) }
     jvm()
+    sourceSets.jvmMain { kotlin.srcDir("../engine/bindings") }
     sourceSets.jvmTest { resources.srcDir("../protocol/fixtures") }
     sourceSets.jvmMain.dependencies { implementation("com.google.code.gson:gson:2.11.0") }
     js(IR) { browser(); binaries.executable() }
@@ -27,6 +28,7 @@ val peers = mapOf(
 )
 val relay = providers.environmentVariable("SPRIGS_GO_TEST_RELAY")
 tasks.withType<Test>().configureEach {
+    if (System.getenv("SPRIGS_MLS_TEST") != "1") filter.excludeTestsMatching("messaging.client.FoundationTest")
     for (key in peers.values) providers.environmentVariable(key).orNull?.let { environment(key, it) }
     if (relay.isPresent) outputs.upToDateWhen { false }
     else if (name == "jvmTest") relayTests.forEach { filter.excludeTestsMatching(it) }

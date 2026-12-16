@@ -67,7 +67,9 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                 chat.members.firstOrNull()?.name.orEmpty() + " · " + stringResource(R.string.owner)
             )
             Small(stringResource(R.string.group_info))
-            Primary(R.string.join, !vm.busy) { vm.runAction({ join(chat.id) }) }
+            if (chat.isMls) Small(stringResource(R.string.mls_hint))
+            if (chat.awaitingWelcome) Small(stringResource(R.string.mls_wait))
+            else Primary(R.string.join, !vm.busy) { vm.runAction({ join(chat.id) }) }
             Secondary(R.string.decline, !vm.busy) { vm.runAction({ leave(chat.id) }) { vm.home() } }
         }
         return
@@ -239,7 +241,9 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                                 Text(
                                     DateFormat.getTimeInstance(DateFormat.SHORT)
                                         .format(Date(message.time)) +
-                                        (if (message.pending)
+                                        (if (message.deliveryUnconfirmed)
+                                            " · " + stringResource(R.string.mls_unconfirmed)
+                                        else if (message.pending)
                                             " · " + stringResource(R.string.pending_send)
                                         else ""),
                                     style = MaterialTheme.typography.labelSmall,
