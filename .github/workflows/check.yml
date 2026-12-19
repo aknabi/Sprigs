@@ -1,5 +1,5 @@
-name: Prototype checks
-on: [push, pull_request]
+name: Sprigs checks and relay deployment
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
@@ -32,6 +32,7 @@ jobs:
       - name: Private relay deployment
         run: |
           python3 scripts/droplet-test.py
+          python3 scripts/actions-test.py
           export CHROMIUM="$(node -p "require('playwright').chromium.executablePath()")"
           mkdir -p build/compose-test/data
           (cd relay && CGO_ENABLED=0 go build -o ../build/compose-test/relay .)
@@ -57,3 +58,43 @@ jobs:
           node scripts/connected.cjs
           node scripts/operator.cjs
           node scripts/directory.cjs
+
+  # A release always runs the full matrix, even on a documentation-only push.
+  native:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/native.yml
+  foundation:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/foundation.yml
+
+  deploy:
+    name: Deploy relay.sprigs.net
+    needs: [linux, native, foundation]
+    if: >-
+      success() && needs.linux.result == 'success' && needs.native.result == 'success' &&
+      needs.foundation.result == 'success' && github.repository == 'aknabi/Sprigs' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      vars.SPRIGS_AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: sprigs-production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://relay.sprigs.net/ui/
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/actions
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: relay-${{ github.sha }}
+          path: release
+      - name: Verify the current main revision and update the relay
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPRIGS_KEY: ${{ secrets.SPRIGS_DEPLOY_KEY }}
+          SPRIGS_HOST_KEY: ${{ secrets.SPRIGS_HOST_KEY }}
+        run: bash deploy/actions/send release

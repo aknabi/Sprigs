@@ -141,6 +141,39 @@ If passkeys were active, restore also prompts for an owner recovery code valid w
 
 Restore requires an unused Docker project. It checks the archive and operator identity and leaves the container stopped until the last command. Reconnect privately. Reconcile revocations, outstanding tickets and [peer isolation](../docs/RESILIENCE.md) before redirecting DNS or admitting traffic. A backup can revive an old ticket. Keep the old writer offline.
 
+## Automatic updates from GitHub
+
+This optional pipeline targets the existing **relay.sprigs.net** Ubuntu x86-64 Droplet. Other installations keep their manual update process. Every push to `main` runs the [complete workflow](https://github.com/aknabi/Sprigs/actions/workflows/check.yml). The Linux, Android, iOS, macOS and two MLS jobs must all succeed on the same revision. A failed or cancelled check prevents deployment. Pull requests and other branches cannot deploy. **Run workflow** on `main` repeats all the checks before deploying.
+
+### Enable once from your Mac or Linux computer
+
+Use a trusted checkout, the GitHub CLI (`gh`) signed in as an administrator of `aknabi/Sprigs`, and the computer you used for the original Droplet setup. On macOS you can install the CLI with `brew install gh`. Run `gh auth login` if needed. You need a working SSH connection to the Droplet as root with its host key already verified, a healthy HTTPS relay in `/opt/sprigs` and enough disk for backups and Docker builds. GitHub-hosted runners also need to reach SSH on port 22. If you restrict SSH to your own IP, keep that protection and arrange a trusted runner network first. Keep DNS pointing directly to the Droplet.
+
+From the repository root, replace `DROPLET_IP` with the IP used for the original install.
+
+```sh
+bash deploy/enable-actions DROPLET_IP
+```
+
+The helper verifies HTTPS and the host key over your existing SSH connection. It creates a GitHub **production** environment restricted to the main branch and stops if existing rules conflict. It installs a fixed updater and container recipe on the server. It takes an initial backup if the backup key is missing. Expect a brief interruption. It generates a dedicated SSH key, installs its public half with a forced command and no forwarding, tests the connection and stores the private key and pinned host key as environment secrets. It enables the repository variable `SPRIGS_AUTO_DEPLOY` and starts the first fully checked release. No DigitalOcean token is needed. Your personal SSH key stays on your computer. Repeating setup rotates the deployment key.
+
+**Protect main and the production secrets.** Anyone who can change the deployed code can change the web client and access the relay's data. Require reviewed changes to main, including workflow edits. Treat the deployment key as production access even though it cannot open an interactive shell. Never put it in a repository file. The deployment job alone receives the production secrets. Before setup, this job is skipped.
+
+### What changes on a release
+
+The MLS job builds a static Go relay containing the browser's WebAssembly module and tests that executable. The deployment job retrieves its own run's checksummed files. It checks the current main commit immediately before sending, skips superseded commits and serializes deployments. The host checks both files, builds a scratch image using the installed Dockerfile and Ubuntu trust store, and keeps Compose settings, integration files, certificates, identities and the data volume in place. Host scripts and the original ZIP are unchanged. Re-run setup to update the host recipe. Running `bash sprigs update` manually will reload the original packaged image.
+
+The updater takes a verified encrypted backup before each switch and keeps the seven newest automatic release archives in `/opt/sprigs/actions/backups/`. Save the [backup key, recovery codes and archives](#back-up-and-restore) separately off-host. Allow for a brief pause during the backup and container replacement. Avoid scheduling a manual restore or another maintenance operation during a release.
+
+The server checks the running image, internal probe, HTTPS health and inbox. A failed switch triggers an attempt to restore the previous image. It never restores an old database automatically. Pause updates before any incompatible format change. A host failure or an incompatible migration can require manual recovery.
+
+### Check, pause or undo an update
+
+- Follow **Actions → Sprigs checks and relay deployment**. On the Droplet, run `cd /opt/sprigs`, then `cat actions/current` for the last successful automatic release and `bash sprigs status` for health. Check the [public health endpoint](https://relay.sprigs.net/healthz) and [inbox](https://relay.sprigs.net/ui/).
+- To stop future deployments set **Settings → Secrets and variables → Actions → Variables → SPRIGS_AUTO_DEPLOY** to `false`. For a host-side pause run `touch /opt/sprigs/actions/paused`. Let any in-progress switch finish. Remove that marker before resuming.
+- To revert a compatible release, revert the change in Git and push to main. For emergency rollback, pause updates, check data compatibility and the backup, then in `/opt/sprigs` run `image=$(docker compose -f compose.yaml -f compose.https.yaml config --images)`, `docker tag "$image-previous" "$image"` and `bash sprigs start`. Verify HTTPS and message delivery again. The last automatic release record does not track manual changes.
+- To revoke access, disable the variable, remove the line ending in `sprigs-actions-production` from the Droplet's root authorized keys and delete the two environment secrets `SPRIGS_DEPLOY_KEY` and `SPRIGS_HOST_KEY`. For a changed host key, verify the new fingerprint in the Droplet console before repeating setup.
+
 ## Updates and troubleshooting
 
 **Update from r1 through r7.** Revision r8 opens the unread message when you tap an ordinary browser alert. Test alerts return to the dashboard. Close old Sprigs tabs and reopen them after updating. Test with a fresh alert. It keeps MLS selected for new groups on the same relay. It preserves the HTTPS repair, storage format, existing groups and operator settings. Take a backup, deploy the r8 ZIP using the same project and volume, then reload the dashboard and inbox and open **Connect → New group**. With an approved local contact, **Chat while the owner is offline** should be checked. All participants need compatible clients. See [the private test guide](../docs/FOUNDATION.md) before creating or joining a group. For builds directly from the Dockerfile, run `bash scripts/build-engine.sh` first so the Go build includes the browser engine. The packaged build script does this automatically.
@@ -149,7 +182,7 @@ Restore requires an unused Docker project. It checks the archive and operator id
 
 Open the public `/ui/` address to trigger issuance. Allow time for certificate validation. Expect HTTP 204 at `/healthz`, 200 at `/v3/capabilities` and `/ui/`, and 404 at `/admin`. If issuance still fails, inspect `bash sprigs logs` for the first error before `missing certificate`.
 
-**Updates are deliberate.** Host security updates and Sprigs releases are independent. Check the provider’s patch settings and schedule reboots. Keep the previous ZIP and a verified backup. Review migration notes. To upgrade a Droplet, run `bash droplet IP` from the new trusted ZIP. It reuses the same project and volume. Reconnecting with `bash droplet connect IP` performs no installation.
+**Manual updates.** Host security updates and Sprigs releases are independent. Check the provider’s patch settings and schedule reboots. Keep the previous ZIP and a verified backup. Review migration notes. To upgrade a Droplet, run `bash droplet IP` from the new trusted ZIP. It reuses the same project and volume. Reconnecting with `bash droplet connect IP` performs no installation.
 
 For your own Docker host, update the deployment files in place, preserving `.mode`, backup keys, archives, integration files and the Docker volume. Run `bash sprigs update`. Check the dashboard and one test delivery. If a rollback requires the previous data format, restore the matching pre-upgrade backup to a fresh project. Never run `docker compose down -v` on a live installation.
 

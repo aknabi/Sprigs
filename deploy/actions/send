@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# The runner downloads the two files from the same workflow run, never from latest.
+set -euo pipefail
+umask 077
+: "${SPRIGS_KEY:?Configure the production deployment key}"
+: "${SPRIGS_HOST_KEY:?Configure the production server key}"
+: "${GITHUB_SHA:?}" "${GITHUB_REPOSITORY:?}" "${GH_TOKEN:?}"
+[[ $GITHUB_SHA =~ ^[0-9a-f]{40}$ && $GITHUB_REF == refs/heads/main ]]
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+printf '%s\n' "$SPRIGS_KEY" >"$dir/key"
+printf 'relay.sprigs.net %s\n' "$SPRIGS_HOST_KEY" >"$dir/known_hosts"
+unset SPRIGS_KEY SPRIGS_HOST_KEY
+ssh-keygen -y -f "$dir/key" >/dev/null
+cd "$1"
+sha256sum --check release.sha256
+size=$(stat -c %s relay)
+relay_hash=$(sha256sum relay | cut -d' ' -f1)
+credits_hash=$(sha256sum credits.txt | cut -d' ' -f1)
+tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+[[ $tip == "$GITHUB_SHA" ]] || { echo 'A newer push superseded this release. No changes made.'; exit 0; }
+unset GH_TOKEN
+cat relay credits.txt | ssh -T -F /dev/null -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes \
+    -o ConnectTimeout=15 -o ServerAliveInterval=20 -o StrictHostKeyChecking=yes \
+    -o UserKnownHostsFile="$dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+    -o HostKeyAlgorithms=ssh-ed25519 root@relay.sprigs.net \
+    "deploy $GITHUB_SHA $size $relay_hash $credits_hash"

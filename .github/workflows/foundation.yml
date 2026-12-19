@@ -15,6 +15,7 @@ on:
       - 'scripts/interop/v4/**'
       - '.github/workflows/foundation.yml'
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -32,7 +33,7 @@ jobs:
           node-version: '22'
       - uses: actions/setup-go@v5
         with:
-          go-version-file: relay/go.mod
+          go-version: '1.27.5'
           cache-dependency-path: relay/go.sum
       - uses: gradle/actions/setup-gradle@v4
       - name: Install browser and native toolchains
@@ -53,6 +54,23 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
           bash scripts/android-engine.sh
           ./gradlew -Pandroid :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
+      - name: Prepare the tested relay and embedded browser for deployment
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          test -s relay/ui/engine/sprigs_engine_bg.wasm
+          mkdir build/release
+          cp build/foundation/relay relay/ui/legal/credits.txt build/release/
+          cp -r LICENSE LICENSES NOTICE LICENSING.md build/release/
+          cd build/release
+          sha256sum relay credits.txt >release.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: relay-${{ github.sha }}
+          path: build/release/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
   apple:
     runs-on: macos-latest
     timeout-minutes: 45

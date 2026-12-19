@@ -15,7 +15,7 @@ export LD_LIBRARY_PATH="$PWD/engine/target/debug:$dest:${LD_LIBRARY_PATH:-}"
 )
 bash scripts/build-engine.sh
 python3 scripts/engine-licenses.py
-(cd relay && go build -o "$dest/relay" .)
+(cd relay && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$dest/relay" .)
 cc -Wall -Werror -fPIC -shared -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" engine/bindings/jni.c \
   -Lengine/target/debug -lsprigs_engine -o "$dest/libsprigs_jni.so"
 node_modules/kotlin-compiler/bin/kotlinc engine/bindings/Engine.kt scripts/interop/v4/Driver.kt -include-runtime -d "$dest/jvm.jar"

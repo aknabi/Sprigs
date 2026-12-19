@@ -116,6 +116,8 @@ Open the [private dashboard](http://127.0.0.1:8791/admin), enter the admin acces
 
 For an internet-facing pilot, follow the [Docker and DigitalOcean guide](deploy/DEPLOY.md) for HTTPS and private dashboard access. The [administrator guide](docs/ADMINISTRATION.md) covers passkeys, roles and approvals. The [operations guide](relay/OPERATIONS.md) covers sign-in options, usage limits and recovery.
 
+The default relay supports [automatic deployment from GitHub](deploy/DEPLOY.md#automatic-updates-from-github). Once enabled, each push to `main` must pass all six checks before the relay can update.
+
 ## Build the apps
 
 | Goal | Start here |

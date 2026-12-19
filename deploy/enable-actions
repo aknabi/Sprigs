@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# One-time bootstrap from an operator computer with verified SSH access.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+repo=aknabi/Sprigs
+hostname=relay.sprigs.net
+address=${1:-$hostname}
+[[ $# -le 1 && ( $address == "$hostname" || $address =~ ^[0-9.]+$ ) ]] ||
+    { echo "Use bash deploy/enable-actions [verified Droplet IPv4 address]" >&2; exit 2; }
+command -v gh >/dev/null || { echo 'Install GitHub CLI and run gh auth login first.' >&2; exit 1; }
+gh auth status --hostname github.com >/dev/null
+[[ $(gh api "repos/$repo" --jq .permissions.admin) == true ]] ||
+    { echo 'Use a GitHub account that administers the Sprigs repository.' >&2; exit 1; }
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+remote(){ ssh -T -o StrictHostKeyChecking=yes -o ConnectTimeout=15 "root@$address" "$@"; }
+# Pin the server key through the operator's existing trusted SSH connection.
+remote 'set -eu
+    cd /opt/sprigs
+    test -f .sprigs-deployment && test "$(cat .mode)" = https || exit 1
+    test "$(uname -m)" = x86_64
+    test "$(docker compose -f compose.yaml -f compose.https.yaml exec -T relay /relay probe)" = running
+    curl -fsS --noproxy "*" --resolve relay.sprigs.net:443:127.0.0.1 https://relay.sprigs.net/healthz -o /dev/null
+    cut -d" " -f1,2 /etc/ssh/ssh_host_ed25519_key.pub' >"$tmp/host"
+ssh-keygen -lf "$tmp/host"
+envpath=repos/aknabi/Sprigs/environments/production
+existing=$(gh api --paginate repos/aknabi/Sprigs/environments --jq '.environments[]|select(.name=="production")|.name')
+if [[ -z $existing ]]; then
+    echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' | gh api -X PUT "$envpath" --input - --silent
+fi
+[[ $(gh api "$envpath" --jq .deployment_branch_policy.custom_branch_policies) == true ]] || { echo "Require a main-only branch rule for production." >&2; exit 1; }
+rules=$(gh api --paginate "$envpath/deployment-branch-policies" --jq '.branch_policies[]|.type + ":" + .name')
+if [[ -z $rules ]]; then
+    gh api -X POST "$envpath/deployment-branch-policies" -f name=main -f type=branch --silent
+    rules=$(gh api --paginate "$envpath/deployment-branch-policies" --jq '.branch_policies[]|.type + ":" + .name')
+fi
+[[ $rules == branch:main ]] || { echo "Require only the main branch in production." >&2; exit 1; }
+echo 'Verified main-only production environment.'
+gh variable set SPRIGS_AUTO_DEPLOY -R "$repo" --body false
+ssh-keygen -q -t ed25519 -N '' -C sprigs-actions-production -f "$tmp/key"
+cp actions/receive "$tmp/"
+# The Ubuntu docker.io package can use the legacy builder without BuildKit.
+# The receiver sets the executable mode before Docker copies the binary.
+sed "s/^COPY --chmod=0555 relay /COPY relay /" ../relay/Dockerfile.binary >"$tmp/Dockerfile.binary"
+COPYFILE_DISABLE=1 tar -C "$tmp" -cf - receive Dockerfile.binary key.pub | remote 'set -eu
+    umask 077
+    cd /opt/sprigs
+    mkdir -p actions
+    exec 9>actions/update.lock
+    flock -n 9
+    tar --no-same-owner -C actions -xf -
+    echo relay.sprigs.net >actions/hostname
+    if ! test -s backup.key; then bash sprigs backup; fi
+    mkdir -p /root/.ssh
+    file=/root/.ssh/authorized_keys
+    touch "$file"
+    sed "/ sprigs-actions-production$/d" "$file" >"$file.sprigs"
+    printf "\nrestrict,command=\"/bin/bash /opt/sprigs/actions/receive\" %s\n" "$(cat actions/key.pub)" >>"$file.sprigs"
+    chmod 600 "$file.sprigs"
+    mv "$file.sprigs" "$file"'
+printf '%s %s\n' "$hostname" "$(cat "$tmp/host")" >"$tmp/known_hosts"
+ssh -T -F /dev/null -i "$tmp/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+    -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile="$tmp/known_hosts" \
+    -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 "root@$hostname" check
+gh secret set SPRIGS_HOST_KEY -R "$repo" --env production <"$tmp/host"
+gh secret set SPRIGS_DEPLOY_KEY -R "$repo" --env production <"$tmp/key"
+gh variable set SPRIGS_AUTO_DEPLOY -R "$repo" --body true
+gh workflow run check.yml --ref main -R "$repo"
+echo 'Started the first fully checked release. Follow https://github.com/aknabi/Sprigs/actions/workflows/check.yml'
+echo 'Keep /opt/sprigs/backup.key and a verified backup separately off the Droplet.'

@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Forced SSH command. Never run shell text or unpack an archive from the sender.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+fail() { echo "$*" >&2; exit 1; }
+[[ -f .sprigs-deployment && $(cat .mode) == https ]] || fail 'Expected an existing Sprigs HTTPS deployment.'
+[[ ! -e actions/paused ]] || fail 'Automatic updates are paused on this host.'
+exec 9>actions/update.lock
+flock -n 9 || fail 'Another update is active.'
+dc() { docker compose -f compose.yaml -f compose.https.yaml "$@" </dev/null; }
+[[ $(dc exec -T relay /relay probe) == running ]] || fail 'Expected a running relay.'
+if [[ ${SSH_ORIGINAL_COMMAND:-} == check ]]; then echo 'Sprigs updater ready'; exit 0; fi
+pattern='^deploy ([0-9a-f]{40}) ([1-9][0-9]{0,8}) ([0-9a-f]{64}) ([0-9a-f]{64})$'
+[[ ${SSH_ORIGINAL_COMMAND:-} =~ $pattern ]] || fail 'Expected a release identifier, size and two checksums.'
+revision=${BASH_REMATCH[1]}
+size=${BASH_REMATCH[2]}
+binary=${BASH_REMATCH[3]}
+credits=${BASH_REMATCH[4]}
+((size <= 100*1024*1024)) || fail 'Relay exceeds upload limit.'
+image=$(dc config --images)
+[[ $image == sprigs-relay:* && $image != *$'\n'* ]] || fail 'Check the installed Compose image.'
+container=$(dc ps -q relay)
+previous=$(docker inspect --format '{{.Image}}' "$container" </dev/null)
+[[ -n $previous ]] || fail 'Missing running image.'
+stage=$(mktemp -d "$PWD/actions/build.XXXXXXXX")
+swapping=false
+cleanup(){
+    result=$?
+    trap - EXIT HUP INT TERM
+    if $swapping; then
+        echo 'Update failed. Restoring previous image.' >&2
+        docker tag "$previous" "$image" && dc up -d --force-recreate --no-build relay && healthy ||
+            echo 'Rollback needs operator attention. Check the relay and backup.' >&2
+        result=1
+    fi
+    rm -rf -- "$stage"
+    exit "$result"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+# Bound both the duration and size of the two regular files. No user paths.
+timeout 180 head -c "$size" >"$stage/relay"
+timeout 30 head -c 4194305 >"$stage/credits.txt"
+[[ $(stat -c %s "$stage/relay") == "$size" && $(stat -c %s "$stage/credits.txt") -le 4194304 ]] ||
+    fail 'Invalid payload size.'
+(cd "$stage"; printf '%s  relay\n%s  credits.txt\n' "$binary" "$credits" | sha256sum --check --status) ||
+    fail 'Release checksum mismatch.'
+# Build from the locally installed recipe and OS trust store. The uploaded
+# executable only runs inside the existing unprivileged Compose service.
+install -m 0644 /etc/ssl/certs/ca-certificates.crt "$stage/ca-certificates.crt"
+chmod 0644 "$stage/credits.txt"
+chmod 0555 "$stage/relay"
+mkdir -m 0700 "$stage/data"
+docker build --network=none --quiet --label "org.opencontainers.image.revision=$revision" \
+    --iidfile "$stage/image.id" -f actions/Dockerfile.binary "$stage"
+candidate=$(cat "$stage/image.id")
+host=$(cat actions/hostname)
+[[ $host =~ ^[a-z0-9.-]+$ ]] || fail 'Invalid local hostname.'
+target=${SPRIGS_HTTPS_BIND:-127.0.0.1:443}
+healthy(){
+    for _ in {1..30}; do
+        if [[ $(dc exec -T relay /relay probe 2>/dev/null) == running ]] &&
+           [[ $(curl -sS --noproxy '*' --max-time 5 --connect-to "$host:443:$target" \
+               -o /dev/null -w '%{http_code}' "https://$host/healthz" 2>/dev/null) == 204 ]] &&
+           curl -fsS --noproxy '*' --max-time 5 --connect-to "$host:443:$target" \
+               -o /dev/null "https://$host/ui/" 2>/dev/null; then return 0; fi
+        sleep 1
+    done
+    return 1
+}
+# Separate retention from the operator's scheduled and manual archives.
+[[ -s ${SPRIGS_BACKUP_KEY:-backup.key} ]] || fail 'Run bash sprigs backup first and save the key off the server.'
+SPRIGS_BACKUPS="$PWD/actions/backups" bash sprigs backup --daily
+docker tag "$previous" "$image-previous"
+swapping=true
+docker tag "$candidate" "$image"
+dc up -d --force-recreate --no-build relay
+[[ $(docker inspect --format '{{.Image}}' "$(dc ps -q relay)") == "$candidate" ]]
+healthy || fail 'The replacement failed its HTTPS or local health check.'
+printf '%s\n' "$revision" >actions/current.tmp
+mv actions/current.tmp actions/current
+swapping=false
+echo "Deployed $revision"
