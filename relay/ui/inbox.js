@@ -57,7 +57,7 @@ function save(){
   writing=writing.then(()=>vault.save(state))
   return writing
 }
-let filter='all',unreadStart='',anchor=''
+let filter='all',unreadStart=''
 const expanded=new Set()
 const filters={all:t('All','Alle'),unread:t('Unread','Ungelesen'),groups:t('Groups','Gruppen'),drafts:t('Drafts','Entwürfe')}
 const latest=t('Jump to latest','Zum Ende'),replyLabel=t('Reply','Antworten')
@@ -119,7 +119,7 @@ function jumpState(){
   $('latest').hidden=!current||!chat.available(current)||atEnd()
   markVisible()
 }
-function select(c,k=chat.preferred(c),forceUnread=false){
+function select(c,k=chat.preferred(c),forceUnread=false,targetId){
   close()
   current=c;branch=k
   $('app').classList.add('chat')
@@ -127,10 +127,13 @@ function select(c,k=chat.preferred(c),forceUnread=false){
   $('message').style.height='auto'
   $('message').value=c.drafts.find(d=>d.topic===k)?.body||''
   unreadStart=pending[0]?.id||''
-  anchor=forceUnread||!$('message').value.trim()?pending.at(-1)?.id:''
-  render(true)
-  if(anchor)document.getElementById('msg-'+anchor)?.scrollIntoView({block:'center'})
-  jumpState()
+  const anchor=targetId||(forceUnread||!$('message').value.trim()?pending.at(-1)?.id:'')
+  render(true,anchor)
+  if(targetId){
+    const target=document.getElementById('msg-'+targetId)
+    target?.focus({preventScroll:true})
+    target?.classList.add('arrival')
+  }
 }
 function title(c,k){return c.linked?c.subtitle||main:k==='main'?main:chat.label(c,k)||main}
 function showTopics(c){
@@ -215,17 +218,31 @@ function updateBadge(){
   if(!count)desktopAlert?.close()
   lastCount=count
 }
-function notifyInbox(){
+function openAlert(token){
+  const target=chat.alertDestination(state,token)
+  if(!target)return
+  delete state.inboxAlert
+  filter='all'
+  $('search').value=''
+  expanded.add(target.c.id)
+  select(target.c,target.line.topic,true,target.line.id)
+  save().catch(()=>notice(storageError))
+}
+async function notifyInbox(target){
   if(document.hidden&&window.Notification?.permission==='granted'){
+    const token=chat.rememberAlert(state,target)
+    const options={body:t('New message','Neue Nachricht'),tag:'inbox',data:token}
     try{
-      desktopAlert=new Notification(product,{body:t('New messages','Neue Nachrichten'),tag:'inbox'})
-      desktopAlert.onclick=()=>{window.focus();desktopAlert.close()}
+      const alert=new Notification(product,options)
+      desktopAlert=alert
+      alert.onclick=()=>{alert.close();openAlert(token);window.focus()}
     }catch{
       // Some mobile browsers only expose notifications through a worker.
-      if(state.webPush)navigator.serviceWorker.getRegistration('./').then(reg=>{
-        if(reg&&document.hidden&&state.alerts&&chat.deliveryAlerts(state).count>0)
-          return reg.showNotification(product,{body:t('New message','Neue Nachricht'),tag:'inbox'})
-      }).catch(()=>{})
+      if(!state.webPush)return
+      await save()
+      const reg=await navigator.serviceWorker.getRegistration('./').catch(()=>null)
+      if(reg&&document.hidden&&state.webPush&&chat.alertDestination(state,token))
+        await reg.showNotification(product,{...options,icon:'mark.svg'}).catch(()=>{})
     }
   }
 }
@@ -270,7 +287,7 @@ function showReply(){
   text.append(el('strong',l.mine?you:l.writer),el('span',snippet(l),'clip'))
   block.append(text,iconButton(button('',()=>{chat.reply(current,branch,null);showReply();save().catch(()=>notice(storageError))}),'close',t('Cancel reply','Antwort verwerfen')))
 }
-function render(scroll=false){
+function render(scroll=false,anchor){
   sidebar()
   const h=$('history'),c=current
   const down=atEnd(),top=h.scrollTop
@@ -330,7 +347,10 @@ function render(scroll=false){
         el('small',(l.waiting?t('Awaiting phone · ','Warte auf Telefon · '):'')+time(l.time)))
       h.append(line)
     }
-    h.scrollTop=scroll||down?h.scrollHeight:top
+    // Position before jumpState marks anything read, even for a long backlog.
+    const target=anchor&&document.getElementById('msg-'+anchor)
+    if(target)target.scrollIntoView({block:target.offsetHeight>h.clientHeight?'start':'center'})
+    else h.scrollTop=scroll||down?h.scrollHeight:top
   }else if(c.mls?.checkpoint){
     box.append(el('h2',c.name),el('p',t('Waiting for the owner to finish setup','Warten auf Abschluss der Einrichtung')))
   }else if(c.group){
@@ -364,7 +384,7 @@ async function refresh(){
     render()
     if(before&&state.alerts&&document.hidden){
       const alerts=chat.deliveryAlerts(state,before,timers.until)
-      if(alerts.ordinary)notifyInbox()
+      if(alerts.ordinary)await notifyInbox(alerts.ordinary)
       else if(alerts.temporary)timers.notify()
     }
     if(current&&$('sheet').open&&$('sheet').dataset.topics===current.id)showTopics(current)
@@ -717,6 +737,7 @@ function settings(){
     }
     if(!enabled){
       timers.stop()
+      delete state.inboxAlert
       if(state.webPush)await webPush.disable(state)
     }
     await act(()=>{state.alerts=enabled})
@@ -882,7 +903,13 @@ function inbox(){
       }
     }
   }
-  navigator.serviceWorker?.addEventListener('message',e=>{if(e.data==='wake')void checkMail()})
+  navigator.serviceWorker?.addEventListener('message',e=>{
+    if(e.data==='wake')void checkMail()
+    if(e.data?.type!=='open-inbox-alert'||!state.webPush)return
+    if(e.source?.scriptURL!==new URL('./wake-worker.js',location.href).href)return
+    e.ports[0]?.postMessage('received')
+    openAlert(e.data.token)
+  })
   const renew=()=>{if(state.alerts&&state.webPush)webPush.renew(state).catch(()=>{})}
   renew()
   const refreshTimer=setInterval(renew,12*3600000)

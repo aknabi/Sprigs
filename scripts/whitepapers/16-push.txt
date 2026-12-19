@@ -13,7 +13,7 @@ Ordinary message|Generic alert if enabled|Eligible unread count
 Muted topic|Quiet by default|No added count
 Hidden chat|Quiet by default|No added count
 Temporary exception|Generic alert during the window|No added count
-Members opt in from Settings. On iPhone, launch the Home Screen app on iOS 16.4 or later. A dashboard test checks only the owner’s browser. Provider acceptance cannot confirm display. Reopen the inbox at least weekly.
+Tap a web alert to open the unread message. A random reference points to the destination in encrypted browser storage. Sprigs checks that the message is still unread and eligible. Temporary muted alerts have no destination. Dashboard tests return to the private console.
 
 One hour at the station
 On Android, enable background notifications. Enter the real hidden PIN and open the contact or topic details. A topic exception is the narrower choice. A whole-chat exception includes the other topics in that hidden chat.

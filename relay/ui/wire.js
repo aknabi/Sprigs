@@ -136,6 +136,7 @@ export async function exportProfile(state){
   const copy=structuredClone(state)
   delete copy.alerts
   delete copy.webPush
+  delete copy.inboxAlert
   for(const p of copy.peers){
     check(!p.pending.length&&!p.out.length&&!p.link)
     delete p.offer
@@ -159,6 +160,7 @@ export async function importProfile(file,code){
   check((await enroll(state,{mode:'resume'})).status==='active')
   delete state.alerts
   delete state.webPush
+  delete state.inboxAlert
   return state
 }
 async function request(path,method='POST',headers={},body){

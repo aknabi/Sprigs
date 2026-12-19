@@ -1,4 +1,4 @@
-# Sprigs 0.4.0-alpha.1 · r7 · Push notifications
+# Sprigs 0.4.0-alpha.1 · r8 · Push notifications
 
 **Operator and developer guide · 19 December 2026**
 
@@ -6,14 +6,18 @@ Push is optional. A new relay starts with it off. A relay stores encrypted mail 
 
 ## Enable browser delivery on an existing relay
 
-Use the r7 image and the existing private data volume. A normal upgrade leaves browser notifications off until an owner enables them. No Apple or Firebase developer account, external gateway, rerun of the wizard or new port is needed. Browser vendors still run the delivery services.
+Use the r8 image and the existing private data volume. A normal upgrade leaves browser notifications off until an owner enables them. No Apple or Firebase developer account, external gateway, rerun of the wizard or new port is needed. Browser vendors still run the delivery services.
 
 1. Back up the existing installation. Upgrade and reload the dashboard. Sign in as owner and choose **Overview → Manage alerts → Enable browser notifications**. You can also find it under **System**. The relay needs HTTPS or a configured public HTTPS origin behind a proxy. A loopback-only trial cannot enable it.
 2. Enter a contact email for delivery issues. Sprigs uses it in the signed request to the browser provider. Confirm the change. The relay creates its own P-256 signing key and immediately advertises `web` in `GET /v3/capabilities`. Preserve the new key in a fresh encrypted backup.
 3. Choose **Send test notification**. Grant notification permission for the dashboard if asked. On a passkey account, confirm this one test with Touch ID, Face ID or your security key. Keep the dashboard open for up to a minute. Results appear below the button. The temporary subscription belongs to a separate dashboard worker and does not enroll the inbox or contact chat members.
-4. Launch the connected inbox. Choose **Settings → Get alerts with this tab closed** on each supported device. Allow notifications and check Settings again. Close the chat window and have an approved contact send a message on an unmuted topic. Verify a generic alert, then open the inbox to read the message. Use **Only alert me with this tab open** to opt out.
+4. Launch the connected inbox. Choose **Settings → Get alerts with this tab closed** on each supported device. Allow notifications and check Settings again. Close the chat window and have an approved contact send a message on an unmuted topic. Tap the generic alert and check the highlighted unread message in that topic. Use **Only alert me with this tab open** to opt out.
 
 **If a passkey prompt closes.** Look under the test button for the result. A cancelled confirmation sends nothing. A delivery service accepting the test means the relay submitted it. Browser confirmation means the worker requested a visible alert. Focus or system settings can still silence it. If the worker receives the test and cannot display it, the dashboard reports that separately. The status survives a dashboard refresh within the session and clears on lock or page reload. **Delivery details → Tests accepted / sent** counts provider attempts since restart. A check that stops before submission leaves that counter unchanged.
+
+**Clicking an alert in r8.** An ordinary notification opens the current topic of the newest eligible arrival in the batch. The browser keeps one random reference with the matching chat type, chat ID and message ID in its encrypted local index. Only the random reference goes into notification data. No message details or reference go in the URL or relay wake. The worker focuses the inbox writer or opens the inbox and waits briefly for the page to receive the click. The inbox checks the reference and the current message before selecting it. A newer alert supersedes the reference. Opening consumes it. Disabling alerts clears it and profile transfers exclude it. A stale, muted, hidden, recalled, removed or already read destination never selects a different chat. Temporary muted alerts have no destination.
+
+**Dashboard tests.** The browser withdraws its temporary subscription after each attempt. The separate test worker stays installed to handle a later click. That click opens **System → Browser notifications** after owner sign-in. It sends no second test. Keep the private dashboard tunnel available. On a Mac where an alert goes straight to Notification Center, check the website in **System Settings → Notifications** and the current Focus. The dashboard and chat site can have different permissions.
 
 **Dashboard test errors in r7.** Older versions used the same error for provider rejections and network problems. A failed test now distinguishes a DNS lookup failure, certificate verification failure, timeout or other connection error from a reply by the delivery service. If a service replied, check the status code below the button. Tests appear under **Delivery details → Tests accepted / sent**. The four main counters exclude tests. These totals reset on restart.
 

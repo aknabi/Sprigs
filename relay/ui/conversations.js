@@ -62,21 +62,44 @@ export function messageIDs(state){
   }
   return before
 }
+const alertChat=c=>!c.linked&&!c.hidden&&available(c)
+const alertLine=(c,line)=>line.unread&&!line.mine&&!line.recalled&&!c.hiddenTopics?.[line.topic]
 export function deliveryAlerts(state,before,active){
-  let count=0,ordinary=false,temporary=false
+  let count=0,ordinary=false,temporary=false,newest=-Infinity
   for(const c of [...state.peers,...state.groups]){
-    if(c.linked||!available(c))continue
+    if(!alertChat(c))continue
     const known=before?.get(chatKey(c))
     for(const line of c.lines){
-      if(!line.unread||line.mine||line.recalled)continue
+      if(!alertLine(c,line))continue
       const muted=c.muted?.[line.topic]
       if(!muted)count++
       if(!before||known?.has(line.id))continue
-      if(!muted)ordinary=true
-      else if(active?.(c,line.topic))temporary=true
+      if(muted){
+        if(active?.(c,line.topic))temporary=true
+      }else if((line.time??0)>=newest){
+        newest=line.time??0
+        ordinary={chat:chatKey(c),message:line.id}
+      }
     }
   }
   return {count,ordinary,temporary}
+}
+// One generic inbox notification replaces its predecessor. Keep its only
+// destination inside the local encrypted index, never in the OS or a URL.
+export function rememberAlert(state,target){
+  const token=uuid()
+  state.inboxAlert={token,...target}
+  return token
+}
+export function alertDestination(state,token){
+  const target=state.inboxAlert
+  if(!state.alerts||!token||target?.token!==token)return
+  const c=[...state.peers,...state.groups].find(item=>chatKey(item)===target.chat)
+  if(!c||!alertChat(c))return
+  const line=c.lines.find(item=>item.id===target.message)
+  // Follow edits and moves only if the message is still safe to display.
+  if(!line||!alertLine(c,line)||c.muted?.[line.topic]||c.archived?.[line.topic])return
+  return {c,line}
 }
 export function preferred(c,unreadOnly=false){
   const draft=!unreadOnly&&c.drafts.findLast(d=>d.body.trim())

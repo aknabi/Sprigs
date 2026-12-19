@@ -110,7 +110,7 @@ test('moves, recalls and new arrivals are independent of badge changes',()=>{
   assert.deepEqual(chat.deliveryAlerts(state,quiet),{count:1,ordinary:false,temporary:false})
   existing.recalled=true
   group.lines.push({id:'b',topic:'main',unread:true})
-  assert.deepEqual(chat.deliveryAlerts(state,before),{count:1,ordinary:true,temporary:false})
+  assert.deepEqual(chat.deliveryAlerts(state,before),{count:1,ordinary:{chat:'group/group',message:'b'},temporary:false})
   group.lines[1].topic='jobs'
   assert.deepEqual(chat.deliveryAlerts(state,before,()=>true),{count:0,ordinary:false,temporary:true})
   assert.deepEqual(chat.deliveryAlerts(state,before),{count:0,ordinary:false,temporary:false})
@@ -122,10 +122,10 @@ test('the same ID in a different chat is new, linked and inactive chats stay sil
   const state={peers:[],groups:[group]}
   const before=chat.messageIDs(state)
   const peer={...group,group:false,identity:'fixture',approved:true,confirmed:true}
-  assert.deepEqual(chat.deliveryAlerts({peers:[peer],groups:[]},before),{count:1,ordinary:true,temporary:false})
+  assert.deepEqual(chat.deliveryAlerts({peers:[peer],groups:[]},before),{count:1,ordinary:{chat:'peer/one',message:'a'},temporary:false})
   const other={...group,id:'two'}
   state.groups.push(other)
-  assert.deepEqual(chat.deliveryAlerts(state,before),{count:2,ordinary:true,temporary:false})
+  assert.deepEqual(chat.deliveryAlerts(state,before),{count:2,ordinary:{chat:'group/two',message:'a'},temporary:false})
   for(const flags of [{linked:true},{ended:true},{joined:false}]){
     state.groups[1]={...other,...flags}
     assert.deepEqual(chat.deliveryAlerts(state,before),{count:1,ordinary:false,temporary:false})
@@ -147,4 +147,30 @@ test('early recall and move survive reload and only affect the original author',
   chat.receive(state,peer,{...move,revision:1,topic:'main'})
   chat.receive(state,peer,other)
   assert.equal(peer.lines.find(l=>l.id===other.id).topic,topic)
+})
+
+test('one opaque alert picks the latest eligible arrival, follows a move and never guesses a different destination',()=>{
+  const peer={id:'same',identity:'test',approved:true,confirmed:true,lines:[]}
+  const group={group:true,id:'same',joined:true,lines:[],muted:{quiet:true}}
+  const state={peers:[peer],groups:[group],alerts:true}
+  const before=chat.messageIDs(state)
+  const incoming={id:'same-line',topic:'drinks',unread:true,time:2}
+  peer.lines.push({...incoming,time:1})
+  group.lines.push(incoming,{id:'silent',topic:'quiet',time:4,unread:true})
+  const {ordinary}=chat.deliveryAlerts(state,before)
+  const token=chat.rememberAlert(state,ordinary)
+  assert.match(token,/^[0-9a-f-]{36}$/)
+  incoming.topic='new-place'
+  assert.deepEqual(chat.alertDestination(state,token),{c:group,line:incoming})
+  for(const flags of [{linked:true},{hidden:true},{hiddenTopics:{'new-place':true}},{muted:{'new-place':true}},{ended:true},{joined:false},{lines:[]}]){
+    assert.equal(chat.alertDestination({...state,groups:[{...group,...flags}]},token),undefined)
+  }
+  for(const flags of [{unread:false},{mine:true},{recalled:true}]){
+    assert.equal(chat.alertDestination({...state,groups:[{...group,lines:[{...incoming,...flags}]}]},token),undefined)
+  }
+  assert.equal(chat.alertDestination({...state,alerts:false},token),undefined)
+  assert.equal(chat.alertDestination({...state,groups:[]},token),undefined)
+  const next=chat.rememberAlert(state,{chat:'peer/same',message:'same-line'})
+  assert.equal(chat.alertDestination(state,token),undefined)
+  assert.equal(chat.alertDestination(state,next).c,peer)
 })

@@ -261,6 +261,7 @@ async function run(action='status',data={},success,auto=false){
     if(!dirty&&!dialog.open)render()
     else if(action==='invite')render()
     if(success&&action!=='invite')message(success)
+    showTestClick()
   }catch(err){
     if(serial!==epoch)return
     if(err.message==='unauthorized'){

@@ -25,6 +25,7 @@ export const webPush={
   },
   async disable(state){
     delete state.webPush
+    delete state.inboxAlert
     const reg=await navigator.serviceWorker?.getRegistration('./').catch(()=>null)
     if(reg){
       const sub=await reg.pushManager.getSubscription().catch(()=>null)

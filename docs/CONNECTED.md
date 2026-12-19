@@ -162,6 +162,8 @@ In the profile menu choose **Turn on notifications** and grant permission. In a 
 
 In **Settings** choose **Turn on alerts and badges**. Ordinary unmuted messages count toward the tab title and supported app badges. Mute a topic or pin a chat in its details. Muted topics still show unread counts in the inbox. With desktop notification permission, choose **Temporary alerts** on a muted topic to allow a generic alert while this tab stays open. Use **Settings → End temporary alerts** to stop every timer. Closing or reloading ends them.
 
+**When you tap a web notification**, Sprigs opens the person or group, selects the topic and highlights the unread message. Your other drafts stay in place. If several messages arrive together, the newest eligible one gets the alert. If someone moved the message, Sprigs follows it to its current topic if it is still unread and unmuted. A stale alert and a temporary alert for a muted topic can bring the inbox forward without selecting a conversation.
+
 For background delivery, use **Settings → Get alerts with this tab closed** and allow notifications. This also turns on alerts and badges. Check Settings again for registration. **Only alert me with this tab open** withdraws the browser subscription. Reopen at least weekly to renew. Some browsers show a general activity notice even without a chat alert. Linked phone topics and connection requests stay out of app notification counts. The browser has no hidden inbox. See the [phone guide](WEB-PUSH.md) and [provider limitations](PUSH.md).
 
 ## Privacy on Android

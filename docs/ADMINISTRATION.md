@@ -1,6 +1,6 @@
 # Sprigs · Administer from your iPhone
 
-**Dashboard guide · 0.4.0-alpha.1 · r7**
+**Dashboard guide · 0.4.0-alpha.1 · r8**
 
 An owner can approve devices, review usage, pause a peer and manage other administrators in Safari. You need a personal passkey for sensitive changes. Sprigs receives a signature. Face ID, Touch ID and device unlock details stay with your authenticator.
 
@@ -84,8 +84,8 @@ Removing someone at the company provider alone leaves passkey access intact. Rem
 
 The chat app can receive alerts with the inbox closed. The relay owner makes this option available. Each person chooses whether to use it. See the [phone setup guide](WEB-PUSH.md) for both steps.
 
-1. Reload the r7 dashboard and choose **Overview → Manage alerts**. On a relay with a secure public address, select **Enable browser notifications**. Use a service email that browser providers can contact. Confirm with your passkey if prompted.
-2. Select **Send test notification**. Allow notifications if prompted. Your passkey authorizes one test even when permission is already on. Read the result below the button. On iPhone, launch the dashboard from the Home Screen. The test only reaches this browser. Wait 30 seconds between attempts. For a failed test, check the advice below the button. Share the short code only. **Delivery details** lists test counts separately.
+1. Reload the r8 dashboard and choose **Overview → Manage alerts**. On a relay with a secure public address, select **Enable browser notifications**. Use a service email that browser providers can contact. Confirm with your passkey if prompted.
+2. Select **Send test notification**. Allow notifications if prompted. Your passkey authorizes one test even when permission is already on. Read the result below the button. On iPhone, launch the dashboard from the Home Screen. Click the test alert to return to **System** and see confirmation. A locked dashboard requires sign-in. On Mac, check **System Settings → Notifications** for the dashboard site, plus Focus. Wait 30 seconds between attempts. For a failed test, check the advice below the button. Share the short code only. **Delivery details** lists test counts separately.
 3. In the **chat app**, choose **Settings → Get alerts with this tab closed**. To verify actual delivery, close the inbox and ask an approved contact to send a message in an unmuted topic.
 
 ![Browser delivery counts and test controls](screens/web-alerts.png)

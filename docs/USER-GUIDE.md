@@ -6,7 +6,7 @@ For the **0.4 test build** use [the setup and troubleshooting guide](FOUNDATION.
 
 **Waiting to join?** [See how to share your request code and check approval](APPROVAL.md). Never send your PIN or sign-in code to an administrator.
 
-**On a phone without the native app?** [Install Sprigs on your Home Screen and enable alerts](WEB-PUSH.md). Start from the icon before joining. The installed app may have separate keys and chats. Keep any existing browser profile.
+**On a phone without the native app?** [Install Sprigs on your Home Screen and enable alerts](WEB-PUSH.md). Start from the icon before joining. The installed app may have separate keys and chats. Keep any existing browser profile. Tap a “New message” browser alert to open the highlighted unread message in the right chat and topic. Temporary muted alerts only bring the app forward.
 
 ## Android quick start
 

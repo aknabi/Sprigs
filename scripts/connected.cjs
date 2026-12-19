@@ -171,6 +171,9 @@ async function closedBrowser(a,sender){
   // Exit the inbox and release the exclusive writer. Keep the CDP target on a static asset.
   await a.goto(host+'/ui/mark.svg')
   const revision=async()=> (await (await fetch(host+'/v3/push',{headers:{'X-Device':session}})).json()).revision
+  await sender.click('#newTopic')
+  await sender.fill('#content input','Next chapter')
+  await click(sender,'Create topic')
   const old=await revision()
   await send(sender,'Closed inbox wake test')
   for(let i=0;i<80&&old===await revision();i++)await delay(60)
@@ -182,10 +185,40 @@ async function closedBrowser(a,sender){
     notices=await a.evaluate(async()=> (await (await navigator.serviceWorker.ready).getNotifications()).map(n=>[n.title,n.body]))
   }
   assert.deepEqual(notices,[['Sprigs','New message']])
-  await a.goto(host+'/ui/')
-  await nav(a,'Book club')
-  await line(a,'Closed inbox wake test').waitFor()
-  console.log('PASS closed inbox worker opened sealed storage, filtered and delivered one generic notification')
+  const data=await a.evaluate(async()=> (await (await navigator.serviceWorker.ready).getNotifications())[0].data)
+  assert.match(data,/^[0-9a-f-]{36}$/)
+  await require('./click-notification.cjs')(a,'wake-worker.js','inbox',host+'/ui/')
+  await a.locator('.line.arrival').filter({hasText:'Closed inbox wake test'}).waitFor()
+  assert.match(await a.innerText('#heading'),/Book club/)
+  assert.match(await a.innerText('#heading'),/Next chapter/)
+  assert.equal(a.url(),host+'/ui/')
+  assert.equal(await a.evaluate(async()=> (await (await import('./wire.js')).storage()).value.inboxAlert),undefined)
+  console.log('PASS closed inbox worker notification opens the exact unread group topic with no IDs in its URL')
+  await chooseTopic(a,'Main')
+  await a.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{value:true,configurable:true})
+    // Mobile browsers reject the desktop constructor. The tab must use its worker.
+    window.Notification=class extends Notification {
+      constructor(){throw new TypeError('Use the service worker')}
+    }
+  })
+  await send(sender,'Page 31 in the next chapter')
+  // The encrypted target is saved before the worker publishes the alert.
+  // Wait for the replacement alert itself, not just the inbox write.
+  let next
+  for(let i=0;i<100&&!next;i++){
+    await delay(50)
+    next=await a.evaluate(async previous=>{
+      const reg=await navigator.serviceWorker.ready
+      return (await reg.getNotifications({tag:'inbox'})).find(n=>n.data!==previous)?.data
+    },data)
+  }
+  assert.match(next,/^[0-9a-f-]{36}$/)
+  await require('./click-notification.cjs')(a,'wake-worker.js','inbox')
+  await a.locator('.line.arrival').filter({hasText:'Page 31 in the next chapter'}).waitFor()
+  await a.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))})
+  assert.match(await a.innerText('#heading'),/Next chapter/)
+  console.log('PASS mobile worker fallback focuses the existing inbox at the new group message')
 }
 async function foundation(a,b,c){
   await pair(a,c)
@@ -296,11 +329,25 @@ async function run(){
   await a.click('#info')
   await a.getByText('Temporary alerts until ',{exact:false}).waitFor()
   await a.click('#close')
+  await a.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{value:true,configurable:true})
+    window.originalNotification=Notification
+    window.Notification=class extends Notification {
+      constructor(...args){super(...args);window.lastTemporary=this}
+    }
+  })
+  await send(b,'Temporary notification only')
+  await a.waitForFunction(()=>window.lastTemporary)
+  assert.deepEqual(await a.evaluate(()=>[lastTemporary.tag,lastTemporary.data,lastTemporary.body]),['temporary',null,'New message'])
+  await a.evaluate(()=>{lastTemporary.dispatchEvent(new Event('click'));delete document.hidden;window.Notification=originalNotification})
+  assert.equal(await a.locator('.arrival').count(),0)
+  assert.ok(!(await a.title()).startsWith('('))
   await a.click('#settings')
   await click(a,'End temporary alerts')
   await a.click('#info')
   await button(a,'Temporary alerts').waitFor()
   await send(b,'Quiet while muted')
+  await line(a,'Quiet while muted').waitFor()
   await count.waitFor()
   assert.ok(!(await a.title()).startsWith('('))
   await click(a,'Unmute topic')
@@ -333,6 +380,24 @@ async function run(){
   await nav(a,'Maya')
   assert.equal(await a.inputValue('#message'),'Draft to finish')
   await chooseTopic(b,'Main')
+  await a.evaluate(()=>{
+    // Headless Chromium keeps every test page visible. Simulate a background
+    // tab and the system click, leaving delivery, storage and navigation real.
+    Object.defineProperty(document,'hidden',{value:true,configurable:true})
+    const BrowserNotification=Notification
+    window.Notification=class extends BrowserNotification {
+      constructor(...args){super(...args);window.lastAlert=this}
+    }
+  })
+  await send(b,'First train leaves early')
+  await a.waitForFunction(()=>window.lastAlert)
+  assert.deepEqual(await a.evaluate(()=>[lastAlert.title,lastAlert.body]),['Sprigs','New message'])
+  await a.evaluate(()=>{lastAlert.dispatchEvent(new Event('click'));delete document.hidden})
+  await a.locator('.line.arrival').filter({hasText:'First train leaves early'}).waitFor()
+  assert.match(await a.innerText('#heading'),/Main/)
+  await chooseTopic(a,'Jobs')
+  assert.equal(await a.inputValue('#message'),'Draft to finish')
+  console.log('PASS direct alert bypasses draft, targets unread message and preserves original draft')
   await send(b,'Can you meet at six?')
   const jump=a.locator('.contact').filter({hasText:'Maya'}).locator('.jumpUnread')
   await jump.waitFor()

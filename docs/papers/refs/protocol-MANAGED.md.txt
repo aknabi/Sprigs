@@ -111,6 +111,8 @@ The following owner actions on `POST /v3/admin` require the current integer `pus
 - `disableWebPush` stops new hints, keeping the key and existing leases until expiry. Both settings changes increment the revision, record the acting operator and immediately update capabilities.
 - `testWebPush` takes a supported HTTPS `endpoint` for one empty wake. The dashboard uses a temporary subscription with a separate worker scope. The server validates the host and syntax but cannot establish endpoint ownership. A test stores no subscription. The process permits one attempt per 30 seconds. A 200 response with `accepted: true` means provider acceptance. A rejected target returns 409, cooldown 429 and provider failure 502. Only a separate local worker event confirms a browser requested display.
 
+In r8 the dashboard withdraws the test subscription while retaining its isolated worker for notification clicks. A click has no administrative authority and performs no server mutation. Inbox click destinations are local to the browser. Neither the empty push nor a public URL includes a chat, topic, message ID or navigation reference.
+
 From r7 a 502 owner response with `error: "alertFailed"` can contain a `diagnostic` object. Its `kind` is one of `dns`, `certificate`, `timeout`, `connection`, `prepare`, `address`, `gateway`, `provider` or `apple`. The optional integer `status` is the HTTP response from the outbound service. Only direct Apple delivery can supply `reason`, restricted to recognized codes. Raw responses, delivery addresses and transport error text are excluded. There is no public diagnostic API.
 
 ## Device push registration

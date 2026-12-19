@@ -32,7 +32,7 @@ func (s *spool) managementOnly(w http.ResponseWriter, r *http.Request) {
 		s.workCallback(w, r)
 	case "/v3/admin":
 		s.administer(w, r)
-	case "/ui/icon-192.png", "/ui/icon-512.png", "/ui/apple-touch-icon.png", "/ui/legal/credits.txt", "/ui/admin.html", "/ui/admin.js", "/ui/admin-setup.js", "/ui/admin-security.js", "/ui/admin.webmanifest", "/ui/admin-alerts.js", "/ui/admin-push-worker.js", "/ui/admin.css", "/ui/mark.svg", "/ui/fonts/dm-sans-latin.woff2", "/ui/fonts/newsreader-latin.woff2":
+	case "/ui/notification-click.js", "/ui/icon-192.png", "/ui/icon-512.png", "/ui/apple-touch-icon.png", "/ui/legal/credits.txt", "/ui/admin.html", "/ui/admin.js", "/ui/admin-setup.js", "/ui/admin-security.js", "/ui/admin.webmanifest", "/ui/admin-alerts.js", "/ui/admin-push-worker.js", "/ui/admin.css", "/ui/mark.svg", "/ui/fonts/dm-sans-latin.woff2", "/ui/fonts/newsreader-latin.woff2":
 		if !serveAssets(w, r) {
 			http.NotFound(w, r)
 		}

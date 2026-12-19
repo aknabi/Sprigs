@@ -1,8 +1,15 @@
 # Verification record
 
+## Notification clicks · r8
+
+- Build the relay with browser assets and set `TEST_RELAY` to its path. Run `node scripts/chat-rules.mjs`, `node scripts/connected.cjs`, `node scripts/operator.cjs` and `node scripts/admin-passkey.cjs`. Verify direct and group destinations, draft preservation, muted exceptions, superseded references, moves, recalls, duplicate IDs, disabled alerts and the dashboard lock.
+- Chromium runs the production inbox and service workers with disposable profiles and encrypted messages. The test harness simulates notification clicks, the vendor push event, tab visibility and the OS creating a cold window. Check the destination and highlight on real devices separately.
+- In an isolated r8 run on Linux, Firefox received a real test through Mozilla. After navigating to Overview, a click on Firefox’s displayed banner returned the owner to System and displayed confirmation. The server still reported one test. A separate local Docker rehearsal applied the r7-to-r8 updater with SSH and HTTPS redirected to the disposable instance. The original owner token, browser signing key, settings and invitation survived. HTTPS health returned 204 and the deployed scripts matched the build.
+- On Safari, close old tabs after updating and keep the private tunnel available. Open a new dashboard test from Notification Center with the dashboard locked. Verify sign-in precedes confirmation and no second send appears. With the chat app closed, send an ordinary message to a named group topic from another approved device. Tap the alert and check the topic, highlight and draft. Repeat with the inbox open in the background. Check that temporary muted alerts reveal no destination.
+
 ## Browser delivery diagnostics · r7
 
-The Go tests check per-origin VAPID reuse and renewal, distinct test and ordinary headers, provider rejection, redaction of unknown reasons and classification of transport errors. The dashboard exercise simulates a successful alert, an Apple 403 and a DNS failure. The passkey test performs the signed retry against a private relay. A separate local relay sent a genuine test to Firefox using Mozilla’s delivery service and received browser confirmation. Apple responses were simulated. Test the actual Safari delivery path from the owner’s dashboard before marking it verified.
+The Go tests check per-origin VAPID reuse and renewal, distinct test and ordinary headers, provider rejection, redaction of unknown reasons and classification of transport errors. The dashboard exercise simulates a successful alert, an Apple 403 and a DNS failure. The passkey test performs the signed retry against a private relay. A separate local relay sent a genuine test to Firefox using Mozilla’s delivery service and received browser confirmation. Apple responses were simulated. A separate pilot owner reported seeing the Safari test in macOS Notification Center. That check predates r8 click handling.
 
 ## Notification test after passkey confirmation · r6
 

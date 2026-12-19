@@ -61,6 +61,12 @@ function browserNotifications(compact=false){
   if(compact)return div('box pad alertBar',div('stack',div('line',bold(alertsTitle),label),small(subtitle)),details)
   const card=box(heading(alertsTitle,label))
   card.id='webAlerts'
+  if(testOpened&&owner()){
+    const receipt=hint(t('You opened the test notification on this device.','Du hast die Testmitteilung auf diesem Gerät geöffnet.'))
+    receipt.id='testOpened'
+    receipt.setAttribute('role','status')
+    card.append(receipt)
+  }
   if(p.control==='repair')card.append(warning(alertKeyHelp))
   else if(p.control==='local')card.append(para(t('Use an HTTPS address for people joining from other devices. This local trial keeps notifications in the open tab.',
     'Für andere Geräte brauchst du eine HTTPS-Adresse. Im lokalen Test gibt es Hinweise nur im offenen Tab.')))
@@ -91,7 +97,9 @@ function browserNotifications(compact=false){
         [t('Tests accepted / sent','Tests angenommen / gesendet'),stats.testAccepted+' / '+stats.tests]])))
   }
   card.append(el('details','',el('summary','',t('Not seeing an alert?','Keine Mitteilung?')),
-    stack(para(t('On iPhone, use Safari → Share → Add to Home Screen, then open Sprigs from its icon. Use iOS 16.4 or later. On Android, install the app from your browser menu.',
+    stack(para(t('On Mac, open System Settings → Notifications. Choose the dashboard website and enable banners or alerts and sound. Check Focus if alerts only appear in Notification Center.',
+      'Auf dem Mac unter Systemeinstellungen → Mitteilungen die Website der Verwaltung auswählen. Banner oder Hinweise und Ton aktivieren. Wenn nur die Mitteilungszentrale etwas zeigt, prüfe Fokus.')),
+    para(t('On iPhone, use Safari → Share → Add to Home Screen, then open Sprigs from its icon. Use iOS 16.4 or later. On Android, install the app from your browser menu.',
       'Auf dem iPhone ab iOS 16.4 in Safari „Teilen“ → „Zum Home-Bildschirm“ wählen. Öffne Sprigs über das Symbol. Auf Android über das Browsermenü installieren.')),
     para(t('Allow notifications in browser and phone settings. Check Focus or Do Not Disturb, battery restrictions and muted chats. A fully quit browser may stop receiving alerts.',
       'Erlaube Mitteilungen im Browser und auf dem Gerät. Prüfe Fokus, Energiesparmodus und stumme Chats. Nach vollständigem Beenden kann der Empfang aussetzen.')),
@@ -131,8 +139,25 @@ function configureWebAlerts(editing){
 
 // Only the status survives a dashboard redraw. The subscription belongs to
 // one attempt and never becomes a member registration.
-let alertAttempt
+let alertAttempt,testOpened=false,pendingTestClick=false
+// A click never supplies credentials, extends a session or discards edits.
+navigator.serviceWorker?.addEventListener('message',e=>{
+  if(e.data?.type!=='open-test-alert'||e.source?.scriptURL!==new URL('./admin-push-worker.js',location.href).href)return
+  e.ports[0]?.postMessage('received')
+  if(token&&Date.now()-lastActive>=idleMs)lock()
+  pendingTestClick=true
+  showTestClick()
+})
+function showTestClick(){
+  if(!pendingTestClick||!snapshot||gate.hidden===false||dirty||dialog.open)return
+  pendingTestClick=false
+  if(!owner())return
+  testOpened=true
+  go('service')
+  $('testOpened')?.scrollIntoView({block:'center'})
+}
 function clearAlertTest(){
+  testOpened=pendingTestClick=false
   alertAttempt?.controller?.abort()
   alertAttempt=null
 }
@@ -171,6 +196,8 @@ async function testWorker(registration,signal){
 async function testBrowser(){
   if(alertAttempt?.controller||!owner())return
   const controller=new AbortController(),signal=controller.signal
+  testOpened=false
+  $('testOpened')?.remove()
   const attempt=alertAttempt={controller}
   const key=snapshot.alertKey,revision=snapshot.push.revision
   const update=message=>{
@@ -246,7 +273,8 @@ async function testBrowser(){
     clearTimeout(timer)
     controller.abort()
     await subscription?.unsubscribe().catch(()=>{})
-    await registration?.unregister().catch(()=>{})
+    // Leave the worker installed for a later click in Notification Center.
+    // The test subscription itself has already been withdrawn.
     if(alertAttempt===attempt){
       attempt.controller=null
       if($('sendBrowserTest'))$('sendBrowserTest').disabled=false
