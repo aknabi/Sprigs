@@ -295,3 +295,11 @@ dialog .sectionHead{margin-bottom:18px}
 #modalBody .check:has(#verified){padding:0}
 .codeResult{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .codeResult .matchResult{flex:1 1 11rem}
+.alertBar{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+.alertBar .stack{gap:4px}
+.alertBar .line{flex-wrap:wrap}
+#webAlerts{scroll-margin:80px}
+#webAlerts .sectionHead{flex-wrap:wrap;gap:10px}
+.alertCounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:12px}
+.alertCounts>div{display:grid;align-content:start;gap:4px;border-left:2px solid var(--rust);padding-left:12px}
+.alertCounts strong{font-size:23px;font-variant-numeric:tabular-nums}

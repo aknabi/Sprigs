@@ -650,6 +650,18 @@ async function exportProfile(){
   }catch{sheet(label,el('p',t('Finish sending and disconnect phone links before exporting.','Beende das Senden und trenne Telefonverknüpfungen vor dem Export.')))}
 }
 // Display only the relay's own report. Never follow a peer URL or send it a handle.
+function installHelp(){
+  const help=el('details','','installHelp')
+  help.append(el('summary',t('Use on your Home Screen','Zum Home-Bildschirm hinzufügen')),
+    el('p',t('Install before joining if you can. A Home Screen app may start with a separate inbox. Keep your original browser data and chats.',
+      'Installiere möglichst vor der Anmeldung. Die App kann einen eigenen Posteingang haben. Behalte deine bisherigen Browserdaten und Chats.')),
+    el('p',t('iPhone or iPad · In Safari, tap Share → Add to Home Screen. Choose Open as Web App if offered. Open the new icon. Notifications require iOS or iPadOS 16.4 or later.',
+      'iPhone oder iPad · In Safari auf Teilen → Zum Home-Bildschirm tippen. Falls angeboten, als Web-App öffnen. Starte über das neue Symbol. Hinweise ab iOS oder iPadOS 16.4.')),
+    el('p',t('Android · Open the browser menu, choose Install app or Add to Home screen, then open the new icon.',
+      'Android · Im Browsermenü App installieren oder Zum Startbildschirm hinzufügen wählen und über das Symbol starten.')))
+  return help
+}
+function installed(){return navigator.standalone===true||matchMedia('(display-mode: standalone)').matches}
 function serviceSummary(profile,enable){
   const panel=el('div','','service')
   panel.setAttribute('role','status')
@@ -657,7 +669,7 @@ function serviceSummary(profile,enable){
   panel.append(delivery)
   net.capabilities().then(async data=>{
     const possible=data.push.includes('web')
-    if(enable&&!profile.webPush)enable.hidden=!possible
+    if(enable&&!profile.webPush)enable.hidden=!possible||Notification.permission==='denied'
     const scope={
       off:t('Handle search is off.','Namenssuche ist aus.'),
       stale:t('Handle search is temporarily unavailable.','Namenssuche ist vorübergehend nicht verfügbar.'),
@@ -677,7 +689,8 @@ function serviceSummary(profile,enable){
       t('Private chats require the same relay.','Private Chats brauchen dasselbe Relay.')))
     if(!possible||!webPush.supported()||Notification.permission==='denied'){
       delivery.textContent=!possible?t('Keep this tab open for alerts. This service can’t send them when it’s closed.','Lass den Tab für Hinweise offen. Dieser Dienst kann sie sonst nicht zustellen.'):
-        t('Keep this tab open for alerts in this browser.','Web Push ist in diesem Browser nicht verfügbar.')
+        window.Notification?.permission==='denied'?t('Notifications are blocked. Allow them in your browser or phone settings, then reopen this page.','Mitteilungen sind blockiert. Erlaube sie in den Browser- oder Geräteeinstellungen und öffne die Seite erneut.'):
+        t('Keep this tab open for alerts. On iPhone, open the app from the Home Screen.','Lass den Tab für Hinweise geöffnet. Auf dem iPhone über den Home-Bildschirm öffnen.')
     }else if(!profile?.webPush){
       delivery.textContent=t('Alerts when this tab closes · Off','Web Push verfügbar · aus')
     }else{
@@ -707,24 +720,40 @@ function settings(){
       if(state.webPush)await webPush.disable(state)
     }
     await act(()=>{state.alerts=enabled})
-    if(enabled)notice(t('Keep this tab open. Background alerts depend on your browser.','Tab geöffnet lassen. Hintergrundhinweise hängen vom Browser ab.'))
+    if(enabled)notice(t('Alerts are on for this tab. See Settings for background options.','Hinweise für diesen Tab sind an. Weitere Optionen in den Einstellungen.'))
   }))
   let enable
-  if(state.alerts&&(webPush.supported()||state.webPush)){
+  if(webPush.supported()||state.webPush){
     const label=state.webPush?t('Only alert me with this tab open','Nur bei offenem Tab benachrichtigen'):t('Get alerts with this tab closed','Hinweise bei geschlossenem Tab erlauben')
     enable=el('div','','webOption')
     enable.hidden=!state.webPush
     $('content').append(enable)
-    enable.append(button(label,async()=>{
+    const feedback=el('p')
+    feedback.setAttribute('role','status')
+    const toggle=button(label,async()=>{
+      toggle.disabled=true
       try{
         if(state.webPush)await webPush.disable(state)
-        else await webPush.enable(state)
+        else{
+          await webPush.enable(state)
+          state.alerts=true
+        }
         await save()
         close()
-      }catch{notice(t('Web Push unavailable. Open-tab alerts still work.','Web Push nicht verfügbar. Hinweise im offenen Tab bleiben aktiv.'))}
-    }),el('small',t('Get alerts even with this tab closed. This shares a delivery address for your browser with the service. Your browser may also show a background activity notice.','Für Hinweise bei geschlossenem Tab erhält der Dienst eine Zustelladresse für deinen Browser. Der Browser kann eigene Hinweise anzeigen.')))
+        notice(state.webPush?t('Alerts are on. Reopen this inbox at least weekly.','Hinweise sind an. Öffne diesen Posteingang mindestens wöchentlich.'):
+          t('Alerts now need an open tab.','Für Hinweise ist jetzt ein offener Tab nötig.'))
+      }catch{
+        feedback.textContent=t('Couldn’t change alerts. Check browser permissions and your connection, then try again.','Änderung fehlgeschlagen. Prüfe Berechtigungen und Internetverbindung und versuche es erneut.')
+      }finally{toggle.disabled=false}
+    })
+    enable.append(toggle,el('small',state.webPush?
+      t('Open this inbox at least weekly to keep alerts working. A fully quit browser may stop delivery.','Öffne den Posteingang mindestens wöchentlich. Vollständiges Beenden kann die Zustellung stoppen.'):
+      t('Turns on alerts and badges. This service gets a delivery address for this browser. Your browser may also show a background activity notice.','Aktiviert Hinweise und Zähler. Der Dienst erhält eine Zustelladresse für diesen Browser. Der Browser kann eigene Hinweise anzeigen.')),feedback)
   }
-  address.after(serviceSummary(state,enable))
+  const summary=serviceSummary(state,enable)
+  address.after(summary)
+  if(enable)summary.after(enable)
+  if(!installed())(enable||summary).after(installHelp())
   if(state.foundation)$('content').append(el('p',t('You can’t transfer this profile after setting up an MLS chat. Keep your browser data to retain access.','Nach der MLS-Einrichtung ist der Profilexport deaktiviert.')))
   else $('content').append(button(t('Export browser profile','Browserprofil exportieren'),exportProfile))
   if(navigator.storage?.persist)$('content').append(button(t('Protect against automatic cleanup','Vor automatischem Löschen schützen'),async e=>{
@@ -864,7 +893,7 @@ function waitingForAccess(){
   const id=state.pendingRequest
   $('setup').hidden=true
   $('device').hidden=true
-  $('first').querySelector('.joinHelp')?.remove()
+  $('first').querySelectorAll('.joinHelp').forEach(item=>item.remove())
   $('welcome').textContent=wait
   const heading=el('strong',t('Request ','Anfrage ')+id.slice(0,8).toUpperCase().match(/.{4}/g).join(' '))
   const help=el('p',t('Send your request code to the person who manages this service. Use a private chat you already share with them.',
@@ -924,6 +953,7 @@ async function start(){
     el('p',t('A relay is a service that delivers encrypted messages. Joining lets this device use it. You still choose who can contact you.',
       'Ein Relay stellt verschlüsselte Nachrichten zu. Mit der Freigabe kann dieses Gerät den Dienst nutzen. Du bestimmst weiterhin, wer dich kontaktieren darf.')),serviceSummary())
   $('device').after(more)
+  if(!installed())more.after(installHelp())
   const select=$('method')
   const methods=(service.methods||[]).filter(m=>m!=='trusted')
   if(state)methods.unshift('resume')

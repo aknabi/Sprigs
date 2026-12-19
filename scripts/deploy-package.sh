@@ -38,6 +38,7 @@ with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
     z.write("scripts/relay-backup.py", prefix + "relay-backup.py")
     z.write("docs/Deployment.pdf", prefix + "Start here.pdf")
     z.write("docs/Approval.pdf", prefix + "Approve a device.pdf")
+    z.write("docs/WebPush.pdf", prefix + "Browser notifications.pdf")
     z.write("docs/Administration.pdf", prefix + "iPhone and passkeys.pdf")
     z.writestr(prefix+"docs/ADMINISTRATION.md", Path("docs/ADMINISTRATION.md").read_text().replace("../deploy/DEPLOY.md", "../DEPLOY.md"))
     guide = Path("deploy/DEPLOY.md").read_text().replace("](../", "](")
@@ -45,7 +46,7 @@ with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
     for name in ("relay.tar.gz", "relay.sha256"):
         z.write(dest / name, prefix + name)
     for name in ("NOTICE", "LICENSE", "LICENSING.md", "docs/FOUNDATION.md", "protocol/FOUNDATION.md", "protocol/events.proto", "docs/DEPENDENCIES.md", "docs/RESILIENCE.md",
-                 "docs/PUSH.md", "protocol/FEDERATION.md", "protocol/DIRECTORY.md", "protocol/MANAGED.md",
+                 "docs/PUSH.md", "docs/WEB-PUSH.md", "docs/screens/web-alerts.png", "docs/screens/phone-inbox.png", "protocol/FEDERATION.md", "protocol/DIRECTORY.md", "protocol/MANAGED.md",
                  "relay/OPERATIONS.md", "relay/ui/legal/credits.txt", "docs/screens/deploy-domain.png",
                  "docs/screens/admin-connect.png", "docs/screens/admin-create.png", "docs/screens/admin-team.png",
                  "docs/screens/admin-login.png", "docs/screens/admin-overview.png",

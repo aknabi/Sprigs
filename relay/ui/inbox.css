@@ -144,9 +144,10 @@ time{font-size:12px;color:var(--soft);white-space:nowrap;flex-shrink:0}
 #content p{overflow-wrap:anywhere;white-space:pre-wrap}
 #content select{font-size:1rem}
 
-.joinHelp summary,.waiting summary{color:var(--accent);cursor:pointer;padding:9px 0}
+.installHelp summary,.joinHelp summary,.waiting summary{color:var(--accent);cursor:pointer;padding:9px 0}
 .waiting{margin-top:22px}
 .waiting .primary{margin:4px 0}
 .waiting [role=status]:empty{display:none}
 .waiting code{font-size:15px;word-spacing:5px;padding:12px;background:var(--side);border-radius:11px}
 .waiting button:last-child{width:100%;border:1px solid var(--line)}
+.webOption p:empty{display:none}.installHelp p{font-size:.92rem}.webOption{padding:10px 12px;border-radius:12px;background:var(--side)}

@@ -31,7 +31,10 @@ func (s *spool) describe(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	result := capabilities{Push: s.pushProviders(), Directory: "off", Peers: []string{}, Chat: "same-relay"}
+	s.mu.Lock()
+	providers := s.pushProviders()
+	s.mu.Unlock()
+	result := capabilities{Push: providers, Directory: "off", Peers: []string{}, Chat: "same-relay"}
 	if d := s.names; d != nil {
 		d.mu.Lock()
 		switch {

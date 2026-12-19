@@ -162,7 +162,7 @@ In the profile menu choose **Turn on notifications** and grant permission. In a 
 
 In **Settings** choose **Turn on alerts and badges**. Ordinary unmuted messages count toward the tab title and supported app badges. Mute a topic or pin a chat in its details. Muted topics still show unread counts in the inbox. With desktop notification permission, choose **Temporary alerts** on a muted topic to allow a generic alert while this tab stays open. Use **Settings → End temporary alerts** to stop every timer. Closing or reloading ends them.
 
-With a compatible browser and a configured relay, choose **Enable Web Push** for closed-tab checks. Mobile browsers may require installing the site. To stop it, use **Turn off Web Push**. Some browsers show their own background activity notification. Linked phone topics and connection requests stay out of app notification counts. The browser has no hidden inbox. See the [provider guide](PUSH.md) for limitations.
+For background delivery, use **Settings → Get alerts with this tab closed** and allow notifications. This also turns on alerts and badges. Check Settings again for registration. **Only alert me with this tab open** withdraws the browser subscription. Reopen at least weekly to renew. Some browsers show a general activity notice even without a chat alert. Linked phone topics and connection requests stay out of app notification counts. The browser has no hidden inbox. See the [phone guide](WEB-PUSH.md) and [provider limitations](PUSH.md).
 
 ## Privacy on Android
 
@@ -193,6 +193,8 @@ Avoid opening a website after its domain changes hands. A new operator can chang
 On Android tap your initials and scroll to **Licenses and credits**. In the browser inbox open **Settings** → **Licenses and credits**. The app or your own relay supplies this text.
 
 ## Browser
+
+**Phone setup.** Install before joining when possible. On iPhone or iPad, use Safari → Share → Add to Home Screen and select Open as Web App if offered. Launch from the icon for Web Push on iOS or iPadOS 16.4 and later. On Android use Install app or Add to Home screen in a supported browser. The installed app can have separate storage and require new approval. Keep the original browser data. The web app needs connectivity to load and has no Android app lock, hidden inbox or alternate PINs.
 
 Open the connected browser inbox from the private preview or the relay’s `/ui/` path. Create a test profile and use **Connect**. It has its own encryption keys. Keep a single inbox tab open. Clearing site data or closing a private browsing session can lose that identity and its history.
 

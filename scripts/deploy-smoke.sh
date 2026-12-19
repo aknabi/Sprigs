@@ -108,7 +108,9 @@ function public(){
 }
 public /v3/capabilities -f |grep -q same-relay
 public /ui/ -f -o /dev/null
-for route in /admin /ui/admin.html /ui/admin-setup.js /ui/admin-security.js /v3/console /v3/console/callback /v3/admin;do
+public /ui/manifest.webmanifest -f | grep -q standalone
+for icon in icon-192.png icon-512.png apple-touch-icon.png; do public "/ui/$icon" -f -o /dev/null; done
+for route in /admin /ui/admin.html /ui/admin-setup.js /ui/admin-security.js /ui/admin-alerts.js /ui/admin-push-worker.js /ui/admin.webmanifest /v3/console /v3/console/callback /v3/admin;do
   [[ $(public "$route" -o /dev/null -w '%{http_code}') == 404 ]]
 done
 [[ $(public /ui/ -H 'Host: wrong.example.test' -o /dev/null -w '%{http_code}') == 421 ]]
@@ -120,6 +122,12 @@ echo "PASS cached HTTPS, private management isolation, host binding, restart"
 
 export TEST_RECOVERY="$stage/admin-restore.code"
 bash sprigs token | node "$root/scripts/admin-passkey.cjs" --https
+public /v3/capabilities -f | grep -q '"web"'
+function signing_key_digest(){
+  docker compose -f compose.yaml -f compose.https.yaml cp relay:/data/web-push.pem "$stage/web-push.pem"
+  sha256sum "$stage/web-push.pem" | cut -d' ' -f1
+}
+signingKey=$(signing_key_digest)
 function dashboard(){
   curl --noproxy '*' --max-time 10 --cacert "$stage/cert" -sS \
    --connect-to "manage.example.test:443:$SPRIGS_HTTPS_BIND" "https://manage.example.test$1" "${@:2}"
@@ -144,7 +152,9 @@ SPRIGS_RESTORE_CODE_FILE="$TEST_RECOVERY" bash sprigs restore "${protected[0]}"
 bash sprigs start
 dashboard /ui/admin.html -f -o /dev/null
 bash sprigs token | grep -q 'Passkey sign-in is active'
-echo "PASS dedicated phone origin, restart and restore with owner proof"
+public /v3/capabilities -f | grep -q '"web"'
+[[ $(signing_key_digest) == "$signingKey" ]]
+echo "PASS dedicated phone origin, restart, original Web Push key and restore with owner proof"
 if printf 'manage.example.test\nOther\nACCEPT\n' | bash sprigs phone > "$stage/locked" 2>&1;then exit 1;fi
 grep -q 'passkeys already enabled' "$stage/locked"
 bash sprigs stop

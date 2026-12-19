@@ -25,7 +25,7 @@ async function post(route,data={},status=200){
   if(operator)headers.Authorization='Bearer '+token
   const r=await fetch((operator?consoleURL:host)+'/v3/'+route,{method:'POST',headers,body:JSON.stringify(data)})
   assert.equal(r.status,status,route+' returned '+r.status)
-  return r.json()
+  return status===403?null:r.json()
 }
 async function enroll(name,invited=false){
   const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'})
@@ -62,6 +62,104 @@ async function open(width,locale='en-GB'){
   assert.equal(await p.evaluate(()=>localStorage.length+sessionStorage.length),0)
   return p
 }
+async function checkInboxSubscription(guest,key){
+  // The new member has no contacts. Exercise the real relay lease without
+  // sending any message or contacting an external provider.
+  const endpoint='https://web.push.apple.com/'+randomBytes(32).toString('hex')
+  await guest.context().grantPermissions(['notifications'],{origin:host})
+  await guest.evaluate(({endpoint,key})=>{
+    PushManager.prototype.subscribe=async function(opts){
+      const encoded=btoa(String.fromCharCode(...opts.applicationServerKey))
+        .replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
+      if(!opts.userVisibleOnly||encoded!==key)throw Error('wrong public application key')
+      return {endpoint,unsubscribe:async()=>true}
+    }
+  },{endpoint,key})
+  await guest.click('#settings')
+  await click(guest,'Get alerts with this tab closed')
+  await guest.waitForSelector('#sheet',{state:'hidden'})
+  const status=await post('admin',{action:'status'})
+  assert.equal(status.push.webRegistrations,1)
+  assert.ok(!JSON.stringify(status).includes(endpoint))
+  await guest.click('#settings')
+  await guest.getByText('Alerts work with this tab closed',{exact:false}).waitFor()
+  await click(guest,'Only alert me with this tab open')
+  await guest.waitForSelector('#sheet',{state:'hidden'})
+  assert.equal((await post('admin',{action:'status'})).push.webRegistrations,0)
+  console.log('PASS member opt-in with generated public key, redaction, registration status and opt-out')
+}
+async function checkBrowserAlerts(guest){
+  const p=await open(390)
+  const capabilities=async()=> (await (await fetch(host+'/v3/capabilities')).json()).push
+  const test='Send test notification'
+  const enable='Enable browser notifications'
+  await click(p,'Manage alerts')
+  await click(p,enable)
+  await p.fill('#contactEmail','alerts@example.org')
+  await layout(p,'web-enable-phone')
+  await click(p.locator('dialog'),enable)
+  await p.waitForSelector('dialog',{state:'hidden'})
+  await ready(p)
+  assert.deepEqual(await capabilities(),['web'])
+  const initial=await post('admin',{action:'status'})
+  assert.equal(initial.alertKey.length,87)
+  assert(!initial.registry.webAlerts)
+  await p.locator('#webAlerts').evaluate(el=>el.scrollIntoView({block:'start'}))
+  await layout(p,'web-on-phone')
+  if(process.env.SCREEN_DIR)await p.locator('#webAlerts').screenshot({path:process.env.SCREEN_DIR+'/web-card.png'})
+  await checkInboxSubscription(guest,initial.alertKey)
+  const german=await open(320,'de-DE')
+  await click(german,'Hinweise verwalten')
+  await layout(german,'web-de-phone')
+  await click(german,'Einstellungen ändern')
+  await layout(german,'web-de-edit-phone')
+  await german.close()
+  // Only the vendor subscription and provider response are simulated.
+  // An invalid destination is intentionally unusable by the live gateway.
+  await p.context().grantPermissions(['notifications'],{origin:consoleURL})
+  const cdp=await p.context().newCDPSession(p)
+  let registrationId
+  cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations})=>{
+    for(const entry of registrations)if(entry.scopeURL===consoleURL+'/ui/admin-test/')registrationId=entry.registrationId
+  })
+  await cdp.send('ServiceWorker.enable')
+  await p.evaluate(()=>{
+    PushManager.prototype.subscribe=async function(opts){
+      if(!opts.userVisibleOnly||opts.applicationServerKey.length!==65)throw Error('wrong options')
+      return {endpoint:'https://test.invalid/dashboard',unsubscribe:async()=>{window.unsubscribed=true}}
+    }
+  })
+  let attempted=0
+  await p.route('**/v3/admin',async route=>{
+    const cmd=route.request().postDataJSON()
+    if(cmd.action!=='testWebPush')return route.continue()
+    assert.equal(cmd.endpoint,'https://test.invalid/dashboard')
+    assert.equal(cmd.webRevision,initial.push.revision)
+    assert.ok(registrationId)
+    attempted++
+    await route.fulfill({json:{accepted:true}})
+    await cdp.send('ServiceWorker.deliverPushMessage',{origin:consoleURL,registrationId,data:''})
+  })
+  await click(p,test)
+  await click(p,'Test this browser')
+  await p.getByText('This browser received the test',{exact:false}).waitFor()
+  await p.waitForFunction(()=>window.unsubscribed)
+  await layout(p,'web-test-phone')
+  assert.equal(attempted,1)
+  await p.waitForFunction(async()=>!(await navigator.serviceWorker.getRegistration('./admin-test/')))
+  await p.click('#close')
+  await ready(p)
+  await click(p,'Change settings')
+  assert.equal(await p.inputValue('#contactEmail'),'alerts@example.org')
+  await click(p,'Turn off for everyone')
+  await click(p.locator('dialog'),'Turn off for everyone')
+  await p.waitForSelector('dialog',{state:'hidden'})
+  await ready(p)
+  assert.deepEqual(await capabilities(),[])
+  await click(p,'Lock')
+  await p.close()
+  console.log('PASS owner enables live Web Push, isolated test worker, notification confirmation, cleanup and pause')
+}
 async function main(){
   for(let i=0;i<80;i++){
     if(relay.exitCode!==null)throw Error('Relay exited')
@@ -91,6 +189,8 @@ async function main(){
     await restricted.click('#close')
     await click(restricted,'System')
     assert.equal(await button(restricted,'Clean up now').count(),0)
+    assert.equal(await button(restricted,'Enable browser notifications').count(),0)
+    for(const action of ['enableWebPush','disableWebPush','testWebPush'])await post('admin',{action},403)
     await click(restricted,'Lock')
     await restricted.close()
   }
@@ -289,6 +389,7 @@ async function main(){
   await guest.fill('#ticket',admission)
   await guest.click('#create')
   await guest.waitForSelector('#app')
+  await checkBrowserAlerts(guest)
   await guest.close()
   await click(p,'Refresh')
   await ready(p)

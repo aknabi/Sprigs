@@ -1,5 +1,16 @@
 # Sprigs ausprobieren
 
+## Sprigs als Web-App
+
+Öffne die sichere Chat-Adresse mit der Endung **/ui/**. Installiere die App möglichst vor der Anmeldung. Die App kann eigene Schlüssel und einen eigenen Posteingang haben. Lösche keine vorhandenen Websitedaten.
+
+- **iPhone oder iPad ab 16.4** · In Safari auf **Teilen → Zum Home-Bildschirm** tippen und gegebenenfalls **Als Web-App öffnen** wählen. Über das neue Symbol starten.
+- **Android** · Im Browsermenü **App installieren** oder **Zum Startbildschirm hinzufügen** wählen und die App öffnen.
+
+In den Einstellungen **Hinweise bei geschlossenem Tab erlauben** wählen und Mitteilungen zulassen. Den Posteingang mindestens einmal pro Woche öffnen. Prüfe bei Problemen die Berechtigungen und den Fokusmodus. Die verborgene Ansicht mit separaten PINs gibt es nur in der Android-App.
+
+Als Inhaber des Dienstes unter **Hinweise verwalten → Browser-Mitteilungen aktivieren** eine Kontaktadresse eintragen. Mit **Testmitteilung senden → Diesen Browser testen** prüfst du nur den Verwaltungsbrowser. Jede Person aktiviert Hinweise separat.
+
 ## Eine Anfrage freigeben
 
 **Du möchtest beitreten?** Tippe auf **Anfragecode kopieren**. Sende den Code über einen vertrauten privaten Chat an die Person, die den Dienst verwaltet. Tippe nach der Bestätigung auf **Freigabe prüfen**. Teile niemals deine PIN oder einen Anmeldecode.

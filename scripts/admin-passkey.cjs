@@ -14,7 +14,7 @@ const site=remote?'https://'+domain:'http://localhost:'+port
 const errors=[]
 let browser,relay,secret
 async function start(){
- relay=spawn(process.env.TEST_RELAY||'build/test-relay',['-managed','-registration','invite','-listen','127.0.0.1:19482','-admin-listen','127.0.0.1:'+port,'-data',dir,'-operator-file',dir+'/operator'],{env:{...process.env,RELAY_ADMIN:''},stdio:['ignore','ignore','inherit']})
+ relay=spawn(process.env.TEST_RELAY||'build/test-relay',['-managed','-registration','invite','-public-url','https://chat.example.test','-listen','127.0.0.1:19482','-admin-listen','127.0.0.1:'+port,'-data',dir,'-operator-file',dir+'/operator'],{env:{...process.env,RELAY_ADMIN:''},stdio:['ignore','ignore','inherit']})
  for(let i=0;i<100;i++){
   if(relay.exitCode!==null)throw Error('Relay stopped')
   if(await fetch(admin+'/admin').then(r=>r.ok).catch(()=>false))return
@@ -131,7 +131,20 @@ async function run(){
  const original=await join(owner,link,'My iPhone')
  assert.equal((await privateStatus()).status,403)
  assert.equal(await signedRequest(owner,{action:'cleanup'}),428)
+ for(const action of ['enableWebPush','disableWebPush','testWebPush']){
+  assert.equal(await signedRequest(owner,{action,webRevision:0}),428)
+ }
  assert.equal(await owner.evaluate(()=>!!snapshot.registry.console),false)
+ await click(owner,'Manage alerts')
+ await click(owner,'Enable browser notifications')
+ await owner.fill('#contactEmail','alerts@example.org')
+ await click(owner.locator('dialog'),'Enable browser notifications')
+ await owner.waitForSelector('dialog',{state:'hidden'})
+ await dashboard(owner)
+ await button(owner,'Send test notification').waitFor()
+ const publicKey=await owner.evaluate(()=>snapshot.alertKey)
+ assert.equal(publicKey.length,87)
+ console.log('PASS owner passkey confirmation enables browser notifications')
  const reuse=await page()
  await reuse.goto(link)
  await click(reuse,'Create passkey')
@@ -148,6 +161,7 @@ async function run(){
  await button(owner,'Sign in with a passkey').waitFor()
  await screen(owner,'passkey-login')
  await click(owner,'Sign in with a passkey');await dashboard(owner)
+ assert.equal(await owner.evaluate(()=>snapshot.alertKey),publicKey)
  await security(owner)
  await click(owner,'Invite administrator')
  await owner.fill('#newName','Hans')

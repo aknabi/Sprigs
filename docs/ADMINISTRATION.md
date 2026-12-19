@@ -1,6 +1,6 @@
 # Sprigs · Administer from your iPhone
 
-**Dashboard guide · 0.4.0-alpha.1 · r3**
+**Dashboard guide · 0.4.0-alpha.1 · r4**
 
 An owner can approve devices, review usage, pause a peer and manage other administrators in Safari. You need a personal passkey for sensitive changes. Sprigs receives a signature. Face ID, Touch ID and device unlock details stay with your authenticator.
 
@@ -79,3 +79,17 @@ On the HTTPS dashboard, a server administrator can configure a dedicated OpenID 
 Removing someone at the company provider alone leaves passkey access intact. Remove them in Sprigs too. Work account linking, changing roles, managing keys or sessions, changing policy, suspending, restoring or revoking a device, cleanup and peer controls require a fresh passkey check.
 
 **Pilot scope.** Phone layouts and virtual passkeys were tested in Chromium. Real iPhone Safari, iCloud Keychain, individual security keys, public certificate issuance and a live company identity provider still need validation. Use sample data during the pilot.
+
+## Browser notifications
+
+The chat app can receive alerts with the inbox closed. The relay owner makes this option available. Each person chooses whether to use it. See the [phone setup guide](WEB-PUSH.md) for both steps.
+
+1. Reload the r4 dashboard and choose **Overview → Manage alerts**. On a relay with a secure public address, select **Enable browser notifications**. Use a service email that browser providers can contact. Confirm with your passkey if prompted.
+2. Select **Send test notification → Test this browser**, allow notifications and wait for confirmation. On iPhone, launch the dashboard as a Home Screen app. This test uses a temporary address for your dashboard only. Wait 30 seconds between attempts.
+3. In the **chat app**, choose **Settings → Get alerts with this tab closed**. To verify actual delivery, close the inbox and ask an approved contact to send a message in an unmuted topic.
+
+![Browser delivery counts and test controls](screens/web-alerts.png)
+
+**Browsers signed up** counts active registrations. **Accepted** means a delivery provider took the request. The phone may still be silent. Expand **Delivery details** to see failures, skipped requests and test results. Delivery counters restart with the server.
+
+**Change settings** updates the contact address or turns off new requests for everyone. Requests already sent can still arrive. The same key and unexpired registrations work again when you resume. Back up the private volume after enabling alerts. A missing key requires the original backup. A manually configured provider stays under server control.

@@ -48,6 +48,7 @@ type policy struct {
 	Hours         int      `json:"hours"`
 }
 type registry struct {
+	WebAlerts    webAlerts             `json:"webAlerts,omitzero"`
 	Console      *adminDirectory       `json:"console,omitempty"`
 	Installation *installation         `json:"installation,omitempty"`
 	Pauses       map[string]string     `json:"peerPauses,omitempty"`

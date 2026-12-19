@@ -123,6 +123,21 @@ async function run(){
       assert.equal(status.queued,1)
     }
   }
+  if(process.argv.includes('--enable-web')){
+   assert.deepEqual(status.push.methods,[])
+   const enable='Enable browser notifications'
+   await button(p,'Manage alerts')
+   await button(p,enable)
+   await p.fill('#contactEmail','alerts@example.org')
+   await button(p.locator('dialog'),enable)
+   await p.waitForSelector('dialog',{state:'hidden'})
+   await p.getByRole('button',{name:'Send test notification'}).waitFor()
+   const [,enabled]=await command('status')
+   assert.deepEqual(enabled.push.methods,['web'])
+   assert.deepEqual(enabled.registry.invitations,status.registry.invitations)
+   assert.deepEqual(enabled.registry.policy,status.registry.policy)
+   console.log('PASS upgraded existing relay with browser notifications off, then enabled and preserved invitations and settings')
+  }
   await button(p,'Lock')
   await p.waitForSelector('#gate:not([hidden])')
   assert.deepEqual(errors,[])

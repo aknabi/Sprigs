@@ -33,6 +33,29 @@ async function localOnly(page){
     return route.abort()
   })
 }
+async function homeScreen(page){
+  const help=page.locator('.installHelp')
+  await help.locator('summary').click()
+  assert.match(await help.innerText(),/Add to Home Screen/)
+  assert.match(await help.innerText(),/Install app/)
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  const assets=await page.evaluate(async()=>{
+    const link=document.querySelector('link[rel=manifest]').href
+    const response=await fetch(link),manifest=await response.json()
+    const files=[document.querySelector('link[rel=apple-touch-icon]').href,
+      ...manifest.icons.filter(i=>i.type==='image/png').map(i=>new URL(i.src,link).href)]
+    const sizes=await Promise.all(files.map(async url=>{
+      const icon=new Image()
+      icon.src=url
+      await icon.decode()
+      return [icon.width,icon.height]
+    }))
+    return [response.headers.get('Content-Type'),manifest.display,new URL(manifest.start_url,link).href,sizes]
+  })
+  assert.deepEqual(assets,['application/manifest+json','standalone',host+'/ui/',[[180,180],[192,192],[512,512]]])
+  await help.locator('summary').click()
+  console.log('PASS mobile install help, launch address, manifest and decoded Home Screen icons')
+}
 async function person(name,width=1130){
   const page=await browser.newPage({locale:'en-GB',viewport:{width,height:820}})
   await localOnly(page)
@@ -40,6 +63,7 @@ async function person(name,width=1130){
   page.on('pageerror',err=>{errors.push(err.message);console.error(err.message)})
   page.on('response',resp=>{if(resp.status()>=400)console.error('relay',resp.status(),new URL(resp.url()).pathname)})
   await page.goto(host+'/ui/')
+  if(width===390)await homeScreen(page)
   await page.fill('#name',name)
   await page.click('#create')
   await page.waitForSelector('#app')
@@ -133,9 +157,17 @@ async function closedBrowser(a,sender){
     PushManager.prototype.subscribe=async()=>({endpoint:'https://test.invalid/'+id,unsubscribe:async()=>true})
   },endpoint)
   await a.click('#settings')
+  await click(a,'Turn off alerts and badges')
+  await a.setViewportSize({width:390,height:844})
+  await a.click('#back')
+  await a.click('#settings')
+  await button(a,'Get alerts with this tab closed').waitFor()
+  assert.ok(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  if(process.env.SCREEN_DIR)await a.screenshot({path:process.env.SCREEN_DIR+'/phone-inbox.png'})
   await click(a,'Get alerts with this tab closed')
   await a.locator('#sheet').waitFor({state:'hidden'})
   assert.ok(registrationId&&session)
+  await a.setViewportSize({width:1130,height:820})
   // Exit the inbox and release the exclusive writer. Keep the CDP target on a static asset.
   await a.goto(host+'/ui/mark.svg')
   const revision=async()=> (await (await fetch(host+'/v3/push',{headers:{'X-Device':session}})).json()).revision

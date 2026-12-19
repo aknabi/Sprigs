@@ -27,3 +27,7 @@ fields=json.loads(manifest.read_text())
 fields['name']=fields['short_name']=name
 manifest.write_text(json.dumps(fields,separators=(',',':'))+'\n')
 (ui/'brand.js').write_text('export const product='+json.dumps(name)+'\n')
+manifest=ui/'admin.webmanifest'
+fields=json.loads(manifest.read_text())
+fields['name']=fields['short_name']=name+' Admin'
+manifest.write_text(json.dumps(fields,separators=(',',':'))+'\n')

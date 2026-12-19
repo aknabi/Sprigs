@@ -8,7 +8,7 @@ Use one process, one private data directory and synthetic users. Internet deploy
 
 For a new installation, use the [illustrated deployment guide](../deploy/DEPLOY.md). In the deployment folder run `bash sprigs start` locally or use `bash droplet IP` from the deployment ZIP for a fresh Ubuntu 24.04 x86-64 server. Unlock the [private console](http://127.0.0.1:8791/admin) with the operator token. The Droplet helper opens an SSH tunnel. Use `bash droplet connect IP` to reconnect later. Check public HTTPS separately before issuing tickets.
 
-The wizard starts with ten devices, one-use invitations, seven days of retention, 512 MiB of file storage and 50 GiB of monthly file downloads. Federation and push start off. Configure optional services before finishing setup. Docker uses a dedicated project and volume. Run `bash sprigs backup` on the host. Secure the resulting archive and key separately off-host. Review the guide before enabling scheduled backups, restoring, upgrading or resizing.
+The wizard starts with ten devices, one-use invitations, seven days of retention, 512 MiB of file storage and 50 GiB of monthly file downloads. Federation and push start off. Configure federation or a custom provider file before finishing setup. Browser notifications can be enabled later. Docker uses a dedicated project and volume. Run `bash sprigs backup` on the host. Secure the resulting archive and key separately off-host. Review the guide before enabling scheduled backups, restoring, upgrading or resizing.
 
 The remaining launcher, flags and manual backup examples describe the standalone service. Do not mix those commands with the wizard’s volume.
 
@@ -37,6 +37,8 @@ As an owner, open **Administrators → Manage** beside an enrolled person. Attac
 For offboarding, remove the administrator in Sprigs too. Provider deactivation alone does not end existing sessions or disable passkeys. There is no automatic employee provisioning or directory synchronization.
 
 ## Optional push notifications
+
+**Existing HTTPS relay.** After installing r4, sign in as owner and choose **Manage alerts → Enable browser notifications**. Give a service contact email and test this browser. No restart or third-party developer account is required. Protect the generated `web-push.pem` with the rest of the private data. Back up after enabling. See [phone setup](../docs/WEB-PUSH.md). An existing provider file remains authoritative.
 
 Start with push disabled. **System → Storage and delivery** shows the gateway, push options and aggregate statistics. Inspect `GET /v3/capabilities` on your public-facing relay address to see what clients can discover before joining. Keep this read-only route accessible through the reverse proxy. It only reports configured features and the other public origins in a current shared directory. You can enable push with either a local or a shared directory. Use the [user guide](../docs/CONNECTED.md#check-a-relay-before-joining) to explain which services your community can contact. Endpoints are private device credentials. Keep the data directory and backups protected. The relay continues to queue mail if a hint fails. There is no public push service in this build.
 

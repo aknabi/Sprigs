@@ -13,6 +13,7 @@ Select a person or group to resume your last draft, jump to the newest unread me
 - [Federation risk assessment and implementation plan](docs/RESILIENCE.md) · [Isolate a relay](relay/OPERATIONS.md#emergency-peer-isolation) · [Illustrated resilience paper](docs/papers/resilience.html) · [Checks and remaining work](docs/TESTING.md#resilience-and-isolation)
 
 - [Check push and contact reach before joining a relay](docs/CONNECTED.md#check-a-relay-before-joining) · [Discovery API](protocol/MANAGED.md#relay-capabilities)
+- [Home Screen setup and browser notifications](docs/WEB-PUSH.md) · [Two-page guide](docs/WebPush.pdf)
 - [Notifications and emergency cancellation](docs/CONNECTED.md#notifications-and-temporary-alerts) · [Provider setup and simulation](docs/PUSH.md) · [Illustrated push paper](docs/papers/push.html)
 
 - [First-user checklist and hardware roadmap](docs/MVP.md) · [Updated user guide](docs/CONNECTED.md) · [Verification](docs/TESTING.md)

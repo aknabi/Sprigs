@@ -37,7 +37,7 @@ func (op operator) authorize(action string) adminPermission {
 		if op.Role == "registrar" || op.Role == "owner" {
 			return adminAllowed
 		}
-	case "policy", "cleanup", "revoke", "suspend", "resume", "pausePeer", "resumePeer":
+	case "enableWebPush", "disableWebPush", "testWebPush", "policy", "cleanup", "revoke", "suspend", "resume", "pausePeer", "resumePeer":
 		if op.Role == "owner" {
 			return adminConfirm
 		}

@@ -58,6 +58,7 @@ type spool struct {
 	mediaSources                             map[string]string
 	federation                               *federation
 	push                                     *notifications
+	externalPush                             bool
 	signals                                  map[string]*wakeSignal
 	operators                                []operator
 	names                                    *nameDirectory
@@ -611,7 +612,10 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		s.externalPush = true
 		s.enablePush(g, context.Background())
+	} else if s.access != nil {
+		s.restoreWebAlerts(context.Background())
 	}
 	if s.names != nil {
 		s.traffic = openTraffic(*dir, s.now)

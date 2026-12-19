@@ -467,7 +467,7 @@ function overview(){
     btn(pages.access,()=>go('access'),'text')))
   const usage=usagePanel()
   if(usage)body.append(usage)
-  body.append(card,div('split',capacity(),box(heading(pages.activity,btn(words.view,()=>go('activity'),'text')), ...eventRows(4))))
+  body.append(browserNotifications(true),card,div('split',capacity(),box(heading(pages.activity,btn(words.view,()=>go('activity'),'text')), ...eventRows(4))))
 }
 function deviceRows(items){
   const columns=div('columns',text(words.device),text(words.enrollment),text(t('Status','Status')))
@@ -812,6 +812,8 @@ function accessPage(){
 }
 
 const eventText={
+  enableWebPush:t('Browser notifications enabled or updated','Browser-Mitteilungen aktiviert oder geändert'),
+  disableWebPush:t('Browser notifications turned off','Browser-Mitteilungen ausgeschaltet'),
   joined:t('Device admitted','Gerät zugelassen'),requested:t('Access requested','Zugang angefragt'),
   approve:t('Device approved','Gerät freigegeben'),deny:t('Request declined','Anfrage abgelehnt'),
   suspend:t('Access suspended','Zugang pausiert'),resume:t('Access restored','Zugang wiederhergestellt'),
@@ -931,6 +933,7 @@ function servicePage(){
   credits.target='_blank'
   credits.rel='noopener noreferrer'
   diagnostics.append(credits)
+  $('body').append(browserNotifications())
   const usage=usagePanel()
   if(usage)$('body').append(usage)
   if(s.peers?.length)$('body').append(federationPanel(s))

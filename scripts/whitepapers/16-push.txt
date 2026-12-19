@@ -7,13 +7,13 @@ A missed wake can delay delivery. The encrypted message stays in the mailbox unt
 
 What crosses the network?
 An operator can run the Go gateway alongside the relay or on a separate private host. It needs a provider endpoint and credentials. It has no mailbox read key. The provider can still observe delivery timing and associate events with an installation.
-Android can use UnifiedPush, an optional Firebase build or periodic checks. Apple uses background pushes. Web Push uses an empty request signed with VAPID. The local simulator exercises dispatch without vendor accounts.
+Owners can enable Web Push from the dashboard with a service email. The relay generates its signing key locally and sends empty, signed requests. Native clients use separate providers. Android also offers periodic checks.
 Local rule|What appears|App badge
 Ordinary message|Generic alert if enabled|Eligible unread count
 Muted topic|Quiet by default|No added count
 Hidden chat|Quiet by default|No added count
 Temporary exception|Generic alert during the window|No added count
-Check each relay before joining. A relay can share contact requests with other services while offering no push. The app shows compatible providers and checks this device’s registration separately. Reopen Sprigs after an outage.
+Members opt in from Settings. On iPhone, launch the Home Screen app on iOS 16.4 or later. A dashboard test checks only the owner’s browser. Provider acceptance cannot confirm display. Reopen the inbox at least weekly.
 
 One hour at the station
 On Android, enable background notifications. Enter the real hidden PIN and open the contact or topic details. A topic exception is the narrower choice. A whole-chat exception includes the other topics in that hidden chat.
@@ -22,6 +22,7 @@ End it quickly|Hold the app icon and choose End temporary alerts. The same actio
 Check the result|Send another sample message. Confirm that there is no alert, badge change or visible draft. Repeat after a reboot, a missed connection and a device transfer. Check notification history and any connected watch.
 A generic alert reveals activity. An operating system or watch can keep a record after cancellation. A silent wake may arrive late or never arrive. Real devices and independent security review remain essential before private use.
 
+docs/WEB-PUSH.md|Home Screen and dashboard setup
 docs/PUSH.md|Gateway, clients and setup instructions
 docs/CONNECTED.md|User guide and emergency cancellation
 docs/TESTING.md|Synthetic delivery and release checks

@@ -1,8 +1,25 @@
-# Sprigs 0.3.8 · Push notifications
+# Sprigs 0.4.0-alpha.1 · r4 · Push notifications
 
-**Operator and developer guide · 15 December 2026**
+**Operator and developer guide · 19 December 2026**
 
-Push is optional. A new relay starts with it off. A relay stores encrypted mail first. A failed provider cannot prevent submission or consume the stored envelope. To try the entire local exercise without an Apple or Google account, start below. To change the behavior on a phone, see the [user instructions](CONNECTED.md#notifications-and-temporary-alerts).
+Push is optional. A new relay starts with it off. A relay stores encrypted mail first. A failed provider cannot prevent submission or consume the stored envelope. For browser delivery, follow the [two-page setup guide](WEB-PUSH.md). To change the behavior on a phone, see the [user instructions](CONNECTED.md#notifications-and-temporary-alerts).
+
+## Enable browser delivery on an existing relay
+
+Use the r4 image and the existing private data volume. A normal upgrade leaves browser notifications off until an owner enables them. No Apple or Firebase developer account, external gateway, rerun of the wizard or new port is needed. Browser vendors still run the delivery services.
+
+1. Back up the existing installation. Upgrade and reload the dashboard. Sign in as owner and choose **Overview → Manage alerts → Enable browser notifications**. You can also find it under **System**. The relay needs HTTPS or a configured public HTTPS origin behind a proxy. A loopback-only trial cannot enable it.
+2. Enter a contact email for delivery issues. Sprigs uses it in the signed request to the browser provider. Confirm the change. The relay creates its own P-256 signing key and immediately advertises `web` in `GET /v3/capabilities`. Preserve the new key in a fresh encrypted backup.
+3. **Send test notification → Test this browser** requests permission for the dashboard origin and creates a separate temporary subscription. Keep the dialog open for up to a minute. A success confirms the browser worker requested a visible alert. Focus and other settings can still silence it. Wait 30 seconds between attempts. The test does not enroll the inbox or contact chat members.
+4. Launch the connected inbox. Choose **Settings → Get alerts with this tab closed** on each supported device. Allow notifications and check Settings again. Close the chat window and have an approved contact send a message on an unmuted topic. Verify a generic alert, then open the inbox to read the message. Use **Only alert me with this tab open** to opt out.
+
+**If delivery stops.** Check **Browsers signed up** for active registrations. Reopen the inbox at least weekly. Check OS permission, Focus, mute and battery controls. On iPhone or iPad use the installed Home Screen web app on 16.4 or newer. The dashboard and chat app use separate permissions. For a provider failure check DNS, server time and outgoing HTTPS. The built-in option accepts only exact endpoints at `fcm.googleapis.com`, `updates.push.services.mozilla.com` and `web.push.apple.com`. Other providers require a reviewed manual configuration. Browser support and endpoint hosts vary.
+
+**Statistics.** Accepted counts requests taken by providers. Failed includes transient errors. Expired addresses are endpoints retired by the provider. Delivery details show timestamps, busy queue drops and separate test counts. Counters start at process launch and cannot establish whether a person saw an alert. The relay sends an empty wake request. The vendor can observe the endpoint, operator address and timing. Generic browser activity notices are possible.
+
+**Pause and restore.** Under **Change settings** update the address or select **Turn off for everyone**. A request already in flight can arrive. Unexpired registrations can resume with the original key. Keep `web-push.pem` (mode 0600) next to `members.json` in the private data directory. A missing or mismatched key leaves the inbox available and shows **Needs attention**. Restore the matching key from backup with the relay stopped and restart. Never post keys or endpoint URLs in support requests.
+
+**Manual configurations.** An existing `-push-config` or Docker provider file selected at setup takes precedence. The dashboard reports its status and leaves the file under operator control. Use the provider instructions below for native apps, custom allowlists or a forwarding gateway.
 
 ## Checking a relay
 
@@ -144,7 +161,7 @@ The client requests alert, sound and badge authorization. It registers the token
 
 ### Web Push and UnifiedPush
 
-Generate an unencrypted PKCS#8 P-256 private key with restricted file permissions. Keep the same key across normal restarts. A rotation may require unsubscribing and enabling Web Push again.
+For a manually configured web gateway only, generate an unencrypted PKCS#8 P-256 private key with restricted file permissions. Keep the same key across normal restarts. A rotation may require unsubscribing and enabling Web Push again.
 
 ```sh
 umask 077

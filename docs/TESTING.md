@@ -1,5 +1,13 @@
 # Verification record
 
+## Browser notifications · r4
+
+- Run `go test -race ./...` and `go vet ./...` from the relay directory. The lifecycle test uses a local replacement for provider transport. It checks signed empty requests, access controls, invalid or stale changes, file-managed configuration, cooldown, failure counts, address retirement, pause, restart and key loss.
+- Point `TEST_RELAY` at a fresh build and run `node scripts/operator.cjs` and `node scripts/admin-passkey.cjs`. An owner enabled Web Push, tested a temporary admin subscription, got worker confirmation and paused delivery. The browser vendor and delivery event are simulated. An invited member used the generated public key to register a simulated endpoint through the real relay API. Status showed one active browser and hid its address. Opting out returned the count to zero. The test checks cleanup, role isolation, passkey confirmation and compact English and German screens.
+- Run `node scripts/connected.cjs` using the same build. A 390-pixel viewport verified the manifest, launch URL, decoded icons and opt-in from alerts off. After leaving the inbox, a real service worker received a synthetic push, opened local encrypted storage and produced one generic notification. Reopening showed the group message. The test keeps Chromium running. The MLS suite separately checked group conversations and attachments.
+- `bash scripts/deploy-smoke.sh --package` covered private setup, TLS, updates, encrypted backup, restore and reuse of the Web Push key. In a separate rehearsal, an isolated Docker project ran the r3 ZIP, updated to r4 and ran `scripts/deploy-ui.cjs --https --restored --enable-web` with its test operator token on stdin. The original owner, policy and invitation survived. Web Push was off before explicit activation.
+- **Field check outstanding.** Use the [phone walkthrough](WEB-PUSH.md) on iPhone and Android with real providers. Test the dashboard separately from the chat inbox. Check permission denial, muted topics, Focus, registration renewal, browser restart and notification taps. The local tests did not send commercial push requests or modify a public relay.
+
 ## Guided approval · 19 December 2026
 
 Run `scripts/operator.cjs` and `scripts/admin-passkey.cjs` against a newly built local relay with `TEST_RELAY` set. Set `SCREEN_DIR` to capture the test screens. The applicant and dashboard use different browser contexts and different ports.

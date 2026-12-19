@@ -57,6 +57,8 @@ func (p policy) fingerprint() string {
 }
 
 type adminCommand struct {
+	WebRevision                       *uint64
+	Endpoint                          string
 	PreviousLabel                     *string
 	PeerRevision                      string
 	Action, ID, Email, Label, Version string
@@ -95,11 +97,23 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 		securityError(w, 428, "verify")
 		return
 	}
+	if cmd.Action == "testWebPush" {
+		s.testWebAlert(w, r, cmd, now)
+		return
+	}
 	a.cleanup(now)
 	d := a.copy()
 	if cmd.Action == "status" {
 		status := s.operatorStatus(d, now, r.TLS != nil)
 		status["operator"] = op
+		if op.Role == "owner" {
+			if !s.externalPush {
+				status["alertEmail"] = a.WebAlerts.Contact
+			}
+			if s.push != nil {
+				status["alertKey"] = s.push.service.PublicKey()
+			}
+		}
 		if s.console != nil {
 			status["security"] = s.securityStatus(session)
 		}
@@ -118,6 +132,9 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch cmd.Action {
+	case "enableWebPush", "disableWebPush":
+		s.changeWebAlerts(w, cmd, d, op.Name, now)
+		return
 	case "pausePeer", "resumePeer":
 		switch s.changePeer(cmd, d, op.Name, now) {
 		case 200:
@@ -281,13 +298,9 @@ type providerInfo struct {
 }
 
 func (s *spool) operatorStatus(d registry, now int64, tls bool) map[string]any {
-	stats := map[string]any{"enabled": s.push != nil, "methods": s.pushProviders(), "registrations": len(d.Push)}
-	d.Push = nil // never expose registration secrets to the console
-	if n := s.push; n != nil {
-		stats["sent"] = n.sent
-		stats["failed"] = n.failed
-		stats["dropped"] = n.dropped
-	}
+	stats := s.pushStats(d, now)
+	d.Push = nil
+	d.WebAlerts = webAlerts{}
 	a := s.access
 	options := []string{"invite", "trusted", "manual", "open"}
 	if a.mailer != nil {
