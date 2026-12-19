@@ -1,6 +1,8 @@
 FROM scratch
-COPY --chmod=0444 credits.txt /usr/share/licenses/sprigs/credits.txt
-COPY --chmod=0444 ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+# BuildKit also applies COPY --chmod to newly created parent directories.
+# Preserve directory traversal for the relay user, including /etc/resolv.conf.
+COPY credits.txt /usr/share/licenses/sprigs/credits.txt
+COPY ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --chown=65532:65532 data /data
 COPY --chmod=0555 relay /relay
 USER 65532:65532

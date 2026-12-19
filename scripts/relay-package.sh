@@ -12,6 +12,8 @@ cp relay/Dockerfile.binary "$dest/Dockerfile"
 # The scratch image needs public trust anchors for outbound SMTP and OIDC.
 export LC_ALL=C
 cat /usr/share/ca-certificates/mozilla/*.crt > "$dest/ca-certificates.crt"
+# Keep these public files readable even when the packaging host uses umask 077.
+chmod 0644 "$dest/ca-certificates.crt" "$dest/credits.txt"
 # Keep the release image consistent with the MPL source offer in its credits.
 # Recheck attribution on trust-store changes. Never roll back trusted roots.
 if ! (cd "$dest" && sha256sum -c ../../LICENSES/container-ca.sha256); then

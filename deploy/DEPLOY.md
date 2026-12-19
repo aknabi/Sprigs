@@ -2,7 +2,7 @@
 
 **Fresh installation for 0.4.** Use a new local data directory or Docker volume. The relay refuses a previous `spool.json`. Keep that directory intact for its original binary. There is no in-place conversion. One writer owns `mail.sqlite`. Stop it before copying the entire private directory, including WAL and SHM files when present, registry, secrets, ledgers and media. Never copy a running database by itself. Restore into an empty isolated directory with matching keys. The [MLS test guide](../docs/FOUNDATION.md) explains the optional module, enrollment and recovery limits. Budget up to sixteen stored objects per 8 MiB MLS file.
 
-**Private pilot · 0.4.0-alpha.1**
+**Private pilot · 0.4.0-alpha.1 · Docker packaging revision r1**
 
 One container runs the relay, web client and private setup wizard. The server stores its own identity in a persistent Docker volume. You can use a domain you control without any Sprigs account or registry. Use invented names, messages and attachments during this pilot.
 
@@ -142,6 +142,10 @@ If passkeys were active, restore also prompts for an owner recovery code valid w
 Restore requires an unused Docker project. It checks the archive and operator identity and leaves the container stopped until the last command. Reconnect privately. Reconcile revocations, outstanding tickets and [peer isolation](../docs/RESILIENCE.md) before redirecting DNS or admitting traffic. A backup can revive an old ticket. Keep the old writer offline.
 
 ## Updates and troubleshooting
+
+**HTTPS repair for the original 0.4.0-alpha.1 ZIP.** The original image prevented the relay user from reading Docker DNS settings and the public CA bundle. A local probe could still show healthy. If logs show a Let's Encrypt lookup on `[::1]:53` followed by `missing certificate`, use the corrected `0.4.0-alpha.1-r1` deployment ZIP. Close the old tunnel with Ctrl+C and run `bash droplet IP` from the newly extracted folder. The container restarts with the existing volume, identity and settings. The relay binary and data format are unchanged. Keep the new ZIP for subsequent deployments. An update from the old ZIP would reintroduce the bug.
+
+Open the public `/ui/` address to trigger issuance. Allow time for certificate validation. Expect HTTP 204 at `/healthz`, 200 at `/v3/capabilities` and `/ui/`, and 404 at `/admin`. If issuance still fails, inspect `bash sprigs logs` for the first error before `missing certificate`.
 
 **Updates are deliberate.** Host security updates and Sprigs releases are independent. Check the provider’s patch settings and schedule reboots. Keep the previous ZIP and a verified backup. Review migration notes. To upgrade a Droplet, run `bash droplet IP` from the new trusted ZIP. It reuses the same project and volume. Reconnecting with `bash droplet connect IP` performs no installation.
 

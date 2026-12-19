@@ -36,6 +36,11 @@ function cleanup(){
 trap cleanup EXIT
 export COMPOSE_PROJECT_NAME="${base}basic"
 bash sprigs start
+# Exercise the deployed filesystem permissions without contacting a public CA.
+CGO_ENABLED=0 GOOS=linux go build -o "$stage/check-image" "$root/scripts/check-relay-image.go"
+chmod 0555 "$stage/check-image"
+docker compose -f compose.yaml run --rm --no-deps -T \
+  -v "$stage/check-image:/check-image:ro" --entrypoint /check-image relay
 # No public data before setup. A guess cannot claim the installation.
 [[ $(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$SPRIGS_ADMIN_PORT/v3/admin") == 403 ]]
 if curl --noproxy '*' --max-time 2 -sf "http://127.0.0.1:$SPRIGS_CLIENT_PORT/v3/capabilities"; then exit 1;fi
