@@ -11,6 +11,10 @@ jobs:
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # Keep the APK and the relay lab on the same compatibility build.
+    # foundation.yml builds and tests the native MLS libraries separately.
+    env:
+      ORG_GRADLE_PROJECT_sprigsFoundation: 'false'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -37,7 +41,7 @@ jobs:
           export SPRIGS_LINK_TEST="$PWD/scripts/linked.cjs"
           export SPRIGS_HANDLE_BROWSER="$PWD/scripts/native-handles.cjs"
           export CHROMIUM="$(node -p "require('playwright').chromium.executablePath()")"
-          ./gradlew -Pandroid -PsprigsFoundation=false :androidApp:verifyRuntimeLicenses :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
+          ./gradlew -Pandroid :androidApp:verifyRuntimeLicenses :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
       - run: bash scripts/relay-lab.sh ui
   apple:
     runs-on: macos-15

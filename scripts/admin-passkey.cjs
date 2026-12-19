@@ -33,7 +33,7 @@ async function screen(p,label){
  if(process.env.SCREEN_DIR)await p.screenshot({path:process.env.SCREEN_DIR+'/'+label+'.png',fullPage:true})
 }
 async function page(width=390,locale='en-GB'){
- const p=await browser.newPage({locale,viewport:{width,height:844},ignoreHTTPSErrors:remote,isMobile:width<600,hasTouch:width<600})
+ const p=await browser.newPage({locale,viewport:{width,height:844},isMobile:width<600,hasTouch:width<600})
  p.setDefaultTimeout(5500)
  p.on('pageerror',err=>errors.push(err.message))
  p.on('response',async r=>{
@@ -166,7 +166,14 @@ async function testNotificationWithPasskey(p){
 async function run(){
  if(remote)secret=fs.readFileSync(0,'utf8').trim()
  else {await start();secret=fs.readFileSync(dir+'/operator','utf8').trim()}
- browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox','--no-proxy-server',...(remote?['--host-resolver-rules=MAP '+domain+' '+process.env.SPRIGS_HTTPS_BIND]:[])]})
+ const args=['--no-sandbox','--no-proxy-server']
+ if(remote){
+  const pin=process.env.TEST_ADMIN_SPKI
+  assert.match(pin,/^[A-Za-z0-9+/]{43}=$/,'Expected the ephemeral dashboard certificate pin')
+  args.push('--host-resolver-rules=MAP '+domain+' '+process.env.SPRIGS_HTTPS_BIND,
+    '--ignore-certificate-errors-spki-list='+pin)
+ }
+ browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args})
  const link=await bootstrap()
  const owner=await page()
  const original=await join(owner,link,'My iPhone')
