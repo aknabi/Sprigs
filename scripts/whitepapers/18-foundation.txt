@@ -1,7 +1,7 @@
 When the owner goes offline
 Messaging Layer Security · 0.4 test build
 Mina creates a group for the weekend, invites two friends and switches off her phone. Can Alex and Hans still make plans?
-Alex suggests a time. Hans replies and attaches a map. Mina sees both messages when she returns. The new Sprigs experiment separates two jobs that previously depended on Mina’s phone. Mina decides who can join. Each enrolled member can send a message directly through the relay.
+Alex suggests a time. Hans replies and attaches a map. Mina sees both messages when she returns. New groups on one relay use Messaging Layer Security (MLS) by default. Mina decides who can join. Each enrolled member can send a message directly through the relay.
 A single encrypted message reaches two independent mailboxes. Mina’s mailbox waits while Hans reads and replies.
 This works after enrollment on one managed relay. A reachable relay and the current group keys are still necessary.
 
@@ -16,11 +16,11 @@ Remove|New secrets for remaining members|A membership change
 Suppose Alex writes while offline and returns after the membership has changed. Sprigs flags uncertain delivery. Alex can inspect the new membership before choosing to send again. Automatically repeating that message might share a private plan with a new arrival.
 
 What the tests establish
-Three clients exercised the same Rust engine through Kotlin, Swift and browser WebAssembly. The Kotlin client exchanged a file both ways with the Swift inbox model and again with a Chromium inbox. These tests use disposable profiles and an isolated Go service.
+Android’s Kotlin model, the iOS Swift model on Linux and Chromium shared a group. Each of four messages reached both other members through the live service. Enrollment controls ran locally. Separate local tests covered file transfers.
 Disconnect the owner|After both guests join, switch off the owner. Exchange messages, reload and reply. Bring the owner back and check the queued conversation.
 Interrupt a file|The sender saves a receipt for each encrypted piece. Select the same file within fifteen minutes to finish the upload. The recipient checks every piece before opening it.
 Remove a member|Rotate the keys and exchange another message. The removed device should be unable to open the new message. A message delayed across the change must never reach an expanded group automatically.
-The experiment is optional in Android, Apple and browser builds. Xcode validation, cross-relay MLS, owner recovery, device enrollment screens and independent security review remain open. Ordinary federated groups still rely on owner forwarding. Use invented content.
+Creating or joining an MLS chat disables profile transfer. Xcode validation, cross-relay MLS, owner recovery, device enrollment screens and independent security review remain open. Ordinary federated groups still rely on owner forwarding. Use invented content.
 
 docs/FOUNDATION.md|Setup and limits of the test build
 protocol/FOUNDATION.md|Identity, events and storage

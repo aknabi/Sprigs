@@ -232,6 +232,7 @@ class Messenger(
                     // Detach UI state from the writer even when a background poll arrives.
                     json.fromJson(json.toJson(result), Chat::class.java).also {
                         it.isMls = c.mls != null
+                        it.mlsDirect = c.mls?.direct == true
                         it.awaitingWelcome = !c.joined && c.mls?.checkpoint != null
                         if (c.hidden) it.alertUntil = alerts.until(c.id, null)
                         it.topics.forEach { topic ->
@@ -243,6 +244,7 @@ class Messenger(
                         it.deliveryOffline = c.origin in unavailable
                         if (!c.group) {
                             val peer = contact(c.id)
+                            it.federated = peer.setup.startsWith("sprf.")
                             it.safety = peer.state?.fingerprint.orEmpty()
                             it.replacing = replacement(c.id) != null
                             it.renewalDue = (peer.state?.accepted?.size ?: 0) >= 15000
@@ -743,7 +745,7 @@ class Messenger(
     fun createGroup(
         name: String,
         recipients: Set<String>,
-        mls: Boolean = false,
+        mls: Boolean = messaging.foundation.Engine.available,
         direct: Boolean = false,
     ): String {
         requireNormal()
@@ -757,8 +759,8 @@ class Messenger(
                 it.phase == Phase.CONNECTED && !chat(it.id).hidden && replacement(it.id) == null
             }
         )
+        require(!direct || (mls && people.size == 1))
         if (mls) {
-            require(!direct || people.size == 1)
             require(people.none { it.setup.startsWith("sprf.") })
             secure.create(g, direct)
             people.forEach { secure.invite(g, it) }

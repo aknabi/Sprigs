@@ -29,7 +29,7 @@ Tap an unfinished conversation to continue typing. A person's name opens your mo
 ### Manage conversations
 
 - Tap a message to reply or delete it on this device. You can move your own messages between visible topics or request recall on other devices. Recall cannot undo reading, screenshots or saved copies. Replies show an excerpt only while the original is available in that topic.
-- Use **+ → New group** and select existing contacts. The owner invites people. Each invitee chooses whether to join. Existing members do not vote. Sharing a group grants no private messaging access. The owner's app must sync to pass messages between members. Open the group header to add or remove a member, leave or close a group.
+- Use **+ → New group** and select existing contacts. The owner invites people. Each invitee chooses whether to join. Existing members do not vote. Sharing a group grants no private messaging access. Leave **Use MLS** checked for people using updated apps on your relay. Once everyone joins, members can chat while the owner is offline. Creating or joining an MLS chat disables profile transfer, even after leaving. For older apps or other relays, turn off MLS before inviting anyone. The owner then needs to sync to forward messages. Existing chats keep their original settings. Open the group header to add or remove a member, leave or close a group.
 - Tap a direct chat header for **Remove contact** or **Block contact**. Both end that connection and remove your local history, including its topics. Blocking also rejects the same profile when it tries to reconnect. The other person can keep their copy. Review blocked people under your avatar. Unblocking allows a fresh invitation. A new installation has its own identity.
 - Tap your initials to edit your name or turn on **Lock when I leave**. Set up secure screen unlock in Android first. Depending on Android and the device, use biometrics or the device credential.
 
@@ -43,7 +43,7 @@ Hidden items produce no visible preview, search hit, draft hint, unread count or
 
 ### If delivery pauses
 
-Keep both apps open. A pending message is saved locally and retries when the relay is reachable. A sent message has reached the relay. There is no read receipt. If a link is intercepted or has expired, cancel and create a fresh invitation. On a development device, check the port forwarding in the [engineering guide](ENGINEERING.md#android). Use the **+** beside the message field for media, files or voice messages. Choose **Transfer device** under your initials to move a profile.
+Keep both apps open. A pending message is saved locally and retries when the relay is reachable. A sent message has reached the relay. There is no read receipt. If a link is intercepted or has expired, cancel and create a fresh invitation. On a development device, check the port forwarding in the [engineering guide](ENGINEERING.md#android). Use the **+** beside the message field for media, files or voice messages. Before MLS enrollment, choose **Transfer device** under your initials to move a profile.
 
 ## Browser demo
 

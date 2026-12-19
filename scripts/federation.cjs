@@ -110,6 +110,8 @@ module.exports=async({person,hosts,claim,click,inbox,closed,find,visible,wait,st
  await pair(bea,alex,'alex')
  await alex.click('#connect')
  await click(alex,'New group')
+ const mode=alex.getByRole('checkbox',{name:'Use MLS'})
+ if(await mode.count())await mode.uncheck()
  await alex.fill('#content input:not([type=checkbox])','Makers')
  for(const name of ['Hans','Bea'])await alex.getByRole('checkbox',{name}).check()
  await click(alex,'Invite')

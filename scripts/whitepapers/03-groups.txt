@@ -6,7 +6,7 @@ The owner has two approved direct connections. Alex and Sam share a group. The m
 There are three separate decisions. The owner chooses whom to invite, the invited person chooses whether to join, and each pair decides whether to talk privately.
 
 Where the owner fits
-In an ordinary group the owner selects approved contacts, maintains the roster and forwards encrypted copies over individual connections. On a federated network the participants can use different home relays. A returning member accepts a fresh invitation and skips messages sent while away.
+In a compatibility group the owner selects approved contacts, maintains the roster and forwards encrypted copies over individual connections. On a federated network the participants can use different home relays. A returning member accepts a fresh invitation and skips messages sent while away.
 Consider a group of four. If a member writes, the message travels to the owner, who can read it and sends a separate copy to each of the two remaining members. The owner is a trusted participant. While that device is offline, other people may wait even when the relay is working.
 Action|Who decides|What it grants
 Invite another member|Owner|An invitation, pending that person’s choice
@@ -16,11 +16,11 @@ Block a direct contact|The person blocking|A local private boundary, with shared
 Removing a member must stop future distribution and invalidate pending authorization. Old content already seen by that person cannot reliably be erased. Moving a message between topics must never turn an old item into history for a new arrival.
 
 When Mina switches off her phone
-In an optional 0.4 conversation the owner admits people and commits changes using Messaging Layer Security. Every enrolled member can send through the same relay while the owner is offline. Each receiving device authenticates the author and the membership version.
+New same-relay groups use MLS by default. The owner admits people and commits changes using Messaging Layer Security. Every enrolled member can send through the same relay while the owner is offline. Each receiving device authenticates the author and the membership version.
 Test admission|Invite two people who have never connected to one another. Each should see the group after joining. Neither should have a direct composer for the other. Try a membership change from a non-owner.
 Test removal|Queue a message during a membership change. A removed device must not obtain the next group key, delayed media access or an old queued message wrapped for the new membership.
 Test owner loss|Take the owner offline after enrollment. Exchange replies, restart a guest and send again. Membership changes still need the owner. There is no automatic handover.
-Kotlin and Swift inbox models and Chromium exercised the new path. Separate federated tests exercise ordinary owner forwarding. Neither carries a production guarantee.
+The Kotlin and Swift models and Chromium exchanged four messages through the live group endpoint. Separate federated tests exercise ordinary owner forwarding. Neither carries a production guarantee.
 
 docs/CONNECTED.md|Group creation and current limitations
 protocol/FOUNDATION.md|MLS delivery and enrollment

@@ -20,7 +20,7 @@ Alex creates a local profile. A build may include the address of a delivery serv
 Begin in Main|Alex and Hans exchange a short greeting. No public name, shared address book or new topic is necessary.
 Give plans a home|Alex starts Drinks with a proposed time. Hans can quote the proposal, send a photo or leave a draft while reading Main. A recall cannot erase a screenshot.
 Return after an interruption|Send a second topic message while the draft is open. The name should resume writing and the unread shortcut should show the incoming message. Switching to a group must preserve both.
-Android and Chromium also offer an optional MLS conversation on one relay. The Swift inbox model exchanges MLS test messages on a host. Native Apple screens and independent security review still need verification. Use invented data.
+New groups on one relay use MLS by default. Kotlin, Swift and Chromium exchanged group messages through a live relay. Swift ran on Linux. Native Apple screens and independent security review still need verification. Use invented data.
 
 docs/CONNECTED.md|Connected app guide
 docs/ENGINEERING.md|Navigation rules and client architecture

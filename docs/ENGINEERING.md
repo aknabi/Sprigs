@@ -46,10 +46,12 @@ The verified development path uses Java 21, Node, npm, Python 3, Go 1.27.5 and L
 Use JDK 17, Android SDK 36, Build Tools 35.0.0 and the included Gradle wrapper. Set `ANDROID_HOME` to the SDK directory. The Android app consumes the JVM variant of the pure Kotlin core. The project property enables the optional Android app module.
 
 ```sh
+# Install the Rust targets and NDK listed in docs/FOUNDATION.md first.
+bash scripts/android-engine.sh
 ./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
 ```
 
-The launcher uses `org.example.messaging.preview`, API 26 or newer. Run the following in a terminal at the repository root with Bash, Go 1.26+ and OpenSSL.
+The MLS launcher uses `org.example.messaging.preview.foundation`, API 26 or newer. Run the following in a terminal at the repository root with Bash, Go 1.26+ and OpenSSL.
 
 ```sh
 scripts/mobile-relay.sh
@@ -80,7 +82,7 @@ SPRIGS_GO_TEST_RELAY="$PWD/build/interop/mobile-relay" ./gradlew :shared:jvmTest
 
 ### iOS and macOS
 
-Use a Mac with JDK 17, Xcode, an iOS simulator SDK and XcodeGen. Run `scripts/apple-build.sh ios` or `scripts/apple-build.sh macos` from the repository root. These generate the Xcode project and build unsigned debug apps. For interactive testing, run `cd iosApp && xcodegen generate`, open `Messenger.xcodeproj` and choose the Messenger or MessengerMac scheme. Select a simulator or This Mac. Use your own identifiers and signing configuration for physical devices.
+Follow the [engine setup](FOUNDATION.md#build-from-a-checkout) on an Apple Silicon Mac with JDK 17, Xcode, an iOS simulator SDK and XcodeGen. Run `scripts/apple-build.sh ios` or `scripts/apple-build.sh macos` from the repository root. These generate the Xcode project and build unsigned debug apps. For interactive testing, open the generated `iosApp/MessengerFoundation.xcodeproj` and choose the Messenger or MessengerMac scheme. Select a simulator or This Mac. Use your own identifiers and signing configuration for physical devices.
 
 Both targets use `iosApp/Sources` and the same SwiftUI connected inbox, topic selector and composer. The original sample remains in source. The iOS deployment target is 17.0 and the Mac target is 14.0. The Xcode build phase runs the Gradle wrapper to build the static MessagingCore framework. The new Keychain-backed store and adaptive navigation require validation with signed Apple builds. The Swift harness exercises group handling, media and manual enrollment. Desktop commands, Apple hidden items and background delivery remain future work.
 

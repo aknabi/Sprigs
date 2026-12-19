@@ -1,10 +1,10 @@
 # Sprigs · 0.4.0-alpha.1
 
-**Start with fresh test data.** [Set up the 0.4 builds](docs/FOUNDATION.md) · [PDF guide](docs/Foundation.pdf) · [Read the MLS paper](docs/papers/foundation.html) · [Check the protocol](protocol/FOUNDATION.md). Keep `sprigs-0.3.8-baseline` and its data separate. The Go relay now uses SQLite WAL. Optional Android, Apple and browser builds share a Rust engine, versioned events and resumable uploads. The Swift inbox model runs in a host test. Its UI still needs Xcode validation. Ordinary and federated chats keep the earlier protocol.
+**Start with fresh test data.** [Set up the 0.4 builds](docs/FOUNDATION.md) · [PDF guide](docs/Foundation.pdf) · [Read the MLS paper](docs/papers/foundation.html) · [Check the protocol](protocol/FOUNDATION.md). Keep `sprigs-0.3.8-baseline` and its data separate. The Go relay now uses SQLite WAL. Android, Apple and packaged browser builds default to MLS for new same-relay groups. They share a Rust engine, versioned events and resumable uploads. The Swift inbox model runs in a host test. Its UI still needs Xcode validation. Ordinary and federated chats keep the earlier protocol.
 
 Select a person or group to resume your last draft, jump to the newest unread message or open **Main**, in that order. Each **topic** has its own history, draft and unread count. The project is organized for one Git repository with independent app, relay and firmware builds.
 
-**Use sample data only.** Android, the connected browser and Swift transport exchange encrypted text over the Go relay. Android, SwiftUI and the connected browser include optional @handles for a private or shared directory. First messages land in Requests. Private chats still require an invitation, a safety-code comparison and two approvals. Ordinary pair chats lack forward secrecy. New same-relay test conversations use OpenMLS when the experimental module is included. An independent audit, Apple platform validation and production infrastructure are outstanding.
+**Use sample data only.** Android, the connected browser and Swift transport exchange encrypted text over the Go relay. Android, SwiftUI and the connected browser include optional @handles for a private or shared directory. First messages land in Requests. Private chats still require an invitation, a safety-code comparison and two approvals. Ordinary pair chats lack forward secrecy. Creating or joining an MLS chat disables profile transfer. Turn off **Use MLS** for older builds or federation. An independent audit, Apple platform validation and production infrastructure are outstanding.
 
 ![The connected web client showing a test group and separate topics](docs/screens/connected.png)
 
@@ -45,13 +45,13 @@ For ordinary private use, start the managed relay. On Android tap your initials,
 
 **[Docker setup and DigitalOcean guide](deploy/DEPLOY.md)** · [PDF](docs/Deployment.pdf) · [See the wizard](docs/screens/deploy-domain.png). In a checkout, run `cd deploy`, then `bash sprigs start` and `bash sprigs token`. Open [the private console](http://127.0.0.1:8791/admin). The wizard starts with ten devices, invitation-only enrollment and seven days of retention. For a fresh Ubuntu 24.04 x86-64 Droplet, run `bash droplet IP` from the extracted deployment ZIP on your computer. Use your own domain and allow direct HTTPS on TCP 443. Only the optional `create` command purchases a server.
 
-The [operator review](relay/REVIEW.md) lists fixes and remaining limitations. The [operator guide](relay/OPERATIONS.md) covers the invitation-only launcher, device approvals, suspension, recovery, company sign-in and Docker. From a source checkout with Go 1.26 or newer run `bash scripts/relay-build.sh` and then `bash scripts/start-relay.sh`. The [console](http://127.0.0.1:8791/admin) and [inbox](http://127.0.0.1:8790/ui/) use separate local ports. See the [desktop](docs/screens/relay-overview.png) and [phone](docs/screens/relay-phone.png) layouts with synthetic devices.
+The [operator review](relay/REVIEW.md) lists fixes and remaining limitations. The [operator guide](relay/OPERATIONS.md) covers the invitation-only launcher, device approvals, suspension, recovery, company sign-in and Docker. With Go and the [browser engine toolchain](docs/FOUNDATION.md#build-from-a-checkout) run `bash scripts/relay-build.sh` and then `bash scripts/start-relay.sh`. The [console](http://127.0.0.1:8791/admin) and [inbox](http://127.0.0.1:8790/ui/) use separate local ports. See the [desktop](docs/screens/relay-overview.png) and [phone](docs/screens/relay-phone.png) layouts with synthetic devices.
 
 The [server usage panel](relay/OPERATIONS.md#server-usage) shows CPU, memory, free disk and estimated monthly transfers. Set a warning target under **Access & limits**. The estimate includes retries and is separate from billing and enforced download limits.
 
 ## Run the connected client
 
-Use Bash, Go 1.26 or newer and OpenSSL. Run `scripts/mobile-relay.sh` from the repository root. Open [the local inbox](http://127.0.0.1:8789/ui/) in two separate browser profiles, or connect an Android emulator with `adb reverse tcp:8789 tcp:8789`. The app creates an independent identity per browser storage profile. Use **Connect** to exchange an invitation. The [operator review](relay/REVIEW.md) lists fixes and remaining limitations. The [operator guide](relay/OPERATIONS.md) covers private services, company sign-in, Docker and revocation.
+Use Bash, Go 1.27.5 and OpenSSL. For MLS, [build the web module](docs/FOUNDATION.md#build-from-a-checkout) first. Run `scripts/mobile-relay.sh` from the repository root. Open [the local inbox](http://127.0.0.1:8789/ui/) in two separate browser profiles, or connect an Android emulator with `adb reverse tcp:8789 tcp:8789`. The app creates an independent identity per browser storage profile. Use **Connect** to exchange an invitation. The [operator review](relay/REVIEW.md) lists fixes and remaining limitations. The [operator guide](relay/OPERATIONS.md) covers private services, company sign-in, Docker and revocation.
 
 ## Run the separate browser demo
 
@@ -71,6 +71,8 @@ Open [the local app](http://127.0.0.1:3000/). Use localhost or HTTPS for the bro
 Use JDK 17 and the checked-in Gradle 8.13 wrapper. Android needs SDK 36 and Build Tools 35.0.0. The Apple builds need a Mac with Xcode and XcodeGen. See [native setup](docs/ENGINEERING.md#android) and the [demo walkthrough](docs/USER-GUIDE.md#native-demo).
 
 ```sh
+# Install the Rust targets and NDK listed in docs/FOUNDATION.md first.
+bash scripts/android-engine.sh
 ./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
 # On macOS, build the iOS simulator app and optional Mac target
 scripts/apple-build.sh ios
@@ -91,7 +93,7 @@ With the prerequisites above, run `bash scripts/relay-lab.sh android` for two in
 | --- | --- |
 | Shared Kotlin | Same scenarios verified on the JVM and Kotlin/JS |
 | Browser | Web Crypto inbox, optional Web Push, independent profiles, groups, topics, attachments and one optional Android topic link. A separate offline Kotlin demo remains |
-| Android | Keystore-backed profiles, multiple services, topics, owner-forwarded groups, media, transfer, hidden chats with time-limited exceptions, optional UnifiedPush, Firebase and periodic checks. Hardware checks pending |
+| Android | Keystore-backed profiles, multiple services, topics, MLS and owner-forwarded groups, media, transfer, hidden chats with time-limited exceptions, optional UnifiedPush, Firebase and periodic checks. Hardware checks pending |
 | iOS and macOS | SwiftUI direct chats, groups, media, app lock and APNs integration. Swift model and transport tested on Linux. Xcode builds and Apple platform tests pending |
 | Windows and Linux | Use the connected browser. Native desktop clients deferred |
 | Go relay | Managed enrollment, sponsorship, operator UI, optional OIDC, SMTP, TLS and opaque file storage. Linux container tested, cross-builds produced |

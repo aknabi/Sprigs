@@ -446,7 +446,11 @@ private struct AccountIndex: Codable {
     index.contacts.contains { $0.id == id && !$0.route.hasPrefix("sprf.") && !$0.route.isEmpty }
   }
 
-  func createGroup(_ name: String, _ participants: Set<String>, secure: Bool = false) throws {
+  func createGroup(
+    _ name: String, _ participants: Set<String>, secure: Bool = MLSDelivery.available,
+    direct: Bool = false
+  ) throws {
+    guard !direct || (secure && participants.count == 1) else { throw DeviceError.invalid }
     let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard (1...48).contains(title.utf16.count), (1...20).contains(participants.count),
       participants.isSubset(of: contacts)
@@ -460,7 +464,7 @@ private struct AccountIndex: Codable {
       var book = index.book ?? GroupBook()
       let identity = try book.identity(display)
       g.mls = try MLSDelivery(
-        profile: identity, ownerCard: identity.card, direct: participants.count == 1)
+        profile: identity, ownerCard: identity.card, direct: direct)
       try g.mls?.begin(owner: true)
       index.book = book
     }

@@ -8,7 +8,7 @@ case "${1:-ios}" in
   *) echo "Use ios or macos" >&2; exit 2 ;;
 esac
 project=Messenger
-if [[ ${SPRIGS_FOUNDATION:-0} == 1 ]]; then
+if [[ ${SPRIGS_FOUNDATION:-1} == 1 ]]; then
   bash ../scripts/apple-engine.sh
   xcodegen generate --spec foundation.yml
   project=MessengerFoundation

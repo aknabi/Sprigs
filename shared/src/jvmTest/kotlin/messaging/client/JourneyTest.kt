@@ -41,7 +41,7 @@ class JourneyTest {
         fun group(): Pair<String, String> {
             val a = pair(owner, alex).first
             val h = pair(owner, hans).first
-            val id = owner.createGroup("Picnic", setOf(a, h))
+            val id = owner.createGroup("Picnic", setOf(a, h), mls = false)
             syncAll()
             alex.join(id)
             hans.join(id)

@@ -1,5 +1,19 @@
 # Verification record
 
+## MLS group default · 19 December 2026
+
+**Passed on loopback and through the live group endpoint.** Run `bash scripts/test-foundation.sh` for the local suite. With its environment and binaries in place, select `./gradlew :shared:jvmTest --tests messaging.client.FoundationTest.mixedGroup`. CI uses synthetic profiles and a disposable Go relay. It never needs a live credential.
+
+1. Android’s Kotlin messenger on JVM/JNI creates a group with the iOS Swift model on Linux. Verify MLS is selected without a flag and the group can grow. Admit a Chromium WebAssembly client later.
+2. Pause the owner after the first post. Swift replies with a quote. Chromium checks the original and the quote under distinct author names, then sends a Unicode reply. Verify the two guests remain unconnected privately.
+3. Reopen the owner from saved state. Check both texts, authors and reply reference, then send a final message and verify it on both guests.
+
+For the live run, an isolated adapter used three previously approved test sessions on `relay.sprigs.net`. Registration, pair approvals, invitation controls, wake requests and static web assets stayed local. The adapter forwarded the clients’ MLS commands to the live `/v4/group` endpoint. Two admissions, four application sends, eight matching recipient reads and eight acknowledgements passed. Each received ciphertext matched its outbound digest. No test message appeared in the corresponding wire bytes. The first run stopped when a quoted phrase matched two browser rows. Both temporary routes were closed and the corrected test passed from the beginning.
+
+Local regression checks passed for all 42 JVM tests and 15 Android unit tests. The browser suite exercised the preselected MLS checkbox, explicit compatibility mode, interrupted file recovery, owner absence, removal and three-relay forwarding. The Android debug APK built for arm64 and x86-64. An isolated Docker rehearsal updated revision r1 to r2 with the same volume, settings, operator token and pending invitation. It verified the HTTPS health response, inbox and embedded WebAssembly hashes. The live test did not update the Droplet.
+
+This covers interoperability of three bindings to the same OpenMLS implementation. It leaves native app login, Apple signing and UI, device storage, notifications, independent MLS implementations and external security review unverified. For device acceptance repeat the three steps with the packaged web client, a physical Android and an iPhone, rotating who creates the group. Verify the default before inviting, compare safety codes, test background and restart delivery, remove one guest and check that only remaining members see the next message.
+
 ## 0.4.0-alpha.1 · 16 December 2026
 
 Use the [build guide](FOUNDATION.md). Local observations were made on Linux with synthetic data. Historical results further down concern earlier builds.

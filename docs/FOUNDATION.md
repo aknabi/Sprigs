@@ -6,7 +6,7 @@ Use invented accounts and messages. Keep 0.3.8 on its own host and data director
 
 1. Use a Foundation Android or Apple build, or a browser served by a relay built with the WebAssembly module. Use separate browser profiles for different people. Create a test profile on the same managed relay as your contact.
 2. Connect normally, compare the complete safety codes over a second channel and approve on both devices. A shared group membership never approves a direct connection.
-3. In a connected browser open the person's details and choose **Start MLS chat**, or choose **New MLS group** under Connect. On Android or Apple choose **New group**, enter a name, select approved people and enable **Use MLS (test)**. A single recipient creates a two-person conversation. The new chat has its own Main and topics. Earlier history stays in the original conversation.
+3. Choose **New group**. Leave **Use MLS** on, enter a name and select approved contacts. You can invite more people later, even if you start with one. Turn off MLS for older clients or other relays. Existing chats keep their history and delivery mode. For a fixed pair use **Limit to two people** on mobile or **Start MLS chat** in browser contact details.
 4. On the other device select the invitation and choose **Join group**, including for a two-person test. Keep both clients online through enrollment. The owner approves membership by inviting each person. After joining, two members can keep talking with the owner's phone switched off.
 5. Send an invented file up to 8 MiB. Interrupt the connection during upload, reconnect and select the identical file with the same type in the same conversation within 15 minutes. A different file starts over. For a hidden Android chat the upload key stays in memory during transfer, so a failed upload starts over. Recipients can retry a download. An expired file needs a fresh send.
 6. Remove a member as owner. Check that the remaining participants can exchange a new message. A former member can keep anything they saw before removal. If **Delivery unconfirmed** appears, review the new membership and ask if the original arrived before deciding whether to resend.
@@ -17,8 +17,8 @@ Use invented accounts and messages. Keep 0.3.8 on its own host and data director
 
 | Component | Available in this build | Limit |
 | --- | --- | --- |
-| Android and Chromium | New two-person and group conversations, replies, topics, moves, recalls, file chunks and retry checkpoints | Explicit selection, same relay, single device per participant |
-| Swift | Connected model and optional SwiftUI controls. Three simulated users, owner absence, restart, removal and file delivery tested on Linux. | Verify the Xcode targets, Keychain, SQLite, UI and background delivery on Apple hardware. The test harness uses temporary files. |
+| Android and Chromium | New two-person and group conversations, replies, topics, moves, recalls, file chunks and retry checkpoints | MLS by default for new groups on one relay. One device per participant. |
+| Swift | The Swift model exchanged group replies with Kotlin and Chromium through a live relay on Linux. Local tests covered removal and files. | Verify the Xcode targets, Keychain, SQLite, UI and background delivery on Apple hardware. The test harness uses temporary files. |
 | Go | SQLite mailboxes for existing and new delivery. One write fans out encrypted group packets. | One active process per local data directory. Operators can observe membership, sizes, timing and availability. |
 | Existing clients | Ordinary private chats, federated groups, handles, notifications, admin and onboarding | Existing pair encryption lacks forward secrecy. Ordinary groups depend on owner forwarding. No automatic history conversion. |
 | Shared engine | Device and route grants signed by a person key, version checks, MLS commits and versioned events | No public registry migration, cross-relay MLS, automatic failover, account recovery or companion enrollment UI. |
@@ -38,24 +38,24 @@ export RELAY_ADMIN="$(openssl rand -hex 32)"
 build/relay-04 -managed -registration open -listen 127.0.0.1:8789 -data "$(mktemp -d)"
 ```
 
-Open `http://127.0.0.1:8789/ui/` locally. Keep open registration confined to the loopback test. Use restricted admission and HTTPS on a real network. The browser requires a secure context. Build the module before running the [Docker packaging script](../scripts/deploy-package.sh) to include it in the image. Never point Compose at a 0.3 volume.
+Open `http://127.0.0.1:8789/ui/` locally. Keep open registration confined to the loopback test. Use restricted admission and HTTPS on a real network. The browser requires a secure context. The [Docker packaging script](../scripts/deploy-package.sh) builds the module automatically. Never point Compose at a 0.3 volume.
 
 ```sh
 rustup target add aarch64-linux-android x86_64-linux-android
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
 bash scripts/android-engine.sh
-./gradlew -Pandroid -PsprigsFoundation=true :androidApp:assembleDebug
+./gradlew -Pandroid :androidApp:assembleDebug
 ```
 
-The test APK has a separate application ID ending in `.foundation`. Choose the private service under delivery settings. Desktop loopback is local to the desktop. Use the existing Android forwarding instructions for an attached device. Builds without the native library omit the experimental controls.
+The test APK has a separate application ID ending in `.foundation`. Choose the private service under delivery settings. Desktop loopback is local to the desktop. Use the existing Android forwarding instructions for an attached device. For a compatibility build use `-PsprigsFoundation=false`.
 
 ```sh
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin
-SPRIGS_FOUNDATION=1 bash scripts/apple-build.sh ios
-SPRIGS_FOUNDATION=1 bash scripts/apple-build.sh macos
+bash scripts/apple-build.sh ios
+bash scripts/apple-build.sh macos
 ```
 
-On an Apple Silicon Mac with Xcode and XcodeGen, the optional build assembles an XCFramework under `build/foundation/apple-libs` and generates `MessengerFoundation.xcodeproj` from `iosApp/foundation.yml`. It links the library statically and uses separate app identifiers. Linux can cross-compile the static archives with `bash scripts/apple-engine.sh`. The host tests exercise the connected Swift model. They leave the native screens, signing and OS services unverified.
+On an Apple Silicon Mac with Xcode and XcodeGen, the default build assembles an XCFramework under `build/foundation/apple-libs` and generates `MessengerFoundation.xcodeproj` from `iosApp/foundation.yml`. Use `SPRIGS_FOUNDATION=0` for a compatibility build. Linux can cross-compile the static archives with `bash scripts/apple-engine.sh`. The host tests exercise the connected Swift model. They leave the native screens, signing and OS services unverified.
 
 ## Rehearse failure before a pilot
 

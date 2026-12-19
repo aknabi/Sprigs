@@ -78,7 +78,8 @@ import SwiftUI
   @State private var findAfterDismiss = false
   @State private var add = false
   @State private var makingGroup = false
-  @State private var secureGroup = false
+  @State private var secureGroup = MLSDelivery.available
+  @State private var directOnly = false
   @State private var groupTitle = ""
   @State private var participants = Set<String>()
   @State private var credits = false
@@ -288,6 +289,8 @@ import SwiftUI
         .sheet(
           isPresented: $add,
           onDismiss: {
+            makingGroup = false
+            groupTitle = ""
             if findAfterDismiss {
               findAfterDismiss = false
               handlePage = .find
@@ -299,10 +302,15 @@ import SwiftUI
               if makingGroup {
                 TextField("Group name", text: $groupTitle).textFieldStyle(.roundedBorder)
                 if MLSDelivery.available {
-                  Toggle("Use MLS (test)", isOn: $secureGroup)
-                  if secureGroup { Text("mls_scope").font(.footnote).foregroundStyle(.secondary) }
+                  Toggle("mls_option", isOn: $secureGroup)
+                    .onChange(of: secureGroup) { _, enabled in
+                      if enabled { participants = participants.filter(model.localContact) }
+                      directOnly = false
+                    }
                 }
-                ForEach(model.contacts, id: \.self) { person in
+                Text(secureGroup ? LocalizedStringKey("mls_scope") : LocalizedStringKey("group_compat"))
+                  .font(.footnote).foregroundStyle(.secondary)
+                ForEach(model.contacts.filter { !secureGroup || model.localContact($0) }, id: \.self) { person in
                   Toggle(
                     model.views[person]?.name ?? "",
                     isOn: Binding(
@@ -311,21 +319,33 @@ import SwiftUI
                         if $0 { participants.insert(person) } else { participants.remove(person) }
                       }))
                 }
+                if secureGroup && participants.count == 1 {
+                  Toggle("mls_direct", isOn: $directOnly)
+                }
                 Button("Create group") {
                   model.action {
-                    try model.createGroup(groupTitle, participants, secure: secureGroup)
-                    secureGroup = false
+                    try model.createGroup(groupTitle, participants, secure: secureGroup, direct: directOnly)
+                    secureGroup = MLSDelivery.available
+                    directOnly = false
                     groupTitle = ""
                     participants = []
                     makingGroup = false
                     add = false
                   }
-                }.disabled(
+                }.onChange(of: participants) { _, _ in directOnly = false }
+                .disabled(
                   participants.isEmpty || participants.count > 20 || groupTitle.isEmpty
                     || (secureGroup && !participants.allSatisfy(model.localContact))
                     || groupTitle.utf16.count > 48)
               } else {
-                if !model.contacts.isEmpty { Button("New group") { makingGroup = true } }
+                if !model.contacts.isEmpty {
+                  Button("New group") {
+                    secureGroup = MLSDelivery.available
+                    directOnly = false
+                    participants = []
+                    makingGroup = true
+                  }
+                }
                 Button("find_handle") {
                   findAfterDismiss = true
                   add = false

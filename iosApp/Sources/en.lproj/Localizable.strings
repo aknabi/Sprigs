@@ -188,7 +188,9 @@
 "feature_apple" = "Apple push available";
 "feature_federated" = "Private chats work across these relays.";
 "reach_federated" = "Another relay. You can chat after both approve and keep your own relays.";
-"Use MLS (test)" = "Use MLS (test)";
-"mls_scope" = "Choose people on the same relay using the MLS test build. One recipient creates a two-person chat.";
+"mls_option" = "Use MLS";
+"mls_scope" = "Everyone needs MLS on this relay. Profile export will be disabled. Turn off MLS for other relays.";
+"mls_direct" = "Limit to two people";
+"group_compat" = "The owner must come online to forward messages. Joining never grants private messaging access.";
 "mls_uncertain" = "Delivery unconfirmed. Check members before resending.";
 "mls_wait" = "Waiting for the owner to finish setup";

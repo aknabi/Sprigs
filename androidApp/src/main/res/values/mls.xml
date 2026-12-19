@@ -1,6 +1,7 @@
 <resources>
-    <string name="mls_option">Use MLS (test)</string>
-    <string name="mls_hint">Use the same relay and an MLS build. One recipient creates a two-person chat. Device export is disabled.</string>
+    <string name="mls_option">Use MLS</string>
+    <string name="mls_hint">Everyone needs MLS on this relay. Profile export will be disabled. Turn off MLS for other relays.</string>
+    <string name="mls_direct">Limit to two people</string>
     <string name="mls_wait">Waiting for the owner to finish setup</string>
     <string name="mls_unconfirmed">Delivery unconfirmed. Check members before resending.</string>
     <string name="transfer_unavailable">Transfer is unavailable for this test profile.</string>

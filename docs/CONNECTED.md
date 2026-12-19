@@ -115,11 +115,13 @@ Use a short, unused topic name of up to 64 characters. Some emoji take two or mo
 
 ### Make a group
 
-Use **+ → New group** on Android or **Connect → New group** in the browser. Choose approved contacts connected through the service you use for the group. With federation, members can each use a different relay. The owner invites people and each invited person decides whether to join. Existing members do not vote. New members get future messages. No one gains a private conversation by joining.
+Use **+ → New group** on Android or **Connect → New group** in the browser. Choose approved contacts connected through the service you use for the group. **Use MLS** starts checked in the packaged clients for same-relay groups. Leave it on to let members chat while the owner is offline after setup. One invitee still leaves space for later additions unless you choose **Limit to two people**. Creating or joining an MLS chat disables profile transfer permanently in this build. Turn off MLS to invite people on other relays or older builds. Existing groups retain their original delivery mode.
+
+The owner invites people and each invited person decides whether to join. Existing members do not vote. New members get future messages. No one gains a private conversation by joining.
 
 If the owner removes you and invites you back, accept the new invitation to rejoin. History kept on your device stays available. You receive new group messages after acceptance and skip messages sent while away. Both you and the owner need the updated app. Choosing **Delete for me** as owner still lets the original author move or recall the message for other members.
 
-The owner’s device forwards group messages. It needs to sync before other people will see them. The owner is a trusted participant. Blocking someone directly does not exclude them from groups owned by somebody else.
+In a compatibility group the owner’s device forwards group messages. It needs to sync before other people will see them. The owner is a trusted participant. Blocking someone directly does not exclude them from groups owned by somebody else.
 
 ### On iPhone, iPad and Mac
 

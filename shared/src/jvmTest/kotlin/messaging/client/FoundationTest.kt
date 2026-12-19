@@ -27,7 +27,8 @@ class FoundationTest {
             var jo = person("Jo", joVault)
             val h = pair(owner, hans).first
             val j = pair(owner, jo).first
-            val g = owner.createGroup("Gardeners", setOf(h, j), mls = true)
+            val g = owner.createGroup("Gardeners", setOf(h, j))
+            assertTrue(owner.view().chats.single { it.id == g }.isMls)
             owner.sync()
             for (p in listOf(hans, jo)) {
                 p.sync()
@@ -102,49 +103,99 @@ class FoundationTest {
         exchange(checkNotNull(System.getenv("SPRIGS_SWIFT_PEER")), "mls-peer")
     }
 
+    private class Remote(vararg command: String) : AutoCloseable {
+        private val process =
+            ProcessBuilder(*command).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        private val reader = process.inputStream.bufferedReader()
+
+        fun waitFor(phone: Messenger, condition: () -> Boolean) {
+            repeat(200) {
+                if (condition()) return
+                check(process.isAlive) { "Remote client exited" }
+                phone.sync()
+                Thread.sleep(200)
+            }
+            fail("Timed out waiting for the peer")
+        }
+
+        fun next(phone: Messenger): String {
+            waitFor(phone) { reader.ready() }
+            return reader.peerLine("client response")
+        }
+
+        fun pairWith(phone: Messenger): String {
+            val id = phone.connect(next(phone))
+            val fingerprint = next(phone)
+            phone.sync()
+            assertEquals(fingerprint, phone.view().requests.single { it.id == id }.fingerprint)
+            phone.approve(id)
+            process.outputStream.write("accept\n".encodeToByteArray())
+            process.outputStream.flush()
+            assertEquals("ready", next(phone))
+            phone.sync()
+            return id
+        }
+
+        fun whileOwnerOffline() = reader.peerLine("offline delivery", 60000)
+
+        override fun close() = process.stopPeer()
+    }
+
+    @Test
+    fun mixedGroup() {
+        TestRelay().use { relay ->
+            relay.ready()
+            val store = Storage()
+            val phone = Messenger(store, relay.port).apply { profile("Pat") }
+            val swift = checkNotNull(System.getenv("SPRIGS_SWIFT_PEER"))
+            val web = checkNotNull(System.getenv("SPRIGS_MLS_BROWSER"))
+            Remote(swift, "mls-group", relay.origin).use { apple ->
+                val hans = apple.pairWith(phone)
+                val group = phone.createGroup("Weekend", setOf(hans))
+                val chat = phone.view().chats.single { it.id == group }
+                assertTrue(chat.isMls && !chat.mlsDirect)
+                assertEquals("joined", apple.next(phone))
+                Remote("node", web, relay.origin, "group").use { browser ->
+                    val jo = browser.pairWith(phone)
+                    phone.inviteMember(group, jo)
+                    assertEquals("joined", browser.next(phone))
+                    phone.send(group, MAIN, "Park at ten?")
+                    phone.sync()
+                    // No Kotlin poll until the two guests have exchanged messages.
+                    assertEquals("exchanged", apple.whileOwnerOffline())
+                    val resumed = Messenger(store, relay.port)
+                    resumed.sync()
+                    val posts = resumed.view().chats.single { it.id == group }.topic(MAIN).posts
+                    assertEquals(
+                        listOf("Park at ten?", "Yes, by the fountain.", "See you there 🍊"),
+                        posts.map { it.text },
+                    )
+                    assertEquals(listOf("Hans", "Jo"), posts.drop(1).map { it.writer })
+                    assertEquals(posts.first().id, posts[1].replyTo)
+                    resumed.send(group, MAIN, "All set")
+                    assertEquals("complete", browser.next(resumed))
+                    assertEquals("complete", apple.next(resumed))
+                    println("PASS Kotlin, Swift and Chromium in one default MLS group, late join, offline owner, reply and restart")
+                }
+            }
+        }
+    }
+
     private fun exchange(program: String, argument: String) {
         TestRelay().use { relay ->
             relay.ready()
             val phone = Messenger(Storage(), relay.port).apply { profile("Pat") }
-            val remote =
-                ProcessBuilder(program, argument, relay.origin)
-                    .redirectError(ProcessBuilder.Redirect.INHERIT)
-                    .start()
-            try {
-                val reader = remote.inputStream.bufferedReader()
-                fun waitFor(condition: () -> Boolean) {
-                    repeat(200) {
-                        if (condition()) return
-                        check(remote.isAlive) { "Remote client exited" }
-                        phone.sync()
-                        Thread.sleep(200)
-                    }
-                    fail("Timed out waiting for the peer")
-                }
-                fun next(): String {
-                    waitFor { reader.ready() }
-                    return reader.readLine()
-                }
-                val hans = phone.connect(next())
-                val fingerprint = next()
-                phone.sync()
-                assertEquals(fingerprint, phone.view().requests.single().fingerprint)
-                phone.approve(hans)
-                remote.outputStream.write("accept\n".encodeToByteArray())
-                remote.outputStream.flush()
-                assertEquals("ready", next())
-                phone.sync()
+            Remote(program, argument, relay.origin).use { remote ->
+                val hans = remote.pairWith(phone)
                 val g = phone.createGroup("Weekend", setOf(hans), mls = true, direct = true)
                 fun posts() = phone.view().chats.first { it.id == g }.topic(MAIN).posts
-                waitFor { posts().any { it.text == "How about Friday?" } }
+                remote.waitFor(phone) { posts().any { it.text == "How about Friday?" } }
                 val data = ByteArray(600000) { (it % 223).toByte() }
                 phone.attach(g, MAIN, "plan.bin", "application/octet-stream", data)
-                waitFor { posts().any { it.text == "copy.bin" } }
+                remote.waitFor(phone) { posts().any { it.text == "copy.bin" } }
                 assertContentEquals(data, phone.download(g, MAIN, posts().last().id))
                 phone.send(g, MAIN, "Confirmed")
-                assertEquals("complete", next())
-            } finally {
-                remote.destroyForcibly()
+                assertEquals("complete", remote.next(phone))
             }
         }
     }

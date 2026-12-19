@@ -4,8 +4,10 @@ import Foundation
 @main
 struct Driver {
   static func main() async {
-    if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "mls-peer" {
-      do { try await mlsPeer(CommandLine.arguments[2]) } catch { exit(1) }
+    if CommandLine.arguments.count == 3, ["mls-peer", "mls-group"].contains(CommandLine.arguments[1]) {
+      do {
+        try await mlsPeer(CommandLine.arguments[2], mixed: CommandLine.arguments[1] == "mls-group")
+      } catch { exit(1) }
       return
     }
     if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "pending" {

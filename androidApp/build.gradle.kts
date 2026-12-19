@@ -70,15 +70,16 @@ relayPins?.let { keys ->
     }
 }
 
+val withMls = providers.gradleProperty("sprigsFoundation").map { it.toBooleanStrict() }.getOrElse(true)
 val withFirebase = providers.gradleProperty("sprigsFirebase").orNull == "true"
 android {
     if (withFirebase) {
         sourceSets.getByName("main").java.srcDir("src/firebase/kotlin")
     } else sourceSets.getByName("main").java.srcDir("src/free/kotlin")
-    if (providers.gradleProperty("sprigsFoundation").orNull == "true") {
+    if (withMls) {
         val native = rootProject.file("build/foundation/jni")
         require(listOf("arm64-v8a", "x86_64").all { native.resolve("$it/libsprigs_jni.so").isFile }) {
-            "Run scripts/android-engine.sh first"
+            "Run scripts/android-engine.sh first or use -PsprigsFoundation=false for a compatibility build"
         }
         sourceSets.getByName("main").jniLibs.srcDir(native)
     }
@@ -87,7 +88,7 @@ android {
     sourceSets.getByName("main").assets.srcDir(rootProject.file("relay/ui/legal"))
     defaultConfig {
         applicationId = "org.example.messaging.preview"
-        if (providers.gradleProperty("sprigsFoundation").orNull == "true") applicationIdSuffix = ".foundation"
+        if (withMls) applicationIdSuffix = ".foundation"
         minSdk = 26
         targetSdk = 36
         manifestPlaceholders["firebaseEnabled"] = withFirebase.toString()

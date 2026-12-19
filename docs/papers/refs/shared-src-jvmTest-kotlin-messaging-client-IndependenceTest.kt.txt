@@ -458,7 +458,7 @@ class IndependenceTest {
                     sam.enroll(community.origin, "open")
                     sam.selectRelay(community.origin)
                     val friend = pair(alex, sam).first
-                    val group = alex.createGroup("Friends", setOf(live, friend))
+                    val group = alex.createGroup("Friends", setOf(live, friend), mls = false)
                     alex.sync()
                     sam.sync()
                     mina.sync()

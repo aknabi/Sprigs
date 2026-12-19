@@ -1,6 +1,6 @@
 # First-user release checklist
 
-The [0.4 experiment](FOUNDATION.md) adds an optional MLS path for Android, Apple and browser profiles on one relay. The table covers ordinary conversations unless indicated. Physical validation and independent review remain release gates.
+The [0.4 experiment](FOUNDATION.md) defaults to MLS for new groups on one relay across Android, Apple and the packaged browser. The table covers ordinary conversations unless indicated. Physical validation and independent review remain release gates.
 
 This is the working checklist for the 0.4 alpha. Use synthetic identities until the security and device gates pass. Each feature change should include a user instruction, its security limits and a repeatable check in the same commit.
 

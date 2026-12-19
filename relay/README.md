@@ -25,7 +25,7 @@ From another process with the same environment use `python3 ../protocol/check.py
 
 ## Local container
 
-The repository has two paths. For a build from Go source, run `docker build -t local-messaging-relay:dev relay` from the repository root with a compatible Go base image. The verified offline image path uses the prebuilt Linux binary.
+Use the [Rust and WebAssembly toolchain](../docs/FOUNDATION.md#build-from-a-checkout) to include MLS in the connected web client. The release script builds it automatically. For a direct Docker build, run `bash scripts/build-engine.sh` first. A Go-only build without generated assets offers compatibility groups. For a build from Go source, run `docker build -t local-messaging-relay:dev relay` from the repository root with a compatible Go base image. The verified offline image path uses the prebuilt Linux binary.
 
 ```sh
 bash scripts/relay-build.sh

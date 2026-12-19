@@ -1,6 +1,7 @@
 <resources>
-    <string name="mls_option">MLS verwenden (Test)</string>
-    <string name="mls_hint">Gleicher Dienst und MLS-Version erforderlich. Ein Kontakt erstellt einen Zweierchat. Der Geräteexport wird deaktiviert.</string>
+    <string name="mls_option">MLS verwenden</string>
+    <string name="mls_hint">Alle benötigen MLS auf demselben Relay. Der Profilexport wird deaktiviert. Für andere Relays MLS ausschalten.</string>
+    <string name="mls_direct">Auf zwei Personen beschränken</string>
     <string name="mls_wait">Einrichtung wird abgeschlossen</string>
     <string name="mls_unconfirmed">Zustellung unklar. Prüfe vor dem erneuten Senden die Mitglieder.</string>
     <string name="transfer_unavailable">Für dieses Testprofil ist keine Übertragung verfügbar.</string>

@@ -66,8 +66,7 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
             Small(
                 chat.members.firstOrNull()?.name.orEmpty() + " · " + stringResource(R.string.owner)
             )
-            Small(stringResource(R.string.group_info))
-            if (chat.isMls) Small(stringResource(R.string.mls_hint))
+            Small(stringResource(if (chat.isMls) R.string.mls_hint else R.string.group_info))
             if (chat.awaitingWelcome) Small(stringResource(R.string.mls_wait))
             else Primary(R.string.join, !vm.busy) { vm.runAction({ join(chat.id) }) }
             Secondary(R.string.decline, !vm.busy) { vm.runAction({ leave(chat.id) }) { vm.home() } }

@@ -50,7 +50,7 @@ For a signed rehearsal without vendor accounts, build the binary or extract the 
 bash start-relay.sh
 ```
 
-**From a source checkout**, install Go 1.26 or newer. In the repository root run
+**From a source checkout**, install Go 1.27.5 and the [browser engine toolchain](../docs/FOUNDATION.md#build-from-a-checkout). The release script builds the MLS browser module before embedding it. In the repository root run
 
 ```sh
 bash scripts/relay-build.sh

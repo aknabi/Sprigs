@@ -208,6 +208,8 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
     internal var generation = 0L
     internal var mls: MlsConversation? = null
     @Transient var isMls = false
+    @Transient var mlsDirect = false
+    @Transient var federated = false
     @Transient var awaitingWelcome = false
     internal val generations = mutableMapOf<String, Long>()
     internal val deferred = mutableMapOf<String, Event>()

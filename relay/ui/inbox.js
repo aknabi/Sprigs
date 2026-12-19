@@ -410,22 +410,50 @@ function openConnect(){
   input.onkeydown=e=>{if(e.key==='Enter')join.click()}
   sheet(connect,button(invite,createInvitation,'primary'),button(handles.labels.find,()=>handles.find()),input,join)
   if(state.peers.some(net.ready))$('content').append(button(group,()=>makeGroup()))
-  if(mls.available()&&state.peers.some(p=>net.ready(p)&&!p.federated))
-    $('content').append(button(t('New MLS group','Neue MLS-Gruppe'),()=>makeGroup(true)))
 }
-function makeGroup(secure=false){
+
+// Keep the mode explicit. A rejected MLS invite must never retry as a forwarded group.
+function makeGroup(){
   const input=field(t('Group name','Gruppenname'))
-  const chosen=new Set()
+  input.maxLength=48
+  const chosen=new Set(),people=state.peers.filter(net.ready)
+  const secure=el('input')
+  secure.type='checkbox'
+  secure.checked=mls.available()&&people.some(p=>!p.federated)
   sheet(group,input)
-  if(secure)$('content').append(el('p',t('Test only. Everyone needs an MLS test build on this relay. Profile export will be unavailable.','Nur zum Testen. Alle benötigen eine MLS-Testversion auf diesem Dienst. Der Profilexport wird deaktiviert.')))
-  for(const p of state.peers.filter(p=>net.ready(p)&&(!secure||!p.federated))){
-    const label=el('label'),check=el('input')
-    check.type='checkbox'
-    check.onchange=()=>check.checked?chosen.add(p):chosen.delete(p)
-    label.append(check,p.name)
-    $('content').append(label)
+  if(mls.available()){
+    const mode=el('label')
+    mode.append(secure,t('Use MLS','MLS verwenden'))
+    $('content').append(mode)
   }
-  $('content').append(button(t('Invite','Einladen'),()=>act(()=>select((secure?mls.create:chat.group)(state,input.value.trim(),[...chosen]))),'primary'))
+  const hint=el('p'),members=el('div')
+  const submit=button(t('Invite','Einladen'),()=>act(()=>{
+    const create=secure.checked?mls.create:chat.group
+    select(create(state,input.value.trim(),[...chosen]))
+  }),'primary')
+  const validate=()=>{submit.disabled=!input.value.trim()||!chosen.size||chosen.size>20}
+  input.oninput=validate
+  function renderMembers(){
+    hint.textContent=secure.checked
+      ?t('Everyone needs MLS on this relay. Profile export will be disabled. Turn off MLS for other relays.',
+         'Alle benötigen MLS auf demselben Relay. Der Profilexport wird deaktiviert. Für andere Relays MLS ausschalten.')
+      :t('The owner must come online to forward messages. Joining never grants private messaging access.',
+         'Der Inhaber muss Nachrichten weiterleiten. Die Mitgliedschaft erlaubt keine privaten Nachrichten.')
+    members.replaceChildren()
+    for(const p of people){
+      if(secure.checked&&p.federated){chosen.delete(p);continue}
+      const label=el('label'),check=el('input')
+      check.type='checkbox'
+      check.checked=chosen.has(p)
+      check.onchange=()=>{if(check.checked)chosen.add(p);else chosen.delete(p);validate()}
+      label.append(check,p.name)
+      members.append(label)
+    }
+    validate()
+  }
+  secure.onchange=renderMembers
+  $('content').append(hint,members,submit)
+  renderMembers()
 }
 function newTopic(){
   const c=current,input=field(t('Topic name','Themenname'),256)

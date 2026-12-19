@@ -35,7 +35,7 @@ jobs:
           export SPRIGS_LINK_TEST="$PWD/scripts/linked.cjs"
           export SPRIGS_HANDLE_BROWSER="$PWD/scripts/native-handles.cjs"
           export CHROMIUM="$(node -p "require('playwright').chromium.executablePath()")"
-          ./gradlew -Pandroid :androidApp:verifyRuntimeLicenses :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
+          ./gradlew -Pandroid -PsprigsFoundation=false :androidApp:verifyRuntimeLicenses :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
       - run: bash scripts/relay-lab.sh ui
   apple:
     runs-on: macos-15
@@ -56,7 +56,7 @@ jobs:
           cache: false
       - uses: gradle/actions/setup-gradle@v4
       - run: command -v xcodegen || brew install xcodegen
-      - run: scripts/apple-build.sh ${{ matrix.target }}
+      - run: SPRIGS_FOUNDATION=0 scripts/apple-build.sh ${{ matrix.target }}
       - name: Test Kotlin and Swift clients against Go using CryptoKit
         if: matrix.target == 'macos'
         run: |

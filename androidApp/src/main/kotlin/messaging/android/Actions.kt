@@ -50,7 +50,7 @@ internal fun Details(vm: ClientModel, state: InboxView) {
             Section(R.string.members)
             if (c.owner) {
                 Text(state.name + " · " + stringResource(R.string.owner))
-                if (!vm.hidden && !c.deliveryPaused)
+                if (!vm.hidden && !c.deliveryPaused && !c.mlsDirect)
                     Option(R.string.invite_member) { vm.page(Page.MEMBER) }
             }
             for (member in c.members) {
@@ -98,16 +98,20 @@ internal fun Details(vm: ClientModel, state: InboxView) {
 @Composable
 internal fun GroupEditor(vm: ClientModel, state: InboxView) {
     val group = if (vm.page == Page.MEMBER) vm.current else null
+    var secure by remember(group?.id) {
+        mutableStateOf(group?.isMls ?: messaging.foundation.Engine.available)
+    }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var direct by remember(secure, selected) { mutableStateOf(false) }
     val candidates =
         state.chats.filter {
             !it.group &&
                 !it.closed &&
                 !it.deliveryPaused &&
+                (!secure || !it.federated) &&
                 (group == null || group.origin == it.origin) &&
                 group?.members?.none { m -> m.id == it.id } != false
         }
-    var secure by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf(setOf<String>()) }
     var name by remember { mutableStateOf("") }
     Header(vm, stringResource(if (group == null) R.string.new_group else R.string.invite_member))
     ScrollForm {
@@ -120,7 +124,16 @@ internal fun GroupEditor(vm: ClientModel, state: InboxView) {
                 shape = shape,
                 label = { Text(stringResource(R.string.group_name)) },
             )
-            Small(stringResource(R.string.group_info))
+            if (messaging.foundation.Engine.available) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(secure, {
+                        secure = it
+                        if (secure) selected = selected - state.chats.filter { c -> c.federated }.map { c -> c.id }.toSet()
+                    })
+                    Text(stringResource(R.string.mls_option))
+                }
+            }
+            Small(stringResource(if (secure) R.string.mls_hint else R.string.group_info))
         }
         Section(R.string.choose_people)
         if (candidates.isEmpty()) Small(stringResource(R.string.no_candidates))
@@ -145,12 +158,11 @@ internal fun GroupEditor(vm: ClientModel, state: InboxView) {
                 if (group == null) Checkbox(checked, null)
             }
         }
-        if (group == null && messaging.foundation.Engine.available) {
+        if (group == null && secure && selected.size == 1) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(secure, { secure = it })
-                Text(stringResource(R.string.mls_option))
+                Checkbox(direct, { direct = it })
+                Text(stringResource(R.string.mls_direct))
             }
-            if (secure) Small(stringResource(R.string.mls_hint))
         }
         if (group == null)
             Primary(R.string.create_group, !vm.busy && selected.isNotEmpty() && name.isNotBlank()) {
@@ -158,7 +170,7 @@ internal fun GroupEditor(vm: ClientModel, state: InboxView) {
                 val title = name
                 val people = selected
                 vm.runAction({
-                    id = createGroup(title, people, secure, secure && people.size == 1)
+                    id = createGroup(title, people, secure, direct)
                 }) {
                     vm.state?.chats?.find { it.id == id }?.let { vm.open(it) }
                 }

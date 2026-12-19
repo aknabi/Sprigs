@@ -9,6 +9,8 @@ on:
       - 'iosApp/**'
       - 'androidApp/**'
       - 'scripts/*engine.sh'
+      - 'scripts/apple-build.sh'
+      - 'scripts/connected.cjs'
       - 'scripts/*foundation*'
       - 'scripts/interop/v4/**'
       - '.github/workflows/foundation.yml'
@@ -50,9 +52,8 @@ jobs:
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
           bash scripts/android-engine.sh
-          ./gradlew -Pandroid -PsprigsFoundation=true :androidApp:assembleDebug :androidApp:lintDebug
+          ./gradlew -Pandroid :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
   apple:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -66,6 +67,5 @@ jobs:
         run: |
           command -v xcodegen || brew install xcodegen
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin
-          export SPRIGS_FOUNDATION=1
           bash scripts/apple-build.sh ios
           bash scripts/apple-build.sh macos

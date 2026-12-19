@@ -84,7 +84,7 @@ private struct TestStore: ProfileStorage {
     throw DeviceError.invalid
   }
   print("PASS Swift ordinary, mute, temporary, emergency cancellation and cold wake")
-  try pat.createGroup("Picnic", Set(pat.contacts))
+  try pat.createGroup("Picnic", Set(pat.contacts), secure: false)
   await sync()
   guard let group = pat.selected, hans.group(group)?.joined == false else {
     throw DeviceError.invalid
@@ -121,7 +121,7 @@ private struct TestStore: ProfileStorage {
   await sync()
   guard alex.group(group)?.closed == true else { throw DeviceError.invalid }
   if MLSDelivery.available {
-    try pat.createGroup("Garden", Set(pat.contacts), secure: true)
+    try pat.createGroup("Garden", Set(pat.contacts))
     await sync()
     guard let group = pat.selected, hans.group(group)?.mls != nil else { throw DeviceError.invalid }
     try hans.modify(group) { try $0.join() }
@@ -190,7 +190,8 @@ private struct TestStore: ProfileStorage {
 
 // Same control pipe as the Chromium driver. All messages and files travel
 // over an actual disposable relay using the connected Apple application model.
-@MainActor func mlsPeer(_ origin: String) async throws {
+@MainActor func mlsPeer(_ origin: String, mixed: Bool) async throws {
+  guard origin.hasPrefix("http://127.0.0.1:") else { throw DeviceError.invalid }
   let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: root) }
   let peer = ConnectedModel { try TestStore(root) }
@@ -199,7 +200,7 @@ private struct TestStore: ProfileStorage {
     fflush(stdout)
   }
   func until(_ done: () -> Bool) async throws {
-    for _ in 0..<160 {
+    for _ in 0..<400 {
       if done() { return }
       await peer.poll()
       try await Task.sleep(nanoseconds: 100_000_000)
@@ -218,11 +219,25 @@ private struct TestStore: ProfileStorage {
   try await until { peer.views[id]?.ready == true }
   signal("ready")
   try await until { peer.ids.contains { peer.group($0)?.name == "Weekend" } }
-  guard let group = peer.ids.first(where: { peer.group($0)?.mls?.direct == true }) else {
+  guard let group = peer.ids.first(where: { peer.group($0)?.mls?.direct == !mixed }) else {
     throw DeviceError.invalid
   }
   try peer.modify(group) { try $0.join() }
   try await until { peer.group(group)?.joined == true }
+  if mixed {
+    signal("joined")
+    try await until { peer.lines(group).last?.body == "Park at ten?" }
+    guard let first = peer.lines(group).last, first.writer == "Pat" else { throw DeviceError.invalid }
+    try await peer.send(group, "main", "", "Yes, by the fountain.", reply: first.id)
+    try await until { peer.lines(group).last?.body == "See you there 🍊" }
+    guard peer.lines(group).last?.writer == "Jo", peer.contacts.count == 1 else {
+      throw DeviceError.invalid
+    }
+    signal("exchanged")
+    try await until { peer.lines(group).last?.body == "All set" }
+    signal("complete")
+    return
+  }
   try await peer.send(group, "main", "", "How about Friday?")
   try await until { peer.lines(group).last?.file != nil }
   guard let descriptor = peer.lines(group).last?.file else { throw DeviceError.invalid }

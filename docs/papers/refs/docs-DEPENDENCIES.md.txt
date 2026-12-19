@@ -47,7 +47,7 @@ The Swift transport test on Linux uses Swift Crypto 3.12.3 and Swift ASN.1 1.3.1
 ## Release checklist
 
 1. Inspect direct, transitive and embedded dependencies, copied code, fonts, icons, test tools and generated files. Record exact sources, versions, modifications, applicable licenses and whether each is distributed. Check copyright, notice, patent, source availability, naming and store requirements. Hold any component with missing or incompatible terms until resolved or replaced.
-2. Run the checks below from a clean checkout. Use the Android SDK and Go toolchain described in the build guide.
+2. Run the checks below from a clean checkout. Use the Android SDK, NDK, Go and Rust targets in the [build guide](FOUNDATION.md#build-from-a-checkout), including wasm-bindgen-cli. Build the JNI bridge with `bash scripts/android-engine.sh` first.
 
 ```sh
 python3 scripts/licenses.py

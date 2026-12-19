@@ -2,6 +2,10 @@
 
 0.3.8 is preserved at Git tag `sprigs-0.3.8-baseline`. Use disposable, separate data for development. Never treat a legacy pair as an MLS group or downgrade an established MLS conversation. The Foundation engine is experimental.
 
+## Selecting delivery
+
+MLS-capable clients start a new same-relay group in MLS mode. A single invitee does not imply a permanent two-person limit. Set the direct flag explicitly for a fixed pair. The owner chooses compatibility mode for older contacts or federation before creating a group. A client without the engine can create only owner-forwarded groups. Retain the delivery mode on an existing conversation, including after a rejected invitation, a network failure or a restart. No history or membership is automatically migrated.
+
 ## Boundaries
 
 * A person controls a portable Ed25519 verification key. Individual devices have independent signing keys. An identity signature authorizes a revision of the device set and delivery routes. Pin the first identity independently. A public name, operator or route cannot replace it.
@@ -12,7 +16,7 @@
 
 ## Implemented transition boundary
 
-The Rust crate in `engine/` uses OpenMLS 0.8.3 with MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519. The browser calls WebAssembly, Android uses JNI and the optional Swift client and host harness use a C ABI. JSON at this boundary is private local input and output. A checkpoint includes the OpenMLS storage provider's secrets. Never send the whole result to the network. A provider upgrade requires a storage review.
+The Rust crate in `engine/` uses OpenMLS 0.8.3 with MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519. The browser calls WebAssembly, Android uses JNI and the Swift client and host harness use a C ABI. JSON at this boundary is private local input and output. A checkpoint includes the OpenMLS storage provider's secrets. Never send the whole result to the network. A provider upgrade requires a storage review.
 
 | Operation | Inputs and invariant | Output to persist |
 | --- | --- | --- |

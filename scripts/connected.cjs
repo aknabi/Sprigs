@@ -158,7 +158,8 @@ async function closedBrowser(a,sender){
 async function foundation(a,b,c){
   await pair(a,c)
   await a.click('#connect')
-  await click(a,'New MLS group')
+  await click(a,'New group')
+  assert.ok(await a.getByRole('checkbox',{name:'Use MLS'}).isChecked())
   await a.fill('#content input:not([type=checkbox])','Gardeners')
   await a.getByRole('checkbox',{name:'Maya'}).check()
   await a.getByRole('checkbox',{name:'Sam'}).check()
@@ -363,6 +364,8 @@ async function run(){
   await pair(a,c)
   await a.click('#connect')
   await click(a,'New group')
+  const mode=a.getByRole('checkbox',{name:'Use MLS'})
+  if(await mode.count())await mode.uncheck()
   await a.fill('#content input:not([type=checkbox])','Book club')
   await a.getByRole('checkbox',{name:'Maya'}).check()
   await click(a,'Invite')
