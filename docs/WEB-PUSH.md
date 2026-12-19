@@ -2,7 +2,7 @@
 
 ## 1 · Let people choose browser notifications
 
-**For the relay owner.** Use a relay with a working secure address. On an existing server, back up your data and install the r6 update with the same Docker project and volume. Keep the existing setup. The update leaves notifications off unless a provider was already configured.
+**For the relay owner.** Use a relay with a working secure address. On an existing server, back up your data and install the r7 update with the same Docker project and volume. Keep the existing setup. The update leaves notifications off unless a provider was already configured.
 
 1. Reload the dashboard and sign in as an owner. In **Overview**, select **Manage alerts**. You can also open **System → Browser notifications**.
 2. Select **Enable browser notifications**. Enter a contact email for the service and confirm. Browser providers receive this address for delivery issues. Sprigs keeps its signing key in the private relay volume. You need no Apple or Firebase developer account.
@@ -10,7 +10,7 @@
 
 ![Browser notifications card with a separate test for the owner](screens/web-alerts.png)
 
-**What counts as success?** A provider can accept a request while a phone is offline. Wait for the dashboard to confirm this browser received the test. The test only checks your dashboard browser. Each person still needs to opt in on their own device.
+**What counts as success?** A provider can accept a request while a phone is offline. Wait for the dashboard to confirm this browser received the test. The test only checks your dashboard browser. Each person still needs to opt in on their own device. If a test fails, share only the short error below the button. The four counts above it exclude tests.
 
 **To pause delivery**, use **Change settings → Turn off for everyone**. Chat still works. If the dashboard says the server manages notifications, keep using the existing provider configuration.
 

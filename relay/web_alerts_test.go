@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -100,7 +101,7 @@ func TestWebAlertsLifecycle(t *testing.T) {
 			t.Fatalf("valid Chromium endpoint rejected for %s", host)
 		}
 	}
-	test.Endpoint = "https://jmt17.google.com/fcm/send/only-for-this-test"
+	test.Endpoint = "https://web.push.apple.com/only-for-this-test"
 	call(viewer, test, 403)
 	// Exercise the real gateway and signed HTTP request, without external traffic.
 	old := http.DefaultTransport
@@ -111,13 +112,22 @@ func TestWebAlertsLifecycle(t *testing.T) {
 		if r.Method != "POST" || r.URL.String() != test.Endpoint || r.Body != nil || !strings.HasSuffix(r.Header.Get("Authorization"), ", k="+key) {
 			t.Fatal("unexpected web push request")
 		}
-		return &http.Response{StatusCode: status, Body: http.NoBody}, nil
+		if requests <= 2 && (r.Header.Get("Urgency") != "high" || r.Header.Get("Topic") != "") {
+			t.Fatal("test should be immediate and ungrouped")
+		}
+		if requests > 2 && (r.Header.Get("Urgency") != "normal" || r.Header.Get("Topic") == "") {
+			t.Fatal("member wake should still coalesce")
+		}
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(`{"reason":"ServiceUnavailable","path":"only-for-this-test"}`))}, nil
 	})
 	call(owner, test, 200)
 	call(owner, test, 429)
 	now = now.Add(31 * time.Second)
 	status = 503
-	call(owner, test, 502)
+	failure := call(owner, test, 502)
+	if !strings.Contains(failure, "ServiceUnavailable") || !strings.Contains(failure, `"status":503`) || strings.Contains(failure, "only-for-this-test") {
+		t.Fatal("incorrect test diagnostics")
+	}
 	if requests != 2 || s.push.web.Tests != 2 || s.push.web.TestAccepted != 1 || len(s.access.Push) != 0 {
 		t.Fatal("test quota, stats or persisted endpoint")
 	}

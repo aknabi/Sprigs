@@ -215,7 +215,11 @@ async function request(action,data,signal,auto=false,onVerification){
   }
   if(response.status===403)throw Error('unauthorized')
   const result=await response.json().catch(()=>({}))
-  if(!response.ok)throw Error(result.error||(response.status===503?'storage':'changed'))
+  if(!response.ok){
+    const err=Error(result.error||(response.status===503?'storage':'changed'))
+    if(action==='testWebPush')err.diagnostic=result.diagnostic
+    throw err
+  }
   return result
 }
 async function run(action='status',data={},success,auto=false){

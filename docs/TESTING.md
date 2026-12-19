@@ -1,5 +1,9 @@
 # Verification record
 
+## Browser delivery diagnostics · r7
+
+The Go tests check per-origin VAPID reuse and renewal, distinct test and ordinary headers, provider rejection, redaction of unknown reasons and classification of transport errors. The dashboard exercise simulates a successful alert, an Apple 403 and a DNS failure. The passkey test performs the signed retry against a private relay. A separate local relay sent a genuine test to Firefox using Mozilla’s delivery service and received browser confirmation. Apple responses were simulated. Test the actual Safari delivery path from the owner’s dashboard before marking it verified.
+
 ## Notification test after passkey confirmation · r6
 
 - Run `scripts/admin-passkey.cjs` against a fresh build. Grant notification permission before starting. The test fails if the page requests permission again. Cancel the first confirmation, retry with a virtual authenticator, and check that the server consumes the proof. A reserved, unsupported endpoint exercises the real rejection path without sending a notification. Verify the explanation remains on the card after Refresh.

@@ -181,7 +181,7 @@ func (s *spool) testWebAlert(w http.ResponseWriter, r *http.Request, cmd adminCo
 	n.testAfter = now + 30
 	g := n.service
 	s.mu.Unlock()
-	result := g.Send(r.Context(), dest)
+	result, failure := g.TestWeb(r.Context(), dest.Token)
 	s.mu.Lock()
 	n.web.Tests++
 	if result == push.Sent {
@@ -189,7 +189,7 @@ func (s *spool) testWebAlert(w http.ResponseWriter, r *http.Request, cmd adminCo
 	}
 	s.mu.Unlock()
 	if result != push.Sent {
-		respond(w, 502, map[string]string{"error": "alertFailed"})
+		respond(w, 502, map[string]any{"error": "alertFailed", "diagnostic": failure})
 		return
 	}
 	respond(w, 200, map[string]bool{"accepted": true})

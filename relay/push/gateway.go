@@ -61,6 +61,7 @@ type Gateway struct {
 	allowed      map[string]bool
 	mu           sync.Mutex
 	appleJWT     string
+	webTokens    map[string]webToken
 	renew        time.Time
 }
 
@@ -183,6 +184,7 @@ func New(c Config) (*Gateway, error) {
 		}
 		g.cfg.PublicVAPID = raw.EncodeToString(pub.Bytes())
 		g.allowed["web"] = true
+		g.webTokens = make(map[string]webToken)
 	}
 	if len(c.UnifiedHosts) > 0 {
 		g.allowed["unified"] = true
@@ -316,11 +318,12 @@ func (g *Gateway) request(ctx context.Context, t Target) (*http.Request, error) 
 		headers := map[string]string{"TTL": "60", "Urgency": "normal", "Topic": "inbox"}
 		if t.Provider == "web" {
 			u, _ := url.Parse(t.Token)
-			auth, err := signed(g.vapid, map[string]any{"alg": "ES256", "typ": "JWT"}, map[string]any{"aud": "https://" + u.Host, "sub": g.cfg.Subject, "exp": time.Now().Add(time.Hour).Unix()})
+			auth, err := g.webAuth(u.Host, time.Now())
 			if err != nil {
 				return nil, err
 			}
 			headers["Authorization"] = "vapid t=" + auth + ", k=" + g.cfg.PublicVAPID
+			headers["Topic"] = raw.EncodeToString([]byte("inbox"))
 		}
 		// An empty RFC 8030 push carries no message body or encryption material.
 		return post(t.Token, nil, headers)
@@ -338,23 +341,45 @@ const (
 )
 
 func (g *Gateway) Send(ctx context.Context, t Target) Result {
+	result, _ := g.send(ctx, t, false)
+	return result
+}
+
+// TestWeb sends a single dashboard diagnostic. It never replaces a member's
+// wake request and never forwards arbitrary provider text to the dashboard.
+func (g *Gateway) TestWeb(ctx context.Context, endpoint string) (Result, TestFailure) {
+	return g.send(ctx, Target{Provider: "web", Token: endpoint}, true)
+}
+
+func (g *Gateway) send(ctx context.Context, t Target, test bool) (Result, TestFailure) {
 	if !g.Valid(t) {
-		return Failed
+		return Failed, TestFailure{Kind: "address"}
 	}
 	if t.Provider == "simulated" {
-		return Sent
+		return Sent, TestFailure{}
 	}
 	req, err := g.request(ctx, t)
 	if err != nil {
-		return Failed
+		return Failed, TestFailure{Kind: "prepare"}
+	}
+	if test && g.cfg.Forward == "" {
+		req.Header.Del("Topic")
+		req.Header.Set("Urgency", "high")
 	}
 	response, err := g.client.Do(req)
 	if err != nil {
-		return Failed
+		if test {
+			return Failed, connectionFailure(err)
+		}
+		return Failed, TestFailure{}
 	}
 	defer response.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(response.Body, 8192))
-	return deliveryResult(t.Provider, response.StatusCode, b)
+	result := deliveryResult(t.Provider, response.StatusCode, b)
+	if test && result != Sent {
+		return result, providerFailure(req.URL.Hostname(), response.StatusCode, b, g.cfg.Forward != "")
+	}
+	return result, TestFailure{}
 }
 
 // Only an explicit permanent failure can retire a saved endpoint. A provider's

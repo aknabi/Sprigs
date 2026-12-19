@@ -12,8 +12,40 @@ Object.assign(issues,{
   alertKey:alertKeyHelp,
   alertCooldown:t('Wait 30 seconds between tests.','Warte 30 Sekunden zwischen Tests.'),
   alertTarget:t('This browser’s delivery service is unavailable. Refresh and try a supported browser.','Der Zustelldienst dieses Browsers ist nicht verfügbar. Aktualisiere die Seite und versuche einen anderen Browser.'),
-  alertFailed:t('The delivery service did not accept the test. Check the server’s internet connection and try again.','Der Zustelldienst hat den Test nicht angenommen. Prüfe den Internetzugang des Servers.')
+  alertFailed:t('The relay could not deliver the test. Try again in a minute.','Das Relay konnte den Test nicht zustellen. Versuche es in einer Minute erneut.')
 })
+
+function testFailure(detail){
+  if(!detail)return issues.alertFailed
+  const {kind,status,reason}=detail
+  switch(kind){
+    case 'dns':return t('The relay could not find the delivery service. Check DNS on the relay server.',
+      'Das Relay konnte den Zustelldienst nicht finden. Prüfe die DNS-Einstellungen des Servers.')
+    case 'certificate':return t('The relay could not verify the delivery service’s certificate. Check the server clock and trusted certificates.',
+      'Die Zertifikatsprüfung ist fehlgeschlagen. Prüfe Serverzeit und vertrauenswürdige Zertifikate.')
+    case 'timeout':return t('The delivery service did not respond in time. Wait a minute and try again.',
+      'Der Zustelldienst hat nicht rechtzeitig geantwortet. Warte eine Minute und versuche es erneut.')
+    case 'connection':return t('The relay could not connect to the delivery service. Check outgoing HTTPS connections on the server.',
+      'Das Relay konnte den Dienst nicht erreichen. Prüfe ausgehende HTTPS-Verbindungen am Server.')
+    case 'prepare':return t('The relay could not prepare the test. Check the relay signing key.',
+      'Das Relay konnte den Test nicht vorbereiten. Prüfe den Signaturschlüssel.')
+    case 'address':return issues.alertTarget
+  }
+  if(!Number.isInteger(status))return issues.alertFailed
+  const service=kind==='apple'?'Apple':kind==='gateway'?t('Push gateway','Push-Gateway'):t('Delivery service','Zustelldienst')
+  let advice=t('The test was rejected. Share this error code with support.','Test abgelehnt. Teile dem Support diesen Fehlercode mit.')
+  if(status===404||status===410||reason==='BadPath'||reason==='VapidPkHashMismatch'){
+    advice=t('This delivery address is no longer valid for the relay. Reload the dashboard and try again.',
+      'Diese Zustelladresse ist für das Relay ungültig. Lade die Seite neu und versuche es erneut.')
+  }else if(status===401||status===403||reason==='BadJwtToken'){
+    advice=t('The delivery service rejected the relay’s credentials. Check the contact email in Change settings and the server clock.',
+      'Die Anmeldung des Relays wurde abgelehnt. Prüfe die Kontaktadresse unter Einstellungen ändern und die Serverzeit.')
+  }else if(status===429||status>=500||reason==='IdleTimeout'){
+    advice=t('The service is busy or unavailable. Wait a few minutes and try again.',
+      'Der Dienst ist ausgelastet oder nicht verfügbar. Versuche es in einigen Minuten erneut.')
+  }
+  return advice+' ('+[service,'HTTP '+status,reason].filter(Boolean).join(' · ')+')'
+}
 
 function browserNotifications(compact=false){
   const p=snapshot.push,enabled=p.methods.includes('web'),stats=p.web||{}
@@ -205,6 +237,7 @@ async function testBrowser(){
       'Passkey-Bestätigung abgebrochen oder fehlgeschlagen. Kein Test gesendet. Versuche es erneut.'))
     else if(err.message==='permission')update(t('Allow notifications for this dashboard in your browser settings, then try again.',
       'Erlaube Mitteilungen für diese Verwaltung in den Browsereinstellungen und versuche es erneut.'))
+    else if(err.message==='alertFailed')update(testFailure(err.diagnostic))
     else if(sending)update(issues[err.message]||issues.offline)
     else update(t('This browser could not set up a delivery address. Check the connection and browser support.',
       'Dieser Browser konnte keine Zustelladresse einrichten. Prüfe die Verbindung und die Browserunterstützung.'))
