@@ -1,110 +1,123 @@
-# Sprigs · 0.4.0-alpha.1
+# Sprigs
 
-**Start with fresh test data.** [Set up the 0.4 builds](docs/FOUNDATION.md) · [PDF guide](docs/Foundation.pdf) · [Read the MLS paper](docs/papers/foundation.html) · [Check the protocol](protocol/FOUNDATION.md). Keep `sprigs-0.3.8-baseline` and its data separate. The Go relay now uses SQLite WAL. Android, Apple and packaged browser builds default to MLS for new same-relay groups. They share a Rust engine, versioned events and resumable uploads. The Swift inbox model runs in a host test. Its UI still needs Xcode validation. Ordinary and federated chats keep the earlier protocol.
+Sprigs is an open-source messaging app with end-to-end encryption for one-to-one and group chats. You can run it on your own server. **Each person or group has a Main conversation and separate topics you can name.**
 
-Select a person or group to resume your last draft, jump to the newest unread message or open **Main**, in that order. Each **topic** has its own history, draft and unread count. The project is organized for one Git repository with independent app, relay and firmware builds.
+Say you and Hans are planning drinks, trading job leads and catching up. Keep everyday hellos in **Main**, pick a date in **Drinks** and share vacancies in **Job hunt**. Each topic remembers its messages, drafts and unread count. Select Hans to resume your latest draft, jump to the newest unread message or return to Main when you're caught up.
 
-**Use sample data only.** Android, the connected browser and Swift transport exchange encrypted text over the Go relay. Android, SwiftUI and the connected browser include optional @handles for a private or shared directory. First messages land in Requests. Private chats still require an invitation, a safety-code comparison and two approvals. Ordinary pair chats lack forward secrecy. Creating or joining an MLS chat disables profile transfer. Turn off **Chat while the owner is offline** for older builds or federation. An independent audit, Apple platform validation and production infrastructure are outstanding.
+[Try it locally](#try-it-locally) · [Run your own relay](#run-your-own-relay) · [Build the apps](#build-the-apps) · [Read the user guide](docs/CONNECTED.md)
 
-![The connected web client showing a test group and separate topics](docs/screens/connected.png)
+> **Alpha software.** Use invented names, messages and files. Sprigs still needs independent security review. [Read the current limits](#release-and-security).
 
-## Start here
+![The Sprigs browser inbox showing a group chat and its topics](docs/screens/connected.png)
 
-- [Federation risk assessment and implementation plan](docs/RESILIENCE.md) · [Isolate a relay](relay/OPERATIONS.md#emergency-peer-isolation) · [Illustrated resilience paper](docs/papers/resilience.html) · [Checks and remaining work](docs/TESTING.md#resilience-and-isolation)
+## Project goal
 
-- [Check push and contact reach before joining a relay](docs/CONNECTED.md#check-a-relay-before-joining) · [Discovery API](protocol/MANAGED.md#relay-capabilities)
-- [Home Screen setup and browser notifications](docs/WEB-PUSH.md) · [Two-page guide](docs/WebPush.pdf)
-- [Notifications and emergency cancellation](docs/CONNECTED.md#notifications-and-temporary-alerts) · [Provider setup and simulation](docs/PUSH.md) · [Illustrated push paper](docs/papers/push.html)
+Make private messaging easy to use and possible to run independently. A family, club or company should be able to host its own service and keep talking even if the original Sprigs service goes away.
 
-- [First-user checklist and hardware roadmap](docs/MVP.md) · [Updated user guide](docs/CONNECTED.md) · [Verification](docs/TESTING.md)
+- **Choose who can reach you.** Create a profile on your device. You don't need a phone number or a public @handle. Both people must approve a private chat. Joining the same group gives members no automatic access to each other's private inboxes.
+- **Keep message contents private.** Apps encrypt messages and attachments before sending them. The keys used to read them stay on participants' devices.
+- **Choose where messages travel.** Use a service you trust or host one yourself. Independent services can agree to exchange messages so friends can stay on their own services.
 
-- [Cross-codebase review and cleanup](docs/CODE-REVIEW.md) · [PDF](docs/Code-review.pdf) · [Test record](docs/TESTING.md#cross-codebase-review) · [Operator changes](docs/ADMINISTRATION.md#manage-people-and-devices)
-- [What changed in 0.3.5 and how to upgrade](docs/REFACTORING.md) · Upgrade the Go relay before the clients. The owner and returning member both need current group support for a new invitation.
+## How Sprigs works
 
-**[Read the illustrated white papers](docs/index.html)** · Product, privacy, networks and operations. Each paper has a printable PDF.
+A **relay** is a server that holds encrypted messages until the recipient comes online. One relay is enough for a whole community. The browser app comes with it, so you can try Sprigs without installing a phone app.
 
-- [If a relay shuts down or its domain changes hands](docs/CONTINUITY.md) · [LoRa feasibility and the optional Wi-Fi bridge](docs/papers/lora.html) · [Third-party notices](relay/ui/legal/credits.txt)
+```mermaid
+flowchart LR
+    A["Alex's app"] <-->|Encrypted messages| R["Home relay"]
+    R <-->|Encrypted messages| B["Hans's app"]
+    R <-->|Optional federation| S["Another relay"]
+    S <-->|Encrypted messages| C["Lea's app"]
+```
 
-- [App review, hosting choices and device linking](docs/APP-REVIEW.md) · [Hosting cost calculator](docs/Hosting.xlsx) · [Android inbox](docs/screens/android-chats.png) · [Mobile browser](docs/screens/browser-conversation.png)
+When Alex sends Hans a photo, Alex's app encrypts it, the relay stores it and Hans's app decrypts it. The relay can see delivery details such as timing and size. If Lea uses a different relay, the two operators can enable [federation](protocol/FEDERATION.md) through a shared directory. A standalone relay works without that directory.
 
-- [Connected app guide](docs/CONNECTED.md) · [Running a personal or company relay](relay/OPERATIONS.md) · [Device and message protocol](protocol/MANAGED.md)
-- [Android quick start and browser demo](docs/USER-GUIDE.md) · [Deutsch](docs/BENUTZERHANDBUCH.md)
-- [Platform choices and release order](docs/PLATFORMS.md) · [Build plan](docs/PLAN.md) · [Technical guide](docs/ENGINEERING.md)
-- [First-party security audit](docs/SECURITY.md) · [Verification record](docs/TESTING.md)
-- [Development relay](relay/README.md) · [Mailbox protocol](protocol/README.md) · [ESP32-P4 component](firmware/esp32p4/README.md)
-- [Full product design](docs/Design.pdf) · [Editable design](docs/Design.docx)
+### What's in this repository
 
-## Handles and message requests
+| Component | What it does |
+| --- | --- |
+| [Web client and dashboard](relay/ui/) | The browser inbox lets people connect, chat and manage topics. A separate dashboard lets operators approve devices, issue invitations and check usage. |
+| [Go relay](relay/) | Registers devices, queues encrypted messages in SQLite, stores encrypted files and serves both web interfaces. Supports optional notifications and federation. |
+| [Shared Kotlin code](shared/) | Provides the Kotlin Multiplatform inbox model for the demos and messaging code for Android. The connected Apple and browser apps have their own implementations. |
+| [Android](androidApp/) and [Apple](iosApp/) | Provide native interfaces with Jetpack Compose on Android and SwiftUI on iOS and macOS. Handle local storage, device security and notifications. |
+| [Rust messaging engine](engine/) | Implements Message Layer Security (MLS) for supported chats. Native apps use it directly and browsers load a WebAssembly build. It lets group members chat while the owner is offline. |
+| [Offline demo](web/) | Runs sample conversations in a browser using Kotlin/JS. For real message delivery, use the web client in `relay/ui`. |
+| [Deployment](deploy/) and [scripts](scripts/) | Package the relay, start local services, build clients and run tests. |
+| [Protocol](protocol/) and [docs](docs/) | Describe how clients exchange data, how to operate the service and what has been tested. |
 
-**Chat across relays.** When two operators enable [federation](protocol/FEDERATION.md) in a signed shared directory, Alex can look up @hans, request a connection and exchange messages, topics, attachments and group invitations. Each person stays registered only at home. See the [walkthrough](docs/CONNECTED.md#chat-with-hans-on-another-relay), [illustrated paper](docs/papers/federation.html) and [two-relay tests](docs/TESTING.md#federated-private-messaging). Standalone relays and existing directory policies keep their previous behavior. To try both sides on one Mac or Linux machine, run `bash start-relay.sh --federation-demo` from the extracted [relay package](protocol/FEDERATION.md#local-rehearsal).
+## Try it locally
 
-For ordinary private use, start the managed relay. On Android tap your initials, on Apple open the profile menu, or in the connected browser use Settings. Choose **My handle** to reserve a name. The default allows nobody to contact you. To find someone, choose **+ → Find by handle** on mobile or **Connect → Find by handle** in the browser. See [message requests](docs/CONNECTED.md#handles-and-message-requests). Shared directories require an explicit operator decision. The [directory manual](protocol/DIRECTORY.md) explains signed claims, cross-service requests, independent mirrors and recovery. The [white paper sources](scripts/whitepapers/README.md) include instructions for rebuilding the static collection.
+Start with two people on one computer. You'll need Git, Bash, Go 1.26 or later, OpenSSL and a current browser. The first build downloads Go dependencies.
+
+```sh
+git clone https://github.com/aknabi/Sprigs.git
+cd Sprigs
+bash scripts/mobile-relay.sh
+```
+
+Leave the terminal running. This starts the relay and browser inbox together. Registration is open on this computer, so keep the service on the loopback address.
+
+1. Open [the local inbox](http://127.0.0.1:8789/ui/) in **two separate browser profiles** or two different browsers. Two tabs in one profile share an identity.
+2. Enter **Alex** in one and **Hans** in the other. Choose **Continue** in each.
+3. As Alex, choose **Connect → Invite someone**. As Hans, choose **Connect**, paste Alex's invitation code and select **Request connection**.
+4. Compare the full safety code on both screens. With a friend, compare in person or on a trusted call. Only if the codes agree, select **Codes match · Accept** on both sides.
+5. Send a hello in **Main**. Open the chat header, choose **+ New topic**, enter **Drinks**, select **Create topic** and send “Still on for Thursday?” On the other side, open the chat header and choose **Drinks** to see it.
+
+Press **Ctrl+C** to stop the relay. The same command restarts it. The relay keeps test data in `build/phone-delivery/`. Each browser profile holds its own keys and history. Clearing site data can erase access to that identity.
+
+**Next, try a group.** The quick start above supports ordinary chats. For groups that work while the owner is offline, [build the browser engine](docs/FOUNDATION.md#build-from-a-checkout) before starting the relay, then choose **New group** and leave **Chat while the owner is offline** on. The owner invites approved contacts and each invitee chooses **Join group**.
 
 ## Run your own relay
 
-**[Dashboard and iPhone guide](docs/ADMINISTRATION.md)** · [PDF](docs/Administration.pdf) · [Phone layout](docs/screens/admin-team.png). Choose **Set up passkeys** after deployment. Use localhost with your tunnel or enable a dedicated HTTPS name for Safari. Scan the private QR code and save a personal emergency code. On an HTTPS server, `bash sprigs phone` can also onboard the first owner from an iPhone SSH terminal. The first verified passkey retires token login. Owners can invite administrators, assign roles, revoke keys or sessions and configure [corporate sign-in](relay/OPERATIONS.md#corporate-dashboard-sign-in).
+To try the administrator experience locally, install Docker Engine 28+ with Compose 2.24.4+ and run these commands from the repository root. This uses a separate data volume and different ports from the quick start.
 
-**[Docker setup and DigitalOcean guide](deploy/DEPLOY.md)** · [PDF](docs/Deployment.pdf) · [See the wizard](docs/screens/deploy-domain.png). In a checkout, run `cd deploy`, then `bash sprigs start` and `bash sprigs token`. Open [the private console](http://127.0.0.1:8791/admin). The wizard starts with ten devices, invitation-only enrollment and seven days of retention. For a fresh Ubuntu 24.04 x86-64 Droplet, run `bash droplet IP` from the extracted deployment ZIP on your computer. Use your own domain and allow direct HTTPS on TCP 443. Only the optional `create` command purchases a server.
+```sh
+cd deploy
+bash sprigs start
+bash sprigs token
+```
 
-The [operator review](relay/REVIEW.md) lists fixes and remaining limitations. The [operator guide](relay/OPERATIONS.md) covers the invitation-only launcher, device approvals, suspension, recovery, company sign-in and Docker. With Go and the [browser engine toolchain](docs/FOUNDATION.md#build-from-a-checkout) run `bash scripts/relay-build.sh` and then `bash scripts/start-relay.sh`. The [console](http://127.0.0.1:8791/admin) and [inbox](http://127.0.0.1:8790/ui/) use separate local ports. See the [desktop](docs/screens/relay-overview.png) and [phone](docs/screens/relay-phone.png) layouts with synthetic devices.
+Open the [private dashboard](http://127.0.0.1:8791/admin), enter the admin access key printed by the second command and follow the setup wizard. Keep that key private. Give members invitations from the dashboard. Open [the member inbox](http://127.0.0.1:8790/ui/) in a separate browser profile. Run `bash sprigs stop` from `deploy/` when finished.
 
-The [server usage panel](relay/OPERATIONS.md#server-usage) shows CPU, memory, free disk and estimated monthly transfers. Set a warning target under **Access & limits**. The estimate includes retries and is separate from billing and enforced download limits.
+For an internet-facing pilot, follow the [Docker and DigitalOcean guide](deploy/DEPLOY.md) for HTTPS and private dashboard access. The [administrator guide](docs/ADMINISTRATION.md) covers passkeys, roles and approvals. The [operations guide](relay/OPERATIONS.md) covers sign-in options, usage limits and recovery.
 
-## Run the connected client
+## Build the apps
 
-Use Bash, Go 1.27.5 and OpenSSL. For MLS, [build the web module](docs/FOUNDATION.md#build-from-a-checkout) first. Run `scripts/mobile-relay.sh` from the repository root. Open [the local inbox](http://127.0.0.1:8789/ui/) in two separate browser profiles, or connect an Android emulator with `adb reverse tcp:8789 tcp:8789`. The app creates an independent identity per browser storage profile. Use **Connect** to exchange an invitation. The [operator review](relay/REVIEW.md) lists fixes and remaining limitations. The [operator guide](relay/OPERATIONS.md) covers private services, company sign-in, Docker and revocation.
+| Goal | Start here |
+| --- | --- |
+| Run a connected browser on Windows, Linux or macOS | [Local setup](#try-it-locally) or [Home Screen and notification setup](docs/WEB-PUSH.md) |
+| Build Android | [Android setup](docs/ENGINEERING.md#android) and [Rust targets and build commands](docs/FOUNDATION.md#build-from-a-checkout). Use JDK 17, SDK 36, Build Tools 35.0.0 and NDK 27.3.13750724. |
+| Build iOS or macOS | Use a Mac with Xcode, XcodeGen, JDK 17 and the [Apple build prerequisites](docs/ENGINEERING.md#ios-and-macos). Run `bash scripts/apple-build.sh ios` or `bash scripts/apple-build.sh macos`. |
+| Explore the offline browser demo | With JDK 21, Node.js 22+, npm and Python 3, run `npm ci --ignore-scripts`, then `npm run build` and `python3 -m http.server 3000 --bind 127.0.0.1 --directory build/web`. Open [the demo](http://127.0.0.1:3000/). |
 
-## Run the separate browser demo
-
-Use a JDK 21 installation, Node.js 22+, npm, Bash and Python 3. From the project root run
+For a first contribution, read the [engineering guide](docs/ENGINEERING.md) and [test guide](docs/TESTING.md). Run these checks from the repository root with Node.js 22+ and Go installed.
 
 ```sh
 npm ci --ignore-scripts
-npm test
-npm run build
-python3 -m http.server 3000 --bind 127.0.0.1 --directory build/web
+node scripts/chat-rules.mjs
+(cd relay && go test ./...)
 ```
 
-Open [the local app](http://127.0.0.1:3000/). Use localhost or HTTPS for the browser UUID API. The browser build uses a pinned Kotlin compiler and the common Kotlin sources. No Android SDK, Xcode or relay is required for this demo.
+Keep real messages, private keys, live server settings and personal data out of commits, screenshots and public reports.
 
-## Build the native apps
+## Release and security
 
-Use JDK 17 and the checked-in Gradle 8.13 wrapper. Android needs SDK 36 and Build Tools 35.0.0. The Apple builds need a Mac with Xcode and XcodeGen. See [native setup](docs/ENGINEERING.md#android) and the [demo walkthrough](docs/USER-GUIDE.md#native-demo).
+**0.4.0-alpha.1** starts with fresh client profiles and a fresh relay data directory. Keep older data separate. See the [release setup and compatibility guide](docs/FOUNDATION.md) and [security review](docs/SECURITY.md).
 
-```sh
-# Install the Rust targets and NDK listed in docs/FOUNDATION.md first.
-bash scripts/android-engine.sh
-./gradlew -Pandroid :shared:jvmTest :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug
-# On macOS, build the iOS simulator app and optional Mac target
-scripts/apple-build.sh ios
-scripts/apple-build.sh macos
-```
+- Ordinary direct chats lack forward secrecy. If a long-term key is compromised, earlier messages may be at risk.
+- Builds with the MLS engine default to MLS for new groups on one relay. Cross-relay groups still depend on the owner forwarding messages. Joining or creating an MLS chat disables profile transfer. There is no supported recovery after losing that device.
+- Browser users trust the host serving the app code. Apple builds and real-device delivery still need validation. The separate hidden inbox is currently Android-only.
 
-## Try encrypted messages
+<details>
+<summary>More guides, design papers and test results</summary>
 
-Start `scripts/mobile-relay.sh` from the repository root with Go 1.26+ and OpenSSL. Install the Android APK on two test devices. For each device run `adb -s SERIAL reverse tcp:8789 tcp:8789`. Follow the [quick start](docs/USER-GUIDE.md#android-quick-start). See the [development contract](protocol/MOBILE.md) and [technical guide](docs/ENGINEERING.md#android). Keep the HTTP listener on loopback.
+- **Using Sprigs** · [Android and demo guide](docs/USER-GUIDE.md) · [Deutsch](docs/BENUTZERHANDBUCH.md) · [Handles and requests](docs/CONNECTED.md#handles-and-message-requests) · [Chat across relays](docs/CONNECTED.md#chat-with-hans-on-another-relay) · [Temporary alerts](docs/CONNECTED.md#notifications-and-temporary-alerts)
+- **Hosting** · [Cost calculator](docs/Hosting.xlsx) · [Push providers](docs/PUSH.md) · [Relay review](relay/REVIEW.md) · [Federation risks](docs/RESILIENCE.md) · [Emergency isolation](relay/OPERATIONS.md#emergency-peer-isolation) · [Service continuity](docs/CONTINUITY.md)
+- **Design** · [Illustrated white papers](docs/index.html) · [Design PDF](docs/Design.pdf) · [Editable design](docs/Design.docx) · [Platform choices](docs/PLATFORMS.md) · [Roadmap](docs/MVP.md) · [ESP32-P4 prototype](firmware/esp32p4/README.md) · [LoRa research](docs/papers/lora.html)
+- **Development** · [Relay](relay/README.md) · [Device protocol](protocol/MANAGED.md) · [Directory](protocol/DIRECTORY.md) · [MLS protocol](protocol/FOUNDATION.md) · [Code review](docs/CODE-REVIEW.md) · [Branding and languages](docs/ENGINEERING.md#branding-and-languages) · [Build the papers](scripts/whitepapers/README.md)
 
-### Separate transport diagnostics
-
-With the prerequisites above, run `bash scripts/relay-lab.sh android` for two independent Kotlin processes, `bash scripts/relay-lab.sh ui` for the Android screens or `bash scripts/relay-lab.sh check` to include Swift. See the [test format and limits](protocol/PAIR.md).
-
-## What runs
-
-| Component | State |
-| --- | --- |
-| Shared Kotlin | Same scenarios verified on the JVM and Kotlin/JS |
-| Browser | Web Crypto inbox, optional Web Push, independent profiles, groups, topics, attachments and one optional Android topic link. A separate offline Kotlin demo remains |
-| Android | Keystore-backed profiles, multiple services, topics, MLS and owner-forwarded groups, media, transfer, hidden chats with time-limited exceptions, optional UnifiedPush, Firebase and periodic checks. Hardware checks pending |
-| iOS and macOS | SwiftUI direct chats, groups, media, app lock and APNs integration. Swift model and transport tested on Linux. Xcode builds and Apple platform tests pending |
-| Windows and Linux | Use the connected browser. Native desktop clients deferred |
-| Go relay | Managed enrollment, sponsorship, operator UI, optional OIDC, SMTP, TLS and opaque file storage. Linux container tested, cross-builds produced |
-| ESP32-P4 | ESP-IDF queue component tested on Linux. Firmware, storage and radio integration pending |
-| Secure production delivery | Planned. See the [security gates](docs/SECURITY.md) |
+</details>
 
 ## License and attribution
 
-The [software](LICENSE) is licensed under Apache 2.0. Original documentation and artwork use [CC BY 4.0](LICENSES/CC-BY-4.0.txt). Credit **Sprigs contributors** and preserve applicable [notices](NOTICE). Commercial use and independent forks are welcome. Read [licensing and contribution terms](LICENSING.md) and [third-party credits](docs/DEPENDENCIES.md).
-
-## Git and identity
-
-The default branch is `main`. No hosting account, app registration or remote has been selected. Use your own production identifiers and signing credentials. Keep private materials out of public releases. Rename the app with [one display-name setting](docs/ENGINEERING.md#branding-and-languages). **Sprigs** is the provisional display name. **Sprigs Messenger** is the proposed store listing name. Neither has been reserved or cleared for trademark use.
+Software is licensed under [Apache 2.0](LICENSE). Original documentation and artwork use [CC BY 4.0](LICENSES/CC-BY-4.0.txt). Credit **Sprigs contributors** and preserve applicable [notices](NOTICE). Commercial use and independent forks are welcome. See the [contribution terms](LICENSING.md) and [third-party credits](docs/DEPENDENCIES.md).
