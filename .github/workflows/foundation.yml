@@ -19,7 +19,7 @@ permissions:
   contents: read
 jobs:
   messaging:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
@@ -42,7 +42,7 @@ jobs:
           cargo install wasm-bindgen-cli --version 0.2.130 --locked
           npm ci --ignore-scripts
           npx playwright install --with-deps chromium
-          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.3.13750724"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" "ndk;27.3.13750724"
       - name: Run cross-client journeys on a private loopback relay
         run: |
           export CHROMIUM="$(node -p "require('playwright').chromium.executablePath()")"

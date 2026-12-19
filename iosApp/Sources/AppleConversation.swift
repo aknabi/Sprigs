@@ -272,8 +272,8 @@ import UniformTypeIdentifiers
           Text("mls_wait")
         } else {
           Button("Join group") { model.action { try model.modify(id) { try $0.join() } } }
+            .buttonStyle(.borderedProminent)
         }
-        .buttonStyle(.borderedProminent)
       } else if let code = view.fingerprint, view.name != nil {
         Text("Compare all eight groups over a trusted channel. Stop if they differ.")
         Text(code).font(.system(.title3, design: .monospaced))

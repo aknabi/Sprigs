@@ -82,17 +82,17 @@ struct AppleGroup: Codable, Identifiable, Sendable {
   }
   mutating func close() {
     guard !closed else { return }
-    if let mls {
+    if var mls {
       if let owner {
         control("mlsLeave", MLSFields(), to: owner)
       } else {
         for member in members { control("mlsClose", MLSFields(), to: member.id) }
       }
       closed = true
-      self.mls?.checkpoint = nil
-      self.mls?.upload = nil
-      self.mls?.pending =
-        owner == nil ? [.init(command: MLSCommand(action: "close", group: mls.route))] : []
+      mls.checkpoint = nil
+      mls.upload = nil
+      mls.pending = owner == nil ? [.init(command: MLSCommand(action: "close", group: mls.route))] : []
+      self.mls = mls
       return
     }
     if let owner {
