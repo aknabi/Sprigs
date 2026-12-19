@@ -49,8 +49,7 @@ function browserNotifications(compact=false){
     if(!p.webRegistrations)card.append(hint(t('In the chat app, open Settings and choose “Get alerts with this tab closed”.',
       'Aktiviere in den Einstellungen der Chat-App Hinweise bei geschlossenem Tab.')))
     if(stats.lastFailure>(stats.lastAccepted||0))card.append(warning(t('The latest request failed. Check outbound HTTPS on the server and try a test here.','Die letzte Anfrage ist fehlgeschlagen. Prüfe ausgehendes HTTPS und sende einen Test.')))
-    if(owner())card.append(buttons(btn(alertTest,showAlertTest,'primary'),
-      editable?btn(t('Change settings','Einstellungen ändern'),()=>configureWebAlerts(true),'outline'):null))
+    if(owner())card.append(alertControls(editable))
   }
   if(stats.tests||stats.accepted||stats.failed||stats.retired||stats.dropped){
     card.append(el('details','',el('summary','',t('Delivery details','Zustelldetails')),
@@ -98,69 +97,127 @@ function configureWebAlerts(editing){
   modal(alertsTitle,form)
 }
 
-// The test subscription has its own scope. It cannot replace the inbox worker.
-function showAlertTest(){
-  const serial=epoch,key=snapshot.alertKey,revision=snapshot.push.revision
-  const result=para('')
-  result.setAttribute('role','status')
-  const test=btn(t('Test this browser','Diesen Browser testen'),async()=>{
-    test.disabled=true
-    result.textContent=t('Waiting for this browser…','Warte auf diesen Browser …')
-    let subscription,registration
-    const controller=new AbortController()
-    const timer=setTimeout(()=>{
-      controller.abort()
-      if(result.isConnected)result.textContent=t('Test timed out. Check browser permissions and try again.','Zeit abgelaufen. Prüfe die Berechtigungen und versuche es erneut.')
-    },120000)
-    const current=()=>epoch===serial&&result.isConnected&&dialog.open
-    dialog.addEventListener('close',()=>controller.abort(),{once:true})
-    try{
-      if(await Notification.requestPermission()!=='granted')throw Error('permission')
-      if(!current()||controller.signal.aborted)return
-      registration=await navigator.serviceWorker.register('./admin-push-worker.js',{scope:'./admin-test/'})
-      if(!current()||controller.signal.aborted)return
-      const worker=registration.installing||registration.waiting||registration.active
-      if(worker.state!=='activated')await new Promise((resolve,reject)=>{
-        worker.onstatechange=()=>{
-          if(worker.state==='activated')resolve()
-          if(worker.state==='redundant')reject(Error('worker'))
-        }
-        controller.signal.onabort=()=>reject(Error('timeout'))
-      })
-      const raw=raw64(key)
-      if(!current()||controller.signal.aborted)return
-      const old=await registration.pushManager.getSubscription()
-      if(old)await old.unsubscribe()
-      subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw})
-      if(!current()||controller.signal.aborted)return
-      let received=false
-      navigator.serviceWorker.addEventListener('message',e=>{
-        if(e.source===registration.active&&e.data==='sprigs-test-shown'){
-          received=true
-          result.textContent=t('This browser received the test and requested an alert.','Dieser Browser hat den Test erhalten und eine Mitteilung angefordert.')
-        }
-      },{signal:controller.signal})
-      await request('testWebPush',{webRevision:revision,endpoint:subscription.endpoint},controller.signal)
-      if(!received)result.textContent=t('The provider accepted the test. Waiting for the browser…','Test angenommen. Warte auf den Browser …')
-      for(let n=0;n<60&&!received&&current()&&!controller.signal.aborted;n++)await new Promise(resolve=>setTimeout(resolve,1000))
-      if(!received&&current())result.textContent=t('No confirmation from this browser. Check notification permissions and Focus settings.','Keine Browserbestätigung. Prüfe Berechtigungen und Fokus.')
-    }catch(err){
-      if(current()){
-        if(err.message==='unauthorized')return lock()
-        result.textContent=issues[err.message]||t('Couldn’t send the test. Allow notifications for this site and try a supported browser.','Test nicht möglich. Erlaube Mitteilungen und versuche einen unterstützten Browser.')
-      }
-    }finally{
-      clearTimeout(timer)
-      controller.abort()
-      await subscription?.unsubscribe().catch(()=>{})
-      await registration?.unregister().catch(()=>{})
-      test.disabled=false
-      if(epoch===serial&&token&&!dirty)await run()
-    }
-  },'primary')
+// Only the status survives a dashboard redraw. The subscription belongs to
+// one attempt and never becomes a member registration.
+let alertAttempt
+function clearAlertTest(){
+  alertAttempt?.controller?.abort()
+  alertAttempt=null
+}
+function alertControls(editable){
   const supported=window.isSecureContext&&navigator.serviceWorker&&window.PushManager&&window.Notification
-  modal(alertTest,para(t('Send one sample alert to this dashboard browser. No chat member will be contacted. Keep this window open for up to a minute.',
-    'Eine Testmitteilung geht nur an diesen Verwaltungsbrowser. Mitglieder erhalten nichts. Lass dieses Fenster bis zu einer Minute offen.')),
-    supported?result:hint(t('Use a browser with notifications over HTTPS or localhost. On iPhone, open the dashboard from the Home Screen.','Nutze einen Browser mit Mitteilungen über HTTPS oder localhost. Auf dem iPhone über den Home-Bildschirm öffnen.')),
-    buttons(btn(words.close,close,'outline'),supported?test:null))
+  const send=btn(alertTest,testBrowser,'primary')
+  send.id='sendBrowserTest'
+  send.disabled=!supported||!!alertAttempt?.controller
+  const status=el('div','hint',alertAttempt?.message)
+  status.id='browserTestStatus'
+  status.setAttribute('role','status')
+  status.hidden=!alertAttempt
+  const help=supported?t('Only this browser will receive the test. Confirm with your passkey if asked.',
+    'Nur dieser Browser erhält den Test. Bestätige bei Bedarf mit deinem Passkey.'):
+    t('Use a browser with notifications over HTTPS or localhost. On iPhone, open the dashboard from the Home Screen.',
+    'Nutze einen Browser mit Mitteilungen über HTTPS oder localhost. Auf dem iPhone über den Home-Bildschirm öffnen.')
+  return stack(buttons(send,editable?btn(t('Change settings','Einstellungen ändern'),()=>configureWebAlerts(true),'outline'):null),
+    small(help),status)
+}
+
+async function testWorker(registration,signal){
+  const worker=registration.installing||registration.waiting||registration.active
+  if(!worker)throw Error('worker')
+  if(worker.state==='activated')return
+  return new Promise((resolve,reject)=>{
+    const check=()=>{
+      if(worker.state==='activated')resolve()
+      if(worker.state==='redundant'||signal.aborted)reject(Error('worker'))
+    }
+    worker.addEventListener('statechange',check,{signal})
+    signal.addEventListener('abort',check,{once:true})
+    check()
+  })
+}
+
+async function testBrowser(){
+  if(alertAttempt?.controller||!owner())return
+  const controller=new AbortController(),signal=controller.signal
+  const attempt=alertAttempt={controller}
+  const key=snapshot.alertKey,revision=snapshot.push.revision
+  const update=message=>{
+    if(alertAttempt!==attempt||signal.aborted)return
+    attempt.message=message
+    const status=$('browserTestStatus')
+    if(status){
+      status.textContent=message
+      status.hidden=false
+    }
+  }
+  $('sendBrowserTest').disabled=true
+  let subscription,registration,verifying=false,sending=false,timer
+  const timeout=setTimeout(()=>{
+    update(t('The test timed out. Check the connection and try again.','Zeitüberschreitung. Prüfe die Verbindung und versuche es erneut.'))
+    controller.abort()
+  },120000)
+  try{
+    if(Notification.permission!=='granted'){
+      update(t('Allow notifications for this dashboard.','Erlaube Mitteilungen für diese Verwaltung.'))
+      if(Notification.permission==='denied'||await Notification.requestPermission()!=='granted')throw Error('permission')
+    }
+    signal.throwIfAborted()
+    update(t('Preparing this browser…','Browser wird vorbereitet …'))
+    registration=await navigator.serviceWorker.register('./admin-push-worker.js',{scope:'./admin-test/'})
+    await testWorker(registration,signal)
+    signal.throwIfAborted()
+    const old=await registration.pushManager.getSubscription()
+    if(old)await old.unsubscribe()
+    signal.throwIfAborted()
+    subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw64(key)})
+    signal.throwIfAborted()
+    const confirmation=new Promise(resolve=>{
+      navigator.serviceWorker.addEventListener('message',e=>{
+        if(e.source!==registration.active)return
+        if(e.data==='sprigs-test-shown')resolve('shown')
+        if(e.data==='sprigs-test-blocked')resolve('blocked')
+      },{signal})
+      signal.addEventListener('abort',()=>resolve('stopped'),{once:true})
+    })
+    const progress=confirming=>{
+      verifying=confirming
+      update(confirming?t('Confirm with your passkey to send the test.','Bestätige den Test mit deinem Passkey.'):
+        t('Sending the test…','Test wird gesendet …'))
+    }
+    sending=true
+    progress(false)
+    const result=await request('testWebPush',{webRevision:revision,endpoint:subscription.endpoint},signal,false,progress)
+    if(!result.accepted)throw Error('alertFailed')
+    clearTimeout(timeout)
+    update(t('The provider accepted the test. Waiting up to a minute for this browser…',
+      'Der Dienst hat den Test angenommen. Warte bis zu einer Minute auf diesen Browser …'))
+    const outcome=await Promise.race([confirmation,new Promise(resolve=>{timer=setTimeout(()=>resolve('late'),60000)})])
+    if(outcome==='shown')update(t('This browser received the test and requested an alert. If it was silent, check Focus and system notification settings.',
+      'Dieser Browser hat den Test erhalten und eine Mitteilung angefordert. Prüfe bei Bedarf Fokus und Systemmitteilungen.'))
+    if(outcome==='blocked')update(t('This browser received the test but could not display it. Check system notification settings.',
+      'Dieser Browser konnte die erhaltene Mitteilung nicht anzeigen. Prüfe die Systemeinstellungen.'))
+    if(outcome==='late')update(t('The provider accepted the test, but this browser did not confirm delivery. Check its connection and notification settings.',
+      'Der Dienst hat den Test angenommen, aber der Browser hat den Empfang nicht bestätigt. Prüfe Verbindung und Mitteilungen.'))
+  }catch(err){
+    if(signal.aborted)return
+    if(err.message==='unauthorized')return lock()
+    if(verifying||err.message==='verify')update(t('Passkey confirmation was cancelled or failed. No test was sent. Try again.',
+      'Passkey-Bestätigung abgebrochen oder fehlgeschlagen. Kein Test gesendet. Versuche es erneut.'))
+    else if(err.message==='permission')update(t('Allow notifications for this dashboard in your browser settings, then try again.',
+      'Erlaube Mitteilungen für diese Verwaltung in den Browsereinstellungen und versuche es erneut.'))
+    else if(sending)update(issues[err.message]||issues.offline)
+    else update(t('This browser could not set up a delivery address. Check the connection and browser support.',
+      'Dieser Browser konnte keine Zustelladresse einrichten. Prüfe die Verbindung und die Browserunterstützung.'))
+  }finally{
+    clearTimeout(timeout)
+    clearTimeout(timer)
+    controller.abort()
+    await subscription?.unsubscribe().catch(()=>{})
+    await registration?.unregister().catch(()=>{})
+    if(alertAttempt===attempt){
+      attempt.controller=null
+      if($('sendBrowserTest'))$('sendBrowserTest').disabled=false
+      if(token&&!dirty&&!dialog.open)await run('status',{},null,true)
+    }
+  }
 }

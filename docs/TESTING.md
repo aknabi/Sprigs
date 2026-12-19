@@ -1,5 +1,11 @@
 # Verification record
 
+## Notification test after passkey confirmation · r6
+
+- Run `scripts/admin-passkey.cjs` against a fresh build. Grant notification permission before starting. The test fails if the page requests permission again. Cancel the first confirmation, retry with a virtual authenticator, and check that the server consumes the proof. A reserved, unsupported endpoint exercises the real rejection path without sending a notification. Verify the explanation remains on the card after Refresh.
+- Run `scripts/operator.cjs` to simulate provider acceptance, deliver a push to the real dashboard worker and confirm cleanup. Test registration remains independent of the inbox and the result survives a redraw. These tests use separate, disposable browser profiles.
+- In an additional isolated run, Firefox 146 with a virtual display subscribed to Mozilla using a local relay’s generated application key. The dashboard recorded one accepted test and the worker confirmed the alert. That run used the local operator credential. Safari with Touch ID remains a separate device check.
+
 ## Live Web Push and Chromium 156 · r5
 
 The r4 pilot served the release inbox and worker over HTTPS, returned 204 on the health check and advertised Web Push. In a separate send with the receiving browser fully closed, the recipient retrieved one matching encrypted envelope after restart. The browser acknowledged it and displayed the message once.

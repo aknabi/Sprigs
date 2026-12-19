@@ -9,7 +9,7 @@
 
 In den Einstellungen **Hinweise bei geschlossenem Tab erlauben** wählen und Mitteilungen zulassen. Den Posteingang mindestens einmal pro Woche öffnen. Prüfe bei Problemen die Berechtigungen und den Fokusmodus. Die verborgene Ansicht mit separaten PINs gibt es nur in der Android-App.
 
-Als Inhaber des Dienstes unter **Hinweise verwalten → Browser-Mitteilungen aktivieren** eine Kontaktadresse eintragen. Mit **Testmitteilung senden → Diesen Browser testen** prüfst du nur den Verwaltungsbrowser. Jede Person aktiviert Hinweise separat.
+Als Inhaber des Dienstes unter **Hinweise verwalten → Browser-Mitteilungen aktivieren** eine Kontaktadresse eintragen. Mit **Testmitteilung senden** prüfst du nur den Verwaltungsbrowser. Bestätige bei Bedarf mit deinem Passkey. Das Ergebnis erscheint unter der Schaltfläche. Jede Person aktiviert Hinweise separat.
 
 ## Eine Anfrage freigeben
 

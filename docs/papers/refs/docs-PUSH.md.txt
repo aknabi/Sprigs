@@ -1,4 +1,4 @@
-# Sprigs 0.4.0-alpha.1 · r5 · Push notifications
+# Sprigs 0.4.0-alpha.1 · r6 · Push notifications
 
 **Operator and developer guide · 19 December 2026**
 
@@ -6,16 +6,18 @@ Push is optional. A new relay starts with it off. A relay stores encrypted mail 
 
 ## Enable browser delivery on an existing relay
 
-Use the r5 image and the existing private data volume. A normal upgrade leaves browser notifications off until an owner enables them. No Apple or Firebase developer account, external gateway, rerun of the wizard or new port is needed. Browser vendors still run the delivery services.
+Use the r6 image and the existing private data volume. A normal upgrade leaves browser notifications off until an owner enables them. No Apple or Firebase developer account, external gateway, rerun of the wizard or new port is needed. Browser vendors still run the delivery services.
 
 1. Back up the existing installation. Upgrade and reload the dashboard. Sign in as owner and choose **Overview → Manage alerts → Enable browser notifications**. You can also find it under **System**. The relay needs HTTPS or a configured public HTTPS origin behind a proxy. A loopback-only trial cannot enable it.
 2. Enter a contact email for delivery issues. Sprigs uses it in the signed request to the browser provider. Confirm the change. The relay creates its own P-256 signing key and immediately advertises `web` in `GET /v3/capabilities`. Preserve the new key in a fresh encrypted backup.
-3. **Send test notification → Test this browser** requests permission for the dashboard origin and creates a separate temporary subscription. Keep the dialog open for up to a minute. A success confirms the browser worker requested a visible alert. Focus and other settings can still silence it. Wait 30 seconds between attempts. The test does not enroll the inbox or contact chat members.
+3. Choose **Send test notification**. Grant notification permission for the dashboard if asked. On a passkey account, confirm this one test with Touch ID, Face ID or your security key. Keep the dashboard open for up to a minute. Results appear below the button. The temporary subscription belongs to a separate dashboard worker and does not enroll the inbox or contact chat members.
 4. Launch the connected inbox. Choose **Settings → Get alerts with this tab closed** on each supported device. Allow notifications and check Settings again. Close the chat window and have an approved contact send a message on an unmuted topic. Verify a generic alert, then open the inbox to read the message. Use **Only alert me with this tab open** to opt out.
+
+**If a passkey prompt closes.** Look under the test button for the result. A cancelled confirmation sends nothing. A delivery service accepting the test means the relay submitted it. Browser confirmation means the worker requested a visible alert. Focus or system settings can still silence it. If the worker receives the test and cannot display it, the dashboard reports that separately. The status survives a dashboard refresh within the session and clears on lock or page reload. **Delivery details → Tests accepted / sent** counts provider attempts since restart. A check that stops before submission leaves that counter unchanged.
 
 **If delivery stops.** Check **Browsers signed up** for active registrations. Reopen the inbox at least weekly. Check OS permission, Focus, mute and battery controls. On iPhone or iPad use the installed Home Screen web app on 16.4 or newer. The dashboard and chat app use separate permissions. For a provider failure check DNS, server time and outgoing HTTPS. The built-in option accepts only exact endpoints at `fcm.googleapis.com`, `jmt17.google.com`, `updates.push.services.mozilla.com` and `web.push.apple.com`. Other providers require a reviewed manual configuration. Browser support and endpoint hosts vary.
 
-**Chromium registration error on r4.** Chromium 156 can issue a Google delivery address at `jmt17.google.com`. The r4 built-in gateway rejects this address with HTTP 400. Upgrade to r5 using the existing volume, then retry **Get alerts with this tab closed**. For a manually configured web gateway add the exact hostname to its allowed list. Do not copy complete subscription addresses into logs or tickets.
+**Chromium registration error on r4.** Chromium 156 can issue a Google delivery address at `jmt17.google.com`. The r4 built-in gateway rejects this address with HTTP 400. Upgrade to r5 or later using the existing volume, then retry **Get alerts with this tab closed**. For a manually configured web gateway add the exact hostname to its allowed list. Do not copy complete subscription addresses into logs or tickets.
 
 **Browser compatibility.** The client needs a browser that can register a module service worker. Firefox 146 in the pilot could receive a diagnostic Web Push, but could not start the Sprigs worker. Confirm registration inside the chat app. Dashboard tests use a separate worker.
 

@@ -165,6 +165,7 @@ function ask(title,body,ok,action,danger=false){
   modal(title,body,buttons(btn(words.cancel,close,'outline'),btn(ok,action,danger?'danger':'primary')))
 }
 function lock(reason=''){
+  if(typeof clearAlertTest==='function')clearAlertTest()
   if(typeof leaveConsole==='function')leaveConsole()
   $('context').textContent=t('Relay administration','Relay-Verwaltung')
   epoch++
@@ -198,15 +199,19 @@ function status(ok){
   $('health').textContent=ok?t('Connected','Verbunden'):t('Offline','Offline')
   $('health').title=updated?t('Last update ','Letztes Update ')+date(updated):''
 }
-async function request(action,data,signal,auto=false,confirmed=false){
+async function request(action,data,signal,auto=false,onVerification){
   const body=JSON.stringify({action,...data})
-  const response=await fetch('/v3/admin',{
+  const send=()=>fetch('/v3/admin',{
     method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(auto?{'X-Sprigs-Poll':'1'}:{})},
     body,signal,redirect:'error',cache:'no-store',credentials:'omit'
   })
-  if(response.status===428&&!confirmed){
+  let response=await send()
+  if(response.status===428){
+    onVerification?.(true)
     await verifyChange(body)
-    return request(action,data,signal,auto,true)
+    signal?.throwIfAborted()
+    onVerification?.(false)
+    response=await send()
   }
   if(response.status===403)throw Error('unauthorized')
   const result=await response.json().catch(()=>({}))

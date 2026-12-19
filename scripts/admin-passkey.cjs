@@ -122,6 +122,47 @@ async function lockPage(p){
  await p.locator('#lock:visible,#lockCompact:visible').click()
  await p.waitForSelector('#gate:not([hidden])')
 }
+// Use a real passkey challenge and proof. This reserved test endpoint fails
+// server validation after confirmation, without contacting any provider.
+async function testNotificationWithPasskey(p){
+ await p.context().grantPermissions(['notifications'],{origin:site})
+ const replies=[]
+ const observe=r=>{
+  if(!r.url().endsWith('/v3/admin'))return
+  const cmd=r.request().postDataJSON()
+  if(cmd.action==='testWebPush')replies.push(r.status())
+ }
+ p.on('response',observe)
+ await p.evaluate(()=>{
+  Notification.requestPermission=async()=>{throw Error('already allowed')}
+  PushManager.prototype.subscribe=async()=>({
+    endpoint:'https://test.invalid/dashboard',
+    unsubscribe:async()=>{window.withdrawn=(window.withdrawn||0)+1;return true}
+  })
+  const get=navigator.credentials.get.bind(navigator.credentials)
+  navigator.credentials.get=async()=>{
+   navigator.credentials.get=get
+   throw new DOMException('Cancel','NotAllowedError')
+  }
+ })
+ const test='Send test notification'
+ await click(p,test)
+ await p.getByText('No test was sent.',{exact:false}).waitFor()
+ await p.waitForFunction(()=>window.withdrawn===1&&!alertAttempt?.controller&&!flight)
+ assert.deepEqual(replies,[428])
+ await click(p,test)
+ await p.getByText('delivery service is unavailable',{exact:false}).waitFor()
+ await p.waitForFunction(()=>window.withdrawn===2&&!alertAttempt?.controller&&!flight)
+ assert.deepEqual(replies,[428,428,409])
+ assert.ok(await p.isHidden('#dialog'))
+ await p.click('#refresh')
+ await dashboard(p)
+ await p.getByText('delivery service is unavailable',{exact:false}).waitFor()
+ assert.ok(!(await p.innerText('#webAlerts')).includes('test.invalid'))
+ await screen(p,'test-after-passkey')
+ p.off('response',observe)
+ console.log('PASS existing notification permission, cancelled passkey, verified retry and visible relay error after refresh')
+}
 async function run(){
  if(remote)secret=fs.readFileSync(0,'utf8').trim()
  else {await start();secret=fs.readFileSync(dir+'/operator','utf8').trim()}
@@ -145,6 +186,7 @@ async function run(){
  const publicKey=await owner.evaluate(()=>snapshot.alertKey)
  assert.equal(publicKey.length,87)
  console.log('PASS owner passkey confirmation enables browser notifications')
+ await testNotificationWithPasskey(owner)
  const reuse=await page()
  await reuse.goto(link)
  await click(reuse,'Create passkey')

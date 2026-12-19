@@ -1,6 +1,6 @@
 # Sprigs · Administer from your iPhone
 
-**Dashboard guide · 0.4.0-alpha.1 · r4**
+**Dashboard guide · 0.4.0-alpha.1 · r6**
 
 An owner can approve devices, review usage, pause a peer and manage other administrators in Safari. You need a personal passkey for sensitive changes. Sprigs receives a signature. Face ID, Touch ID and device unlock details stay with your authenticator.
 
@@ -84,8 +84,8 @@ Removing someone at the company provider alone leaves passkey access intact. Rem
 
 The chat app can receive alerts with the inbox closed. The relay owner makes this option available. Each person chooses whether to use it. See the [phone setup guide](WEB-PUSH.md) for both steps.
 
-1. Reload the r4 dashboard and choose **Overview → Manage alerts**. On a relay with a secure public address, select **Enable browser notifications**. Use a service email that browser providers can contact. Confirm with your passkey if prompted.
-2. Select **Send test notification → Test this browser**, allow notifications and wait for confirmation. On iPhone, launch the dashboard as a Home Screen app. This test uses a temporary address for your dashboard only. Wait 30 seconds between attempts.
+1. Reload the r6 dashboard and choose **Overview → Manage alerts**. On a relay with a secure public address, select **Enable browser notifications**. Use a service email that browser providers can contact. Confirm with your passkey if prompted.
+2. Select **Send test notification**. Allow notifications if prompted. Your passkey authorizes one test even when permission is already on. Read the result below the button. On iPhone, launch the dashboard from the Home Screen. The test only reaches this browser. Wait 30 seconds between attempts.
 3. In the **chat app**, choose **Settings → Get alerts with this tab closed**. To verify actual delivery, close the inbox and ask an approved contact to send a message in an unmuted topic.
 
 ![Browser delivery counts and test controls](screens/web-alerts.png)
