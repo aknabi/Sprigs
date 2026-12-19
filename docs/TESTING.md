@@ -1,5 +1,14 @@
 # Verification record
 
+## Live Web Push and Chromium 156 · r5
+
+The r4 pilot served the release inbox and worker over HTTPS, returned 204 on the health check and advertised Web Push. In a separate send with the receiving browser fully closed, the recipient retrieved one matching encrypted envelope after restart. The browser acknowledged it and displayed the message once.
+
+- Chromium 156 produced a real Google address on `jmt17.google.com`. The built-in r4 relay rejected registration with 400. The r5 gateway admits that exact host alongside the earlier Google host. Tests reject a lookalike and a neighboring hostname. Chromium 156 registered a real Google endpoint with the local r5 binary (204), reported confirmation in the inbox and successfully opted out. A local Docker upgrade from r4 kept the same private key, enabled setting, owner and existing invitation.
+- Firefox 146 could register with Mozilla, but its browser build failed to evaluate the shipped Sprigs module worker. A separate local diagnostic worker subscribed using the live relay’s public application key. A temporary registration on the recipient’s test device replaced no previous subscription. Its chat browser was shut down and the receiver had no open app tab. The Firefox process remained running.
+- The provider delivered empty pushes in both diagnostic runs. The first headless display call failed. Using a virtual desktop, the worker received the second event roughly 2.6 seconds after send began and displayed one generic test notification. The recipient reopened the inbox, decrypted and acknowledged the matching message. The temporary registrations were withdrawn.
+- This isolates vendor delivery from chat processing. The diagnostic worker had no inbox keys and did not run Sprigs mute, badge or decryption logic. Confirm the unmodified client on a supported browser and physical phones separately. A stopped desktop browser cannot be assumed to receive notifications.
+
 ## Browser notifications · r4
 
 - Run `go test -race ./...` and `go vet ./...` from the relay directory. The lifecycle test uses a local replacement for provider transport. It checks signed empty requests, access controls, invalid or stale changes, file-managed configuration, cooldown, failure counts, address retirement, pause, restart and key loss.

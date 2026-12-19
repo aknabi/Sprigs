@@ -90,11 +90,17 @@ func TestWebAlertsLifecycle(t *testing.T) {
 		t.Fatal("lost service on failed write")
 	}
 	test := adminCommand{Action: "testWebPush", WebRevision: &rev}
-	for _, endpoint := range []string{"https://notallowed.example.org/abc", "http://fcm.googleapis.com/fcm/send/y", "https://fcm.googleapis.com.evil.example/fcm/send/y", "https://127.0.0.1/x"} {
+	for _, endpoint := range []string{"https://notallowed.example.org/abc", "http://fcm.googleapis.com/fcm/send/y", "https://fcm.googleapis.com.evil.example/fcm/send/y", "https://jmt17.google.com.evil.example/fcm/send/y", "https://jmt18.google.com/fcm/send/y", "https://127.0.0.1/x"} {
 		test.Endpoint = endpoint
 		call(owner, test, 409)
 	}
-	test.Endpoint = "https://fcm.googleapis.com/fcm/send/only-for-this-test"
+	// Chromium 156 issues jmt17 endpoints. Existing Google subscriptions must also work.
+	for _, host := range []string{"fcm.googleapis.com", "jmt17.google.com"} {
+		if !s.push.service.Valid(push.Target{Provider: "web", Token: "https://" + host + "/fcm/send/only-for-this-test"}) {
+			t.Fatalf("valid Chromium endpoint rejected for %s", host)
+		}
+	}
+	test.Endpoint = "https://jmt17.google.com/fcm/send/only-for-this-test"
 	call(viewer, test, 403)
 	// Exercise the real gateway and signed HTTP request, without external traffic.
 	old := http.DefaultTransport

@@ -60,7 +60,7 @@ func (s *spool) webGateway(config webAlerts) (*push.Gateway, error) {
 	}
 	g, err := push.New(push.Config{
 		VAPIDFile: path, Subject: "mailto:" + config.Contact,
-		WebHosts: []string{"fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"},
+		WebHosts: []string{"fcm.googleapis.com", "jmt17.google.com", "updates.push.services.mozilla.com", "web.push.apple.com"},
 	})
 	if err != nil {
 		return nil, err
