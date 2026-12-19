@@ -231,11 +231,13 @@ async function main(){
   const traffic=(await post('admin',{action:'status'})).traffic
   assert.ok(traffic.responses>0 && traffic.forwarded===0)
   const payload=await (await fetch(host+'/ui/mark.svg')).arrayBuffer()
-  for(let i=0;i<60;i++){
+  // The first CPU sample takes five seconds. Dashboard assets and API
+  // requests share the same per-minute limit on the private listener.
+  for(let i=0;i<8;i++){
     const current=await post('admin',{action:'status'})
     assert.equal(current.traffic.responses,traffic.responses+payload.byteLength)
     if(current.resources.cpuPercent!=null)break
-    await delay(100)
+    await delay(1000)
   }
   const p=await open(1340)
   await layout(p,'usage-no-target')
@@ -457,6 +459,7 @@ async function main(){
   assert.equal(await p.inputValue('#name'),'First operator')
   await p.uncheck('#method-invite')
   await click(p,'Save changes')
+  await p.getByText('Changes saved.',{exact:true}).waitFor()
   await ready(p)
   await click(p,'Invitations')
   await click(p,'Create invitation')
@@ -485,6 +488,7 @@ async function main(){
   }
   await click(p,'Clean up now')
   await click(dialog,'Clean up now')
+  await p.getByText('Cleanup completed.',{exact:true}).waitFor()
   await ready(p)
   await click(p,'Lock')
   await p.waitForSelector('#signin')
