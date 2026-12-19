@@ -57,6 +57,7 @@ func (p policy) fingerprint() string {
 }
 
 type adminCommand struct {
+	PreviousLabel                     *string
 	PeerRevision                      string
 	Action, ID, Email, Label, Version string
 	Policy                            policy
@@ -195,19 +196,29 @@ func (s *spool) administer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch {
-		case cmd.Action == "label":
+		case cmd.Action == "label", cmd.Action == "approve" && m.State == "pending":
+			// An optional nickname and approval share a single registry write.
+			// Older callers omit PreviousLabel and keep the invitation label.
+			if cmd.Action == "approve" {
+				if m.Sponsor != "" && d.Devices[m.Sponsor].State != "active" {
+					reject(409, "inactiveSponsor")
+					return
+				}
+				m.State = "active"
+				if cmd.PreviousLabel == nil {
+					break
+				}
+				if m.Label != *cmd.PreviousLabel {
+					reject(409, "changed")
+					return
+				}
+			}
 			label := strings.TrimSpace(cmd.Label)
 			if label != "" && !validLabel(label, 80) {
 				reject(400, "invalidLabel")
 				return
 			}
 			m.Label = label
-		case cmd.Action == "approve" && m.State == "pending":
-			if m.Sponsor != "" && d.Devices[m.Sponsor].State != "active" {
-				reject(409, "inactiveSponsor")
-				return
-			}
-			m.State = "active"
 		case cmd.Action == "deny" && m.State == "pending":
 			m.State = "revoked"
 		case cmd.Action == "suspend" && m.State == "active":

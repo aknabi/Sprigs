@@ -37,6 +37,7 @@ with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
         z.write(Path("deploy") / name, prefix + name)
     z.write("scripts/relay-backup.py", prefix + "relay-backup.py")
     z.write("docs/Deployment.pdf", prefix + "Start here.pdf")
+    z.write("docs/Approval.pdf", prefix + "Approve a device.pdf")
     z.write("docs/Administration.pdf", prefix + "iPhone and passkeys.pdf")
     z.writestr(prefix+"docs/ADMINISTRATION.md", Path("docs/ADMINISTRATION.md").read_text().replace("../deploy/DEPLOY.md", "../DEPLOY.md"))
     guide = Path("deploy/DEPLOY.md").read_text().replace("](../", "](")
@@ -49,6 +50,7 @@ with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
                  "docs/screens/admin-connect.png", "docs/screens/admin-create.png", "docs/screens/admin-team.png",
                  "docs/screens/admin-login.png", "docs/screens/admin-overview.png",
                  "docs/screens/relay-overview.png", "docs/screens/relay-phone.png", "docs/screens/relay-isolation.png",
+                 "docs/APPROVAL.md", "docs/screens/approval-request.png", "docs/screens/approval-review.png",
                  "docs/screens/deploy-access.png", "docs/screens/deploy-review.png"):
         if name.endswith(".md"):
             z.writestr(prefix + name, Path(name).read_text().replace("../deploy/DEPLOY.md", "../DEPLOY.md"))

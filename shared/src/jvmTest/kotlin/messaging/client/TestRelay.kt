@@ -40,6 +40,15 @@ internal class TestRelay(
             }
     private var process = launcher.start()
 
+    fun admin(command: String): String {
+        val connection = java.net.URI("$origin/v3/admin").toURL().openConnection()
+        connection.setRequestProperty("Authorization", "Bearer " + launcher.environment()["RELAY_ADMIN"])
+        connection.setRequestProperty("Content-Type", "application/json")
+        connection.doOutput = true
+        connection.getOutputStream().use { it.write(command.encodeToByteArray()) }
+        return connection.getInputStream().bufferedReader().use { it.readText() }
+    }
+
     fun spool() = listOf("mail.sqlite", "mail.sqlite-wal").map { path.resolve(it) }
         .filter { it.exists() }.joinToString("") { it.readText(Charsets.ISO_8859_1) }
 

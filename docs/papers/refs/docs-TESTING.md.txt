@@ -1,5 +1,14 @@
 # Verification record
 
+## Guided approval · 19 December 2026
+
+Run `scripts/operator.cjs` and `scripts/admin-passkey.cjs` against a newly built local relay with `TEST_RELAY` set. Set `SCREEN_DIR` to capture the test screens. The applicant and dashboard use different browser contexts and different ports.
+
+- A new browser requested access, copied the code, reloaded and checked again. The administrator found the request by pasting the grouped code. Incomplete, altered and extra characters blocked approval. Changing the code or closing in-person comparison cleared confirmation. A nickname conflict or invalid nickname prevented approval. A valid approval saved the nickname, and the original browser joined with its own chat name.
+- English and German dashboard layouts were checked for overflow at 320, 390 and 768 pixels. Virtual passkeys exercised enrollment, permissions, session removal and recovery. The chat tests covered MLS, ordinary group chats, encrypted attachments and delivery across services.
+- The Android debug build, unit tests, lint and runtime license checks passed. The Kotlin test `MessengerTest.approvalUsesTheSavedDeviceCodeWithoutGivingAwayTheChatName` checked a saved and reopened request against the Go relay and verified the name stayed off the registration. The Swift model preserved the pending key on Linux. SwiftUI passed parsing only. Xcode and physical phone checks are still required.
+- The packaged Docker setup, two-device delivery, HTTPS, passkeys, backup and restore checks passed in disposable projects. A separate local update rehearsal started with the r2 package and loaded r3 through a simulated SSH connection. The admin key, volume, settings and invitation were preserved. The admin JavaScript matched the build, the HTTPS health check returned 204 and the inbox returned 200. No live upgrade was performed.
+
 ## MLS group default · 19 December 2026
 
 **Passed on loopback and through the live group endpoint.** Run `bash scripts/test-foundation.sh` for the local suite. With its environment and binaries in place, select `./gradlew :shared:jvmTest --tests messaging.client.FoundationTest.mixedGroup`. CI uses synthetic profiles and a disposable Go relay. It never needs a live credential.

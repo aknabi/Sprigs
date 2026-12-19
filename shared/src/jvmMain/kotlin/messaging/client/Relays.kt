@@ -133,7 +133,6 @@ internal class Relay(val origin: String, val keys: SigningKey = SigningKey.gener
 
     fun enroll(
         mode: String,
-        label: String,
         ticket: String,
         email: String,
         code: String,
@@ -143,7 +142,8 @@ internal class Relay(val origin: String, val keys: SigningKey = SigningKey.gener
         val request =
             mutableMapOf(
                 "key" to keys.pub,
-                "name" to label,
+                // Chat names are shared with contacts, not used as proof of identity.
+                "name" to "Personal device",
                 "mode" to mode,
                 "ticket" to ticket,
                 "email" to email,
@@ -177,7 +177,6 @@ internal class Relay(val origin: String, val keys: SigningKey = SigningKey.gener
             val response =
                 enroll(
                     if (status == "new") "open" else "resume",
-                    "Personal device",
                     "",
                     "",
                     "",

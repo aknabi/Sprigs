@@ -8,7 +8,7 @@ Use invented names, messages, PINs and files. Ordinary chats lack forward secrec
 
 ## First use
 
-On Android, create a local profile with a display name. Builds can include a delivery service address. The development APK uses the local test service by default. On a separate phone, select **Use a private service** or open **Delivery services** under your initials. On an invitation-only service, enter the operator’s ticket before asking another person to connect. You can use an existing domain for your service. See the [hosting guide](APP-REVIEW.md) for build settings.
+On Android, create a local profile with a display name. Builds can include a delivery service address. The development APK uses the local test service by default. On a separate phone, select **Use a private service** or open **Delivery services** under your initials. On an invitation-only service, enter your invitation code before asking another person to connect. You can use an existing domain for your service. See the [hosting guide](APP-REVIEW.md) for build settings.
 
 On two Android devices, use **Reconnect securely** in an existing contact’s details to renew an eligible connection on the selected service. Both people must enter through that control and compare fresh safety codes. The [continuity guide](CONTINUITY.md) explains how to change services when the old one is gone, including restrictions for active groups and pending messages.
 
@@ -18,9 +18,9 @@ Suppose a friend runs the Makers relay and Hans uses the service that came with 
 
 | Where | How to check |
 | --- | --- |
-| Android | Tap your initials → **Delivery services**. An active relay shows its status. For a new one choose **Add a relay** and **Check service**. |
+| Android | Tap your initials → **Delivery services**. An active relay shows its status. For a new one choose **Add a service** and **Check service**. |
 | iPhone, iPad and Mac | During setup, expand **Delivery service** and choose **Check service**. Later, choose **Delivery service** in the profile menu. |
-| Browser | Check the sign-up screen or open **Settings**. The browser uses the relay hosting that inbox. |
+| Browser | Expand **How does this service work?** at sign-up or open **Settings**. The browser uses the relay hosting that inbox. |
 
 **Notifications.** Available means the relay offers a compatible option. Registered means the relay currently has a registration for this device. A provider can still delay a wake. Android can check periodically when background notifications are enabled. Without Web Push keep the inbox tab open. Without Apple push open the app to check for messages. A simulated provider can only exercise the test system.
 
@@ -115,7 +115,7 @@ Use a short, unused topic name of up to 64 characters. Some emoji take two or mo
 
 ### Make a group
 
-Use **+ → New group** on Android or **Connect → New group** in the browser. Choose approved contacts connected through the service you use for the group. **Use MLS** starts checked in the packaged clients for same-relay groups. Leave it on to let members chat while the owner is offline after setup. One invitee still leaves space for later additions unless you choose **Limit to two people**. Creating or joining an MLS chat disables profile transfer permanently in this build. Turn off MLS to invite people on other relays or older builds. Existing groups retain their original delivery mode.
+Use **+ → New group** on Android or **Connect → New group** in the browser. Choose approved contacts connected through the service you use for the group. **Chat while the owner is offline** starts checked in the packaged clients for same-relay groups. Leave it on to let members chat while the owner is offline after setup. One invitee still leaves space for later additions unless you choose **Limit to two people**. Creating or joining an MLS chat disables profile transfer permanently in this build. Turn off MLS to invite people on other relays or older builds. Existing groups retain their original delivery mode.
 
 The owner invites people and each invited person decides whether to join. Existing members do not vote. New members get future messages. No one gains a private conversation by joining.
 
@@ -125,7 +125,7 @@ In a compatibility group the owner’s device forwards group messages. It needs 
 
 ### On iPhone, iPad and Mac
 
-These controls are in the SwiftUI source and still require an Xcode build and device checks. Choose your delivery address and create a profile. If your service offers multiple registration options, select one. Use the operator ticket or an offered sign-in method. Return from sign-in with the verification code. For manual enrollment, compare the full device ID with the operator outside the app and choose **Check approval**. Under your profile choose **Turn on app lock**. Authenticate with Face ID, Touch ID or your system credential. When the app returns from the background, choose **Unlock your inbox**. App lock covers this installation. The Android hidden inbox and alternate PIN feature are unavailable here.
+These controls are in the SwiftUI source and still require an Xcode build and device checks. Choose your delivery address and create a profile. If your service offers multiple registration options, select one. Use an invitation code or an offered sign-in method. Return from sign-in with the verification code. For manual enrollment, [share your request code](APPROVAL.md) privately with the person managing the service and choose **Check approval** once approved. Under your profile choose **Turn on app lock**. Authenticate with Face ID, Touch ID or your system credential. When the app returns from the background, choose **Unlock your inbox**. App lock covers this installation. The Android hidden inbox and alternate PIN feature are unavailable here.
 
 Use **+ → New group** to choose existing contacts. Each invited person chooses **Join group** for themselves. Open **Members** to invite or remove someone as owner. You can leave a group without adding any of its members as direct contacts. The owner needs to sync to deliver messages.
 
@@ -175,9 +175,9 @@ With a compatible browser and a configured relay, choose **Enable Web Push** for
 
 Tap your initials → **Delivery services**. The preconfigured service in the simulator is for testing. A separately installed APK needs a reachable service or development port forwarding. To keep identities separate, use **Switch to work** and create a second profile before adding an employer’s service.
 
-1. Choose **Add a relay**, enter the exact HTTPS address your operator gave you, and choose **Check service**. Verify the address before entering an invitation or signing in.
-2. Use a method offered by that service. For an invitation, enter the operator’s ticket. For manual review, compare the full device ID with the operator outside the app, then check membership after approval. For email use the code from your mailbox. For Google, Apple or company sign-in, return to the original app and enter the browser code. Never send that code to anyone.
-3. Select **Make default** for new connections. Existing chats keep their original delivery service. A connection code and a relay ticket do different jobs. Both people must approve a chat even when they use the same service.
+1. Choose **Add a service**, enter the exact HTTPS address your operator gave you, and choose **Check service**. Verify the address before entering an invitation or signing in.
+2. Use a method offered by that service. For an invitation, enter your invitation code. For manual review, tap **Copy request code** and [follow the approval steps](APPROVAL.md), then tap **Check approval**. For email use the code from your mailbox. For Google, Apple or company sign-in, return to the original app and enter the browser code. Never send that code to anyone.
+3. Select **Make default** for new connections. Existing chats keep their original delivery service. A connection code and an invitation code do different jobs. Both people must approve a chat even when they use the same service.
 4. If the private service permits sponsorship, open an approved person’s details → **Invite to a relay** and choose the service. They receive an invitation in Main tied to their existing profile key. They must redeem it from that profile. A forwarded copy does not work with another key.
 
 ### If you lose trust in a service

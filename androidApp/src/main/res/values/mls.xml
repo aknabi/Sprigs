@@ -1,8 +1,9 @@
 <resources>
-    <string name="mls_option">Use MLS</string>
-    <string name="mls_hint">Everyone needs MLS on this relay. Profile export will be disabled. Turn off MLS for other relays.</string>
+    <string name="mls_option">Chat while the owner is offline</string>
+    <string name="mls_hint">Everyone needs an up-to-date app on this service. This uses MLS encryption and disables profile transfer, even if you leave. Turn it off for other services.</string>
     <string name="mls_direct">Limit to two people</string>
     <string name="mls_wait">Waiting for the owner to finish setup</string>
     <string name="mls_unconfirmed">Delivery unconfirmed. Check members before resending.</string>
     <string name="transfer_unavailable">Transfer is unavailable for this test profile.</string>
+    <string name="mls_join_hint">You can chat while the owner is offline. Joining disables profile transfer, even if you leave.</string>
 </resources>

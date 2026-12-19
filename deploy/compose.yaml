@@ -1,7 +1,7 @@
 name: sprigs
 services:
   relay:
-    image: sprigs-relay:0.4.0-alpha.1-r2
+    image: sprigs-relay:0.4.0-alpha.1-r3
     pull_policy: never
     entrypoint: ["/relay"]
     command: ["-container", "local"]

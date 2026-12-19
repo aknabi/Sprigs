@@ -1,7 +1,7 @@
 <resources>
     <string name="alerts">Benachrichtigungen im Hintergrund</string>
     <string name="alert_body">Neue Nachrichten</string>
-    <string name="alert_hint">Allgemeine Hinweise und regelmäßige Prüfung. Push teilt eine Geräteadresse mit aktiven Diensten.</string>
+    <string name="alert_hint">Benachrichtigungen zeigen keinen Nachrichtentext. Für schnelle Hinweise erhält jeder aktive Dienst eine Benachrichtigungsadresse für dieses Gerät.</string>
     <string name="qr">QR-Code ein- oder ausblenden</string>
     <string name="transfer">Gerät wechseln</string>
     <string name="restore">Gerät wiederherstellen</string>
@@ -13,23 +13,23 @@
     <string name="switch_personal">Zum privaten Profil wechseln</string>
     <string name="switch_work">Zum Arbeitsprofil wechseln</string>
     <string name="relays">Nachrichtendienste</string>
-    <string name="sponsor">Zu einem Relay einladen</string>
-    <string name="sponsor_hint">Wähle einen Dienst für die persönliche Einladung in Allgemein. Nur dieser Kontakt kann sie einlösen.</string>
+    <string name="sponsor">Zu einem Dienst einladen</string>
+    <string name="sponsor_hint">Wähle einen Dienst. Nur dieser Kontakt kann die Einladung im Hauptchat nutzen.</string>
     <string name="relay_hint">Bestimme den Dienst für neue Gespräche. Bestehende Verbindungen bleiben beim ursprünglichen Dienst.</string>
     <string name="personal_relay">Lokales Test-Relay</string>
-    <string name="awaiting">Warte auf Freigabe. Vergleiche die Geräte-ID direkt mit dem Betreiber.</string>
+    <string name="awaiting">Warte auf Freigabe. Schicke den Code der Person, die diesen Dienst verwaltet, in eurem bisherigen privaten Chat. Tippe danach auf „Freigabe prüfen“.</string>
     <string name="default_relay">Standard für neue Chats</string>
     <string name="use_relay">Als Standard festlegen</string>
     <string name="check_relay">Dienst prüfen</string>
-    <string name="add_relay">Relay hinzufügen</string>
-    <string name="address">Relay-Adresse (HTTPS)</string>
+    <string name="add_relay">Dienst hinzufügen</string>
+    <string name="address">Adresse des Dienstes (https://…)</string>
     <string name="manual">Freigabe anfordern</string>
-    <string name="no_signup">Mit Geräteschlüssel beitreten</string>
+    <string name="no_signup">Direkt beitreten</string>
     <string name="verify_email">E-Mail bestätigen</string>
     <string name="by_code">Einladung</string>
     <string name="trusted">Vertrauenswürdiger Kontakt</string>
     <string name="refresh">Mitgliedschaft prüfen</string>
-    <string name="admission_code">Einladungsschlüssel</string>
+    <string name="admission_code">Einladungscode</string>
     <string name="email">E-Mail</string>
     <string name="mail_code">E-Mail-Code</string>
     <string name="enroll">Weiter</string>
@@ -65,4 +65,10 @@
     <string name="pause_service_info">Dieses Profil kontaktiert diese Adresse nicht mehr. Verlauf und ausstehende Nachrichten bleiben auf dem Gerät. Für neue Chats kannst du einen anderen Dienst wählen.</string>
     <string name="resume_service_info">Prüfe, ob die Adresse noch vom ursprünglichen Anbieter betrieben wird. Beim Fortsetzen verbindet sich das Profil erneut und sendet ausstehende Nachrichten.</string>
     <string name="licenses">Lizenzen und Mitwirkende</string>
+    <string name="request_ref">Anfrage %1$s</string>
+    <string name="copy_request">Anfragecode kopieren</string>
+    <string name="request_copied">Code kopiert</string>
+    <string name="show_full_request">Vollständigen Code anzeigen</string>
+    <string name="hide_full_request">Code ausblenden</string>
+    <string name="check_approval">Freigabe prüfen</string>
 </resources>

@@ -1,14 +1,16 @@
 # Sprigs · Administer from your iPhone
 
-**Dashboard guide · 0.3.8 alpha**
+**Dashboard guide · 0.4.0-alpha.1 · r3**
 
 An owner can approve devices, review usage, pause a peer and manage other administrators in Safari. You need a personal passkey for sensitive changes. Sprigs receives a signature. Face ID, Touch ID and device unlock details stay with your authenticator.
+
+**Already signed in?** [Approve a device](APPROVAL.md) walks you through matching a request, checking the sender and adding a nickname only your admin team can see.
 
 ## Pair your first iPhone
 
 **Set up the two addresses first.** For the Docker HTTPS deployment, point two DNS names you control at the same server. For example, use `chat.example.org` for messages and `manage.example.org` for administration. Choose DNS-only records and allow direct inbound TCP 443. Keep port 8791 private. The second name makes a sign-in page reachable over the internet and appears in certificate transparency logs. Keep both names under your control.
 
-1. Complete [Docker setup](../deploy/DEPLOY.md) or update the existing installation. Unlock the private console using the original operator token. Choose **Set up passkeys** in Overview.
+1. Complete [Docker setup](../deploy/DEPLOY.md) or update the existing installation. Unlock the private console using the original admin access key. Choose **Set up passkeys** in Overview.
 2. Enter your administrator name and turn on **Enable iPhone access**. Enter the separate dashboard hostname, read the certificate terms and confirm domain control. Choose **Get setup link**.
 3. Scan the QR code with the iPhone Camera. Open it in Safari within ten minutes. Check the hostname before continuing. Only the intended administrator should see the code or link.
 4. Choose **Create passkey**, follow iOS prompts, then **Confirm passkey**. The second prompt tests the new key before the server commits the change. Save the one-use recovery code offline.
@@ -36,7 +38,7 @@ Enter the separate dashboard hostname and your administrator name. Review the tw
 
 Open the clean address `https://manage.example.org/admin` using your own hostname. Bookmark it or use **Share → Add to Home Screen** in Safari. Choose **Sign in with a passkey**. Once paired, ordinary dashboard use needs no SSH connection on this HTTPS address.
 
-The original operator token stops granting console access after the first successful enrollment. Keep its file in the volume. The relay still needs the original service secret. `bash sprigs token` now shows the registered sign-in address.
+The original admin access key stops granting console access after the first successful enrollment. Keep its file in the volume. The relay still needs the original service secret. `bash sprigs token` now shows the registered sign-in address.
 
 ## Manage people and devices
 
@@ -45,7 +47,7 @@ Open the menu on your iPhone and choose **Administrators**. An administrator acc
 | Role | Authority |
 |---|---|
 | Read only | Inspect operational status, device and invitation metadata and activity. Export the log. |
-| Registration | Also approve or deny requests, issue or cancel chat tickets and label devices. |
+| Registration | Also approve or deny requests, create or cancel invitations and give devices nicknames. |
 | Owner | Change relay policy, remove access, manage the team and review everyone’s sessions. |
 
 **Invite someone.** Choose **Invite administrator**, give the person a unique name, select the least access needed and approve with your passkey. Share the ten-minute link privately over a verified channel. Cancel unused links under **Pending setup links**. The recipient saves a personal recovery code. For a company, enroll a second independent owner before depending on the service.

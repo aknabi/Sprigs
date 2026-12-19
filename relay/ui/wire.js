@@ -177,6 +177,7 @@ export async function enroll(state,fields={}){
   check(/^[\w-]{43}$/.test(nonce))
   const res=await post('session',{...fields,name:'Browser',key:state.device.pub,nonce,
     signature:await sign(state.device,'Sprigs/access/v1/'+nonce)})
+  if(res.status==='pending')check(res.id===hex(await sum(bin(state.device.pub))))
   if(res.status==='active'){
     check(/^[\w-]{43}$/.test(res.session))
     grant=res.session

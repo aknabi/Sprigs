@@ -334,7 +334,7 @@ function render(scroll=false){
   }else if(c.mls?.checkpoint){
     box.append(el('h2',c.name),el('p',t('Waiting for the owner to finish setup','Warten auf Abschluss der Einrichtung')))
   }else if(c.group){
-    if(c.mls)box.append(el('p',t('Joining this MLS test chat disables profile export.','Mit dem MLS-Beitritt wird der Profilexport deaktiviert.')))
+    if(c.mls)box.append(el('p',t('You can chat while the owner is offline. Joining disables profile transfer, even if you leave.','Der Chat funktioniert auch ohne den Inhaber. Nach dem Beitritt bleibt die Profilübertragung auch bei Austritt gesperrt.')))
     box.append(el('h2',c.name),el('p',chat.contact(state,c.host).name),button(t('Join group','Gruppe beitreten'),()=>act(()=>chat.join(state,c)),'primary'))
   }else if(c.identity){
     box.append(el('h2',c.name),el('p',t('Compare all eight groups in person or on a trusted call. Stop if any differ.','Vergleicht alle acht Gruppen über einen vertrauten Kanal. Bei Abweichung abbrechen.')),
@@ -423,7 +423,7 @@ function makeGroup(){
   sheet(group,input)
   if(mls.available()){
     const mode=el('label')
-    mode.append(secure,t('Use MLS','MLS verwenden'))
+    mode.append(secure,t('Chat while the owner is offline','Chatten, wenn der Inhaber offline ist'))
     $('content').append(mode)
   }
   const hint=el('p'),members=el('div')
@@ -435,9 +435,9 @@ function makeGroup(){
   input.oninput=validate
   function renderMembers(){
     hint.textContent=secure.checked
-      ?t('Everyone needs MLS on this relay. Profile export will be disabled. Turn off MLS for other relays.',
-         'Alle benötigen MLS auf demselben Relay. Der Profilexport wird deaktiviert. Für andere Relays MLS ausschalten.')
-      :t('The owner must come online to forward messages. Joining never grants private messaging access.',
+      ?t('Everyone needs an up-to-date app on this service. This uses MLS encryption and disables profile transfer, even if you leave. Turn it off for other services.',
+         'Alle brauchen eine aktuelle App beim selben Dienst. Mit MLS bleibt die Profilübertragung auch nach dem Austritt gesperrt. Für andere Dienste ausschalten.')
+      :t('The owner must come online to forward messages. Members still need permission to chat privately.',
          'Der Inhaber muss Nachrichten weiterleiten. Die Mitgliedschaft erlaubt keine privaten Nachrichten.')
     members.replaceChildren()
     for(const p of people){
@@ -582,7 +582,7 @@ function info(){
   if(!c.group){
     if(mls.available()&&net.ready(c)&&!c.federated)$('content').append(
       button(t('Start MLS chat','MLS-Chat starten'),()=>{
-        if(confirm(t('Both people need an MLS test build on this relay. Profile export will be unavailable.','Beide benötigen diese Testversion. Der Profilexport wird deaktiviert.')))
+        if(confirm(t('Start a separate encrypted chat? Both people need an up-to-date app on this service. You won’t be able to transfer your profile after this.','Beide benötigen diese Testversion. Der Profilexport wird deaktiviert.')))
           act(()=>select(mls.create(state,c.name+' · MLS',[c],true)))
       }))
     if(c.fingerprint)$('content').append(el('code',c.fingerprint))
@@ -676,14 +676,14 @@ function serviceSummary(profile,enable){
       t('Private chats work across these relays.','Private Chats sind zwischen diesen Relays möglich.'):
       t('Private chats require the same relay.','Private Chats brauchen dasselbe Relay.')))
     if(!possible||!webPush.supported()||Notification.permission==='denied'){
-      delivery.textContent=!possible?t('No Web Push here. Keep this tab open.','Kein Web Push hier. Lass den Tab offen.'):
-        t('Web Push unavailable in this browser.','Web Push ist in diesem Browser nicht verfügbar.')
+      delivery.textContent=!possible?t('Keep this tab open for alerts. This service can’t send them when it’s closed.','Lass den Tab für Hinweise offen. Dieser Dienst kann sie sonst nicht zustellen.'):
+        t('Keep this tab open for alerts in this browser.','Web Push ist in diesem Browser nicht verfügbar.')
     }else if(!profile?.webPush){
-      delivery.textContent=t('Web Push available · off','Web Push verfügbar · aus')
+      delivery.textContent=t('Alerts when this tab closes · Off','Web Push verfügbar · aus')
     }else{
       const current=await net.pushStatus(profile).catch(()=>null)
-      delivery.textContent=current?.registered==='web'?t('Web Push registered','Web Push registriert'):
-        t('Web Push unconfirmed. Keep this tab open.','Web Push unbestätigt. Lass den Tab offen.')
+      delivery.textContent=current?.registered==='web'?t('Alerts work with this tab closed','Web Push registriert'):
+        t('Keep this tab open until alert setup is confirmed.','Web Push unbestätigt. Lass den Tab offen.')
     }
   }).catch(()=>{
     delivery.textContent=t('Could not check relay features.','Relay-Funktionen konnten nicht geprüft werden.')
@@ -711,7 +711,7 @@ function settings(){
   }))
   let enable
   if(state.alerts&&(webPush.supported()||state.webPush)){
-    const label=state.webPush?t('Turn off Web Push','Web Push ausschalten'):t('Enable Web Push','Web Push aktivieren')
+    const label=state.webPush?t('Only alert me with this tab open','Nur bei offenem Tab benachrichtigen'):t('Get alerts with this tab closed','Hinweise bei geschlossenem Tab erlauben')
     enable=el('div','','webOption')
     enable.hidden=!state.webPush
     $('content').append(enable)
@@ -722,10 +722,10 @@ function settings(){
         await save()
         close()
       }catch{notice(t('Web Push unavailable. Open-tab alerts still work.','Web Push nicht verfügbar. Hinweise im offenen Tab bleiben aktiv.'))}
-    }),el('small',t('Optional when closed. The service receives this browser endpoint. Some browsers may show their own background activity notice.','Optional bei geschlossenem Tab. Der Dienst erhält die Push-Adresse. Der Browser kann eigene Systemhinweise anzeigen.')))
+    }),el('small',t('Get alerts even with this tab closed. This shares a delivery address for your browser with the service. Your browser may also show a background activity notice.','Für Hinweise bei geschlossenem Tab erhält der Dienst eine Zustelladresse für deinen Browser. Der Browser kann eigene Hinweise anzeigen.')))
   }
   address.after(serviceSummary(state,enable))
-  if(state.foundation)$('content').append(el('p',t('Profile export is disabled after MLS enrollment.','Nach der MLS-Einrichtung ist der Profilexport deaktiviert.')))
+  if(state.foundation)$('content').append(el('p',t('You can’t transfer this profile after setting up an MLS chat. Keep your browser data to retain access.','Nach der MLS-Einrichtung ist der Profilexport deaktiviert.')))
   else $('content').append(button(t('Export browser profile','Browserprofil exportieren'),exportProfile))
   if(navigator.storage?.persist)$('content').append(button(t('Protect against automatic cleanup','Vor automatischem Löschen schützen'),async e=>{
     e.currentTarget.disabled=true
@@ -860,11 +860,57 @@ function inbox(){
   window.addEventListener('pagehide',()=>{timers.stop();clearInterval(refreshTimer)},{once:true})
   void listen()
 }
+function waitingForAccess(){
+  const id=state.pendingRequest
+  $('setup').hidden=true
+  $('device').hidden=true
+  $('first').querySelector('.joinHelp')?.remove()
+  $('welcome').textContent=wait
+  const heading=el('strong',t('Request ','Anfrage ')+id.slice(0,8).toUpperCase().match(/.{4}/g).join(' '))
+  const help=el('p',t('Send your request code to the person who manages this service. Use a private chat you already share with them.',
+    'Schicke den Anfragecode an die Person, die diesen Dienst verwaltet. Nutze dafür euren bisherigen privaten Chat.'))
+  const details=el('details')
+  const code=el('code',id.toUpperCase().match(/.{4}/g).join(' '))
+  details.append(el('summary',t('Show full code to compare in person','Ganzen Code zum Vergleichen anzeigen')),code)
+  const note=el('p')
+  note.setAttribute('role','status')
+  const copy=button(t('Copy request code','Anfragecode kopieren'),async()=>{
+    try{
+      await navigator.clipboard.writeText(id)
+      note.textContent=t('Copied. Send it privately, then come back here.','Kopiert. Privat senden und dann hierher zurückkehren.')
+    }catch{
+      details.open=true
+      note.textContent=t('Select and copy the full code below.','Den ganzen Code unten markieren und kopieren.')
+    }
+  },'primary')
+  const check=button(t('Check approval','Freigabe prüfen'),async()=>{
+    check.disabled=true
+    try{
+      const answer=await net.enroll(state,{mode:'resume'})
+      if(answer.status==='active'){
+        delete state.pendingRequest
+        state.registered=true
+        await save()
+        inbox()
+        return
+      }
+      net.check(answer.status==='pending'&&answer.id===id)
+      note.textContent=t('Still waiting. You can close this tab and return in the same browser.','Noch keine Freigabe. Du kannst später im selben Browser zurückkommen.')
+    }catch{
+      note.textContent=t('Couldn’t check access. Check your connection or ask the administrator about your request.',
+        'Zugang konnte nicht geprüft werden. Prüfe deine Verbindung oder frage bei der Verwaltung nach.')
+    }finally{check.disabled=false}
+  })
+  $('status').className='waiting'
+  $('status').replaceChildren(heading,help,copy,note,details,
+    el('p',t('After they approve, check here to start chatting.','Nach der Freigabe kannst du hier den Chat starten.')),check)
+}
 async function start(){
   await initialized
   vault=await net.storage()
   state=vault.value
   if(state?.registered)return inbox()
+  if(state?.pendingRequest)return waitingForAccess()
   if(!state)$('first').append(button(restoreLabel,restoreProfile))
   let service
   try{service=await net.discover()}catch{
@@ -873,7 +919,11 @@ async function start(){
     return
   }
   $('device').textContent=t('Your keys and history stay in this browser. Use sample data only.','Schlüssel und Verlauf bleiben in diesem Browser. Nur Testdaten verwenden.')
-  $('device').after(serviceSummary())
+  const more=el('details','','joinHelp')
+  more.append(el('summary',t('How does this service work?','Wie funktioniert dieser Dienst?')),
+    el('p',t('A relay is a service that delivers encrypted messages. Joining lets this device use it. You still choose who can contact you.',
+      'Ein Relay stellt verschlüsselte Nachrichten zu. Mit der Freigabe kann dieses Gerät den Dienst nutzen. Du bestimmst weiterhin, wer dich kontaktieren darf.')),serviceSummary())
+  $('device').after(more)
   const select=$('method')
   const methods=(service.methods||[]).filter(m=>m!=='trusted')
   if(state)methods.unshift('resume')
@@ -888,7 +938,7 @@ async function start(){
     $('ticketLabel').hidden=['resume','manual','open'].includes(mode)
     const required=(service.ticketMethods||['invite']).includes(mode)
     $('ticket').required=required
-    $('ticketText').textContent=required?t('Invitation ticket','Zugangscode'):t('Invitation ticket (optional)','Zugangscode (optional)')
+    $('ticketText').textContent=required?t('Invitation code','Zugangscode'):t('Invitation code (optional)','Zugangscode (optional)')
     $('emailLabel').hidden=mode!=='email'
     $('proofLabel').hidden=mode!=='email'&&!mode.startsWith('oidc-')
   }
@@ -911,10 +961,9 @@ async function start(){
         await save()
         inbox()
       }else if(result.status==='pending'){
-        status.replaceChildren(wait,el('code',result.id))
-        if(!select.querySelector('[value=resume]'))select.add(new Option(names.resume,'resume'))
-        select.value='resume';select.onchange()
-        $('create').textContent=names.resume
+        state.pendingRequest=result.id
+        await save()
+        waitingForAccess()
       }
       else if(result.status==='email')status.textContent=t('Check your email for a code.','Prüfe deine E-Mails.')
       else if(result.status==='signin'){
@@ -929,8 +978,8 @@ async function start(){
   }
 }
 document.documentElement.lang=de?'de':'en'
-for(const [id,s] of Object.entries({welcome,yourName:t('Your name','Dein Name'),how:t('Registration','Registrierung'),
-  ticketText:t('Invitation ticket','Zugangscode'),proofText:t('Verification code','Bestätigungscode'),create:t('Continue','Weiter'),
+for(const [id,s] of Object.entries({welcome,yourName:t('Your name','Dein Name'),how:t('How would you like to join?','Wie möchtest du beitreten?'),
+  ticketText:t('Invitation code','Zugangscode'),proofText:t('Verification code','Bestätigungscode'),create:t('Continue','Weiter'),
   connect,newTopic:topic,send:t('Send','Senden'),settings:t('Settings','Einstellungen'),info:details}))$(id).textContent=s
 $('search').placeholder=t('Search people and topics','Personen und Themen suchen')
 $('message').placeholder=t('Message','Nachricht')

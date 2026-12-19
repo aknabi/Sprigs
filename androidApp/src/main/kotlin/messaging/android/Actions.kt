@@ -71,7 +71,7 @@ internal fun Details(vm: ClientModel, state: InboxView) {
                     else if (member.id == "owner") Small(stringResource(R.string.owner))
                 }
             }
-            Small(stringResource(if (c.isMls) R.string.mls_hint else R.string.group_info))
+            Small(stringResource(if (c.isMls) R.string.mls_join_hint else R.string.group_info))
             Option(if (c.owner) R.string.end_group else R.string.leave, true) {
                 vm.popup = Popup.LEAVE
             }

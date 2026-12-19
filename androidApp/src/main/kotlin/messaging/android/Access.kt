@@ -140,6 +140,33 @@ internal fun TransferScreen(vm: ClientModel, state: InboxView) {
 }
 
 @Composable
+private fun PendingRequest(code: String) {
+    val context = LocalContext.current
+    val groups = code.uppercase().chunked(4)
+    var expanded by remember(code) { mutableStateOf(false) }
+    var copied by remember(code) { mutableStateOf(false) }
+    Text(stringResource(R.string.request_ref, groups.take(2).joinToString(" ")))
+    Small(stringResource(R.string.awaiting))
+    OutlinedButton({
+        context.copyLabel(code)
+        copied = true
+    }) {
+        Text(stringResource(if (copied) R.string.request_copied else R.string.copy_request))
+    }
+    TextButton({ expanded = !expanded }) {
+        Text(stringResource(if (expanded) R.string.hide_full_request else R.string.show_full_request))
+    }
+    if (expanded) {
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(
+                groups.joinToString(" "),
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            )
+        }
+    }
+}
+
+@Composable
 internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
     val ctx = LocalContext.current
     val sponsor = vm.sponsorID.isNotBlank()
@@ -179,8 +206,7 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                 )
                 Small(r.origin)
                 if (r.status == "pending") {
-                    Small(stringResource(R.string.awaiting))
-                    Small(r.device)
+                    PendingRequest(r.device)
                 }
                 if (sponsor) {
                     TextButton({
@@ -196,6 +222,13 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                     else if (!r.selected && r.status == "active")
                         TextButton({ vm.runAction({ selectRelay(r.origin) }) }) {
                             Text(stringResource(R.string.use_relay))
+                        }
+                    else if (r.status == "pending")
+                        TextButton(
+                            { vm.runAction({ enroll(r.origin, "resume") }) },
+                            enabled = !vm.busy,
+                        ) {
+                            Text(stringResource(R.string.check_approval))
                         }
                     else if (r.status != "active")
                         TextButton(
@@ -316,7 +349,7 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                                 received = enroll(args[0], args[1], args[2], args[3], args[4])
                             }) {
                                 result = received
-                                if (received?.status == "active") {
+                                if (received?.status in listOf("active", "pending")) {
                                     adding = false
                                     vm.inputCode = ""
                                 }
@@ -327,7 +360,6 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
                             }
                         }
                     when (result?.status) {
-                        "pending" -> Small(stringResource(R.string.awaiting))
                         "email" -> Small(stringResource(R.string.enter_email_code))
                         "signin" -> Small(stringResource(R.string.finish_login))
                     }

@@ -1,8 +1,14 @@
 # Sprigs ausprobieren
 
-## MLS mit Testdaten ausprobieren
+## Eine Anfrage freigeben
 
-Für Version 0.4 brauchst du ein neues Testprofil und ein separates Relay. Nutzt beide dasselbe Relay und die MLS-Testversion für Android, Apple oder den Browser. Vergleicht vor dem Bestätigen den Sicherheitscode. Unter **Neue Gruppe** wählst du auf Android oder Apple eine Person für einen Zweierchat oder mehrere für eine Gruppe und aktivierst **MLS verwenden (Test)**. Im Browser kannst du MLS auch über die Kontaktdetails starten. Nimm die Einladung an und warte, bis die Einrichtung abgeschlossen ist.
+**Du möchtest beitreten?** Tippe auf **Anfragecode kopieren**. Sende den Code über einen vertrauten privaten Chat an die Person, die den Dienst verwaltet. Tippe nach der Bestätigung auf **Freigabe prüfen**. Teile niemals deine PIN oder einen Anmeldecode.
+
+**Du verwaltest den Dienst?** Füge den ganzen Code unter **Geräte** in die Suche ein und wähle **Prüfen**. Die Kurznummer hilft beim Suchen. Der vollständige Code kennzeichnet das Gerät. Prüfe, von wem du den Code bekommen hast. Ein **Spitzname für das Gerät** hilft deinem Verwaltungsteam und erscheint nicht im Chat. Wähle **Freigeben** oder bei Unsicherheit **Später**. Ablehnen sperrt diese Registrierung dauerhaft.
+
+## Gruppen mit Testdaten ausprobieren
+
+Für Version 0.4 brauchst du ein neues Testprofil und ein separates Relay. Nutzt beide dasselbe Relay und die MLS-Testversion für Android, Apple oder den Browser. Vergleicht vor dem Bestätigen den Sicherheitscode. Unter **Neue Gruppe** wählst du auf Android oder Apple eine Person für einen Zweierchat oder mehrere für eine Gruppe und lässt **Chatten, wenn der Inhaber offline ist** eingeschaltet. Im Browser kannst du MLS auch über die Kontaktdetails starten. Nimm die Einladung an und warte, bis die Einrichtung abgeschlossen ist.
 
 Danach können Mitglieder schreiben, wenn der Gruppeninhaber offline ist. Wähle bei einer unterbrochenen Übertragung dieselbe Datei innerhalb von 15 Minuten erneut. Ist die Zustellung unklar, prüfe vor dem erneuten Senden die Mitglieder. Mit einem MLS-Chat entfällt die Profilübertragung. Verwende ausschließlich erfundene Daten. [Anleitung auf Englisch](FOUNDATION.md).
 
@@ -84,7 +90,7 @@ Unter **Gerät wechseln** erhältst du eine verschlüsselte Datei und einmalig e
 
 ## Private und berufliche Dienste
 
-Unter deinen Initialen → **Nachrichtendienste** kannst du eine HTTPS-Adresse hinzufügen. Ein Dienst kann eine Einladung, manuelle Freigabe, E-Mail oder Anmeldung beim Identitätsanbieter verlangen. Vergleiche bei der manuellen Freigabe die vollständige Geräte-ID auf einem vertrauten Weg. Gib den Bestätigungscode aus dem Browser nur in der ursprünglichen App ein. Ein Dienstzugang erlaubt noch keine Direktnachrichten.
+Unter deinen Initialen → **Nachrichtendienste** kannst du eine HTTPS-Adresse hinzufügen. Ein Dienst kann eine Einladung, manuelle Freigabe, E-Mail oder Anmeldung beim Identitätsanbieter verlangen. Teile bei der manuellen Freigabe den vollständigen Anfragecode wie oben beschrieben. Gib den Bestätigungscode aus dem Browser nur in der ursprünglichen App ein. Ein Dienstzugang erlaubt noch keine Direktnachrichten.
 
 Wähle einen Standarddienst für neue Verbindungen. Bestehende Gespräche bleiben beim gewählten Dienst. Mit **Zum Arbeitsprofil wechseln** richtest du eine getrennte Identität ein. Über **Zu einem Relay einladen** sendest du einem bestätigten Kontakt eine an dessen Profilschlüssel gebundene Einladung.
 

@@ -30,6 +30,29 @@ class MessengerTest {
     }
 
     @Test
+    fun approvalUsesTheSavedDeviceCodeWithoutGivingAwayTheChatName() {
+        TestRelay("manual").use { server ->
+            server.ready()
+            val vault = Memory()
+            val client = Messenger(vault, defaultRelay = server.origin)
+            client.profile("HiddenDisplayName")
+            assertEquals("pending", client.enroll(server.origin, "manual").status)
+            val device = client.view().relays.single().device
+            assertTrue(device.matches(Regex("[a-f0-9]{64}")))
+            val status = server.admin("""{"action":"status"}""")
+            assertContains(status, device)
+            assertFalse(status.contains("HiddenDisplayName"))
+            val reopened = Messenger(vault)
+            assertEquals("pending", reopened.enroll(server.origin, "resume").status)
+            assertEquals(device, reopened.view().relays.single().device)
+            server.admin("""{"action":"approve","id":"$device","previousLabel":"","label":"Tablet"}""")
+            assertEquals("active", reopened.enroll(server.origin, "resume").status)
+            assertEquals("HiddenDisplayName", reopened.view().name)
+            assertContains(server.admin("""{"action":"status"}"""), "Tablet")
+        }
+    }
+
+    @Test
     fun signedIdentityAndRecovery() {
         val key = SigningKey.generate()
         val card = key.card("a", "slot", "Hans")

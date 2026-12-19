@@ -47,9 +47,10 @@ async function person(i,name,width=390){
   return route.abort()
  })
  await p.goto(hosts[i]+'/ui/')
+ await p.click('.joinHelp > summary')
  await p.locator('#first .service').getByText(i===3?'Requests stay on this relay.':'Requests can reach listed relays.').waitFor()
  if(i===0){
-   await p.locator('#first summary').click()
+   await p.locator('#first .service summary').click()
    await p.getByText(hosts[1],{exact:true}).waitFor()
    assert.equal(await p.getByText(hosts[3],{exact:true}).count(),0)
    await p.screenshot({path:'build/papers/relay-options.png'})

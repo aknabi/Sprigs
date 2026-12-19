@@ -267,7 +267,7 @@ import UniformTypeIdentifiers
       } else if let group {
         Text(group.name).font(.title2)
         Text(group.members.first?.name ?? "")
-        if group.mls != nil { Text("mls_scope").font(.footnote) }
+        if group.mls != nil { Text("mls_join_hint").font(.footnote) }
         if group.mls?.checkpoint != nil {
           Text("mls_wait")
         } else {

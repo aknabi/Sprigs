@@ -1,7 +1,7 @@
 <resources>
     <string name="alerts">Background notifications</string>
     <string name="alert_body">New messages</string>
-    <string name="alert_hint">Generic alerts with periodic checks. Push shares a device endpoint with your active services.</string>
+    <string name="alert_hint">Alerts hide message text. For faster alerts, each active service gets an address for notifications on this device.</string>
     <string name="qr">Show or hide QR code</string>
     <string name="transfer">Transfer device</string>
     <string name="restore">Restore a device</string>
@@ -13,23 +13,23 @@
     <string name="switch_personal">Switch to personal</string>
     <string name="switch_work">Switch to work</string>
     <string name="relays">Delivery services</string>
-    <string name="sponsor">Invite to a relay</string>
-    <string name="sponsor_hint">Choose a service to send a key-bound invitation in Main. Only this contact can redeem it.</string>
+    <string name="sponsor">Invite to a service</string>
+    <string name="sponsor_hint">Choose a service. We’ll send the invitation in Main. Only this contact can use it.</string>
     <string name="relay_hint">Choose where new conversations are delivered. Existing connections stay on their original service.</string>
     <string name="personal_relay">Local test relay</string>
-    <string name="awaiting">Waiting for approval. Verify the device ID directly with the operator.</string>
+    <string name="awaiting">Waiting for approval. Send your code to the person who runs this service in a private chat you already share. Once they approve, tap “Check approval”.</string>
     <string name="default_relay">Default for new chats</string>
     <string name="use_relay">Make default</string>
     <string name="check_relay">Check service</string>
-    <string name="add_relay">Add a relay</string>
-    <string name="address">Relay address (HTTPS)</string>
+    <string name="add_relay">Add a service</string>
+    <string name="address">Service address (https://…)</string>
     <string name="manual">Request approval</string>
-    <string name="no_signup">Join with device key</string>
+    <string name="no_signup">Join right away</string>
     <string name="verify_email">Verify an email</string>
     <string name="by_code">Invitation</string>
     <string name="trusted">Trusted contact</string>
     <string name="refresh">Check membership</string>
-    <string name="admission_code">Invitation token</string>
+    <string name="admission_code">Invitation code</string>
     <string name="email">Email</string>
     <string name="mail_code">Email code</string>
     <string name="enroll">Continue</string>
@@ -65,4 +65,10 @@
     <string name="pause_service_info">This profile will stop contacting this address. History stays on this device. Pending messages wait here. You can choose a different service for new chats.</string>
     <string name="resume_service_info">Verify that the original operator still controls this address. Resuming will reconnect this profile and send pending messages.</string>
     <string name="licenses">Licenses and credits</string>
+    <string name="request_ref">Request %1$s</string>
+    <string name="copy_request">Copy request code</string>
+    <string name="request_copied">Code copied</string>
+    <string name="show_full_request">Show full code</string>
+    <string name="hide_full_request">Hide full code</string>
+    <string name="check_approval">Check approval</string>
 </resources>

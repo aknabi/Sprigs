@@ -6,7 +6,7 @@
     <string name="no_drafts">No drafts yet.</string>
     <string name="no_groups">No group chats yet.</string>
     <string name="private_service">Use a private service</string>
-    <string name="ticket_required">Enter the invitation ticket from the relay operator.</string>
+    <string name="ticket_required">Enter the invitation code from the person who runs this service.</string>
     <string name="latest_chat">Jump to latest</string>
     <string name="media_limited">The service has reached its download limit for this file. You can still send text.</string>
 </resources>

@@ -4,7 +4,7 @@
 
 Select a person or group to resume your last draft, jump to the newest unread message or open **Main**, in that order. Each **topic** has its own history, draft and unread count. The project is organized for one Git repository with independent app, relay and firmware builds.
 
-**Use sample data only.** Android, the connected browser and Swift transport exchange encrypted text over the Go relay. Android, SwiftUI and the connected browser include optional @handles for a private or shared directory. First messages land in Requests. Private chats still require an invitation, a safety-code comparison and two approvals. Ordinary pair chats lack forward secrecy. Creating or joining an MLS chat disables profile transfer. Turn off **Use MLS** for older builds or federation. An independent audit, Apple platform validation and production infrastructure are outstanding.
+**Use sample data only.** Android, the connected browser and Swift transport exchange encrypted text over the Go relay. Android, SwiftUI and the connected browser include optional @handles for a private or shared directory. First messages land in Requests. Private chats still require an invitation, a safety-code comparison and two approvals. Ordinary pair chats lack forward secrecy. Creating or joining an MLS chat disables profile transfer. Turn off **Chat while the owner is offline** for older builds or federation. An independent audit, Apple platform validation and production infrastructure are outstanding.
 
 ![The connected web client showing a test group and separate topics](docs/screens/connected.png)
 

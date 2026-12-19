@@ -1,5 +1,10 @@
 import LocalAuthentication
 import SwiftUI
+#if os(iOS)
+  import UIKit
+#elseif os(macOS)
+  import AppKit
+#endif
 
 @MainActor struct PrivateInbox: View {
   @Environment(\.scenePhase) private var phase
@@ -104,8 +109,7 @@ import SwiftUI
             }
             if let info = model.registration {
               if info.status == "pending" {
-                Text("Verify this device ID with the operator")
-                Text(info.id).font(.caption.monospaced()).textSelection(.enabled)
+                PendingRequest(code: info.id).id(info.id)
               } else if info.methods.isEmpty {
                 Text("Registration is closed")
               } else {
@@ -470,6 +474,36 @@ import SwiftUI
         registered = await model.pushRegistered()
       }
       checking = false
+    }
+  }
+}
+
+private struct PendingRequest: View {
+  let code: String
+  @State private var copied = false
+
+  var body: some View {
+    let groups = stride(from: 0, to: code.count, by: 4).map {
+      String(code.dropFirst($0).prefix(4)).uppercased()
+    }
+    VStack(alignment: .leading, spacing: 12) {
+      Text(String(format: String(localized: "request_ref"), groups.prefix(2).joined(separator: " ")))
+        .font(.headline)
+      Text("awaiting").font(.callout)
+      Button {
+        #if os(iOS)
+          UIPasteboard.general.string = code
+        #elseif os(macOS)
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(code, forType: .string)
+        #endif
+        copied = true
+      } label: {
+        Text(copied ? LocalizedStringKey("request_copied") : LocalizedStringKey("copy_request"))
+      }.buttonStyle(.bordered)
+      DisclosureGroup("show_full_request") {
+        Text(groups.joined(separator: " ")).font(.body.monospaced()).textSelection(.enabled)
+      }
     }
   }
 }

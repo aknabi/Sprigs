@@ -6,11 +6,11 @@ The relay has a public-facing delivery path and a separate private management pa
 Admitting a device allows it to use the service. Only the people involved can approve a private conversation.
 
 Who is asking to join?
-A name alone cannot identify Hans. Share the invitation privately and compare the full device ID over another channel. A sponsor can bind a ticket to a known profile key. Anyone who receives a forwarded generic invitation may be able to use it.
+Three requests say Browser. Which one is Hans? Ask him to copy his request code into a private chat you already share. Paste it in Devices. A match identifies the device. Check the sender before approving. A nickname helps your admin team remember it.
 A company can restrict sign-in to approved providers and accounts. Check the device binding separately. Remove departing employees from both systems. Assign console roles by responsibility. Practice restoring an encrypted backup into an empty directory.
 Admission|Practical use|Remaining check
 Invitation|Friends or a private pilot|Expiry, intended recipient and redemption
-Manual approval|A small trusted roster|Compare the full device ID independently
+Manual approval|A small trusted roster|Match the full code and confirm the sender
 Sponsorship|An already approved contact|Match the signed profile to the ticket
 Email or identity provider|A managed organization|Verified account, policy and current authorization
 For chat across services, operators enable federation in their signed directory policy. Each home admits its own devices, holds mail and provides its own push service. Keep restricted networks separate.

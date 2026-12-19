@@ -111,8 +111,8 @@ async function closedBrowser(a,sender){
   const endpoint=randomBytes(32).toString('base64url')
   let session
   await a.click('#settings')
-  await a.locator('.service:visible').getByText('No Web Push here.',{exact:false}).waitFor()
-  assert.equal(await button(a,'Enable Web Push').isVisible(),false)
+  await a.locator('.service:visible').getByText('Keep this tab open for alerts.',{exact:false}).waitFor()
+  assert.equal(await button(a,'Get alerts with this tab closed').isVisible(),false)
   await a.click('#close')
   // Only the simulated vendor adapter advertises Web Push in this rehearsal.
   await a.route('**/v3/capabilities',async route=>{
@@ -133,7 +133,7 @@ async function closedBrowser(a,sender){
     PushManager.prototype.subscribe=async()=>({endpoint:'https://test.invalid/'+id,unsubscribe:async()=>true})
   },endpoint)
   await a.click('#settings')
-  await click(a,'Enable Web Push')
+  await click(a,'Get alerts with this tab closed')
   await a.locator('#sheet').waitFor({state:'hidden'})
   assert.ok(registrationId&&session)
   // Exit the inbox and release the exclusive writer. Keep the CDP target on a static asset.
@@ -159,7 +159,7 @@ async function foundation(a,b,c){
   await pair(a,c)
   await a.click('#connect')
   await click(a,'New group')
-  assert.ok(await a.getByRole('checkbox',{name:'Use MLS'}).isChecked())
+  assert.ok(await a.getByRole('checkbox',{name:'Chat while the owner is offline'}).isChecked())
   await a.fill('#content input:not([type=checkbox])','Gardeners')
   await a.getByRole('checkbox',{name:'Maya'}).check()
   await a.getByRole('checkbox',{name:'Sam'}).check()
@@ -364,7 +364,7 @@ async function run(){
   await pair(a,c)
   await a.click('#connect')
   await click(a,'New group')
-  const mode=a.getByRole('checkbox',{name:'Use MLS'})
+  const mode=a.getByRole('checkbox',{name:'Chat while the owner is offline'})
   if(await mode.count())await mode.uncheck()
   await a.fill('#content input:not([type=checkbox])','Book club')
   await a.getByRole('checkbox',{name:'Maya'}).check()
@@ -437,7 +437,7 @@ async function run(){
   await click(admin,'Devices')
   await admin.waitForSelector('#devices .item')
   await click(admin,'Create invitation')
-  await click(admin,'Generate ticket')
+  await click(admin,'Create code')
   await admin.locator('#result').filter({hasText:/[\w-]{43}/}).waitFor()
   await click(admin,'Done')
   await click(admin,'Lock')

@@ -106,7 +106,7 @@ class Messenger(
                     commit()
                 }
         val response =
-            r.enroll(mode, db.name, ticket.trim(), email.trim(), code.trim(), db.signing!!)
+            r.enroll(mode, ticket.trim(), email.trim(), code.trim(), db.signing!!)
         if (response.status == "active") r.reached()
         commit()
         return response

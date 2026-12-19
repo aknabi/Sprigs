@@ -18,7 +18,7 @@ const passkeyMessages={
 }
 function securityProblem(err){
  if(err.name==='NotAllowedError'||err.name==='AbortError')return t('Cancelled. Try again when ready.','Abgebrochen. Du kannst es erneut versuchen.')
- if(err.name==='InvalidStateError')return t('This passkey already exists. Use another authenticator.','Dieser Passkey existiert bereits. Nutze ein anderes Gerät.')
+ if(err.name==='InvalidStateError')return t('This passkey already exists. Try a different device or security key.','Dieser Passkey existiert bereits. Nutze ein anderes Gerät.')
  return passkeyMessages[err.message]||t('Could not complete the request. Check the connection and try again.','Vorgang fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.')
 }
 const raw64=value=>Uint8Array.from(atob(value.replaceAll('-','+').replaceAll('_','/')),ch=>ch.charCodeAt(0))
@@ -192,10 +192,10 @@ function bootstrapPanel(){
   showLink(result)
  })
  return box(el('h2','',t('Create the first owner','Ersten Inhaber anlegen')),
-  para(t('Your first verified passkey replaces the operator token. Choose a permanent address before you register.','Der erste bestätigte Passkey ersetzt den Verwaltungsschlüssel. Wähle vorher eine dauerhafte Adresse.')),
+  para(t('Use Face ID, Touch ID or your screen lock to sign in. After you confirm your first passkey, the old admin access key stops working.','Melde dich per Face ID, Touch ID oder Gerätesperre an. Nach dem Bestätigen des ersten Passkeys gilt der Verwaltungsschlüssel nicht mehr.')),
   field(name.getAttribute('aria-label'),name),snapshot.security.phone?
   el('label','check',remote,t('Enable iPhone access with a separate HTTPS address','iPhone-Zugang über eigene HTTPS-Adresse aktivieren')):null,
-  more,small(t('Leave phone access off to use localhost through your private connection. Save the recovery code shown after enrollment.','Ohne iPhone-Zugang bleibt die Verwaltung auf localhost über die private Verbindung. Sichere anschließend deinen Notfallcode.')),
+  more,small(t('If you only manage this from your computer, leave phone access off. Choose an address you can keep. Save the recovery code somewhere safe.','Ohne iPhone-Zugang bleibt die Verwaltung auf localhost über die private Verbindung. Sichere anschließend deinen Notfallcode.')),
   action)
 }
 
@@ -253,9 +253,9 @@ function managePerson(u){
  }
  for(const key of u.keys)parts.push(btn(key.label,()=>keySettings(u,key),'outline','security'))
  if(snapshot.security.work){
-  const subject=input('subject',t('OIDC subject','OIDC-Subjekt'))
+  const subject=input('subject',t('Work account identifier','Firmenkonto-Kennung'))
   subject.maxLength=255;subject.autocapitalize='none';subject.spellcheck=false
-  if(!u.work)parts.push(field(subject.getAttribute('aria-label'),subject,t('Use the exact sub from your identity provider. Verify it directly with IT.','Verwende den exakten sub-Wert des Identitätsanbieters. Prüfe ihn direkt mit der IT.')))
+  if(!u.work)parts.push(field(subject.getAttribute('aria-label'),subject,t('Ask your IT team for the exact “sub” value for this person and Sprigs. Don’t guess or enter their email address.','Verwende den exakten sub-Wert des Identitätsanbieters. Prüfe ihn direkt mit der IT.')))
   parts.push(formButton(u.work?t('Disconnect work account','Firmenkonto trennen'):t('Connect work account','Firmenkonto verbinden'),()=>{
    if(!u.work&&!subject.value.trim())throw Error('cannotChange')
    return securityChange({action:'workAccount',id:u.id,subject:u.work?'':subject.value.trim()})

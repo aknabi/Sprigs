@@ -6,7 +6,7 @@
     <string name="no_drafts">Keine Entwürfe.</string>
     <string name="no_groups">Keine Gruppenchats.</string>
     <string name="private_service">Privaten Dienst nutzen</string>
-    <string name="ticket_required">Gib den Einladungscode der Relay-Verwaltung ein.</string>
+    <string name="ticket_required">Gib den Einladungscode der Person ein, die den Dienst verwaltet.</string>
     <string name="latest_chat">Zum Ende</string>
     <string name="media_limited">Das Downloadlimit des Dienstes reicht für diese Datei nicht aus. Textnachrichten sind weiter möglich.</string>
 </resources>
