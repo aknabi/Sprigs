@@ -4,9 +4,9 @@ Sprigs is an open-source messaging app with end-to-end encryption for one-to-one
 
 Say you and Hans are planning drinks, trading job leads and catching up. Keep everyday hellos in **Main**, pick a date in **Drinks** and share vacancies in **Job hunt**. Each topic remembers its messages, drafts and unread count. Select Hans to resume your latest draft, jump to the newest unread message or return to Main when you're caught up.
 
-[Try it locally](#try-it-locally) · [Run your own relay](#run-your-own-relay) · [Build the apps](#build-the-apps) · [Read the user guide](docs/CONNECTED.md)
+[Open Sprigs](https://relay.sprigs.net/ui/) · [iOS and Android](#ios-and-android) · [Federation](#relay-federation) · [Security](#security) · [Try it locally](#try-it-locally) · [Run a relay](#run-your-own-relay) · [User guide](docs/CONNECTED.md)
 
-> **Alpha software.** Use invented names, messages and files. Sprigs still needs independent security review. [Read the current limits](#release-and-security).
+> **Alpha software.** Use invented names, messages and files. Sprigs still needs independent security review. [Read the current limits](#security).
 
 ![The Sprigs browser inbox showing a group chat and its topics](docs/screens/connected.png)
 
@@ -30,9 +30,44 @@ flowchart LR
     S <-->|Encrypted messages| C["Lea's app"]
 ```
 
-When Alex sends Hans a photo, Alex's app encrypts it, the relay stores it and Hans's app decrypts it. The relay can see delivery details such as timing and size. If Lea uses a different relay, the two operators can enable [federation](protocol/FEDERATION.md) through a shared directory. A standalone relay works without that directory.
+When Alex sends Hans a photo, Alex's app encrypts it, the relay stores it and Hans's app decrypts it. The relay can see delivery details such as timing and size. Each person checks their own relay for messages and notifications.
 
-### What's in this repository
+## The default Sprigs relay
+
+You can try Sprigs without running a server. Open the [sprigs.net web inbox](https://relay.sprigs.net/ui/) or enter `https://relay.sprigs.net` as the **Delivery service** in a native test build. Follow the registration steps shown for your device. If you're waiting for approval, return in the same browser profile. Once approved, use **Connect** to invite someone.
+
+The default relay is a pilot. It currently offers browser notifications and connects people registered on that relay. Its @handles are local, and it has no federation partners. Check **How does this service work?** before joining or **Settings** afterward for [current capabilities](docs/CONNECTED.md#check-a-relay-before-joining).
+
+You can also [host your own relay](#run-your-own-relay). It can run independently of sprigs.net, including its own sign-up rules and invitations. If a relay goes offline, chats that depend on it can stop. Other relays do not automatically take over its inboxes. See [how to reconnect](docs/CONTINUITY.md).
+
+## Relay federation
+
+**Federation lets people on different relays chat while each stays registered with their own service.** Suppose Alex uses a community relay and Lea uses one run by her club. If the operators have enabled federation together, Alex can find Lea by her @handle, exchange invitations and send encrypted messages and files across both services.
+
+1. Lea enables connection requests for her handle. Alex chooses **Find by handle**, checks Lea's relay address and chooses **Ask to connect**.
+2. Lea opens **Message requests** and chooses **Invite to private chat**. Alex opens the invitation. Both compare safety codes over a trusted channel and approve.
+3. Alex's relay forwards encrypted messages to Lea's relay for delivery. Each operator controls who can join their service, how long queued messages stay there and which notifications it supports.
+
+**For operators**, federation is off by default. Participating relays must agree on a signed directory listing their addresses and public keys, enable private chat in that shared policy and exchange traffic over HTTPS. A shared directory alone can allow introductions and a single reply. Ongoing chat requires federation. Handles are unique within their directory, so always check the service shown with a result.
+
+[Try two relays locally](protocol/FEDERATION.md#local-rehearsal) · [Follow the connection walkthrough](docs/CONNECTED.md#chat-with-hans-on-another-relay) · [Configure federation](protocol/FEDERATION.md#operator-setup) · [Manage relay trust and abuse](docs/RESILIENCE.md)
+
+## iOS and Android
+
+We plan to submit the official **Sprigs** apps to the **Apple App Store** and **Google Play** after testing and security review. Store releases are pending. Today you can [build the test apps](#build-the-apps) or [add the web inbox to your Home Screen](docs/WEB-PUSH.md).
+
+Both native apps support private and group chats, topics, attachments and optional notifications. The iOS app uses SwiftUI and the Android app uses Jetpack Compose. Android also has a separate PIN-protected hidden inbox. That feature is still pending on iOS. Notification delivery depends on the relay, device permissions and platform setup.
+
+## Security
+
+- **Verify the person.** A display name or @handle helps you find someone. Compare all eight groups of the safety code in person or on a trusted call before you approve a connection. Stop if anything differs.
+- **Know what the relay sees.** Message and file contents are encrypted on the sending device. Operators can still observe delivery times, sizes and routing information. In a federated chat, both relays handle that traffic. Browser users also trust the host to deliver the app code.
+- **Understand the chat type.** Ordinary direct chats lack forward secrecy. If a long-term key is compromised, earlier messages may be at risk. Builds with Message Layer Security (MLS) use it by default for new groups on one relay. Cross-relay groups depend on the owner's device to forward messages.
+- **Protect your device.** Joining or creating an MLS chat disables profile transfer. There is no supported recovery after losing that device. Clearing browser data can also erase keys and history.
+
+Sprigs is in alpha and still needs independent security review. Use test data only. Read the [internal security review](docs/SECURITY.md) and [test results](docs/TESTING.md) before running a pilot.
+
+## Repository components
 
 | Component | What it does |
 | --- | --- |
@@ -100,13 +135,9 @@ node scripts/chat-rules.mjs
 
 Keep real messages, private keys, live server settings and personal data out of commits, screenshots and public reports.
 
-## Release and security
+## Release notes
 
-**0.4.0-alpha.1** starts with fresh client profiles and a fresh relay data directory. Keep older data separate. See the [release setup and compatibility guide](docs/FOUNDATION.md) and [security review](docs/SECURITY.md).
-
-- Ordinary direct chats lack forward secrecy. If a long-term key is compromised, earlier messages may be at risk.
-- Builds with the MLS engine default to MLS for new groups on one relay. Cross-relay groups still depend on the owner forwarding messages. Joining or creating an MLS chat disables profile transfer. There is no supported recovery after losing that device.
-- Browser users trust the host serving the app code. Apple builds and real-device delivery still need validation. The separate hidden inbox is currently Android-only.
+**0.4.0-alpha.1** starts with fresh client profiles and a fresh relay data directory. Keep older data separate. Apple builds and real-device delivery still need validation. See the [release setup and compatibility guide](docs/FOUNDATION.md).
 
 <details>
 <summary>More guides, design papers and test results</summary>
