@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"example.org/messenger/relay/push"
+	shortnames "example.org/messenger/relay/registry"
 	"flag"
 	"fmt"
 	"io"
@@ -470,6 +471,13 @@ func main() {
 		bind := flags.String("listen", "127.0.0.1:8792", "private gateway address")
 		flags.Parse(os.Args[2:])
 		if err := push.Serve(*config, *bind); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "registry" {
+		// Opt-in short-name registry role; a local rehearsal in this build.
+		if err := shortnames.Main(os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
 		return

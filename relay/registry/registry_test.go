@@ -91,7 +91,7 @@ func TestClaimProofIsBoundToEveryField(t *testing.T) {
 	if _, err := e.reg.Claim(signRequest(e.a, "maker-relay", e.a.addrs, "unknown")); !errors.Is(err, ErrChallenge) {
 		t.Errorf("unknown challenge: %v", err)
 	}
-	if _, err := e.reg.Challenge(e.a.owner, "renew"); err == nil {
+	if _, err := e.reg.Challenge(e.a.owner, "transfer"); err == nil {
 		t.Error("issued a challenge for an unsupported action")
 	}
 	if n, _ := e.reg.Availability("maker-relay"); n.Status != "available" {
@@ -297,8 +297,9 @@ func TestNoPublicationWithoutProof(t *testing.T) {
 			if up, del, n := e.dns.counts(); up != 0 || del != 0 || n != 0 {
 				t.Fatalf("DNS touched without proof: %d %d %d", up, del, n)
 			}
-			if p := e.net.probeCount(); p != e.cfg.MaxAttempts {
-				t.Fatalf("%d probes, want bounded at %d", p, e.cfg.MaxAttempts)
+			// One round per attempt; a round stops at the first address that fails.
+			if p := e.net.probeCount(); p < e.cfg.MaxAttempts || p > 2*e.cfg.MaxAttempts {
+				t.Fatalf("%d probes, want %d rounds of at most 2 addresses", p, e.cfg.MaxAttempts)
 			}
 			if _, err := e.reg.Lookup("maker-relay"); !errors.Is(err, ErrNotFound) {
 				t.Fatalf("failed claim still holds the name: %v", err)
@@ -487,15 +488,26 @@ func TestActivatedNameIsNeverRecycled(t *testing.T) {
 	e.claim(e.a, "maker-relay")
 	e.drain()
 	c := e.lookup("maker-relay")
-	e.clock.Advance(400 * 24 * time.Hour)
 	if e.step() {
-		t.Fatal("work for an active name")
+		t.Fatal("work for an active name before its binding expires")
 	}
 	if got, _ := e.reg.Availability("maker-relay"); got.Status != "taken" {
 		t.Fatal(got)
 	}
 	if _, err := e.reg.Claim(e.request(e.b, "maker-relay")); !errors.Is(err, ErrConflict) {
 		t.Fatal(err)
+	}
+	// Even after its binding expires and it is quarantined, nobody else gets it.
+	e.clock.Advance(400 * 24 * time.Hour)
+	e.drain()
+	if got, _ := e.reg.Availability("maker-relay"); got.Status != "quarantined" {
+		t.Fatal(got)
+	}
+	if _, err := e.reg.Claim(e.request(e.b, "maker-relay")); !errors.Is(err, ErrQuarantined) {
+		t.Fatal(err)
+	}
+	if e.dns.lookup("maker-relay."+testZone) != nil {
+		t.Fatal("expired name left in DNS")
 	}
 	// The schema refuses to treat an activated name as abandoned.
 	if _, err := e.reg.db.Exec("UPDATE claims SET state='abandoned' WHERE id=?", c.ID); err == nil {
@@ -506,8 +518,11 @@ func TestActivatedNameIsNeverRecycled(t *testing.T) {
 		t.Fatal("abandon accepted an active claim")
 	}
 	tx.Rollback()
-	if got := e.lookup("maker-relay"); got.Owner != e.a.owner || got.Revision != c.Revision {
+	if got := e.lookup("maker-relay"); got.Owner != e.a.owner || got.State != StateQuarantined || got.ID != c.ID {
 		t.Fatal(got)
+	}
+	if _, err := e.reg.db.Exec("UPDATE claims SET state='abandoned' WHERE id=?", c.ID); err == nil {
+		t.Fatal("quarantined claim was abandoned")
 	}
 }
 

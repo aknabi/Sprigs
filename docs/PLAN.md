@@ -51,7 +51,7 @@ Keep first use to one display name. In the inbox, show people and groups. Offer 
 
 ## Public names
 
-The Go service, Android, SwiftUI and connected browser implement [optional private or mirrored handle lookup](../protocol/DIRECTORY.md). The [federation extension](../protocol/FEDERATION.md) adds signed delivery between approved homes. Before public launch, complete Apple platform validation and add user key recovery, independently witnessed consistency checks, documented reservation and appeal rules, scale testing and external review. A shared directory can change its writer without transferring private chat storage. A proposed managed short-name registry (`hans@maker-relay`) has an internal, locally tested core in `relay/registry`. It is not part of the relay binary, and public short-name registration is not available.
+The Go service, Android, SwiftUI and connected browser implement [optional private or mirrored handle lookup](../protocol/DIRECTORY.md). The [federation extension](../protocol/FEDERATION.md) adds signed delivery between approved homes. Before public launch, complete Apple platform validation and add user key recovery, independently witnessed consistency checks, documented reservation and appeal rules, scale testing and external review. A shared directory can change its writer without transferring private chat storage. A proposed managed short-name registry (`hans@maker-relay`) has a locally tested core and an opt-in `relay registry` role in `relay/registry` for loopback rehearsal with a `.test` zone. Ordinary relays do not use it, and public short-name registration is not available.
 
 ## Federation security and resilience · 0.3.8
 

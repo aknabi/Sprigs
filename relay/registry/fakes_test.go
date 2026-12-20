@@ -113,6 +113,24 @@ func (d *fakeDNS) Delete(ctx context.Context, name string) error {
 	return nil
 }
 
+// Resolve and List make the fake provider its own controlled resolver.
+func (d *fakeDNS) Resolve(ctx context.Context, host string) ([]string, error) {
+	if got := d.lookup(host); got != nil {
+		return got, nil
+	}
+	return nil, errors.New("no such record")
+}
+
+func (d *fakeDNS) List(ctx context.Context) (map[string][]string, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := map[string][]string{}
+	for k, v := range d.records {
+		out[k] = slices.Clone(v)
+	}
+	return out, nil
+}
+
 func (d *fakeDNS) lookup(name string) []string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -126,8 +144,9 @@ func (d *fakeDNS) counts() (int, int, int) {
 }
 
 // fakeNet stands in for port 443 on public addresses. Each address is served
-// by whichever relay key the test placed there. Host probes resolve through
-// the fake DNS, so a confirmation cannot pass before publication.
+// by whichever relay key the test placed there. The registry resolves host
+// probes through the fake DNS first, so a confirmation cannot pass before
+// publication.
 type fakeNet struct {
 	mu     sync.Mutex
 	dns    *fakeDNS
@@ -146,28 +165,14 @@ func (n *fakeNet) place(addr string, key ed25519.PrivateKey) {
 }
 
 func (n *fakeNet) Probe(ctx context.Context, p ProbeStatement) (string, error) {
-	addrs := p.Addresses
-	if p.Host != "" {
-		addrs = n.dns.lookup(p.Host)
-	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.probes++
-	if len(addrs) == 0 {
-		return "", errors.New("no address")
+	k := n.serve[p.Address]
+	if k == nil {
+		return "", errors.New("unreachable on port 443")
 	}
-	var signer ed25519.PrivateKey
-	for _, a := range addrs { // every published address must answer with one key
-		k := n.serve[a]
-		if k == nil {
-			return "", errors.New("unreachable on port 443")
-		}
-		if signer != nil && !signer.Equal(k) {
-			return "", errors.New("addresses answer with different keys")
-		}
-		signer = k
-	}
-	return Sign(signer, p.Bytes()), nil
+	return Sign(k, p.Bytes()), nil
 }
 
 func (n *fakeNet) probeCount() int {
@@ -198,6 +203,7 @@ type env struct {
 	net   *fakeNet
 	cfg   Config
 	reg   *Registry
+	keys  *Keyring
 	a, b  node
 }
 
@@ -205,7 +211,12 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, path: filepath.Join(t.TempDir(), "registry.sqlite"),
 		clock: &fakeClock{t: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}, dns: newDNS(t)}
 	e.net = &fakeNet{dns: e.dns, serve: map[string]ed25519.PrivateKey{}}
-	e.cfg = Config{Zone: testZone, Now: e.clock.Now, DNS: e.dns, Prober: e.net, MaxAttempts: 4}
+	keys, err := CreateKeyring(filepath.Join(t.TempDir(), "signing", "keyring.json"), e.clock.Now(), 365*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.keys = keys
+	e.cfg = Config{Zone: testZone, Now: e.clock.Now, DNS: e.dns, Resolver: e.dns, Prober: e.net, Signer: keys, MaxAttempts: 4, MaxPendingPerOwner: 8, MaxOpenChallenges: 64}
 	e.a = newNode(t, "192.0.2.43", "2001:db8::43")
 	e.b = newNode(t, "198.51.100.7")
 	for _, n := range []node{e.a, e.b} {
@@ -275,7 +286,7 @@ func (e *env) drain() int {
 			continue
 		}
 		var next int64
-		err := e.reg.db.QueryRow("SELECT coalesce(min(next_attempt),0) FROM claims WHERE state IN ('pending','abandoning')").Scan(&next)
+		err := e.reg.db.QueryRow("SELECT coalesce(min(next_attempt),0) FROM claims WHERE state IN ('pending','abandoning','expiring') OR (state='active' AND step!='none')").Scan(&next)
 		if err != nil {
 			e.t.Fatal(err)
 		}

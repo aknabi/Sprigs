@@ -1,10 +1,12 @@
 package registry
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/netip"
 	"slices"
 )
@@ -13,8 +15,12 @@ import (
 // directory: unpadded base64url of a raw Ed25519 public key or signature.
 var b64 = base64.RawURLEncoding
 
-// Actions a challenge can be issued for. 1A implements claims only.
-const ActionClaim = "claim"
+// Actions a challenge can be issued for.
+const (
+	ActionClaim  = "claim"
+	ActionUpdate = "update" // move an active name to new addresses
+	ActionRenew  = "renew"  // extend the validity of an active binding
+)
 
 var (
 	ErrKey       = errors.New("registry: owner must be a canonical Ed25519 public key")
@@ -35,16 +41,32 @@ type ClaimStatement struct {
 }
 
 // ProbeStatement is what the registering relay signs when the registry checks
-// its endpoint: first by address before DNS is published (Host empty), then by
-// hostname afterwards. Token is unique to the claim.
+// its endpoint. Every proposed address is probed separately and names itself
+// in Address. The first round runs before DNS is published (Host empty), the
+// second over verified HTTPS by hostname afterwards. Token is fresh for each
+// claim and each update, so an old answer cannot be replayed.
 type ProbeStatement struct {
 	Action    string   `json:"action"`
 	Zone      string   `json:"zone"`
 	Owner     string   `json:"owner"`
 	Label     string   `json:"label"`
 	Addresses []string `json:"addresses"`
+	Address   string   `json:"address"`
 	Host      string   `json:"host"`
 	Token     string   `json:"token"`
+}
+
+// ChangeStatement is what the owner signs to update or renew an active name.
+// Revision is the revision of the binding the owner currently holds, so a
+// stale or reordered request is refused. Addresses is empty for a renewal.
+type ChangeStatement struct {
+	Action    string   `json:"action"`
+	Zone      string   `json:"zone"`
+	Owner     string   `json:"owner"`
+	Label     string   `json:"label"`
+	Addresses []string `json:"addresses"`
+	Revision  int64    `json:"revision"`
+	Challenge string   `json:"challenge"`
 }
 
 // Bytes returns the signed message: a domain separator and canonical JSON.
@@ -52,6 +74,9 @@ func (s ClaimStatement) Bytes() []byte { return signed("claim", s) }
 
 // Bytes returns the signed message for an endpoint probe.
 func (s ProbeStatement) Bytes() []byte { return signed("probe", s) }
+
+// Bytes returns the signed message for an update or renewal.
+func (s ChangeStatement) Bytes() []byte { return signed("change", s) }
 
 func signed(kind string, v any) []byte {
 	data, err := json.Marshal(v)
@@ -116,4 +141,17 @@ func CanonicalAddresses(in []string) ([]string, error) {
 		out[i] = a.String()
 	}
 	return out, nil
+}
+
+// strictJSON decodes exactly one JSON value with no unknown fields.
+func strictJSON(data []byte, v any) error {
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		return err
+	}
+	if d.Decode(new(any)) != io.EOF {
+		return errors.New("registry: trailing data")
+	}
+	return nil
 }
