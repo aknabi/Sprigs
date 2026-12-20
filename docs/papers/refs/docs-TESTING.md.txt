@@ -1,5 +1,13 @@
 # Verification record
 
+## Short-name registry core · internal
+
+This is an unreleased library in `relay/registry`. The relay binary does not use it, and public short-name registration is not available. See the [package notes](../relay/registry/README.md).
+
+- From `relay`, run `go vet ./...`, `go test ./...`, `go test -race ./...` and `go test -race -count=50 -run 'Race|DuringWork|StaleLease' ./registry`. All passed on Linux x86-64 with Go 1.26.0. The existing relay and push tests passed unchanged.
+- The tests use a temporary SQLite file, a fake clock, two synthetic Ed25519 keys, a fake DNS provider and a fake port-443 prober. They cover the label grammar, case collisions, reserved names and advisory availability. Signed challenges are checked against wrong keys, changed fields, expiry and replay. Identical retries must leave the deadline and revision unchanged. Two keys race in one process and through two database handles, with exactly one winner. Refused publication without a valid endpoint proof, provider failure, a provider write whose response was lost, restarts, bounded retries, expiry during a provider call with DNS cleanup, stale leases and simultaneous workers are also covered.
+- Removing any of the main guards makes a test fail. These are the deadline checks, the lease check, probe signature verification, challenge binding and expiry, the unique index and the activated-name schema check. Real DNS, HTTPS probing, the registry service and the signed binding remain untested.
+
 ## Notification clicks · r8
 
 - Build the relay with browser assets and set `TEST_RELAY` to its path. Run `node scripts/chat-rules.mjs`, `node scripts/connected.cjs`, `node scripts/operator.cjs` and `node scripts/admin-passkey.cjs`. Verify direct and group destinations, draft preservation, muted exceptions, superseded references, moves, recalls, duplicate IDs, disabled alerts and the dashboard lock.
