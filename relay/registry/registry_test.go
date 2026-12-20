@@ -2,9 +2,11 @@ package registry
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -47,10 +49,18 @@ func TestClaimProofIsBoundToEveryField(t *testing.T) {
 	}
 	good := signRequest(e.a, "maker-relay", e.a.addrs, ch.ID)
 	mutate := map[string]func(*ClaimRequest){
-		"label":     func(r *ClaimRequest) { r.Label = "maker-relax" },
-		"address":   func(r *ClaimRequest) { r.Addresses = []string{"192.0.2.44"} },
-		"owner":     func(r *ClaimRequest) { r.Owner = e.b.owner },
-		"challenge": func(r *ClaimRequest) { r.Challenge = "x" + r.Challenge[1:] },
+		"label":   func(r *ClaimRequest) { r.Label = "maker-relax" },
+		"address": func(r *ClaimRequest) { r.Addresses = []string{"192.0.2.44"} },
+		"owner":   func(r *ClaimRequest) { r.Owner = e.b.owner },
+		"challenge": func(r *ClaimRequest) {
+			// Another valid, unused challenge for the same owner: only the
+			// signature binding can reject it.
+			other, err := e.reg.Challenge(e.a.owner, ActionClaim)
+			if err != nil || other.ID == r.Challenge {
+				t.Fatal(err)
+			}
+			r.Challenge = other.ID
+		},
 		"wrong key": func(r *ClaimRequest) {
 			*r = signRequest(node{key: e.b.key, owner: e.a.owner}, "maker-relay", e.a.addrs, ch.ID)
 		},
@@ -399,7 +409,7 @@ func TestExpiryBeforeAndDuringWork(t *testing.T) {
 		e := newEnv(t)
 		first := e.claim(e.a, "maker-relay")
 		e.step()
-		e.dns.hold, e.dns.entered, e.dns.release = true, make(chan struct{}), make(chan struct{})
+		e.dns.setHold(true)
 		done := make(chan error)
 		go func() { _, err := e.reg.Step(context.Background()); done <- err }()
 		<-e.dns.entered
@@ -414,9 +424,7 @@ func TestExpiryBeforeAndDuringWork(t *testing.T) {
 		if _, err := e.reg.Claim(e.request(e.b, "maker-relay")); !errors.Is(err, ErrBusy) {
 			t.Fatalf("claimed while stale DNS may exist: %v", err)
 		}
-		e.dns.mu.Lock()
-		e.dns.hold = false
-		e.dns.mu.Unlock()
+		e.dns.setHold(false)
 		e.dns.release <- struct{}{}
 		if err := <-done; err != nil {
 			t.Fatal(err)
@@ -512,5 +520,122 @@ func TestOpenRejectsIncompleteConfig(t *testing.T) {
 		if _, err := Open(e.path, cfg); !errors.Is(err, ErrConfig) {
 			t.Errorf("%+v: %v", cfg, err)
 		}
+	}
+}
+
+// dnsMatchesRegistry checks the fake zone against the registry once work is
+// quiet: an active name has exactly its addresses, any other label nothing.
+func dnsMatchesRegistry(e *env, label string) {
+	e.t.Helper()
+	got := e.dns.lookup(label + "." + testZone)
+	c, err := e.reg.Lookup(label)
+	switch {
+	case err == nil && c.State == StateActive:
+		if !slices.Equal(got, c.Addresses) {
+			e.t.Fatalf("DNS has %v, active owner has %v", got, c.Addresses)
+		}
+	case errors.Is(err, ErrNotFound) || err == nil:
+		if got != nil {
+			e.t.Fatalf("DNS has %v for a name that is not active (%+v)", got, c)
+		}
+	default:
+		e.t.Fatal(err)
+	}
+}
+
+// A provider call that is still in flight when its lease and the claim
+// deadline pass must not land after cleanup or after a new owner publishes.
+func TestLateProviderCallsCannotOutliveTheClaim(t *testing.T) {
+	for _, call := range []string{"upsert", "delete"} {
+		t.Run(call, func(t *testing.T) {
+			e := newEnv(t)
+			e.claim(e.a, "maker-relay")
+			e.step() // verified
+			if call == "delete" {
+				e.step() // A's record is published
+				e.clock.Advance(31 * time.Minute)
+				e.step() // expired: cleanup is now due
+				if c := e.lookup("maker-relay"); c.Step != StepCleanup {
+					t.Fatalf("%+v", c)
+				}
+			}
+			e.dns.setHold(true)
+			done := make(chan error)
+			go func() { _, err := e.reg.Step(context.Background()); done <- err }()
+			<-e.dns.entered                   // A's call has started and is blocked
+			e.clock.Advance(31 * time.Minute) // past the lease and any deadline
+			e.dns.setHold(false)              // later calls run normally
+
+			// Other workers and B act while A's call is still outstanding.
+			e.settleDue()
+			if _, err := e.reg.Claim(e.request(e.b, "maker-relay")); err == nil {
+				e.settleDue()
+			} else if !errors.Is(err, ErrBusy) {
+				t.Fatalf("B during A's call: %v", err)
+			}
+
+			e.dns.release <- struct{}{} // A's delayed call lands now
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			e.drain()
+			dnsMatchesRegistry(e, "maker-relay")
+			if _, err := e.reg.Lookup("maker-relay"); errors.Is(err, ErrNotFound) {
+				e.claim(e.b, "maker-relay")
+				e.drain()
+			}
+			c := e.lookup("maker-relay")
+			if c.Owner != e.b.owner || c.State != StateActive {
+				t.Fatalf("%+v", c)
+			}
+			dnsMatchesRegistry(e, "maker-relay")
+		})
+	}
+}
+
+// The zone is part of every signed claim. A database cannot be reopened for
+// a different zone, and the refusal must not touch work or leases.
+func TestOpenRefusesAnotherZone(t *testing.T) {
+	e := newEnv(t)
+	c := e.claim(e.a, "maker-relay")
+	e.step() // verified, publication pending
+	if _, ok, err := e.reg.lease(); err != nil || !ok {
+		t.Fatal(ok, err) // leave a lease behind, as after a crash
+	}
+	if err := e.reg.Close(); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := func() string {
+		db, err := sql.Open("sqlite3", "file:"+e.path+"?mode=ro")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		var s string
+		if err := db.QueryRow("SELECT group_concat(id||state||step||revision||attempts||next_attempt||coalesce(lease,'-'),'|') FROM claims").Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	before := snapshot()
+	wrong := e.cfg
+	wrong.Zone = "second.example"
+	if r, err := Open(e.path, wrong); !errors.Is(err, ErrZone) {
+		if err == nil {
+			r.Close()
+		}
+		t.Fatalf("reopened under another zone: %v", err)
+	}
+	if after := snapshot(); after != before || !strings.Contains(before, "publish") {
+		t.Fatalf("refused open changed work: %s -> %s", before, after)
+	}
+	if up, _, _ := e.dns.counts(); up != 0 {
+		t.Fatal("DNS touched")
+	}
+	e.open() // the right zone recovers the same claim
+	e.drain()
+	got := e.lookup("maker-relay")
+	if got.ID != c.ID || got.State != StateActive || !slices.Equal(e.dns.lookup("maker-relay."+testZone), e.a.addrs) {
+		t.Fatalf("%+v", got)
 	}
 }

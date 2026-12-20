@@ -30,12 +30,27 @@ func (r *Registry) Step(ctx context.Context) (bool, error) {
 	if t.lease == "" { // settled without external work
 		return true, nil
 	}
+	defer r.done(t.claim.Label)
 	opErr := r.perform(ctx, t)
 	return true, r.settle(t, opErr)
 }
 
-// lease picks the next due item. A pending claim past its deadline never
-// starts forward work: it is abandoned and, if DNS may exist, cleaned up.
+func (r *Registry) busy(label string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.inflight[label]
+}
+
+func (r *Registry) done(label string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.inflight, label)
+}
+
+// lease picks the next due item whose label has no call in flight in this
+// process, even if that call's database lease has expired. A pending claim past
+// its deadline never starts forward work: it is abandoned and, if DNS may
+// exist, cleaned up, but only once any earlier call for the label returned.
 func (r *Registry) lease() (task, bool, error) {
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -45,13 +60,24 @@ func (r *Registry) lease() (task, bool, error) {
 	now := r.now()
 	var t task
 	var published int
-	t.claim, err = scanClaim(tx.QueryRow(`SELECT `+claimColumns+`,token,published FROM claims
+	rows, err := tx.Query(`SELECT `+claimColumns+`,token,published FROM claims
 		WHERE state IN ('pending','abandoning') AND next_attempt<=? AND (lease IS NULL OR lease_until<=?)
-		ORDER BY next_attempt,id LIMIT 1`, now, now), &t.token, &published)
-	if errors.Is(err, ErrNotFound) {
-		return task{}, false, nil
-	}
+		ORDER BY next_attempt,id`, now, now)
 	if err != nil {
+		return task{}, false, err
+	}
+	found := false
+	for rows.Next() {
+		if t.claim, err = scanClaim(rows, &t.token, &published); err != nil {
+			rows.Close()
+			return task{}, false, err
+		}
+		if !r.busy(t.claim.Label) {
+			found = true
+			break
+		}
+	}
+	if err = errors.Join(rows.Err(), rows.Close()); err != nil || !found {
 		return task{}, false, err
 	}
 	if t.claim.State == StatePending && now >= t.claim.Deadline.UnixMilli() {
@@ -61,13 +87,28 @@ func (r *Registry) lease() (task, bool, error) {
 		return t, true, tx.Commit()
 	}
 	t.lease = randomID()
+	// Lease calls are serialized by the write transaction, so checking and
+	// marking the label here cannot race another lease.
+	r.mu.Lock()
+	r.inflight[t.claim.Label] = true
+	r.mu.Unlock()
+	committed := false
+	defer func() {
+		if !committed {
+			r.done(t.claim.Label)
+		}
+	}()
 	// Mark DNS as possibly written before the provider is called, so a crash
 	// or lost response always leads to cleanup if the claim is later abandoned.
 	if _, err = tx.Exec(`UPDATE claims SET lease=?, lease_until=?, published=published OR step='publish' WHERE id=?`,
 		t.lease, now+r.cfg.LeaseTTL.Milliseconds(), t.claim.ID); err != nil {
 		return task{}, false, err
 	}
-	return t, true, tx.Commit()
+	if err = tx.Commit(); err != nil {
+		return task{}, false, err
+	}
+	committed = true
+	return t, true, nil
 }
 
 func abandon(tx *sql.Tx, now, id int64, published bool, why string) error {

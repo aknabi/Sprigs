@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	_ "github.com/ncruces/go-sqlite3/driver"
@@ -26,6 +27,7 @@ var (
 	ErrBusy      = errors.New("registry: name is being released, try again later")
 	ErrNotFound  = errors.New("registry: no claim for this name")
 	ErrConfig    = errors.New("registry: invalid configuration")
+	ErrZone      = errors.New("registry: database belongs to a different zone")
 )
 
 // DNS is the provider adapter for the managed zone. Implementations must be
@@ -110,6 +112,12 @@ type ClaimRequest struct {
 type Registry struct {
 	db  *sql.DB
 	cfg Config
+
+	// Labels with a provider or probe call in flight in this process. While a
+	// label is here no other work for it starts, so a call that outlives its
+	// lease cannot land after cleanup or after a new owner publishes.
+	mu       sync.Mutex
+	inflight map[string]bool
 }
 
 const schema = `
@@ -135,11 +143,12 @@ CREATE TABLE challenges (
   id TEXT PRIMARY KEY, owner TEXT NOT NULL, action TEXT NOT NULL,
   expires INTEGER NOT NULL, claim INTEGER REFERENCES claims(id)
 ) STRICT;
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE audit (
   id INTEGER PRIMARY KEY, at INTEGER NOT NULL, claim INTEGER NOT NULL,
   event TEXT NOT NULL, detail TEXT NOT NULL
 ) STRICT;
-PRAGMA user_version=1;`
+PRAGMA user_version=2;`
 
 var zoneLabel = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
@@ -191,14 +200,17 @@ func Open(path string, cfg Config) (*Registry, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if err = initialize(db); err != nil {
+	if err = initialize(db, cfg.Zone); err != nil {
 		db.Close()
 		return nil, err
 	}
-	return &Registry{db: db, cfg: cfg}, nil
+	return &Registry{db: db, cfg: cfg, inflight: map[string]bool{}}, nil
 }
 
-func initialize(db *sql.DB) error {
+// initialize creates the schema or checks that an existing database belongs
+// to the configured zone. Every stored claim was signed for that zone, so a
+// mismatch is refused before any lease or work is changed.
+func initialize(db *sql.DB, zone string) error {
 	var journal string
 	if err := db.QueryRow("PRAGMA journal_mode=WAL").Scan(&journal); err != nil {
 		return err
@@ -220,7 +232,17 @@ func initialize(db *sql.DB) error {
 		if _, err = tx.Exec(schema); err != nil {
 			return err
 		}
-	case 1:
+		if _, err = tx.Exec("INSERT INTO meta(key,value) VALUES('zone',?)", zone); err != nil {
+			return err
+		}
+	case 2:
+		var stored string
+		if err = tx.QueryRow("SELECT value FROM meta WHERE key='zone'").Scan(&stored); err != nil {
+			return err
+		}
+		if stored != zone {
+			return ErrZone
+		}
 		if _, err = tx.Exec("UPDATE claims SET lease=NULL, lease_until=NULL WHERE lease IS NOT NULL"); err != nil {
 			return err
 		}

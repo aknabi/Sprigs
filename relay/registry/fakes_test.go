@@ -36,7 +36,8 @@ func (c *fakeClock) Advance(d time.Duration) {
 // fakeDNS is an idempotent provider for one zone. failNext makes the next
 // calls fail before applying; applyThenFail applies the change and then
 // reports an error, like a lost response or a crash before acknowledgement.
-// When hold is set, Upsert signals entered and waits for release.
+// When hold is set, the next Upsert or Delete signals entered and waits for
+// release before it applies, like a provider call that is still in flight.
 type fakeDNS struct {
 	mu            sync.Mutex
 	t             *testing.T
@@ -61,8 +62,7 @@ func (d *fakeDNS) check(name string) {
 	}
 }
 
-func (d *fakeDNS) Upsert(ctx context.Context, name string, addrs []string) error {
-	d.check(name)
+func (d *fakeDNS) wait() {
 	d.mu.Lock()
 	hold := d.hold
 	d.mu.Unlock()
@@ -70,6 +70,20 @@ func (d *fakeDNS) Upsert(ctx context.Context, name string, addrs []string) error
 		d.entered <- struct{}{}
 		<-d.release
 	}
+}
+
+func (d *fakeDNS) setHold(hold bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.hold = hold
+	if hold && d.entered == nil {
+		d.entered, d.release = make(chan struct{}), make(chan struct{})
+	}
+}
+
+func (d *fakeDNS) Upsert(ctx context.Context, name string, addrs []string) error {
+	d.check(name)
+	d.wait()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.upserts++
@@ -87,6 +101,7 @@ func (d *fakeDNS) Upsert(ctx context.Context, name string, addrs []string) error
 
 func (d *fakeDNS) Delete(ctx context.Context, name string) error {
 	d.check(name)
+	d.wait()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.deletes++
@@ -273,6 +288,15 @@ func (e *env) drain() int {
 	}
 	e.t.Fatal("work did not converge")
 	return steps
+}
+
+// settleDue runs work that is due now without moving the clock.
+func (e *env) settleDue() {
+	for i := 0; e.step(); i++ {
+		if i > 50 {
+			e.t.Fatal("work did not settle")
+		}
+	}
 }
 
 func (e *env) lookup(label string) Claim {
