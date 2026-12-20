@@ -9,6 +9,7 @@ This package is the local core of the proposed managed short-name registry, so t
 - **Claims.** The registry issues a persisted, single-use challenge that expires after 5 minutes and is bound to one owner key and action. The relay signs `Sprigs/registry/v1/claim` with its Ed25519 key over the action, zone, owner, canonical label, canonical addresses and challenge. One transaction checks the challenge, inserts the pending claim and its work, marks the challenge used and writes an audit row. A partial unique index allows only one live claim per label.
 - **Retries.** The same signed request, or the same owner with a fresh challenge, returns the stored claim. The revision and deadline stay the same. A used challenge cannot authorize any other request. Any other owner gets `ErrConflict`.
 - **Pending work** has three steps. It probes the proposed addresses, writes DNS, then probes by hostname. The owner key must sign every probe answer before work moves on. `Step` leases one due item, calls the provider without holding a database lock and commits only while it still holds the lease. While a provider or probe call for a label is in flight, no other work for that label starts in this process, even after the call's database lease expires. Expiry, cleanup and a new owner's publication therefore all wait until the earlier call returns, so a late upsert or delete cannot overwrite a newer record or leave a stale one. Before and after each external call it checks the claim's 30-minute deadline. A late success never activates an expired claim. DNS is marked as possibly written before the provider call, so an abandoned claim always cleans up. Forward steps stop after `MaxAttempts` failures. The retry delay starts at 10 seconds, doubles and is capped. Cleanup keeps retrying at the capped delay.
+- **Lifecycle.** `Close` does not wait. While any `Step` is running it returns the retryable `ErrInProgress` and the registry stays open and usable. Once no `Step` is running, it closes the database. After that, `Step` returns `ErrClosed` and a second `Close` returns nil. A successful `Close` therefore never leaves a provider or probe call behind for the next writer. The usual shutdown is to stop scheduling `Step`, retry `Close` until it succeeds, then open the next writer, which clears old leases and resumes the work.
 - **States.** `pending` can become `active`, `abandoning` or `abandoned`. `abandoning` becomes `abandoned` after DNS cleanup. A pending claim that never reached DNS is released inline when it expires. Otherwise the label stays busy until cleanup finishes. Schema checks keep activated names out of the abandoned states. Active names are never released automatically.
 
 ## Assumptions to review
@@ -32,7 +33,7 @@ From `relay`:
 gofmt -l registry
 go test ./...
 go test -race ./registry
-go test -race -count=50 -run 'Race|DuringWork|StaleLease|LateProvider|AnotherZone' ./registry
+go test -race -count=50 -run 'Race|DuringWork|StaleLease|LateProvider|AnotherZone|Close' ./registry
 ```
 
 The tests use a temporary database, a fake clock, two synthetic Ed25519 node keys, a fake idempotent DNS provider and a fake port-443 prober. All fakes are in `fakes_test.go`. Channels coordinate concurrency instead of sleeps. Nothing touches the network.

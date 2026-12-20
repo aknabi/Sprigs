@@ -21,8 +21,20 @@ type task struct {
 // Step runs at most one due work item and reports whether it found one. It
 // never sleeps: callers schedule it. Several goroutines may call it at once;
 // each item is leased to one caller, and a result whose lease is gone is
-// discarded.
+// discarded. While any Step runs, Close returns ErrInProgress.
 func (r *Registry) Step(ctx context.Context) (bool, error) {
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return false, ErrClosed
+	}
+	r.steps++
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		r.steps--
+		r.mu.Unlock()
+	}()
 	t, ok, err := r.lease()
 	if err != nil || !ok {
 		return ok, err

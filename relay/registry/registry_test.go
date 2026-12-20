@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -637,5 +639,145 @@ func TestOpenRefusesAnotherZone(t *testing.T) {
 	got := e.lookup("maker-relay")
 	if got.ID != c.ID || got.State != StateActive || !slices.Equal(e.dns.lookup("maker-relay."+testZone), e.a.addrs) {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// Close must not succeed while a Step can still reach the provider. Otherwise
+// a reopened writer cannot know about the call and a late write can land over
+// the next owner's record. One registry is open at a time throughout.
+func TestCloseCannotLeaveAProviderCallBehind(t *testing.T) {
+	e := newEnv(t)
+	e.claim(e.a, "maker-relay")
+	e.step() // verified
+	e.dns.setHold(true)
+	first := e.reg
+	done := make(chan error)
+	go func() { _, err := first.Step(context.Background()); done <- err }()
+	<-e.dns.entered // A's upsert is in flight
+	e.clock.Advance(31 * time.Minute)
+	e.dns.setHold(false)
+
+	closeErr := first.Close()
+	if closeErr == nil {
+		// A successful Close hands the database to a new writer at once.
+		e.open()
+		e.drain()
+		e.claim(e.b, "maker-relay")
+		e.drain()
+	} else {
+		if !errors.Is(closeErr, ErrInProgress) {
+			t.Fatalf("Close during Step: %v", closeErr)
+		}
+		// Still open and usable: a Step started now finds the label busy.
+		if ok, err := first.Step(context.Background()); ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	e.dns.release <- struct{}{}
+	stepErr := <-done
+	if closeErr != nil {
+		if stepErr != nil {
+			t.Fatal(stepErr)
+		}
+		if err := first.Close(); err != nil {
+			t.Fatalf("Close after Step returned: %v", err)
+		}
+		if err := first.Close(); err != nil {
+			t.Fatalf("second Close: %v", err)
+		}
+		if _, err := first.Step(context.Background()); !errors.Is(err, ErrClosed) {
+			t.Fatalf("Step after Close: %v", err)
+		}
+		e.open() // recovery by the next writer
+		e.drain()
+		e.claim(e.b, "maker-relay")
+		e.drain()
+	}
+	if up, _, _ := e.dns.counts(); up < 2 {
+		t.Fatal("B was never published")
+	}
+	dnsMatchesRegistry(e, "maker-relay")
+	if c := e.lookup("maker-relay"); c.Owner != e.b.owner || c.State != StateActive {
+		t.Fatalf("%+v", c)
+	}
+}
+
+// guardDNS fails the test if any provider call starts after Close succeeded.
+type guardDNS struct {
+	DNS
+	t      *testing.T
+	closed atomic.Bool
+}
+
+func (g *guardDNS) Upsert(ctx context.Context, name string, addrs []string) error {
+	if g.closed.Load() {
+		g.t.Error("provider upsert after a successful Close")
+	}
+	return g.DNS.Upsert(ctx, name, addrs)
+}
+
+func (g *guardDNS) Delete(ctx context.Context, name string) error {
+	if g.closed.Load() {
+		g.t.Error("provider delete after a successful Close")
+	}
+	return g.DNS.Delete(ctx, name)
+}
+
+// Workers keep starting Steps while Close is retried until it succeeds.
+func TestCloseRacesStartingSteps(t *testing.T) {
+	e := newEnv(t)
+	labels := []string{"alpha-relay", "beta-relay", "gamma-relay", "delta-relay"}
+	for _, l := range labels {
+		e.claim(e.a, l)
+	}
+	g := &guardDNS{DNS: e.dns, t: t}
+	if err := e.reg.Close(); err != nil {
+		t.Fatal(err)
+	}
+	e.cfg.DNS = g
+	e.open()
+	reg := e.reg
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			for {
+				_, err := reg.Step(context.Background())
+				if errors.Is(err, ErrClosed) {
+					return
+				}
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				runtime.Gosched()
+			}
+		}()
+	}
+	close(start)
+	for {
+		err := reg.Close()
+		if err == nil {
+			g.closed.Store(true)
+			break
+		}
+		if !errors.Is(err, ErrInProgress) {
+			t.Fatal(err)
+		}
+		runtime.Gosched()
+	}
+	wg.Wait()
+	g.closed.Store(false)
+	e.cfg.DNS = e.dns
+	e.open() // the next writer finishes whatever was left
+	e.drain()
+	for _, l := range labels {
+		if c := e.lookup(l); c.State != StateActive {
+			t.Fatalf("%s: %+v", l, c)
+		}
+		dnsMatchesRegistry(e, l)
 	}
 }

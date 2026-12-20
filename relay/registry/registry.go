@@ -20,14 +20,16 @@ import (
 )
 
 var (
-	ErrChallenge = errors.New("registry: unknown challenge or challenge issued for another owner or action")
-	ErrExpired   = errors.New("registry: challenge expired")
-	ErrReplay    = errors.New("registry: challenge already used for a different request")
-	ErrConflict  = errors.New("registry: name taken")
-	ErrBusy      = errors.New("registry: name is being released, try again later")
-	ErrNotFound  = errors.New("registry: no claim for this name")
-	ErrConfig    = errors.New("registry: invalid configuration")
-	ErrZone      = errors.New("registry: database belongs to a different zone")
+	ErrChallenge  = errors.New("registry: unknown challenge or challenge issued for another owner or action")
+	ErrExpired    = errors.New("registry: challenge expired")
+	ErrReplay     = errors.New("registry: challenge already used for a different request")
+	ErrConflict   = errors.New("registry: name taken")
+	ErrBusy       = errors.New("registry: name is being released, try again later")
+	ErrNotFound   = errors.New("registry: no claim for this name")
+	ErrConfig     = errors.New("registry: invalid configuration")
+	ErrZone       = errors.New("registry: database belongs to a different zone")
+	ErrInProgress = errors.New("registry: work is in progress, close again after Step returns")
+	ErrClosed     = errors.New("registry: closed")
 )
 
 // DNS is the provider adapter for the managed zone. Implementations must be
@@ -118,6 +120,8 @@ type Registry struct {
 	// lease cannot land after cleanup or after a new owner publishes.
 	mu       sync.Mutex
 	inflight map[string]bool
+	steps    int  // Steps between start and return
+	closed   bool // set by a successful Close; no Step starts afterwards
 }
 
 const schema = `
@@ -252,7 +256,22 @@ func initialize(db *sql.DB, zone string) error {
 	return tx.Commit()
 }
 
-func (r *Registry) Close() error { return r.db.Close() }
+// Close refuses with ErrInProgress while any Step is running, so a successful
+// Close never leaves a provider or probe call behind for the next writer to
+// race. It does not wait: retry after the running Steps return. Steps called
+// after a successful Close return ErrClosed. Closing twice returns nil.
+func (r *Registry) Close() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return nil
+	}
+	if r.steps > 0 {
+		return ErrInProgress
+	}
+	r.closed = true
+	return r.db.Close()
+}
 
 func (r *Registry) now() int64 { return r.cfg.Now().UnixMilli() }
 
