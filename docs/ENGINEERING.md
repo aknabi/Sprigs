@@ -14,7 +14,6 @@ Sprigs is a [polyglot monorepo](../README.md#repository-structure). One checkout
 | Shared model and offline demo | [`shared/src/commonMain/`](../shared/src/commonMain/) defines the sample inbox and common rules. [`jsMain/`](../shared/src/jsMain/) exposes that model to [`web/`](../web/). The demo builds into `build/web/` and never connects to a relay. |
 | Message Layer Security (MLS) | [`engine/src/`](../engine/src/) implements the Rust engine. [`engine/bindings/`](../engine/bindings/) connects it to native clients. |
 | Protocol and tests | [`protocol/`](../protocol/) describes what clients exchange. [`fixtures/`](../protocol/fixtures/) holds examples shared across languages. [`scripts/interop/`](../scripts/interop/) contains cross-client test drivers. |
-| Public website | [`website/`](../website/) builds the static site and manuals into `build/website/`. It has its own npm lockfile and runs without a relay. |
 | Operations and documentation | [`deploy/`](../deploy/) packages and operates the service. [`scripts/`](../scripts/) automates builds and checks. [`docs/`](./) contains guides and test records. |
 | Embedded prototype | [`firmware/esp32p4/`](../firmware/esp32p4/) contains a C mailbox index and a host test. |
 
@@ -37,7 +36,7 @@ The browser runs the WebAssembly module. Go packages and serves the files. To te
 
 ### Build and test one component
 
-Run commands from the repository root. For the root npm scripts, run `npm ci --ignore-scripts` once. The website has a separate install command. For MLS builds, install the [Rust targets and platform tools](FOUNDATION.md#build-from-a-checkout) for the client you need.
+Run commands from the repository root. For the root npm scripts, run `npm ci --ignore-scripts` once. For MLS builds, install the [Rust targets and platform tools](FOUNDATION.md#build-from-a-checkout) for the client you need.
 
 | Target | Tools | Build or run | Focused check |
 | --- | --- | --- | --- |
@@ -47,7 +46,6 @@ Run commands from the repository root. For the root npm scripts, run `npm ci --i
 | Rust engine | Rust and Cargo | `(cd engine && cargo build --locked)` | `(cd engine && cargo test --locked)` |
 | Android | JDK 17, Android SDK and NDK, Rust | [Build JNI, then the APK](#android) | `./gradlew -Pandroid :androidApp:testDebugUnitTest :androidApp:lintDebug` after JNI setup |
 | Apple | Apple Silicon Mac, Xcode, XcodeGen, JDK 17, Rust | `bash scripts/apple-build.sh ios` or `bash scripts/apple-build.sh macos` | [Run the Kotlin and Swift relay lab](#two-device-relay-test) for transport changes. Test native UI on the target platform. |
-| [Public website](../website/README.md#build-and-check) | Node.js 22.19+, npm | `npm --prefix website ci --ignore-scripts` | `npm --prefix website run check` builds the site and runs its tests |
 | ESP32-P4 mailbox | Bash, C11 compiler | `bash scripts/firmware-test.sh` | The script compiles and runs the host test. |
 
 ### Changing a protocol
@@ -62,7 +60,9 @@ Clients and relays can upgrade at different times. Follow the [0.4 transition co
 
 [GitHub Actions](../.github/workflows/check.yml) runs Linux checks on pushes and pull requests. On pull requests, changed paths determine whether the [native](../.github/workflows/native.yml) and [MLS](../.github/workflows/foundation.yml) workflows also run. A push to `main` runs all six checks, including for documentation changes.
 
-The [public website](../website/README.md#publish-to-sprigsnet) and [hosted relay](../deploy/DEPLOY.md#automatic-updates-from-github) deploy separately. Pushes limited to `website/`, `docs/`, `deploy/DEPLOY.md` and the checks workflow skip relay deployment. A change to the root `README.md` can trigger it. Automatic relay deployment requires all six checks to pass on the same revision and `SPRIGS_AUTO_DEPLOY` to be enabled. Mobile store releases are separate.
+The [information website](https://sprigs.net/) is built separately. Edit manuals in [docs](./) or [the hosting guide](../deploy/DEPLOY.md) and refresh the [offline references](../scripts/whitepapers/README.md) when needed. On a push to `main`, the manuals workflow uses the `SPRIGS_WEBSITE_DEPLOY_HOOK` Actions secret to request a Cloudflare rebuild. The site fetches the latest public guides and checks them before publishing.
+
+The [hosted relay](../deploy/DEPLOY.md#automatic-updates-from-github) skips deployment for pushes limited to documentation and the publishing workflows. Automatic relay deployment requires all six checks to pass on the same revision and `SPRIGS_AUTO_DEPLOY` to be enabled. Mobile store releases are separate.
 
 When editing a guide bundled with the [white papers](../scripts/whitepapers/README.md), run `python3 scripts/whitepapers/build.py` and include the updated files under `docs/papers/`. This guide is one of those sources.
 
