@@ -3,7 +3,8 @@ const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const {randomBytes}=require('node:crypto')
-const {watch,redact}=require('./page-start.cjs')
+const {watch,describe,guard}=require('./page-start.cjs')
+guard('deploy-ui.cjs')
 const token=fs.readFileSync(0,'utf8').trim()
 const origin='http://127.0.0.1:'+process.env.SPRIGS_ADMIN_PORT
 const remote=process.argv.includes('--https')
@@ -146,4 +147,4 @@ async function run(){
   console.log('PASS',remote?'https':'loopback',restored?'restored settings and invitation':'browser wizard, responsive layout, access policy, storage, monthly targets, lockout')
  }finally{await browser.close()}
 }
-run().catch(e=>{console.error(redact(e.stack,[token]));process.exitCode=1})
+run().catch(e=>{console.error(describe(e,'deploy-ui.cjs'));process.exitCode=1})

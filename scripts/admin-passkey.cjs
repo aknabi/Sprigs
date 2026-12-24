@@ -4,7 +4,9 @@ const {spawn}=require('node:child_process')
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),os=require('node:os')
 const stopChild=require('./stop-child.cjs')
-const {watch,redact}=require('./page-start.cjs')
+const {watch,describe,guard,shown,pick}=require('./page-start.cjs')
+guard('admin-passkey.cjs')
+const actions=['addKey','beginJoin','beginLogin','beginRecover','beginStep','bootstrap','cancelGrant','changeRole','endSession','finish','logout','newAdmin','options','removeAdmin','removeKey','renameKey','rotateRecovery']
 const {setTimeout:delay}=require('node:timers/promises')
 const dir=fs.mkdtempSync(os.tmpdir()+'/sprigs-keys-')
 const remote=process.argv.includes('--https')
@@ -43,7 +45,7 @@ async function page(width=390,locale='en-GB'){
  p.on('response',async r=>{
   if([admin,site].includes(new URL(r.url()).origin)&&r.url().endsWith('/v3/console')&&r.status()>=400){
     const action=r.request().postDataJSON()?.action
-    if(action!=='beginJoin')console.log('Console reply',action,r.status())
+    if(action!=='beginJoin')console.log('Console reply',pick(actions,action,'another action'),Number(r.status()))
   }
  })
  await p.route('**/*',route=>[site,admin].includes(new URL(route.request().url()).origin)?route.continue():route.abort())
@@ -283,9 +285,9 @@ async function run(){
  console.log('PASS device removal, recovery rotation, replay refusal and administrator removal')
 }
 run().catch(async e=>{
- console.error(redact(e.message,[secret]))
+ console.error(describe(e,'admin-passkey.cjs'))
  if(browser)for(const ctx of browser.contexts())for(const p of ctx.pages()){
-  console.log(await p.evaluate(()=>['title','signinError','modalError','modalHeading'].map(id=>document.getElementById(id)?.textContent)).then(texts=>texts.map(text=>redact(text||'',[secret])),()=>[]))
+  console.error(await shown(p))
  }
  console.error(errors());process.exitCode=1
 }).finally(async()=>{await browser?.close();await stop();fs.rmSync(dir,{recursive:true,force:true})})
