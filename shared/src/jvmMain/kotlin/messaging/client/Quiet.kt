@@ -4,6 +4,7 @@ import java.util.Calendar
 import java.util.TimeZone
 
 private const val WEEK = 10080
+private const val MINUTE = 60000L
 const val QUIET_PLANS = 8
 
 /** Days count from Monday as 0. Times are minutes of the day on the local clock. */
@@ -55,14 +56,26 @@ data class Quiet(
     fun start(hours: Int?, now: Long) =
         Quiet(schedule, QuietSpan(now, hours?.let { now + it * 3600000L }))
 
-    /** Ends what was started by hand, and skips the rest of a plan that is running. */
+    /**
+     * Ends what was started by hand, and skips the rest of a plan that is running. Where the clock
+     * repeats an hour soon, the same rest isn't started once more.
+     */
     fun end(now: Long, zone: TimeZone = TimeZone.getDefault()): Quiet {
-        val rest = planned(now, zone)
+        var rest = planned(now, zone)
         if (rest == 0L) return Quiet(schedule)
-        return Quiet(
-            schedule,
-            skip = QuietSpan(now, if (rest == Long.MAX_VALUE) now + 86400000L else rest),
-        )
+        if (rest == Long.MAX_VALUE) rest = now + 86400000L
+        else {
+            val from = now - Math.floorMod(now, MINUTE)
+            val again = shift(from, rest + 120 * MINUTE, zone)
+            if (again != 0L) {
+                val repeated = (zone.getOffset(from) - zone.getOffset(again)) / MINUTE
+                (0 until repeated)
+                    .map { planned(again + it * MINUTE, zone) }
+                    .firstOrNull { it > 0 }
+                    ?.let { rest = maxOf(rest, it) }
+            }
+        }
+        return Quiet(schedule, skip = QuietSpan(now, rest))
     }
 
     fun with(next: List<QuietPlan>): Quiet {
@@ -71,23 +84,43 @@ data class Quiet(
         return Quiet(next, timed)
     }
 
+    // The first real minute whose wall clock isn't quiet, also when that clock skips or repeats an
+    // hour.
     private fun planned(now: Long, zone: TimeZone): Long {
-        val c = Calendar.getInstance(zone).apply { timeInMillis = now }
-        val day = (c.get(Calendar.DAY_OF_WEEK) + 5) % 7
-        val left =
-            quietLeft(schedule, day * 1440 + c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE))
-        if (left < 0) return Long.MAX_VALUE
-        if (left == 0) return 0
-        c.set(Calendar.SECOND, 0)
-        c.set(Calendar.MILLISECOND, 0)
-        // Wall clock again, so a night with a clock change still ends at the hour someone chose.
-        val end = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE) + left
-        c.set(Calendar.HOUR_OF_DAY, 0)
-        c.set(Calendar.MINUTE, 0)
-        c.add(Calendar.DAY_OF_MONTH, end / 1440)
-        c.set(Calendar.HOUR_OF_DAY, end % 1440 / 60)
-        c.set(Calendar.MINUTE, end % 60)
-        return c.timeInMillis
+        val plans = schedule
+        val c = Calendar.getInstance(zone)
+        var t = now - Math.floorMod(now, MINUTE)
+        while (true) {
+            c.timeInMillis = t
+            val day = (c.get(Calendar.DAY_OF_WEEK) + 5) % 7
+            val left =
+                quietLeft(
+                    plans,
+                    day * 1440 + c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE),
+                )
+            if (left < 0) return Long.MAX_VALUE
+            if (left == 0) return if (t > now) t else 0
+            val next = t + left * MINUTE
+            t = shift(t, next, zone).takeIf { it != 0L } ?: next
+        }
+    }
+
+    /** The first minute after [from] with another clock offset, up to [to], or 0. */
+    private fun shift(from: Long, to: Long, zone: TimeZone): Long {
+        var lo = from
+        while (lo < to) {
+            var hi = minOf(lo + 1440 * MINUTE, to)
+            if (zone.getOffset(lo) == zone.getOffset(hi)) {
+                lo = hi
+                continue
+            }
+            while (hi - lo > MINUTE) {
+                val mid = lo + (hi - lo) / 2 / MINUTE * MINUTE
+                if (zone.getOffset(mid) == zone.getOffset(lo)) lo = mid else hi = mid
+            }
+            return hi
+        }
+        return 0
     }
 }
 

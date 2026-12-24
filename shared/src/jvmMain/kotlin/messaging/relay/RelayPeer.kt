@@ -383,17 +383,8 @@ class RelayPeer(
             if (signed == null || profileName == null) return profileName
             val session = fingerprint ?: return null
             val cached = sentName
-            if (
-                cached != null &&
-                    cached.startsWith("sp2.") &&
-                    cached.endsWith(
-                        "." +
-                            java.util.Base64.getUrlEncoder()
-                                .withoutPadding()
-                                .encodeToString(profileName.encodeToByteArray())
-                    )
-            )
-                return cached
+            // Said once in a connection. A later name goes only to the people its owner picks.
+            if (cached != null && cached.startsWith("sp2.")) return cached
             return signed(session, boxes.mine)
         }
         flush()

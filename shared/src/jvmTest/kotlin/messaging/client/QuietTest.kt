@@ -27,6 +27,35 @@ class QuietTest {
         }
     }
 
+    /** Real moments around clock changes, also the same as in the browser and Swift tests. */
+    @Test
+    fun endsAreTheFirstRealMinuteThatIsNotQuiet() {
+        val file = checkNotNull(javaClass.getResource("/quiet-hours.json")).readText()
+        fun time(text: String) = java.time.OffsetDateTime.parse(text).toInstant().toEpochMilli()
+        for (row in JsonParser.parseString(file).asJsonObject.getAsJsonArray("moments")) {
+            val case = row.asJsonObject
+            val why = case.get("why").asString
+            val zone = TimeZone.getTimeZone(case.get("zone").asString)
+            val plans = case.getAsJsonArray("plans").map { json.fromJson(it, QuietPlan::class.java) }
+            val now = time(case.get("at").asString)
+            val until = case.get("until").takeIf { !it.isJsonNull }?.asString
+            val quiet = Quiet().with(plans)
+            assertEquals(
+                when (until) {
+                    null -> 0L
+                    "never" -> Long.MAX_VALUE
+                    else -> time(until)
+                },
+                quiet.until(now, zone),
+                why,
+            )
+            val over = time(case.get("endedUntil")?.asString ?: continue)
+            val ended = quiet.end(now, zone)
+            assertEquals(over, ended.skip?.until, why)
+            for (t in now until over step 60000) assertEquals(0, ended.until(t, zone), why)
+        }
+    }
+
     @Test
     fun endsAreRealTimes() {
         val now = at(2026, 12, 24, 23, 15)

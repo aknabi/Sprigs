@@ -126,6 +126,9 @@ import UserNotifications
         NSApp.unregisterForRemoteNotifications()
       #endif
       clearPosted()
+      // One that waits for the end of quiet time in another profile must not come either.
+      center.removePendingNotificationRequests(
+        withIdentifiers: AppleProfiles.all.map { AppleProfiles.tag("inbox", $0) })
     }
   }
 
@@ -187,6 +190,7 @@ import UserNotifications
     var tag = AppleProfiles.tag("inbox", id)
     var expiry: Date?
     var timerVersion: UInt64?
+    var trigger: UNNotificationTrigger?
     switch decision {
     case .ordinary(let count):
       let others = keeper.badges(except: id)
@@ -196,14 +200,24 @@ import UserNotifications
       expiry = until
       timerVersion = value
       tag = AppleProfiles.tag("temporary", id)
+    case .later(let end, let count):
+      let sum = count + keeper.badges(except: id)
+      try? await center.setBadgeCount(sum)
+      // Without an end nothing follows. Opening the inbox removes this one like any other alert.
+      guard end != .distantFuture else { return false }
+      content.badge = NSNumber(value: sum)
+      trigger = UNTimeIntervalNotificationTrigger(
+        timeInterval: max(1, end.timeIntervalSinceNow), repeats: false)
     }
     do {
-      try await center.add(UNNotificationRequest(identifier: tag, content: content, trigger: nil))
+      try await center.add(
+        UNNotificationRequest(identifier: tag, content: content, trigger: trigger))
       if foreground || !enabled || generation != version || !keeper.holds(client, as: id)
         || (expiry ?? .distantFuture) <= Date()
         || (timerVersion != nil && timerVersion != client.cancellation)
       {
         center.removeDeliveredNotifications(withIdentifiers: [tag])
+        center.removePendingNotificationRequests(withIdentifiers: [tag])
         return false
       }
       return true

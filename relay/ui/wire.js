@@ -1,3 +1,4 @@
+import {offerCard,cardBody} from './card.js'
 import {databaseName} from './profiles.js'
 
 // The managed relay speaks the same envelopes to Web Crypto, CryptoKit and JCA.
@@ -400,10 +401,10 @@ async function material(p,id,sending){
   const aes=await api.deriveKey({name:'HKDF',hash:sha,salt:bin(p.salt),info:aad},hkdf,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
   return {aes,aad}
 }
-async function queue(p,body,linkScope,media){
+async function queue(p,body,linkScope,media,card){
   const id=hex(random(16)),{aes,aad}=await material(p,id,true)
   const wire=b64(concat([2],await seal(aes,body,aad)))
-  p.pending.push({id,wire,linkScope,media:p.federated?media:undefined})
+  p.pending.push({id,wire,linkScope,media:p.federated?media:undefined,card})
 }
 async function introduce(state,p,other){
   check(!p.remote&&other.length===65&&other[0]===4&&p.key.pub!==b64(other))
@@ -426,7 +427,10 @@ async function identify(state,p,card){
   const signed=utf(['Sprigs/profile/v2',p.fingerprint,p.theirs,label].join('/'))
   check(await api.verify({name:'ECDSA',hash:sha},key,raw(signature),signed))
   if(state.blocked.includes(pub)){p.ended=true;return}
-  Object.assign(p,{name,identity:pub,invitation:''})
+  // Earlier Android versions sign and send a changed name to everyone. After the
+  // safety code was accepted it waits for its reader like any other new name.
+  if(p.identity&&p.approved)offerCard(p,cardBody({name,photo:p.photo}))
+  else Object.assign(p,{name,identity:pub,invitation:''})
 }
 export const ready=p=>p.identity&&p.approved&&p.confirmed&&!p.ended
 export async function approve(p){
@@ -458,7 +462,7 @@ export async function sync(state,p,save,onEvent){
       check(ready(p))
       const data=utf(JSON.stringify(p.out[0]))
       check(data.length<=16384)
-      await queue(p,concat([2,0],data),p.out[0].type==='linkSend'?p.out[0].topic:undefined,p.out[0].file?.hash)
+      await queue(p,concat([2,0],data),p.out[0].type==='linkSend'?p.out[0].topic:undefined,p.out[0].file?.hash,p.out[0].type==='card'?p.out[0].id:undefined)
       p.out.shift()
     }
     if(!p.pending.length)return

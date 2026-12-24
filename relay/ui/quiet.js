@@ -26,11 +26,30 @@ export function quietLeft(plans,at){
   }
   return total
 }
-// By the wall clock of this device, so summer time and travel need no care here.
-function planned(plans,now){
-  const d=new Date(now),left=quietLeft((plans||[]).filter(validPlan),(d.getDay()+6)%7*1440+d.getHours()*60+d.getMinutes())
-  if(left<0)return Infinity
-  return left?new Date(d.getFullYear(),d.getMonth(),d.getDate(),d.getHours(),d.getMinutes()+left).getTime():0
+const step=60000,offset=t=>new Date(t).getTimezoneOffset()
+// The first minute after `from` with another clock offset, up to `to`, or 0.
+function shift(from,to){
+  for(let lo=from;lo<to;){
+    let hi=Math.min(lo+1440*step,to)
+    if(offset(lo)===offset(hi)){lo=hi;continue}
+    while(hi-lo>step){
+      const mid=lo+Math.floor((hi-lo)/2/step)*step
+      if(offset(mid)===offset(lo))lo=mid;else hi=mid
+    }
+    return hi
+  }
+  return 0
+}
+// By the wall clock of this device. The first real minute whose wall clock isn't
+// quiet ends it, also when that clock skips or repeats an hour.
+function planned(list,now){
+  const plans=(list||[]).filter(validPlan)
+  for(let t=Math.floor(now/step)*step;;){
+    const d=new Date(t),left=quietLeft(plans,(d.getDay()+6)%7*1440+d.getHours()*60+d.getMinutes())
+    if(left<0)return Infinity
+    if(!left)return t>now?t:0
+    t=shift(t,t+left*step)||t+left*step
+  }
 }
 // The end of the quiet time, Infinity if it has none, or 0 if it isn't quiet.
 // A clock set back ends what was started by hand, rather than prolonging it.
@@ -44,8 +63,17 @@ export function quietUntil(quiet,now=Date.now()){
 }
 export const quietFor=(quiet,hours,now=Date.now())=>({plans:quiet?.plans||[],timed:{since:now,until:hours?now+hours*3600000:null}})
 // Ends what was started by hand, and skips the rest of a plan that is running.
+// Where the clock repeats an hour soon, the same rest isn't started once more.
 export function endQuiet(quiet,now=Date.now()){
-  const next={plans:quiet?.plans||[]},rest=planned(next.plans,now)
+  const next={plans:quiet?.plans||[]}
+  let rest=planned(next.plans,now)
+  if(rest&&rest!==Infinity){
+    const from=Math.floor(now/step)*step,again=shift(from,rest+120*step),repeated=again?offset(again)-offset(from):0
+    for(let m=0;m<repeated;m++){
+      const later=planned(next.plans,again+m*step)
+      if(later){rest=Math.max(rest,later);break}
+    }
+  }
   if(rest)next.skip={since:now,until:rest===Infinity?now+86400000:rest}
   return next
 }
@@ -60,3 +88,6 @@ export function hush(state,alerts,waiting,now=Date.now()){
   delete state.missed
   return {quiet:false,changed:!!missed,ordinary:alerts.ordinary||(missed&&waiting(missed)?missed:false),temporary:alerts.temporary}
 }
+// Safari ends push for a page that stays silent after a push. It must show
+// something for each message, so that one takes the place of the later alert.
+export const mustShow=()=>/AppleWebKit/.test(navigator.userAgent)&&!/Chrom/.test(navigator.userAgent)

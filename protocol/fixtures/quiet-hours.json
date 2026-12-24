@@ -1,5 +1,5 @@
 {
- "about": "Minutes count from Monday 00:00 on the local clock. \"left\" is how many minutes stay quiet, 0 for none and -1 for always.",
+ "about": "Minutes count from Monday 00:00 on the local clock. \"left\" is how many minutes stay quiet, 0 for none and -1 for always. The moments are real times in a zone. until is the first real minute whose wall clock isn't quiet, null if it isn't quiet and never if it has no end. endedUntil is how long it stays off after its reader ends it.",
  "cases": [
   {
    "why": "no plans",
@@ -387,6 +387,300 @@
    ],
    "minute": 8760,
    "left": 0
+  }
+ ],
+ "moments": [
+  {
+   "why": "autumn, the first 02:30",
+   "zone": "Europe/Madrid",
+   "plans": [
+    {
+     "days": [
+      6
+     ],
+     "from": 60,
+     "to": 170,
+     "on": true
+    }
+   ],
+   "at": "2026-10-25T02:30:00+02:00",
+   "until": "2026-10-25T02:50:00+02:00",
+   "endedUntil": "2026-10-25T02:50:00+01:00"
+  },
+  {
+   "why": "autumn, between the two, 02:55 is not quiet",
+   "zone": "Europe/Madrid",
+   "plans": [
+    {
+     "days": [
+      6
+     ],
+     "from": 60,
+     "to": 170,
+     "on": true
+    }
+   ],
+   "at": "2026-10-25T02:55:00+02:00",
+   "until": null
+  },
+  {
+   "why": "autumn, 02:00 comes again and is quiet again",
+   "zone": "Europe/Madrid",
+   "plans": [
+    {
+     "days": [
+      6
+     ],
+     "from": 60,
+     "to": 170,
+     "on": true
+    }
+   ],
+   "at": "2026-10-25T02:00:00+01:00",
+   "until": "2026-10-25T02:50:00+01:00"
+  },
+  {
+   "why": "autumn, the second 02:30",
+   "zone": "Europe/Madrid",
+   "plans": [
+    {
+     "days": [
+      6
+     ],
+     "from": 60,
+     "to": 170,
+     "on": true
+    }
+   ],
+   "at": "2026-10-25T02:30:00+01:00",
+   "until": "2026-10-25T02:50:00+01:00",
+   "endedUntil": "2026-10-25T02:50:00+01:00"
+  },
+  {
+   "why": "autumn, a time that starts in the repeated hour",
+   "zone": "Europe/Madrid",
+   "plans": [
+    {
+     "days": [
+      6
+     ],
+     "from": 150,
+     "to": 240,
+     "on": true
+    }
+   ],
+   "at": "2026-10-25T02:40:00+02:00",
+   "until": "2026-10-25T02:00:00+01:00",
+   "endedUntil": "2026-10-25T04:00:00+01:00"
+  },
+  {
+   "why": "spring, the end is a minute that is skipped",
+   "zone": "Europe/Madrid",
+   "plans": [
+    {
+     "days": [
+      6
+     ],
+     "from": 60,
+     "to": 170,
+     "on": true
+    }
+   ],
+   "at": "2026-03-29T01:30:00+01:00",
+   "until": "2026-03-29T03:00:00+02:00",
+   "endedUntil": "2026-03-29T03:00:00+02:00"
+  },
+  {
+   "why": "spring, the start is skipped",
+   "zone": "Europe/Madrid",
+   "plans": [
+    {
+     "days": [
+      6
+     ],
+     "from": 150,
+     "to": 240,
+     "on": true
+    }
+   ],
+   "at": "2026-03-29T03:00:00+02:00",
+   "until": "2026-03-29T04:00:00+02:00"
+  },
+  {
+   "why": "spring, a time that lies in the skipped hour",
+   "zone": "Europe/Madrid",
+   "plans": [
+    {
+     "days": [
+      6
+     ],
+     "from": 130,
+     "to": 170,
+     "on": true
+    }
+   ],
+   "at": "2026-03-29T01:59:00+01:00",
+   "until": null
+  },
+  {
+   "why": "a night with a clock set forward",
+   "zone": "Europe/Madrid",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "from": 1320,
+     "to": 420,
+     "on": true
+    }
+   ],
+   "at": "2026-03-28T23:00:00+01:00",
+   "until": "2026-03-29T07:00:00+02:00"
+  },
+  {
+   "why": "a night with a clock set back",
+   "zone": "Europe/Madrid",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "from": 1320,
+     "to": 420,
+     "on": true
+    }
+   ],
+   "at": "2026-10-24T23:00:00+02:00",
+   "until": "2026-10-25T07:00:00+01:00"
+  },
+  {
+   "why": "seconds do not matter",
+   "zone": "Europe/Madrid",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "from": 1320,
+     "to": 420,
+     "on": true
+    }
+   ],
+   "at": "2026-12-24T23:15:30+01:00",
+   "until": "2026-12-25T07:00:00+01:00"
+  },
+  {
+   "why": "a weekend with a clock change",
+   "zone": "Europe/Madrid",
+   "plans": [
+    {
+     "days": [
+      5,
+      6
+     ],
+     "from": 0,
+     "to": 0,
+     "on": true
+    }
+   ],
+   "at": "2026-10-24T09:00:00+02:00",
+   "until": "2026-10-26T00:00:00+01:00"
+  },
+  {
+   "why": "a clock change of half an hour",
+   "zone": "Australia/Lord_Howe",
+   "plans": [
+    {
+     "days": [
+      6
+     ],
+     "from": 60,
+     "to": 105,
+     "on": true
+    }
+   ],
+   "at": "2026-04-05T01:40:00+11:00",
+   "until": "2026-04-05T01:45:00+11:00",
+   "endedUntil": "2026-04-05T01:45:00+10:30"
+  },
+  {
+   "why": "New York, midnight and the repeated 01:30",
+   "zone": "America/New_York",
+   "plans": [
+    {
+     "days": [
+      6
+     ],
+     "from": 0,
+     "to": 120,
+     "on": true
+    }
+   ],
+   "at": "2026-11-01T01:30:00-04:00",
+   "until": "2026-11-01T02:00:00-05:00"
+  },
+  {
+   "why": "all week has no end",
+   "zone": "Europe/Madrid",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "from": 0,
+     "to": 0,
+     "on": true
+    }
+   ],
+   "at": "2026-10-24T09:00:00+02:00",
+   "until": "never"
+  },
+  {
+   "why": "Kathmandu, no clock change",
+   "zone": "Asia/Kathmandu",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "from": 1320,
+     "to": 420,
+     "on": true
+    }
+   ],
+   "at": "2026-06-01T23:59:00+05:45",
+   "until": "2026-06-02T07:00:00+05:45"
   }
  ]
 }

@@ -1,7 +1,7 @@
 // Quiet time, the privacy and storage page, and the name and photo a profile
 // shares, in real browsers. See docs/TESTING.md.
 require('./harness.cjs')(18876,async kit=>{
-  const {assert,delay,click,button,person,stored,pair,say,line,sent}=kit
+  const {assert,delay,click,button,person,stored,pair,say,line,sent,host}=kit
   const ann=await person('Ann',{permissions:['notifications']}),ben=await person('Ben')
   await pair(ann,ben)
   const setting=async(p,name)=>{
@@ -94,7 +94,8 @@ require('./harness.cjs')(18876,async kit=>{
   // Ben gets it after an explicit choice, and decides himself.
   await ann.locator('#content label.check').filter({hasText:'Ben'}).locator('input').check()
   await click(ann,'Send to 1')
-  await ann.getByText('Has this name and photo').waitFor()
+  await ann.getByText(/^Sent on .*: Annika with a photo$/).waitFor()
+  assert.ok(!JSON.stringify((await stored(ann)).peers[0]).includes(mine.photo),'no copy of the photo is kept for each contact')
   const row=ben.locator('.directoryRow').filter({hasText:'Pending'})
   await row.locator('.count').waitFor()
   assert.equal((await peer()).name,'Ann')
@@ -116,7 +117,10 @@ require('./harness.cjs')(18876,async kit=>{
   await line(ann,'Hello Annika').waitFor()
   // Nothing about it travels in readable form, and no photo unasked.
   assert.ok(!sent.slice(before).some(r=>r.includes('Annika')||r.includes(mine.photo.slice(50,120))))
-  // A name another contact already has, declined, and a card that is no card.
+  await setting(ann,'Your name and photo')
+  await click(ann,'History of names and photos')
+  assert.deepEqual((await ann.locator('#content .entry').allInnerTexts()).map(s=>s.split('\n')[0]),['You sent the name Annika and a photo to 1','You chose a photo to share','You changed your name from Ann to Annika'])
+  // A name another contact already has, declined.
   const cy=await person('Cy')
   await pair(cy,ben)
   await setting(ann,'Your name and photo')
@@ -134,17 +138,143 @@ require('./harness.cjs')(18876,async kit=>{
   await ben.getByText('Nothing needs you right now.').waitFor()
   await ben.click('#close')
   assert.equal((await stored(ben)).peers.find(p=>p.identity===key).name,'Annika')
+  // A newer card arrives while the choice about an older one waits for its turn.
+  // The relay's next answer to Ben is held, so his queue is busy.
+  const send=async name=>{
+    await setting(ann,'Your name and photo')
+    await ann.getByLabel('Name',{exact:true}).fill(name)
+    await click(ann,'Save')
+    await ann.locator('#content label.check').filter({hasText:'Ben'}).locator('input').check()
+    await click(ann,'Send to 1')
+    await ann.getByText(new RegExp('^Sent on .*: '+name+'$')).waitFor()
+  }
+  const hold=async p=>{
+    let release,busy,open=false
+    const free=new Promise(r=>release=r),held=new Promise(r=>busy=r),address=/\/v1\/envelopes$/
+    const gate=async route=>{if(!open){busy();await free}await route.continue().catch(()=>{})}
+    await p.route(address,gate)
+    await held
+    return async()=>{open=true;release()}
+  }
+  const theirs=async()=>(await stored(ben)).peers.find(p=>p.identity===key)
+  for(const [choice,older,newer] of [['Use it','Seen A','Unseen A'],['Keep the old one','Seen B','Unseen B']]){
+    await send(older)
+    await row.locator('.count').waitFor()
+    await row.click()
+    await ben.locator('#content .choice').filter({hasText:'Annika'}).click()
+    await ben.locator('#content').getByText(older,{exact:true}).waitFor()
+    const release=await hold(ben)
+    await send(newer)
+    await click(ben,choice)
+    await delay(300)
+    await release()
+    await ben.getByText('They sent something newer. Nothing was changed. Look at this one first.').waitFor()
+    await ben.locator('#content').getByText(newer,{exact:true}).waitFor()
+    const p=await theirs()
+    assert.deepEqual([p.name,p.offered.name],['Annika',newer])
+    await click(ben,'Keep the old one')
+    await ben.getByText('Nothing needs you right now.').waitFor()
+    await ben.click('#close')
+    assert.equal((await theirs()).offered,undefined)
+  }
+  await setting(ann,'Your name and photo')
+  await ann.getByLabel('Name',{exact:true}).fill('cy')
+  await click(ann,'Save')
+  await ann.getByRole('heading',{name:'Send to contacts'}).waitFor()
+  // Leaving while a photo is still being read saves nothing, not even later.
+  await setting(ann,'Your name and photo')
+  await ann.evaluate(()=>{const real=window.createImageBitmap;window.createImageBitmap=async(...a)=>{await new Promise(r=>window.readNow=r);window.createImageBitmap=real;return real(...a)}})
+  await ann.getByLabel('Name',{exact:true}).fill('Too late')
+  await ann.locator('#content input[type=file]').setInputFiles({name:'me.jpg',mimeType:'image/jpeg',buffer:Buffer.from(jpeg,'base64')})
+  await click(ann,'Save')
+  await ann.waitForFunction(()=>window.readNow)
+  await ann.click('#close')
+  await ann.evaluate(()=>window.readNow())
+  await delay(600)
+  assert.deepEqual([(await stored(ann)).name,(await stored(ann)).photo],['cy',undefined])
+  // Two saves wait in the queue. The second one started from what is gone by then.
+  const free=await hold(ann)
+  await setting(ann,'Your name and photo')
+  await ann.getByLabel('Name',{exact:true}).fill('First')
+  await click(ann,'Save')
+  await setting(ann,'Your name and photo')
+  await ann.getByLabel('Name',{exact:true}).fill('Second')
+  await click(ann,'Save')
+  await free()
+  await ann.getByText('Your name or photo was changed meanwhile. This is what is saved now.').waitFor()
+  assert.equal(await ann.getByLabel('Name',{exact:true}).inputValue(),'First')
+  assert.equal((await stored(ann)).name,'First')
+  // Sending waits for its turn too. By then Dee has ended the connection, so
+  // nobody gets anything and Ann has to choose again.
+  await ann.click('#close')
+  const dee=await person('Dee')
+  await pair(ann,dee)
+  await setting(ann,'Your name and photo')
+  await click(ann,'Send to contacts')
+  for(const n of ['Ben','Dee'])await ann.locator('#content label.check').filter({hasText:n}).locator('input').check()
+  const gone=await hold(ann)
+  dee.on('dialog',d=>d.accept())
+  await dee.click('#info')
+  await click(dee,'Remove')
+  await delay(800)
+  await click(ann,'Send to 2')
+  await gone()
+  await ann.getByText('Something changed meanwhile, so nothing was sent. Choose again.').waitFor()
+  assert.equal(await ann.locator('#content label.check').count(),1)
+  assert.equal((await theirs()).offered,undefined)
+  await ann.locator('#content label.check').filter({hasText:'Ben'}).locator('input').check()
+  const later=await hold(ann)
+  await click(ann,'Send to 1')
+  await later()
+  await ann.getByText(/^Sent on .*: First$/).waitFor()
+  await ann.click('#close')
+  await row.locator('.count').waitFor()
+  await row.click()
+  await ben.locator('#content .choice').filter({hasText:'Annika'}).click()
+  await click(ben,'Keep the old one')
+  await ben.getByText('Nothing needs you right now.').waitFor()
+  await ben.click('#close')
+  console.log('PASS a queued choice reaches only the card and the name its reader saw')
+  await setting(ann,'Your name and photo')
+  await click(ann,'History of names and photos')
+  await click(ann,'Clear this history')
+  await ann.getByText('Nothing yet').waitFor()
+  await setting(ann,'Your name and photo')
+  await ann.getByLabel('Name',{exact:true}).fill('cy')
+  await click(ann,'Save')
+  await ann.getByRole('heading',{name:'Send to contacts'}).waitFor()
   // The histories stay where they were made.
   await setting(ann,'Your name and photo')
   await click(ann,'History of names and photos')
   const past=(await ann.locator('#content .entry').allInnerTexts()).map(s=>s.split('\n')[0])
-  assert.deepEqual(past,['You sent the name cy to 1','You removed your photo','You changed your name from Annika to cy','You sent the name Annika and a photo to 1','You chose a photo to share','You changed your name from Ann to Annika'])
+  assert.deepEqual(past,['You changed your name from First to cy'])
   await click(ann,'Clear this history')
   await ann.getByText('Nothing yet').waitFor()
   assert.deepEqual((await stored(ann)).history,[])
   await ann.click('#close')
   assert.deepEqual((await stored(ben)).history.map(h=>h.kind),['contactPhoto','contact'])
   console.log('PASS a shared name and photo go only to chosen people, show only after they agree, and leave the key alone')
+
+  // Earlier Android versions sign and send a changed name to every contact. That
+  // is no consent either. The same message is made here with Ann's own keys.
+  await ann.route(/\/ui\/wire\.js\?old$/,async route=>{
+    const reply=await route.fetch({url:host+'/ui/wire.js'})
+    return route.fulfill({response:reply,body:await reply.text()+'\nexport async function oldName(state,p,name){const label=b64(utf(name));await queue(p,concat([3],utf(["sp2",state.identity.pub,await sign(state.identity,["Sprigs/profile/v2",p.fingerprint,p.mine,label].join("/")),label].join("."))));await sync(state,p,async()=>{},()=>{})}'})
+  })
+  await ann.evaluate(async()=>{
+    const old=await import('/ui/wire.js?old'),vault=await old.storage()
+    vault.close()
+    await old.oldName(vault.value,vault.value.peers[0],'Signed name')
+  })
+  await row.locator('.count').waitFor()
+  assert.equal((await theirs()).name,'Annika')
+  await row.click()
+  await ben.locator('#content .choice').filter({hasText:'Annika'}).click()
+  await ben.locator('#content').getByText('Signed name',{exact:true}).waitFor()
+  await click(ben,'Keep the old one')
+  await ben.getByText('Nothing needs you right now.').waitFor()
+  await ben.click('#close')
+  console.log('PASS a name that an earlier version sends to everyone waits for its reader too')
 
   // Privacy and storage.
   await setting(ann,'Privacy and storage')
@@ -160,6 +290,7 @@ require('./harness.cjs')(18876,async kit=>{
   assert.equal((await stored(ann)).peers[0].lines.length,0)
   assert.ok((await stored(ben)).peers.find(p=>p.identity===key).lines.length>0)
   await ann.click('#close')
+  await ann.locator('nav .contact').filter({hasText:'Ben'}).first().click()
   await say(ann,'Still connected')
   await ben.locator('nav .contact').filter({hasText:'Annika'}).first().click()
   await line(ben,'Still connected').waitFor()

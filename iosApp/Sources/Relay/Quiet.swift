@@ -46,11 +46,26 @@ struct Quiet: Codable, Equatable, Sendable {
       plans: schedule,
       timed: Span(since: now, until: hours.map { now.addingTimeInterval(Double($0) * 3600) }))
   }
-  /// Ends what was started by hand, and skips the rest of a plan that is running.
+  /// Ends what was started by hand, and skips the rest of a plan that is running. Where the clock
+  /// repeats an hour soon, the same rest isn't started once more.
   func end(_ now: Date = Date(), _ calendar: Calendar = .current) -> Quiet {
-    guard let rest = planned(now, calendar) else { return Quiet(plans: schedule) }
-    let until = rest == .distantFuture ? now.addingTimeInterval(86400) : rest
-    return Quiet(plans: schedule, skip: Span(since: now, until: until))
+    guard var rest = planned(now, calendar) else { return Quiet(plans: schedule) }
+    if rest == .distantFuture {
+      rest = now.addingTimeInterval(86400)
+    } else {
+      let from = Self.minute(now)
+      let zone = calendar.timeZone
+      if let again = Self.shift(from, rest.addingTimeInterval(7200), zone) {
+        let repeated = (zone.secondsFromGMT(for: from) - zone.secondsFromGMT(for: again)) / 60
+        for m in 0..<max(repeated, 0) {
+          if let later = planned(again.addingTimeInterval(Double(m) * 60), calendar) {
+            rest = max(rest, later)
+            break
+          }
+        }
+      }
+    }
+    return Quiet(plans: schedule, skip: Span(since: now, until: rest))
   }
   /// A new plan takes effect at once. An earlier "not now" was about the old ones.
   func with(_ next: [QuietPlan]) throws -> Quiet {
@@ -58,20 +73,42 @@ struct Quiet: Codable, Equatable, Sendable {
     return Quiet(plans: next, timed: timed)
   }
 
+  // The first real minute whose wall clock isn't quiet, also when that clock skips or repeats an
+  // hour.
   private func planned(_ now: Date, _ calendar: Calendar) -> Date? {
-    let parts = calendar.dateComponents([.weekday, .hour, .minute], from: now)
-    guard let weekday = parts.weekday, let hour = parts.hour, let minute = parts.minute else {
-      return nil
+    let plans = schedule
+    var t = Self.minute(now)
+    while true {
+      let parts = calendar.dateComponents([.weekday, .hour, .minute], from: t)
+      guard let weekday = parts.weekday, let hour = parts.hour, let minute = parts.minute else {
+        return nil
+      }
+      let left = Self.left(plans, at: (weekday + 5) % 7 * 1440 + hour * 60 + minute)
+      if left < 0 { return .distantFuture }
+      if left == 0 { return t > now ? t : nil }
+      let next = t.addingTimeInterval(Double(left) * 60)
+      t = Self.shift(t, next, calendar.timeZone) ?? next
     }
-    let left = Self.left(schedule, at: (weekday + 5) % 7 * 1440 + hour * 60 + minute)
-    if left < 0 { return .distantFuture }
-    if left == 0 { return nil }
-    // Wall clock again, so a night with a clock change still ends at the hour someone chose.
-    let end = hour * 60 + minute + left
-    guard let day = calendar.date(byAdding: .day, value: end / 1440, to: calendar.startOfDay(for: now))
-    else { return nil }
-    return calendar.date(
-      bySettingHour: end % 1440 / 60, minute: end % 60, second: 0, of: day)
+  }
+  private static func minute(_ date: Date) -> Date {
+    Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 60).rounded(.down) * 60)
+  }
+  /// The first minute after `from` with another clock offset, up to `to`.
+  private static func shift(_ from: Date, _ to: Date, _ zone: TimeZone) -> Date? {
+    var lo = from
+    while lo < to {
+      var hi = min(lo.addingTimeInterval(86400), to)
+      if zone.secondsFromGMT(for: lo) == zone.secondsFromGMT(for: hi) {
+        lo = hi
+        continue
+      }
+      while hi.timeIntervalSince(lo) > 60 {
+        let mid = minute(lo.addingTimeInterval(hi.timeIntervalSince(lo) / 2))
+        if zone.secondsFromGMT(for: mid) == zone.secondsFromGMT(for: lo) { lo = mid } else { hi = mid }
+      }
+      return hi
+    }
+    return nil
   }
   /// How many minutes from this one stay quiet. A plan that crosses midnight belongs to the day
   /// it starts on. The same start and end last a whole day. -1 is always.

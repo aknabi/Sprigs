@@ -162,7 +162,13 @@ private func checkQuiet(_ folder: URL) throws {
       let plans: [QuietPlan]
       let minute, left: Int
     }
+    struct Moment: Decodable {
+      let why, zone, at: String
+      let until, endedUntil: String?
+      let plans: [QuietPlan]
+    }
     let cases: [Case]
+    let moments: [Moment]
   }
   struct Failed: Error { let why: String }
   func require(_ why: String, _ good: Bool) throws { if !good { throw Failed(why: why) } }
@@ -170,6 +176,23 @@ private func checkQuiet(_ folder: URL) throws {
     File.self, from: Data(contentsOf: folder.appendingPathComponent("quiet-hours.json")))
   for c in file.cases {
     try require(c.why, c.plans.allSatisfy(\.valid) && Quiet.left(c.plans, at: c.minute) == c.left)
+  }
+  let iso = ISO8601DateFormatter()
+  for c in file.moments {
+    var local = Calendar(identifier: .gregorian)
+    guard let zone = TimeZone(identifier: c.zone), let now = iso.date(from: c.at) else {
+      throw Failed(why: c.why)
+    }
+    local.timeZone = zone
+    let quiet = try Quiet().with(c.plans)
+    let until = c.until == "never" ? .distantFuture : c.until.flatMap(iso.date(from:))
+    try require(c.why, quiet.until(now, local) == until)
+    guard let over = c.endedUntil.flatMap(iso.date(from:)) else { continue }
+    let ended = quiet.end(now, local)
+    try require(c.why + ", ended", ended.skip?.until == over)
+    for t in stride(from: now, to: over, by: 60) {
+      try require(c.why + ", ended", ended.until(t, local) == nil)
+    }
   }
   var madrid = Calendar(identifier: .gregorian)
   guard let zone = TimeZone(identifier: "Europe/Madrid") else { throw Failed(why: "zone") }

@@ -200,6 +200,15 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
 
     /** This reader's own name for a contact. Sealed with the note of a hidden one. */
     var nick = ""
+
+    /** The photo of an accepted card, and what an accepted card changed before. */
+    var photo = ""
+    internal val past = mutableListOf<NameChange>()
+
+    /** A card this reader hasn't answered yet. Sealed by itself, because it can arrive locked. */
+    var offered: Card? = null
+    internal var sealedCard: String? = null
+    @Transient var told: Told? = null
     internal var sealedNote: String? = null
     /** This inbox is the chat's own, so notes and origins are shown and may be changed here. */
     @Transient var local = true
@@ -294,6 +303,9 @@ class InboxView(
     val invites: List<InviteView> = emptyList(),
     val pendingInvites: List<Invitation> = emptyList(),
     val quiet: Quiet = Quiet(),
+    val photo: String = "",
+    /** Changes of names and photos, newest first. Hidden contacts keep theirs to themselves. */
+    val history: List<Pair<String?, NameChange>> = emptyList(),
 ) {
     /**
      * Codes that could still reach this profile, one-time codes included. An unconfirmed one
@@ -345,6 +357,10 @@ internal class Contact {
     var source = ""
     var created = 0L
     var approvedAt = 0L
+    var told: Told? = null
+
+    /** The signed name of this connection, as last received. */
+    var introduced = ""
     var identityKey = ""
     var person = ""
     var name = ""
@@ -387,6 +403,10 @@ internal class Account {
 
     /** Something arrived in quiet time. One alert follows if it is still unread then. */
     var missed = false
+
+    /** Chosen for sharing. It goes to nobody until it is sent. */
+    var photo = ""
+    val history = mutableListOf<NameChange>()
     var protection: HiddenHistory? = null
     val pins = Pins()
     val contacts = mutableListOf<Contact>()

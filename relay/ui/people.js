@@ -141,17 +141,22 @@ export function people(ui){
       button(t('Back','Zurück'),back))
   }
   // A new name or photo shows only after its reader agrees. Neither proves anything.
-  function review(c,back){
+  function review(c,back,newer=false){
     const card=c.offered
-    if(!card)return back()
+    if(!ui.offers(c,card))return back()
     const top=el('div','','lookPreview'),names=el('div','','summary'),hint=el('p')
     hint.setAttribute('role','alert')
     names.append(el('strong',card.name),el('small',c.name===card.name?t('Same name as before','Name wie bisher'):t('Until now: ','Bisher: ')+c.name))
     top.append(face({name:card.name,photo:card.photo}),names)
-    const same=ui.sameName(c,card.name),current=()=>c.offered===card
-    const done=()=>{ui.refresh();if($open()&&hint.isConnected)back()},failed=()=>{hint.textContent=ui.notSaved}
-    // A newer card may have arrived since this one was drawn.
-    const act=run=>()=>current()?run(c).then(done,failed):review(c,back)
+    const same=ui.sameName(c,card.name),failed=()=>{hint.textContent=ui.notSaved}
+    if(newer)hint.textContent=t('They sent something newer. Nothing was changed. Look at this one first.','Die Person hat etwas Neueres gesendet. Nichts wurde geändert. Sieh dir zuerst das hier an.')
+    // A newer card may arrive before the choice takes its turn. It needs a new choice.
+    const act=run=>()=>run(c,card).then(made=>{
+      ui.refresh()
+      if(!$open()||!hint.isConnected)return
+      if(made===false)review(c,back,true)
+      else back()
+    },failed)
     sheet(t('New name or photo','Neuer Name oder neues Foto'),top,
       el('p',card.photo?c.photo?t('They also sent another photo.','Die Person hat auch ein anderes Foto gesendet.'):t('They also sent a photo.','Die Person hat auch ein Foto gesendet.'):c.photo?t('Their photo will be removed.','Ihr Foto wird entfernt.'):t('Without a photo.','Ohne Foto.')),
       ...(same?[el('p',t('Careful. Another contact already goes by this name: ','Vorsicht. Ein anderer Kontakt heißt schon so: ')+called(same),'opened')]:[]),

@@ -96,12 +96,28 @@ private constructor(
             wrapped + "." + encrypt(key, path, json.toJson(item).encodeToByteArray())
         try {
             for (chat in account.chats) {
+                val card = chat.offered
+                if (!chat.hidden || card == null) continue
+                chat.sealedCard = record(account.uid + "/" + chat.id + "/card", card)
+                chat.offered = null
+            }
+            for (chat in account.chats) {
                 // A hidden contact's note is as revealing as its messages.
                 if (!chat.hidden || chat.sealedNote != null) continue
                 chat.sealedNote =
-                    record(account.uid + "/" + chat.id + "/note", Header(chat.note, chat.nick, "", ""))
+                    record(
+                        account.uid + "/" + chat.id + "/note",
+                        Header(
+                            chat.note,
+                            chat.nick,
+                            json.toJson(SealedCard(chat.photo, chat.past)),
+                            "",
+                        ),
+                    )
                 chat.note = ""
                 chat.nick = ""
+                chat.photo = ""
+                chat.past.clear()
             }
             for (chat in account.chats) for (topic in chat.topics) {
                 if (!chat.hidden && !topic.hidden) continue
@@ -164,11 +180,26 @@ private constructor(
         }
         try {
             for (chat in account.chats) {
+                val card = chat.sealedCard ?: continue
+                chat.offered = read(account.uid + "/" + chat.id + "/card", card, Card::class.java)
+                chat.sealedCard = null
+            }
+            for (chat in account.chats) {
                 val note = chat.sealedNote ?: continue
                 val words = read(account.uid + "/" + chat.id + "/note", note, Header::class.java)
                 chat.note = words.title
                 chat.nick = words.alias
+                if (words.draft.isNotEmpty())
+                    json.fromJson(words.draft, SealedCard::class.java).let {
+                        chat.photo = it.photo
+                        chat.past.addAll(it.past)
+                    }
                 chat.sealedNote = null
+                // It arrived locked, where nobody could see that it changes nothing.
+                chat.offered?.let {
+                    if (it.name == chat.name && (it.nameOnly || it.photo == chat.photo))
+                        chat.offered = null
+                }
             }
             for (chat in account.chats) for (topic in chat.topics) {
                 if (!chat.hidden && !topic.hidden) continue

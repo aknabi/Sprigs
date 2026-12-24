@@ -2,11 +2,34 @@
 // itself: its owner sends it, and it shows only after the other person accepts.
 // It proves nothing. Keys and the safety code are untouched by all of this.
 export const photoBytes=8000
-export const validName=n=>typeof n==='string'&&n.length>0&&n.length<=40&&n===n.trim()&&!/\p{Cc}/u.test(n)&&new TextEncoder().encode(n).length<=120
+// Marks nobody sees could make one name pass for another. Joiners stay, because
+// Persian and many emoji need them.
+const invisible=/(?![\u200c\u200d])\p{Cf}/u
+export const validName=n=>typeof n==='string'&&n.length>0&&n.length<=40&&n===n.trim()&&!/\p{Cc}/u.test(n)&&!invisible.test(n)&&new TextEncoder().encode(n).length<=120
+// The size a JPEG states, or null. It is read before anything decodes the picture,
+// because a few bytes can claim a huge one.
+export function jpegSize(b){
+  if(b[0]!==0xff||b[1]!==0xd8)return null
+  let size=null
+  for(let i=2;;){
+    if(b[i]!==0xff)return null
+    while(b[i]===0xff)i++
+    const mark=b[i++],length=b[i]*256+b[i+1]
+    if(!(mark>=0xc0&&mark<0xff)||(mark>=0xd0&&mark<=0xd9)||!(length>=2&&i+length<=b.length))return null
+    if(mark===0xda)return size
+    if(mark<=0xcf&&![0xc4,0xc8,0xcc].includes(mark)){
+      if(size||mark>0xc2||length<8||b[i+2]!==8)return null
+      size=[b[i+5]*256+b[i+6],b[i+3]*256+b[i+4]]
+    }
+    i+=length
+  }
+}
+export const photoSide=512
 // Only a small JPEG, written as plain base64. Everything else is refused.
 export function validPhoto(p){
-  if(typeof p!=='string'||p.length>Math.ceil(photoBytes/3)*4||!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(p)||p.length%4)return false
-  return true
+  if(typeof p!=='string'||p.length>Math.ceil(photoBytes/3)*4||p.length%4||!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(p))return false
+  const data=Uint8Array.from(atob(p),c=>c.charCodeAt(0)),size=data.length<=photoBytes&&jpegSize(data)
+  return !!size&&size.every(n=>n>0&&n<=photoSide)
 }
 export const cardBody=({name,photo})=>JSON.stringify({name,photo:photo||''})
 export function readCard(body){
@@ -38,5 +61,8 @@ export function acceptCard(state,p){
   else delete p.photo
   delete p.offered
 }
+// Both read as the same name. Letters that only look alike are not recognized.
+const plain=n=>n.normalize('NFKC').replace(/\p{Cf}/gu,'').replace(/\s+/g,' ').toLowerCase()
+export const same=(a,b)=>plain(a)===plain(b)
 // Someone else already goes by this name here.
-export const sameName=(state,p,name)=>state.peers.find(o=>o!==p&&!o.ended&&[o.nick,o.name].some(n=>n?.toLocaleLowerCase()===name.toLocaleLowerCase()))
+export const sameName=(state,p,name)=>state.peers.find(o=>o!==p&&!o.ended&&[o.nick,o.name].some(n=>n&&same(n,name)))

@@ -76,8 +76,11 @@ function save(){
 const notSaved=t('Not saved. Your browser refused to store it. Try again.','Nicht gespeichert. Dein Browser hat das Speichern abgelehnt. Versuche es erneut.')
 // A change that only this device sees. `apply` returns how to undo it, so nothing
 // on screen claims to be kept when it wasn't.
+// `apply` runs when its turn comes. What its reader saw may be gone by then, so
+// it answers false instead of changing anything else.
 const keep=apply=>act.quiet(async()=>{
   const undo=apply()
+  if(undo===false)return false
   try{await save()}catch(e){undo();throw e}
 })
 // Draw again when a code ends or is used, also after the computer slept.
@@ -159,6 +162,8 @@ function face(c,size=''){
   if(c.photo){
     const img=el('img')
     img.src=photoURL(c.photo);img.alt=''
+    const initials=[...node.childNodes]
+    img.onerror=()=>{node.classList.remove('photo');node.replaceChildren(...initials)}
     node.classList.add('photo')
     node.replaceChildren(img)
   }
@@ -595,15 +600,22 @@ function startPeer(peer){
 }
 let viaFilter=null
 const own=yours({t,el,button,sheet,field,chat,net,get:()=>state,keep:fn=>keep(fn),notSaved,until:ms=>until(ms),face,notice,settings:()=>settings(),
-  render:()=>{render();showSelf()},sync:()=>{actions=actions.then(refresh).catch(()=>notice(storageError))},
+  render:()=>{render();showSelf()},sync:()=>{actions=actions.then(refresh).then(checkEndings).catch(()=>notice(storageError))},whileValid:(...a)=>whileValid(...a),
   renamed:()=>void profiles.remember(profile,state.name,device).catch(()=>{})})
+// The very card its reader looked at, from someone who is still a contact here.
+const offers=(c,card)=>!!card&&!!state?.peers.includes(c)&&net.ready(c)&&c.offered===card
 const contacts=people({t,el,button,sheet,field,avatar,face,notice,close,chat,net,save,get:()=>state,quiet:fn=>act.quiet(fn),keep:fn=>keep(fn),notSaved,until:ms=>until(ms),usage:i=>usage(i),
-  accept:c=>keep(()=>{
+  accept:(c,card)=>keep(()=>{
+    if(!offers(c,card))return false
     const old={name:c.name,photo:c.photo,offered:c.offered},history=state.history
     acceptCard(state,c)
     return ()=>{state.history=history;for(const [k,v] of Object.entries(old))if(v===undefined)delete c[k];else c[k]=v}
   }),
-  decline:c=>keep(()=>{const old=c.offered;delete c.offered;return ()=>{c.offered=old}}),sameName:(c,name)=>sameName(state,c,name),
+  decline:(c,card)=>keep(()=>{
+    if(!offers(c,card))return false
+    delete c.offered
+    return ()=>{c.offered=card}
+  }),offers:(c,card)=>offers(c,card),sameName:(c,name)=>sameName(state,c,name),
   select:c=>select(c),refresh:()=>render(),review:code=>reviewInvitation(code),showInvite:(item,back)=>showInvite(item,back),invitations:()=>invitations(),
   filter:next=>{viaFilter=next;filter='all';$('search').value='';sidebar()},
   requests:{count:()=>handles.count(),open:()=>handles.requests(),get label(){return handles.labels.requests}}})

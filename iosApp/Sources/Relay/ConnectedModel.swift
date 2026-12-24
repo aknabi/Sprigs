@@ -128,8 +128,8 @@ private struct AccountIndex: Codable {
   enum Alert: Equatable {
     case ordinary(Int)
     case temporary(Date, UInt64)
-    /// Something arrived in quiet time. Tell once when it ends, if it does.
-    case later(Date)
+    /// Something arrived in quiet time. Tell once when it ends, if it does. The count shows now.
+    case later(Date, Int)
   }
   var quiet: Quiet { index.quiet ?? Quiet() }
   func setQuiet(_ next: Quiet) throws {
@@ -154,7 +154,7 @@ private struct AccountIndex: Codable {
     let hush = quiet.until(clock())
     for id in ids where views[id]?.ready == true {
       for line in unread(id) where old[id]?.contains(line.id) != true {
-        if !muted(id, line.topic) { return hush.map { .later($0) } ?? .ordinary(badge) }
+        if !muted(id, line.topic) { return hush.map { .later($0, badge) } ?? .ordinary(badge) }
         if generation == cancellation, let end = until(id, line.topic) {
           expiry = min(expiry ?? end, end)
         }

@@ -1,6 +1,6 @@
 import * as mls from './foundation.js'
 import {check,ready} from './wire.js'
-import {offerCard} from './card.js'
+import {offerCard,readCard} from './card.js'
 const uuid=()=>crypto.randomUUID()
 const isID=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/i.test(id)
 const text=(s,n)=>typeof s==='string'&&s.length<=n
@@ -281,9 +281,14 @@ export function send(state,c,topic,body,file=null,action='text',id=uuid()){
 }
 export function sendCard(p,body){
   const e=frame('card','',{id:uuid(),body})
-  check(ready(p)&&new TextEncoder().encode(body).length<=12000&&fits(e))
-  p.out.push(e)
+  check(ready(p)&&readCard(body)&&fits(e))
+  // One that hasn't left yet is replaced, so only the newest choice goes out.
+  p.out=[...p.out.filter(o=>o.type!=='card'),e]
+  return e.id
 }
+// Whether the last card for this contact is still here. Nobody learns more than
+// that it was handed over, because the other person's choice is theirs.
+export const cardWaits=p=>!!p.told&&(p.out.some(e=>e.id===p.told.id)||p.pending.some(e=>e.card===p.told.id))
 // Whether an alert kept during quiet time still has a reason.
 export function stillWaiting(state,target){
   const c=[...state.peers,...state.groups].find(item=>chatKey(item)===target.chat)

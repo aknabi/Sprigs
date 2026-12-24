@@ -5,6 +5,7 @@ import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
 import {runInNewContext} from 'node:vm'
 import {parseInvitation,activeInvites,oneTime} from '../relay/ui/invitations.js'
+import {readCard,same} from '../relay/ui/card.js'
 import {quietLeft,quietUntil,quietFor,endQuiet,validPlan,hush} from '../relay/ui/quiet.js'
 import {cleanLook,accents,initials} from '../relay/ui/identity.js'
 function examples(name){
@@ -283,6 +284,42 @@ test('quiet hours follow the wall clock, across midnight, joined plans and a clo
   assert.equal(quietUntil(skipped,now+60000),0)
   assert.equal(quietUntil(skipped,at(2026,11,25,22)),at(2026,11,26,7))
   assert.equal(quietUntil(quietFor(skipped,1,now),now),at(2026,11,25,7))
+})
+
+test('quiet time ends at the first real minute that is not quiet, also when the clock changes',()=>{
+  const {moments}=JSON.parse(readFileSync(new URL('../protocol/fixtures/quiet-hours.json',import.meta.url),'utf8'))
+  const zone=process.env.TZ
+  try{
+    for(const c of moments){
+      process.env.TZ=c.zone
+      const now=Date.parse(c.at),end=c.until==='never'?Infinity:c.until?Date.parse(c.until):0
+      assert.equal(quietUntil({plans:c.plans},now),end,c.why)
+      if(!c.endedUntil)continue
+      const ended=endQuiet({plans:c.plans},now)
+      assert.equal(ended.skip.until,Date.parse(c.endedUntil),c.why)
+      for(let t=now;t<ended.skip.until;t+=60000)assert.equal(quietUntil(ended,t),0,c.why)
+    }
+    // Against asking minute by minute.
+    for(const [name,from] of [['Europe/Madrid','2026-10-24T20:00:00Z'],['Europe/Madrid','2026-03-28T20:00:00Z'],['Australia/Lord_Howe','2026-04-04T10:00:00Z']]){
+      process.env.TZ=name
+      const plans=[{on:true,days:[6],from:65,to:155},{on:true,days:[5],from:1400,to:110}],start=Date.parse(from)
+      const inside=t=>{const d=new Date(t);return quietLeft(plans,(d.getDay()+6)%7*1440+d.getHours()*60+d.getMinutes())>0}
+      for(let m=0;m<900;m+=7){
+        let t=start+m*60000
+        const got=quietUntil({plans},t)
+        if(!inside(t)){assert.equal(got,0);continue}
+        while(inside(t))t+=60000
+        assert.equal(got,t,name+' '+new Date(start+m*60000).toISOString())
+      }
+    }
+  }finally{if(zone===undefined)delete process.env.TZ;else process.env.TZ=zone}
+})
+
+test('only small, complete cards with a real photo header are read',()=>{
+  const {cases,same:names}=JSON.parse(readFileSync(new URL('../protocol/fixtures/cards.json',import.meta.url),'utf8'))
+  assert.ok(cases.length>30)
+  for(const c of cases)assert.equal(!!readCard(c.body),c.ok,c.note)
+  for(const [a,b,alike] of names)assert.equal(same(a,b),alike,a+' / '+b)
 })
 
 test('nothing gets through quiet time, and one alert follows if it is still needed',()=>{
