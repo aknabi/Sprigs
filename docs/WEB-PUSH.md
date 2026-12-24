@@ -31,6 +31,6 @@ Join the service or open your inbox. Choose **Settings → Get alerts with this 
 
 - Open the inbox to check for mail. Reopen it at least weekly to renew the seven-day registration. Check permissions, Focus, battery restrictions and muted topics. Force-stopping a browser can prevent alerts.
 - If Settings says to keep the tab open, check the relay and browser support. Try switching closed-tab alerts off and on. Leave site data intact.
-- Some browsers show a general activity notice when they wake. For a hidden inbox with separate PINs, use the Android app. Temporary alerts for muted web topics end when you close or reload the tab.
+- Hidden chats stay silent by default. Open **Settings → Hidden chats** with your PIN. Temporary alerts end when you close or reload the tab. Browsers may show their own activity notice.
 
 This is a pilot build. Use sample messages and identities while testing.

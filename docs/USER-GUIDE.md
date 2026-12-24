@@ -41,6 +41,8 @@ Tap an unfinished conversation to continue typing. A person's name opens your mo
 
 Tap the header and choose **Hide topic** for a named topic or **Hide conversation** for everything under that name. Set a separate 6–12 digit PIN. Open your avatar → **Hidden chats** and enter that PIN to read or restore items. Leave the hidden inbox or switch away from the app to close it. There is no PIN recovery.
 
+To hide matching contacts and topics on another device, use your primary PIN and choose **Sync hidden chats** on both devices. Compare the safety codes and use the five-minute device code. [Follow the pairing steps](CONNECTED.md#sync-hidden-chats-across-devices). Select **Sync messages** on both screens to share history, files and future messages, including hidden chats. Your other device can reply through this one when it is online. PINs and restores stay local.
+
 Inside the hidden inbox you can set additional, different PINs. Each opens the same empty view. No list or status shows which ones exist. Your original PIN always opens your hidden conversations. This feature controls what appears on screen. Someone with access to the operating system, running process, another participant or relay metadata might discover activity. Do not rely on it for protection under coercion.
 
 Hidden items produce no visible preview, search hit, draft hint, unread count or alert in the ordinary inbox. Muted topics still count as unread. The Android app checks for messages while open. It can show a brief alert for a different visible, unmuted topic while you chat. Enable **Background notifications** for periodic checks on the selected profile. Android schedules delivery. Generic alerts carry an unmuted count where the launcher supports it.

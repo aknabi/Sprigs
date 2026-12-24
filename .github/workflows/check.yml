@@ -6,8 +6,23 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      relay_changed: ${{ steps.scope.outputs.relay_changed }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check for changes outside the website and manuals
+        id: scope
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BEFORE"
+          git diff --no-renames --name-only "$BEFORE" HEAD -- . \
+            ':(exclude)website/' ':(exclude)docs/' ':(exclude)deploy/DEPLOY.md' \
+            ':(exclude).github/workflows/check.yml' > "$RUNNER_TEMP/relay-changes"
+          if test -s "$RUNNER_TEMP/relay-changes"; then
+            echo 'relay_changed=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -19,6 +34,11 @@ jobs:
         with:
           go-version: '1.26.x'
           cache: false
+      - name: Check the public website and manuals
+        run: |
+          npm --prefix website ci --include=dev --ignore-scripts
+          npm --prefix website run check
+          npm --prefix website run deploy -- --dry-run
       - run: python3 scripts/licenses.py
       - run: python3 scripts/whitepapers/build.py && git diff --exit-code -- docs/index.html docs/papers
       - run: npm ci --ignore-scripts
@@ -73,7 +93,7 @@ jobs:
     if: >-
       success() && needs.linux.result == 'success' && needs.native.result == 'success' &&
       needs.foundation.result == 'success' && github.repository == 'aknabi/Sprigs' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      ((github.event_name == 'push' && needs.linux.outputs.relay_changed == 'true') || github.event_name == 'workflow_dispatch') &&
       vars.SPRIGS_AUTO_DEPLOY == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
