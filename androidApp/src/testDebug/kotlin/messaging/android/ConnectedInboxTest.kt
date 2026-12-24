@@ -28,13 +28,13 @@ class ConnectedInboxTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun onlyTheOrdinaryInboxHasAHandleRequestShortcut() {
+    fun onlyTheOrdinaryInboxLeadsToMessageRequests() {
         val mode = androidx.compose.runtime.mutableStateOf(Access.NORMAL)
         val model = ui.runOnIdle { ViewModelProvider(ui.activity)[ClientModel::class.java] }
         ui.runOnIdle {
             ui.activity.setContent {
                 MaterialTheme(colorScheme = paperColors) {
-                    // Even if a stale count were delivered, private surfaces must ignore it.
+                    // Even if stale counts were delivered, private surfaces must ignore them.
                     val view =
                         InboxView(
                             "Alex",
@@ -46,19 +46,37 @@ class ConnectedInboxTest {
                             false,
                             1,
                             firstContacts = 2,
+                            pendingInvites = listOf(Invitation("ABCDEFGHJKLM", "")),
                         )
-                    Column(Modifier.fillMaxSize()) { Inbox(model, view) }
+                    Column(Modifier.fillMaxSize()) {
+                        if (model.page == Page.PENDING) PendingScreen(model, view)
+                        else Inbox(model, view)
+                    }
                 }
             }
         }
+        // Two message requests and one invitation, all through one door.
+        ui.onNodeWithText("Pending · 3", substring = true).assertIsDisplayed().performClick()
+        ui.runOnIdle { assertEquals(Page.PENDING, model.page) }
+        ui.onNodeWithText("Review invitation").assertIsDisplayed()
         ui.onNodeWithText("Message requests · 2").assertIsDisplayed().performClick()
         ui.runOnIdle { assertEquals(Page.FIRST_CONTACTS, model.page) }
+        ui.runOnIdle { model.home() }
         ui.onNodeWithText("Find by handle").performScrollTo().performClick()
         ui.runOnIdle { assertEquals(Page.FIND_HANDLE, model.page) }
+        val shortcuts = listOf("Pending", "Message requests", "Review invitation", "Find by handle", "· 2", "· 3")
         for (access in listOf(Access.HIDDEN, Access.EMPTY)) {
-            ui.runOnIdle { mode.value = access }
-            ui.onNodeWithText("Message requests", substring = true).assertDoesNotExist()
-            ui.onNodeWithText("Find by handle").assertDoesNotExist()
+            // On the inbox itself, and if the list was still open when the inbox changed.
+            for (page in listOf(Page.HOME, Page.PENDING)) {
+                ui.runOnIdle {
+                    mode.value = access
+                    model.page(page)
+                }
+                for (text in shortcuts.filter { page == Page.HOME || it != "Pending" })
+                    ui.onNodeWithText(text, substring = true).assertDoesNotExist()
+            }
+            ui.onNodeWithText("Nothing needs you right now.").assertIsDisplayed()
+            ui.runOnIdle { model.home() }
         }
     }
 
