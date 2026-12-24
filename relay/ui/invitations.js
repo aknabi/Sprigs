@@ -12,6 +12,8 @@ export function activeInvites(state,now=Date.now()){
   return [...reusable,...quick].filter(end=>end>now).sort((a,b)=>a-b)
 }
 export const quickLife=900000
+// "Open" is the service's last word, which can be old. The end time still counts.
+export const shareable=(item,now=Date.now())=>item.state==='open'&&item.until>now
 export const inviteLink=(origin,code)=>origin+'/ui/connect#'+code
 // The text as written. URL() would first resolve dots in the path, drop an empty
 // query, skip extra slashes, and rewrite hosts such as 0x7f.1 to 127.0.0.1.

@@ -331,6 +331,12 @@ export async function withdrawInvites(state,save){
   await save()
   return left
 }
+// Local time only hides a code. Someone may have used it before it ended, while
+// this inbox was closed. Only the relay's own answer lets it go.
+export async function unused(state,p){
+  if(p.remote||p.identity||p.created+900000>Date.now())return false
+  return await (await rendezvous(state,p.invitation,'invitation-status')).text()==='expired'
+}
 export async function claimInvite(state,code){
   check(/^[A-HJ-NP-Z2-9]{20}$/.test(code))
   const route=mailboxes((await contacts(state,{action:'claim',code})).setup,'spr1')

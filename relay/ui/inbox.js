@@ -3,7 +3,7 @@ import {initialized,receiveMail} from './mail.js'
 import {webPush,temporary,useProfile,workerFor} from './notifications.js'
 import * as profiles from './profiles.js'
 import {drawCode,scanCode} from './qr.js'
-import {parseInvitation,inviteLink,isReusable,validCode,grouped,activeInvites,quickLife} from './invitations.js'
+import {parseInvitation,inviteLink,isReusable,validCode,grouped,activeInvites,quickLife,shareable} from './invitations.js'
 import {people,called,found,through,source} from './people.js'
 import {initials,portrait,cleanLook,editLook,present,presenting,recheck,stopPresenting} from './identity.js'
 import {attachmentMenu} from './capture.js'
@@ -65,9 +65,33 @@ function sheet(title,...nodes){
   if(!$('sheet').open)$('sheet').showModal()
 }
 const close=()=>$('sheet').close()
+// Every save writes the whole profile, so one that failed must not stop the next.
 function save(){
-  writing=writing.then(()=>vault.save(state)).then(summarize)
+  writing=writing.catch(()=>{}).then(()=>vault.save(state)).then(summarize)
   return writing
+}
+const notSaved=t('Not saved. Your browser refused to store it. Try again.','Nicht gespeichert. Dein Browser hat das Speichern abgelehnt. Versuche es erneut.')
+// A change that only this device sees. `apply` returns how to undo it, so nothing
+// on screen claims to be kept when it wasn't.
+const keep=apply=>act.quiet(async()=>{
+  const undo=apply()
+  try{await save()}catch(e){undo();throw e}
+})
+// Draw again when an end time passes, also after the computer slept.
+const endings=new Set
+function atEndOf(node,until,redraw){
+  const item={node,until,redraw}
+  endings.add(item)
+  const wait=()=>setTimeout(()=>{checkEndings();if(endings.has(item))wait()},Math.min(Math.max(until-Date.now(),0)+50,60000))
+  wait()
+}
+function checkEndings(){
+  for(const item of [...endings]){
+    if(!item.node.isConnected){endings.delete(item);continue}
+    if(Date.now()<item.until)continue
+    endings.delete(item)
+    item.redraw()
+  }
 }
 // This profile's own device. Its place in the list may belong to another identity
 // after an erasure, so changes there name both.
@@ -419,10 +443,11 @@ function render(scroll=false,anchor){
     box.append(c.approved?el('p',wait):button(t('Codes match · Accept','Codes stimmen überein · Annehmen'),()=>act(()=>net.approve(c)),'primary'))
   }else if(c.invitation&&c.federated){
     box.append(el('h2',t('Invitation sent','Einladung gesendet')),el('p',t('Waiting for the other person. The invitation expires in 15 minutes.','Warten auf die andere Person. Die Einladung gilt 15 Minuten.')))
-  }else if(c.invitation&&c.created+quickLife<=Date.now()){
-    box.append(el('h2',t('This code has expired','Dieser Code ist abgelaufen')),el('p',t('Nobody used it. Create a new one if you still want to connect.','Niemand hat ihn genutzt. Erstelle bei Bedarf einen neuen.')),
-      button(t('Remove from this list','Aus dieser Liste entfernen'),()=>act(()=>{state.peers=state.peers.filter(p=>p!==c);back()}),'primary'))
+  }else if(c.invitation&&!c.remote&&c.created+quickLife<=Date.now()){
+    box.append(el('h2',t('This code has expired','Dieser Code ist abgelaufen')),el('p',t('No request has arrived. Create a new code if you still want to connect.','Es kam keine Anfrage an. Erstelle bei Bedarf einen neuen Code.')),
+      button(t('Remove from this list','Aus dieser Liste entfernen'),()=>void contacts.drop(c).then(()=>{if(current===c&&!state.peers.includes(c))back()}),'primary'))
   }else if(c.invitation){
+    atEndOf(box,c.created+quickLife,()=>{if(current===c)render()})
     box.append(el('h2',invite),el('p',t('Let the other person scan this, or share the link or code privately. It works once and expires in 15 minutes.','Lass die andere Person den Code scannen oder teile Link oder Code privat. Er gilt einmal und 15 Minuten.')),
       ...shareCode(c.invitation),showCode({peer:c}))
   }else box.append(el('p',t('Waiting for the other device…','Warte auf das andere Gerät …')))
@@ -484,7 +509,7 @@ function shareCode(code){
 // Present one invitation, full screen, for someone else to scan. Ask the state
 // again each time. It may have been used, revoked or replaced meanwhile.
 function presentCode({peer,item},closed=()=>{}){
-  const live=()=>peer?state.peers.includes(peer)&&!peer.ended&&!!peer.invitation:state.invites?.includes(item)&&item.state==='open'
+  const live=()=>peer?state.peers.includes(peer)&&!peer.ended&&!!peer.invitation:state.invites?.includes(item)&&shareable(item)
   const end=peer?peer.created+quickLife:item.until
   if(!live()||end<=Date.now())return notice(t('This invitation can’t be used anymore.','Diese Einladung ist nicht mehr nutzbar.'))
   close()
@@ -537,7 +562,7 @@ function startPeer(peer){
   actions=actions.then(refresh).catch(()=>notice(storageError))
 }
 let viaFilter=null
-const contacts=people({t,el,button,sheet,field,avatar,notice,close,chat,net,save,get:()=>state,quiet:fn=>act.quiet(fn),until:ms=>until(ms),usage:i=>usage(i),
+const contacts=people({t,el,button,sheet,field,avatar,notice,close,chat,net,save,get:()=>state,quiet:fn=>act.quiet(fn),keep:fn=>keep(fn),notSaved,until:ms=>until(ms),usage:i=>usage(i),
   select:c=>select(c),refresh:()=>render(),review:code=>reviewInvitation(code),showInvite:(item,back)=>showInvite(item,back),invitations:()=>invitations(),
   filter:next=>{viaFilter=next;filter='all';$('search').value='';sidebar()},
   requests:{count:()=>handles.count(),open:()=>handles.requests(),get label(){return handles.labels.requests}}})
@@ -681,12 +706,12 @@ async function invitations(){
   }catch{offline=true}
   if(!$('sheet').open)return
   const items=[...(state.invites||[])].sort((a,b)=>b.created-a.created)
-  const active=items.filter(i=>['open','creating'].includes(i.state)),ended=items.filter(i=>!active.includes(i))
+  const active=items.filter(i=>shareable(i)||i.state==='creating'),ended=items.filter(i=>!active.includes(i))
   const row=i=>{
     const b=button('',()=>showInvite(i),'choice'),text=el('span','','summary')
     text.append(el('strong',i.label||t('No label','Ohne Bezeichnung')),el('small',i.state==='creating'?t('Not confirmed yet','Noch nicht bestätigt'):
-      i.state==='open'?usage(i)+' · '+t('until ','bis ')+until(i.until):
-      {used:t('All uses taken','Alle Nutzungen vergeben'),expired:t('Expired','Abgelaufen'),revoked:t('Revoked','Widerrufen')}[i.state]))
+      shareable(i)?usage(i)+' · '+t('until ','bis ')+until(i.until):
+      {used:t('All uses taken','Alle Nutzungen vergeben'),expired:t('Expired','Abgelaufen'),revoked:t('Revoked','Widerrufen')}[i.state==='open'?'expired':i.state]))
     b.append(text)
     return b
   }
@@ -721,15 +746,19 @@ function newInvitation(){
 }
 function showInvite(item,back=invitations){
   const name=item.label||t('Invitation','Einladung')
-  if(item.state!=='open')return sheet(name,el('p',item.state==='creating'?t('The service hasn’t confirmed this invitation yet. It will retry.','Der Dienst hat diese Einladung noch nicht bestätigt. Es wird erneut versucht.'):usage(item)),button(t('Back','Zurück'),back))
+  // Its guests stay easy to find after it has ended. Sharing it does not.
   const guests=state.peers.filter(p=>!p.ended&&through(p,{id:item.id})).length
-  sheet(name,el('p',usage(item)+' · '+t('until ','bis ')+until(item.until)),...shareCode(item.code),
-    showCode({item},()=>showInvite(item,back)),
-    ...(guests?[button(t('Show who used it','Zeigen, wer sie genutzt hat')+' · '+guests,()=>{viaFilter={id:item.id,label:item.label};filter='all';$('search').value='';close();if(current)current=null;$('app').classList.remove('chat');render()})]:[]),button(t('Revoke invitation','Einladung widerrufen'),()=>{
+  const used=guests?[button(t('Show who used it','Zeigen, wer sie genutzt hat')+' · '+guests,()=>{viaFilter={id:item.id,label:item.label};filter='all';$('search').value='';close();if(current)current=null;$('app').classList.remove('chat');render()})]:[]
+  if(!shareable(item))return sheet(name,el('p',item.state==='creating'?t('The service hasn’t confirmed this invitation yet. It will retry.','Der Dienst hat diese Einladung noch nicht bestätigt. Es wird erneut versucht.'):({used:t('All uses taken','Alle Nutzungen vergeben'),revoked:t('Revoked','Widerrufen')}[item.state]||t('Expired','Abgelaufen'))+' · '+usage(item)),...used,button(t('Back','Zurück'),back))
+  const head=el('p',usage(item)+' · '+t('until ','bis ')+until(item.until))
+  atEndOf(head,item.until,()=>showInvite(item,back))
+  sheet(name,head,...shareCode(item.code),
+    showCode({item},()=>showInvite(item,back)),...used,
+    button(t('Revoke invitation','Einladung widerrufen'),()=>{
       if(!confirm(t('Stop new requests with this code? People who already used it stay in your requests and chats.','Neue Anfragen mit diesem Code stoppen? Bisherige Anfragen und Chats bleiben.')))return
       act.quiet(async()=>{
         try{await net.revokeInvite(state,item);await save()}catch{notice(failed);return}
-        back()
+        if($('sheet').open)back()
       })
     }),button(t('Back','Zurück'),back))
 }
@@ -943,13 +972,16 @@ function contactNote(c){
     const text=el('textarea')
     text.maxLength=2000;text.rows=5;text.value=c.note||''
     text.setAttribute('aria-label',t('Private note','Private Notiz'))
-    sheet(t('Private note','Private Notiz')+' · '+called(c),text,
+    const hint=el('p')
+    hint.setAttribute('role','alert')
+    sheet(t('Private note','Private Notiz')+' · '+called(c),text,hint,
       el('p',t('Only in this profile on this device. Never sent to your contact or the service. It’s part of a profile export.','Nur in diesem Profil auf diesem Gerät. Wird weder an den Kontakt noch an den Dienst gesendet. Teil eines Profilexports.')),
-      button(t('Save','Speichern'),()=>act(()=>{
-        const value=text.value.trim()
+      button(t('Save','Speichern'),()=>keep(()=>{
+        const old=c.note,value=text.value.trim()
         if(value)c.note=value
         else delete c.note
-      }),'primary'))
+        return ()=>{if(old)c.note=old;else delete c.note}
+      }).then(()=>{if(text.isConnected&&$('sheet').open)close();sidebar()},()=>{hint.textContent=notSaved}),'primary'))
     text.focus()
   }))
 }
@@ -1308,6 +1340,7 @@ function inbox(){
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden){
       desktopAlert?.close()
+      checkEndings()
       // Another tab may have changed how this profile looks.
       void loadLook().then(changed=>{if(changed){showSelf();render()}})
       if(state.webPush)workerFor()?.then(async reg=>{

@@ -380,6 +380,7 @@ async function notes(alex,lea){
   const note='Allergic to surprises, met at the lake'
   await alex.getByLabel('Private note').fill(note)
   await click(alex,'Save')
+  await alex.locator('#sheet').waitFor({state:'hidden'})
   await send(alex,'After the note')
   await line(lea,'After the note').waitFor()
   await alex.reload()

@@ -1,7 +1,7 @@
 // What waits in this profile, and what it knows about each contact. Nicknames,
 // notes, how someone was added and when a code was compared stay in this
 // profile's encrypted store. No event, name card or request reads them.
-import {quickLife} from './invitations.js'
+import {quickLife,shareable} from './invitations.js'
 
 export const nickLimit=40
 // Only for this reader's eyes. Groups and name cards use c.name.
@@ -35,7 +35,7 @@ export function pending(state,{ready,available},now=Date.now()){
   for(const c of state.peers){
     if(c.ended||ready(c))continue
     if(c.identity)(c.approved?waiting:todo).push({kind:c.approved?'approved':'check',c})
-    else if(c.invitation){
+    else if(c.invitation&&!c.remote){
       const until=c.created+quickLife
       ;(until>now?open:ended).push({kind:'code',c,until})
     }else waiting.push({kind:'requested',c})
@@ -74,21 +74,31 @@ export function people(ui){
       case 'group':return row(c.name,c.name,t('Waiting for the owner to finish setup','Warten auf Abschluss der Einrichtung'),()=>ui.select(c))
       case 'code':return row('',t('One-time code','Einmalcode'),(x.until>Date.now()?t('For one person · until ','Für eine Person · bis '):t('Expired ','Abgelaufen '))+until(x.until),()=>x.until>Date.now()?ui.select(c):expired(c))
       case 'invite':return row('',x.item.label||t('No label','Ohne Bezeichnung'),x.item.state==='creating'?t('Not confirmed yet','Noch nicht bestätigt'):
-        x.item.state==='open'?usage(x.item)+' · '+t('until ','bis ')+until(x.item.until):
-        {used:t('All uses taken','Alle Nutzungen vergeben'),expired:t('Expired','Abgelaufen'),revoked:t('Revoked','Widerrufen')}[x.item.state],()=>ui.showInvite(x.item,open))
+        shareable(x.item)?usage(x.item)+' · '+t('until ','bis ')+until(x.item.until):
+        {used:t('All uses taken','Alle Nutzungen vergeben'),expired:t('Expired','Abgelaufen'),revoked:t('Revoked','Widerrufen')}[x.item.state==='open'?'expired':x.item.state],()=>ui.showInvite(x.item,open))
     }
   }
   // Not if its reader closed the list meanwhile.
   const again=()=>{if($open())open()}
   function expired(c){
-    sheet(t('One-time code','Einmalcode'),el('p',t('Nobody used this code before it expired.','Niemand hat diesen Code vor dem Ablauf genutzt.')),
+    sheet(t('One-time code','Einmalcode'),el('p',t('This code has expired and no request has arrived. Before removing it, Sprigs asks the service whether someone used it in time.','Dieser Code ist abgelaufen und es kam keine Anfrage an. Vor dem Entfernen fragt Sprigs beim Dienst nach, ob ihn jemand rechtzeitig genutzt hat.')),
       button(t('Remove from this list','Aus dieser Liste entfernen'),()=>quiet(()=>drop([c])).then(again),'primary'),button(t('Back','Zurück'),open))
   }
-  // The code can't be claimed anymore, so nobody else needs to know.
   async function drop(list){
-    const s=state()
-    s.peers=s.peers.filter(p=>!list.includes(p)||p.identity||!p.invitation)
-    await ui.save()
+    const over=[]
+    let known=true
+    try{for(const c of list)if(await net.unused(state(),c))over.push(c)}
+    catch{known=false;notice(t('Can’t reach the service. Codes it didn’t confirm stay here.','Dienst nicht erreichbar. Nicht bestätigte Codes bleiben hier.'))}
+    if(known&&over.length<list.length)notice(t('Someone used this code, or the service still accepts it. It stays here.','Jemand hat den Code genutzt oder der Dienst nimmt ihn noch an. Er bleibt hier.'))
+    // Its request may have arrived while the service was answering.
+    const gone=p=>over.includes(p)&&!p.remote&&!p.identity
+    const s=state(),before=s.peers
+    if(!before.some(gone))return
+    s.peers=before.filter(p=>!gone(p))
+    try{await ui.save()}catch{
+      s.peers=[...before,...s.peers.filter(p=>!before.includes(p))]
+      notice(ui.notSaved)
+    }
     ui.refresh()
   }
   const count=()=>pending(state(),views).todo.length+ui.requests.count()
@@ -116,9 +126,15 @@ export function people(ui){
   function nickname(c,back){
     const input=field(t('Nickname','Spitzname'),nickLimit)
     input.value=c.nick||''
-    sheet(t('Nickname','Spitzname')+' · '+c.name,input,
+    const hint=el('p')
+    hint.setAttribute('role','alert')
+    sheet(t('Nickname','Spitzname')+' · '+c.name,input,hint,
       el('p',t('Only in this profile on this device. They keep seeing the name they chose, and so do groups. Leave blank to use their name.','Nur in diesem Profil auf diesem Gerät. Die Person und Gruppen sehen weiterhin ihren eigenen Namen. Leer lassen für den ursprünglichen Namen.')),
-      button(t('Save','Speichern'),()=>quiet(async()=>{setNick(c,input.value);await ui.save()}).then(()=>{ui.refresh();if($open()&&input.isConnected)back()}),'primary'),
+      button(t('Save','Speichern'),()=>ui.keep(()=>{
+        const old=c.nick
+        setNick(c,input.value)
+        return ()=>{if(old)c.nick=old;else delete c.nick}
+      }).then(()=>{ui.refresh();if($open()&&input.isConnected)back()},()=>{hint.textContent=ui.notSaved}),'primary'),
       button(t('Back','Zurück'),back))
   }
   const $open=()=>document.getElementById('sheet').open
@@ -148,7 +164,7 @@ export function people(ui){
     }
     return nodes
   }
-  return {open,count,details,
+  return {open,count,details,drop:c=>quiet(()=>drop([c])),
     row(list){
       const all=pending(state(),views),n=count()
       if(!n&&!all.waiting.length&&!all.open.length&&!all.ended.length)return

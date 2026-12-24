@@ -67,6 +67,13 @@ require('./harness.cjs')(18874,async kit=>{
   assert.equal(await ann.locator('#history .qr').count(),0)
   await open()
   await ann.locator('#content .choice').filter({hasText:'One-time code'}).click()
+  await ann.locator('#content').getByText('no request has arrived',{exact:false}).waitFor()
+  // This page's clock is ahead. The service still accepts the code, so it stays.
+  await ann.locator('#content').getByRole('button',{name:'Remove from this list'}).click()
+  await ann.getByText('It stays here.',{exact:false}).waitFor()
+  assert.deepEqual(await under('Ended'),['One-time code'])
+  await ann.context().route('**/v2/invitation-status',r=>r.fulfill({contentType:'text/plain',body:'expired'}),{times:1})
+  await ann.locator('#content .choice').filter({hasText:'One-time code'}).click()
   await ann.locator('#content').getByRole('button',{name:'Remove from this list'}).click()
   await ann.getByRole('heading',{name:'Pending'}).waitFor()
   assert.deepEqual(await under('Ended'),[])
@@ -74,6 +81,40 @@ require('./harness.cjs')(18874,async kit=>{
   await ann.reload()
   await ann.waitForSelector('#app:not([hidden])')
   console.log('PASS one list for saved invitations, checks, waiting requests and codes, with a count of what needs its reader')
+
+  // Dee uses a code in time, while Eva is away until after it ended on her clock.
+  const eva=await person('Eva'),dee=await person('Dee')
+  const late=await oneTime(eva)
+  const mail=/\/v[13]\/(envelopes|wait|mail|slots)/
+  let release
+  const held=new Promise(resolve=>{release=resolve})
+  await eva.context().setOffline(true)
+  await request(dee,late)
+  await delay(1500)
+  await eva.evaluate(()=>{const now=Date.now;Date.now=()=>now()+16*60000})
+  await eva.locator('.directoryRow').filter({hasText:'Pending'}).click()
+  const old=eva.locator('#content .choice').filter({hasText:'One-time code'})
+  await old.click()
+  await eva.locator('#content').getByRole('button',{name:'Remove from this list'}).click()
+  await eva.getByText('Can’t reach the service.',{exact:false}).waitFor()
+  assert.equal(await old.count(),1,'kept without an answer')
+  // Her mailbox answers only after she tapped again, and even a wrong answer
+  // about the code can't remove the request that came with it.
+  await eva.context().route(mail,async r=>{await held;await r.fallback()})
+  await eva.context().route('**/v2/invitation-status',r=>r.fulfill({contentType:'text/plain',body:'expired'}))
+  await eva.context().setOffline(false)
+  await delay(4500)
+  if(await old.count()){
+    await old.click()
+    const remove=eva.locator('#content').getByRole('button',{name:'Remove from this list'})
+    if(await remove.count())await remove.click()
+  }
+  release()
+  await eva.locator('#close').click().catch(()=>{})
+  await eva.locator('nav .contact').filter({hasText:'Dee'}).first().click()
+  for(const p of [eva,dee])await click(p,'Codes match · Accept')
+  await eva.waitForSelector('#composer:not([hidden])')
+  console.log('PASS a code used just in time survives a late return, a missing answer and a removal queued behind its request')
 
   // Contact details. Nothing here may reach anyone else.
   const nick='Nickname-canary-91b7f3',note='Note-canary-2f60ad'
@@ -138,8 +179,40 @@ require('./harness.cjs')(18874,async kit=>{
   assert.deepEqual((await ann.locator('nav .contact strong').allInnerTexts()),['Cy'])
   await button(ann,'Showing only: Garden club. Show all').click()
   assert.ok(await ann.locator('nav .contact').count()>2)
-  // Clearing the nickname brings their own name back.
+  // Sharing ends with the invitation, also on a screen that is already open.
+  await ann.click('#back').catch(()=>{})
+  await open()
+  await ann.locator('#content .choice').filter({hasText:'Garden club'}).click()
+  await ann.locator('#content .qr').waitFor()
+  await ann.evaluate(()=>{const now=Date.now;Date.now=()=>now()+2*86400000;document.dispatchEvent(new Event('visibilitychange'))})
+  await ann.locator('#content .qr').waitFor({state:'detached'})
+  assert.match(await ann.locator('#content').innerText(),/Expired · 1 of 5 used/)
+  for(const name of ['Copy link','Show QR code only','Revoke invitation'])assert.equal(await button(ann,name).count(),0,name)
+  await button(ann,'Show who used it · 1').waitFor()
+  await click(ann,'Back')
+  assert.ok((await under('Ended')).includes('Garden club'))
+  await ann.click('#close')
+  // Storage that refuses keeps the editor open and shows nothing as saved.
   await contact(nick).click()
+  await ann.click('#info')
+  await click(ann,'Edit nickname')
+  const refuse=on=>ann.evaluate(on=>{
+    const proto=IDBObjectStore.prototype
+    window.realPut??=proto.put
+    proto.put=on?function(){throw new DOMException('full','QuotaExceededError')}:window.realPut
+  },on)
+  await refuse(true)
+  await ann.getByRole('textbox',{name:'Nickname'}).fill('Unsaved name')
+  await click(ann,'Save')
+  await ann.getByRole('alert').getByText('Not saved.',{exact:false}).waitFor()
+  assert.match(await ann.innerText('#heading'),new RegExp(nick))
+  await refuse(false)
+  await click(ann,'Save')
+  await ann.getByText('Calls themselves Benjamin').waitFor()
+  assert.equal((await stored(ann)).peers.find(p=>p.name==='Benjamin').nick,'Unsaved name')
+  await ann.click('#close')
+  // Clearing the nickname brings their own name back.
+  await contact('Unsaved name').click()
   await ann.click('#info')
   await click(ann,'Edit nickname')
   await ann.getByRole('textbox',{name:'Nickname'}).fill('')
