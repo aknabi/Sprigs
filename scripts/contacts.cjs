@@ -652,9 +652,10 @@ async function run(){
     await alex.click('#close')
   }
   const {id,personal}=await separateProfiles(alex,lea)
-  await alerts(alex,id,personal,lea)
   // The relay allows one address 600 page files a minute, and all these people
   // share one. A new process starts counting again.
+  await serve(current)
+  await alerts(alex,id,personal,lea)
   await serve(current)
   await german()
   assert.deepEqual(errors,[])
