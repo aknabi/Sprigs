@@ -248,6 +248,8 @@ class InvitationJourneyTest {
                 val id = p.view().chats.single().id
                 p.note(id, "Never leaves Kotlin")
                 p.send(id, MAIN, "From Kotlin")
+                // The other message may already be here, so the wait below might not sync at all.
+                p.sync()
             }
             until("messages") {
                 people.all { p -> p.view().chats.single().topics.single().posts.any { !it.mine } }
