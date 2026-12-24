@@ -179,4 +179,6 @@ Keep real messages, private keys, live server settings and personal data out of 
 
 ## License and attribution
 
+Copyright © 2026 Bbug BV
+
 Software is licensed under [Apache 2.0](LICENSE). Original documentation and artwork use [CC BY 4.0](LICENSES/CC-BY-4.0.txt). Credit **Sprigs contributors** and preserve applicable [notices](NOTICE). Commercial use and independent forks are welcome. See the [contribution terms](LICENSING.md) and [third-party credits](docs/DEPENDENCIES.md).
