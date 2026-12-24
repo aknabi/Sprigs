@@ -1,5 +1,12 @@
 # Verification record
 
+## Profile cards, looks and single codes · 24 December 2026
+
+- `node scripts/identity.cjs` runs five browser scenarios. It looks for a private label, colour and photo in every request, in the stored profile and on the contact’s page. It reads Chromium’s accessibility tree while a code is presented, sends a message and a second invitation at that moment, and uses or expires the code. It also covers a profile erased while its look is being edited, German screens at 320 pixels, and a page file that the relay refuses.
+- `node scripts/chat-rules.mjs` covers the count of active invitations and damaged looks.
+
+**Not covered.** No screen reader was used. Chromium’s tree shows what it would receive.
+
 ## Profiles and contact invitations · 24 December 2026
 
 Run these against a relay build with browser assets. All of them use invented profiles and disposable relays.

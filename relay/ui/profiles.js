@@ -4,7 +4,7 @@
 // The first profile keeps the original database name, so existing inboxes open
 // in place without a copy or conversion, and the previous release still works.
 const api=crypto.subtle,aad=new TextEncoder().encode('profiles/v1')
-const tabKey='sprigs-profile',changes='sprigs-profiles'
+const tabKey='sprigs-profile',shareKey='sprigs-share',changes='sprigs-profiles'
 const prefix='sprigs-v4-'
 export const limit=8
 const valid=id=>id===''||typeof id==='string'&&/^[0-9a-f]{32}$/.test(id)
@@ -89,9 +89,19 @@ export async function selected(){
   const {profiles,last}=await list().catch(()=>({profiles:[],last:''}))
   return profiles.some(p=>p.id===last)?last:''
 }
-export function switchTo(id){
+export function switchTo(id,share=false){
   sessionStorage.setItem(tabKey,id||'default')
+  if(share)sessionStorage.setItem(shareKey,id||'default')
   location.replace('./')
+}
+// "Show QR" on another profile's card opens that profile first. Take the wish at
+// once, and only for that profile. A blocked or reloaded tab never acts on it later.
+export function wantsToShare(id){
+  try{
+    const wish=sessionStorage.getItem(shareKey)
+    sessionStorage.removeItem(shareKey)
+    return wish===(id||'default')
+  }catch{return false}
 }
 export function forget(){try{sessionStorage.removeItem(tabKey)}catch{/* Nothing stored. */}}
 export const remember=(id,name,device)=>change(value=>{
@@ -100,6 +110,15 @@ export const remember=(id,name,device)=>change(value=>{
   Object.assign(item,{name,device})
   value.last=id
 })
+// What another profile's card may say while this one is closed. Never create an
+// entry here, because the profile may have been erased a moment ago.
+const update=(id,fields)=>change(value=>{
+  const item=value.profiles.find(p=>p.id===id)
+  if(!item)throw Error('gone')
+  Object.assign(item,fields)
+})
+export const summarize=(id,{alerts,invites})=>update(id,{alerts,invites})
+export const decorate=(id,look)=>update(id,{look})
 export const remove=id=>change(value=>{
   value.profiles=value.profiles.filter(p=>p.id!==id)
   if(value.last===id)value.last=value.profiles[0]?.id??''

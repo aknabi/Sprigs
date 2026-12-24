@@ -94,6 +94,10 @@ Keep separate identities, for example for family and work. Each profile has its 
 - **Android** · Tap your initials → **Profiles**. Existing personal and work profiles are listed there.
 - **iPhone, iPad and Mac** · Open the profile menu → **Profiles**. Each profile belongs to one service.
 
+**Tell them apart.** In **Profiles**, choose **Edit look** on a card. Set a private label, a colour, and a symbol or photo. Only this device keeps them. Contacts still see the profile’s name, and a transfer file leaves the look behind. The card also shows alerts and active invitations. For a profile that isn’t open the number is an upper limit, because a code may have been used since. An open chat names the profile you write as, next to the topic.
+
+**Show one code.** Choose **Show QR** on a card. Another profile opens first. Nothing is created until you choose a new or existing invitation. The screen then shows only the code, the name the other person will see, and its limits. It closes the code as soon as someone uses it or it expires. This is available in the browser first.
+
 A service can still notice that profiles connect from the same device or network. With Apple or Firebase push, profiles on a device also share one push address. Use the browser or UnifiedPush on Android for separate addresses.
 
 **Remove a profile.** Open **Profiles → Remove this profile** and type its name. Sprigs first revokes its open invitations. If the service can’t confirm that, nothing is erased and you can try again. Removing erases the keys, chats and notes on this device. Contacts are not told. On iPhone, iPad and Mac, opening an alert of another profile meanwhile stops the removal. Invitations already revoked stay revoked.

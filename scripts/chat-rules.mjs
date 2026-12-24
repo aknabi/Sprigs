@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
 import {runInNewContext} from 'node:vm'
-import {parseInvitation} from '../relay/ui/invitations.js'
+import {parseInvitation,activeInvites} from '../relay/ui/invitations.js'
+import {cleanLook,accents} from '../relay/ui/identity.js'
 function examples(name){
   return JSON.parse(readFileSync(new URL('../protocol/fixtures/'+name+'.json',import.meta.url)))
 }
@@ -203,4 +204,18 @@ test('an opened link is scrubbed at once and handed over only if exact',()=>{
     assert.deepEqual(open(site+'/ui/'+bad+code),[site+'/ui/','invalid',''],bad)
   }
   assert.deepEqual(open(site+'/ui/connect#'+code.repeat(6)),[site+'/ui/','invalid',''])
+})
+
+test('active invitations count every code that could still reach a profile',()=>{
+  const now=1e12,min=60000
+  const state={invites:[{state:'open',until:now+5*min},{state:'open',until:now-1},{state:'creating',created:now-min,seconds:900},{state:'used',until:now+min},{state:'revoked',until:now+min}],
+    peers:[{invitation:'A',created:now-min},{invitation:'A',created:now-16*min},{invitation:'A',ended:true,created:now},{invitation:'',created:now}]}
+  assert.deepEqual(activeInvites(state,now),[now+5*min,now+14*min,now+14*min])
+  assert.deepEqual(activeInvites({peers:[]},now),[])
+})
+
+test('a damaged look falls back to the plain one',()=>{
+  const plain={label:'',accent:accents[0],symbol:'',photo:''}
+  for(const bad of [undefined,null,7,'x',{label:7,accent:'red',symbol:'constructor',photo:'https://example.test/a.jpg'},{photo:'data:image/svg+xml;base64,AAAA'},{photo:'data:image/jpeg;base64,'+'A'.repeat(48000)}])assert.deepEqual(cleanLook(bad),plain)
+  assert.deepEqual(cleanLook({label:' Work\u0007 ',accent:'teal',symbol:'work',photo:'data:image/jpeg;base64,AAAA'}),{label:'Work',accent:'teal',symbol:'work',photo:'data:image/jpeg;base64,AAAA'})
 })

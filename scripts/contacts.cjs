@@ -99,7 +99,7 @@ async function reusable(p,label,uses,span='1 day'){
   await p.getByLabel('Expires after').selectOption({label:span})
   await click(p,'Create')
   await p.locator('#content .qr').waitFor()
-  assert.equal(await p.locator('#content .sharedName').innerText(),'They will see your name: '+await p.locator('#self').textContent())
+  assert.equal(await p.locator('#content .sharedName').innerText(),'They will see your name: '+await p.locator('#self strong').textContent())
   const code=(await p.locator('#content code').innerText()).replaceAll(' ','')
   assert.match(code,/^[A-HJ-NP-Z2-9]{20}$/)
   return code
@@ -147,7 +147,7 @@ async function upgrade(){
   await line(old,'Still the same chat').waitFor()
   await old.click('#self')
   await old.locator('#content .choice').first().waitFor()
-  assert.deepEqual(await old.locator('#content .choice').allInnerTexts(),['Alex'])
+  assert.deepEqual(await old.locator('#content .profileCard strong').allInnerTexts(),['Alex'])
   assert.deepEqual(await old.evaluate(async()=>(await indexedDB.databases()).map(d=>d.name).sort()),['sprigs-profiles','sprigs-v4'])
   await old.click('#close')
   console.log('PASS '+(legacy?'inbox from the previous release':'original inbox layout')+' opens in place with its keys, chat and draft')
@@ -569,7 +569,7 @@ async function alerts(work,id,personal,lea){
   const fresh=await tab(context,host+'/ui/?alert-test')
   await fresh.locator('.line.arrival').filter({hasText:'Meeting moved'}).waitFor()
   assert.equal(await fresh.evaluate(()=>sessionStorage.getItem('sprigs-profile')),id)
-  assert.equal(await personal.innerText('#self'),'Alex')
+  assert.equal(await personal.innerText('#self strong'),'Alex')
   assert.equal(await line(personal,'Meeting moved').count(),0)
   console.log('PASS separate push addresses, and a closed profile’s alert opens that profile without touching the other')
   // Removing one profile leaves the other alone.
@@ -648,6 +648,9 @@ async function run(){
   }
   const {id,personal}=await separateProfiles(alex,lea)
   await alerts(alex,id,personal,lea)
+  // The relay allows one address 600 page files a minute, and all these people
+  // share one. A new process starts counting again.
+  await serve(current)
   await german()
   assert.deepEqual(errors,[])
 }
