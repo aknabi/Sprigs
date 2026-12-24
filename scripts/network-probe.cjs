@@ -6,10 +6,10 @@ const table=()=>{try{return fs.readFileSync('/proc/net/if_inet6','utf8').trim().
 const compose=['compose','-f','compose.yaml','-f','compose.https.yaml']
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 async function run(){
- const server=http.createServer((q,r)=>{if(q.url==='/page'){r.writeHead(200,{'Content-Type':'text/html'});r.end('<p>probe');return};r.writeHead(200,{'Content-Type':'text/plain','Access-Control-Allow-Origin':'*'});const t=setInterval(()=>r.write('.'),15);const end=setTimeout(()=>r.end(),20000);r.on('close',()=>{clearInterval(t);clearTimeout(end)})})
+ const server=require('node:http2').createSecureServer({key:fs.readFileSync(process.argv[2]+'/key'),cert:fs.readFileSync(process.argv[2]+'/cert')},(q,r)=>{if(q.url==='/page'){r.writeHead(200,{'Content-Type':'text/html'});r.end('<p>probe');return};r.writeHead(200,{'Content-Type':'text/plain','Cache-Control':'no-store'});const t=setInterval(()=>r.write('.'),15);const end=setTimeout(()=>r.end(),20000);r.on('close',()=>{clearInterval(t);clearTimeout(end)})})
  await new Promise(d=>server.listen(0,'127.0.0.1',d))
- const url='http://127.0.0.1:'+server.address().port+'/'
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--no-sandbox','--no-proxy-server']})
+ const url='https://127.0.0.1:'+server.address().port+'/'
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--no-sandbox','--no-proxy-server','--ignore-certificate-errors-spki-list='+process.env.TEST_ADMIN_SPKI]})
  const p=await browser.newPage();const events=[]
  await p.goto(url+'page')
  p.on('requestfailed',r=>events.push([Date.now(),'browser '+(r.failure()?.errorText||'')]))
@@ -26,6 +26,6 @@ async function run(){
   await p.evaluate(()=>{window.go=false});await p.goto(url+'page')
   console.log('PROBE run',i+1,events.filter(([t])=>t<start+3950).map(([t,e])=>(t-start>=0?'+':'')+(t-start)+'ms '+e).join(' | '))
  }
- await browser.close();server.closeAllConnections();server.close()
+ await browser.close();process.exit()
 }
 run().catch(e=>{console.error('PROBE failed',e.name);process.exitCode=1})
