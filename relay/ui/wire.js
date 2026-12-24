@@ -1,3 +1,5 @@
+import {databaseName} from './profiles.js'
+
 // The managed relay speaks the same envelopes to Web Crypto, CryptoKit and JCA.
 const api = crypto.subtle, curve = {name:'ECDSA',namedCurve:'P-256'}
 const dh = {...curve,name:'ECDH'}, sha = 'SHA-256'
@@ -62,8 +64,8 @@ export async function profile(name){
 
 // Keep one non-exportable wrapping key per browser profile. Same-origin code
 // can use this key. This is not a defense against a compromised origin.
-export async function storage(){
-  const req=indexedDB.open('sprigs-v4',1)
+export async function storage(profile=''){
+  const req=indexedDB.open(databaseName(profile),1)
   req.onupgradeneeded=()=>req.result.createObjectStore('vault')
   const result=r=>new Promise((resolve,reject)=>{
     r.onsuccess=()=>resolve(r.result)
@@ -103,6 +105,7 @@ export async function storage(){
   }
   return {
     value,
+    close:()=>db.close(),
     async save(state){
       const index=structuredClone(state),next=new Map(),changed=[]
       for(const section of sections){
@@ -233,6 +236,8 @@ async function rendezvous(state,invitation,action,intro){
   return request('/v2/'+(intro?'federated-':'')+action,'POST',{...await device(state),...(intro?{'X-Introduction':intro}:{}),
     'X-Invitation':invitation,Authorization:'Bearer '+b64(await sum(bin(state.device.pub)))})
 }
+export const reusableCode=()=>Array.from(random(20),i=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[i%32]).join('')
+export const deviceID=async state=>hex(await sum(bin(state.device.pub)))
 export async function pair(state,invitation,create,intro){
   const peer=await preparePeer(state,invitation,create,intro)
   if(!state.peers.includes(peer))state.peers.push(peer)
@@ -240,9 +245,7 @@ export async function pair(state,invitation,create,intro){
 }
 async function preparePeer(state,invitation,create,intro){
   const r=await rendezvous(state,invitation,create?'invite':'join',intro)
-  const [v,mine,reader,theirs,writer,...rest]=(await r.text()).trim().split('.')
-  check(v===(intro?'sprf':'spr1')&&!rest.length&&idPattern.test(mine)&&idPattern.test(theirs)&&mine!==theirs&&
-    reader!==writer&&[reader,writer].every(x=>/^[\w-]{43}$/.test(x)))
+  const {mine,reader,theirs,writer}=mailboxes(await r.text(),intro?'sprf':'spr1')
   // A retry after saving the connection but losing the dismissal must
   // preserve the same key and handshake, even if another chat was added.
   const prior=state.peers.find(p=>p.mine===mine)
@@ -250,9 +253,108 @@ async function preparePeer(state,invitation,create,intro){
     check(intro&&!create&&prior.federated&&!prior.ended&&prior.theirs===theirs&&prior.reader===reader&&prior.writer===writer)
     return prior
   }
+  return newPeer({mine,theirs,reader,writer,federated:!!intro,invitation:create?invitation:''})
+}
+function mailboxes(text,version){
+  const [v,mine,reader,theirs,writer,...rest]=text.trim().split('.')
+  check(v===version&&!rest.length&&idPattern.test(mine)&&idPattern.test(theirs)&&mine!==theirs&&
+    reader!==writer&&[reader,writer].every(x=>/^[\w-]{43}$/.test(x)))
+  return {mine,reader,theirs,writer}
+}
+async function newPeer(fields){
   const key=await generate(true)
-  return {id:crypto.randomUUID(),key,mine,theirs,reader,writer,federated:!!intro,invitation:create?invitation:'',
+  return {id:crypto.randomUUID(),key,...fields,
     created:Date.now(),accepted:{},out:[],lines:[],drafts:[],pending:[{id:hex(random(16)),wire:b64(concat([1],bin(key.pub)))}]}
+}
+
+// Reusable contact invitations. Codes and labels stay in the encrypted
+// profile. The relay receives a digest, a limit and an end time.
+async function contacts(state,body){
+  const res=await request('/v4/contacts','POST',{'Content-Type':'application/json',...await device(state)},JSON.stringify(body))
+  return res.status===204?null:res.json()
+}
+const refused=e=>['400','403','404','409','410','429'].includes(e.message)
+export async function createInvite(state,{label,uses,seconds},save){
+  check(typeof label==='string'&&label.length<=40&&!/\p{Cc}/u.test(label))
+  const item={id:hex(random(16)),code:reusableCode(),label,uses,seconds,created:Date.now(),state:'creating',used:0}
+  state.invites??=[]
+  state.invites.push(item)
+  // Save first. A lost response can be repeated with the same ID and code.
+  await save()
+  await registerInvite(state,item)
+  await save()
+  return item
+}
+async function registerInvite(state,item){
+  const digest=hex(await sum(utf('Sprigs/contact-invite/v1/'+item.code)))
+  try{updateInvite(item,await contacts(state,{action:'create',id:item.id,digest,uses:item.uses,seconds:item.seconds}))}
+  catch(e){
+    if(refused(e))state.invites=state.invites.filter(i=>i!==item)
+    throw e
+  }
+}
+function updateInvite(item,report){
+  check(report.id===item.id&&['open','used','expired','revoked'].includes(report.state)&&
+    Number.isSafeInteger(report.until)&&Number.isSafeInteger(report.used)&&report.used>=0&&report.used<=report.uses)
+  const before=JSON.stringify(item)
+  Object.assign(item,{state:report.state,until:report.until*1000,used:report.used,uses:report.uses})
+  if(item.state!=='open')item.code=''
+  return before!==JSON.stringify(item)
+}
+export async function revokeInvite(state,item){
+  if(item.state==='creating')await registerInvite(state,item)
+  updateInvite(item,await contacts(state,{action:'revoke',id:item.id}))
+}
+export async function claimInvite(state,code){
+  check(/^[A-HJ-NP-Z2-9]{20}$/.test(code))
+  const route=mailboxes((await contacts(state,{action:'claim',code})).setup,'spr1')
+  const prior=state.peers.find(p=>p.mine===route.mine)
+  if(prior)return prior
+  // The relay repeats an old pairing for this device. Its keys are gone here.
+  if(state.closedRoutes?.includes(route.mine))throw Error('410')
+  const peer=await newPeer({...route,federated:false,invitation:'',reusable:true})
+  state.peers.push(peer)
+  return peer
+}
+export function closeRoute(state,p){
+  if(!p.reusable||!p.mine)return
+  state.closedRoutes=[...(state.closedRoutes||[]),p.mine].slice(-256)
+}
+// Turn each new claim into its own request with fresh keys. Save the key before
+// settling, so an interruption repeats the same mailbox and never loses a guest.
+export async function syncInvites(state,save){
+  if(!state.invites?.length)return false
+  let changed=false
+  for(const item of state.invites.filter(i=>i.state==='creating')){
+    try{await registerInvite(state,item)}catch(e){if(!refused(e))throw e}
+    changed=true
+  }
+  const {invites}=await contacts(state,{action:'list'})
+  check(Array.isArray(invites)&&invites.length<=64)
+  for(const item of [...state.invites]){
+    const report=invites.find(r=>r.id===item.id)
+    if(!report){
+      state.invites=state.invites.filter(i=>i!==item)
+      changed=true
+      continue
+    }
+    if(updateInvite(item,report))changed=true
+    check(Array.isArray(report.claims)&&report.claims.length<=20)
+    for(const claim of report.claims){
+      if(claim.state!=='waiting')continue
+      check(idPattern.test(claim.id))
+      let route
+      try{route=mailboxes((await contacts(state,{action:'collect',id:item.id,claim:claim.id})).setup,'spr1')}
+      catch(e){if(e.message!=='410')throw e}
+      if(route&&!state.peers.some(p=>p.mine===route.mine)&&!state.closedRoutes?.includes(route.mine)){
+        state.peers.push(await newPeer({...route,federated:false,invitation:'',reusable:true,via:item.label}))
+        changed=true
+      }
+      await save()
+      await contacts(state,{action:'settle',id:item.id,claim:claim.id})
+    }
+  }
+  return changed
 }
 async function material(p,id,sending){
   const key=await api.importKey('pkcs8',bin(p.key.secret),dh,false,['deriveBits'])

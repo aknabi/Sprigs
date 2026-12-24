@@ -72,6 +72,7 @@ jobs:
           node scripts/pilot-load.cjs --push
           python3 scripts/recovery-test.py
           node scripts/connected.cjs
+          node scripts/contacts.cjs
           node scripts/operator.cjs
           node scripts/directory.cjs
 

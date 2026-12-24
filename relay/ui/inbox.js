@@ -1,6 +1,9 @@
 import * as mls from './foundation.js'
 import {initialized,receiveMail} from './mail.js'
-import {webPush,temporary} from './notifications.js'
+import {webPush,temporary,useProfile,workerFor} from './notifications.js'
+import * as profiles from './profiles.js'
+import {drawCode,scanCode} from './qr.js'
+import {parseInvitation,inviteLink,isReusable,validCode,grouped} from './invitations.js'
 import {attachmentMenu} from './capture.js'
 import {directory} from './names.js'
 import * as net from './wire.js'
@@ -20,6 +23,7 @@ const storageError=t('Cannot open encrypted storage. Keep your browser data and 
 const failed=t('Could not complete that. Check your connection and try again.','Vorgang fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.')
 const again=t('Delivery interrupted. Retrying…','Zustellung unterbrochen. Neuer Versuch …')
 const welcome=t('Start a conversation','Gespräch beginnen')
+let profile='',opened='',openedAlert=''
 let state,vault,current,branch='main',writing=Promise.resolve(),timer
 function el(tag,text='',cls=''){
   const n=document.createElement(tag)
@@ -213,8 +217,7 @@ function updateBadge(){
   const count=state.alerts?chat.deliveryAlerts(state).count:0
   if(count===lastCount)return
   document.title=count?'('+count+') '+product:product
-  if(count)navigator.setAppBadge?.(count).catch(()=>{})
-  else navigator.clearAppBadge?.().catch(()=>{})
+  void profiles.badge(profile,count)
   if(!count)desktopAlert?.close()
   lastCount=count
 }
@@ -240,7 +243,7 @@ async function notifyInbox(target){
       // Some mobile browsers only expose notifications through a worker.
       if(!state.webPush)return
       await save()
-      const reg=await navigator.serviceWorker.getRegistration('./').catch(()=>null)
+      const reg=await workerFor().catch(()=>null)
       if(reg&&document.hidden&&state.webPush&&chat.alertDestination(state,token))
         await reg.showNotification(product,{...options,icon:'mark.svg'}).catch(()=>{})
     }
@@ -264,7 +267,10 @@ function sidebar(){
       if(appendContact(c,query))added++
     if(!added)label.remove()
   }
-  if(!query&&filter==='all')handles.row(list)
+  if(!query&&filter==='all'){
+    handles.row(list)
+    if(state.pendingInvite)list.append(button(t('Review an invitation','Einladung prüfen'),()=>reviewInvitation(),'directoryRow'))
+  }
   section(t('Requests','Anfragen'),items.filter(c=>!c.ended&&!chat.available(c)))
   section('',items.filter(chat.available))
   section(t('Linked by phone','Über das Telefon verknüpft'),state.peers.map(p=>p.link).filter(Boolean))
@@ -359,14 +365,13 @@ function render(scroll=false,anchor){
   }else if(c.identity){
     box.append(el('h2',c.name),el('p',t('Compare all eight groups in person or on a trusted call. Stop if any differ.','Vergleicht alle acht Gruppen über einen vertrauten Kanal. Bei Abweichung abbrechen.')),
       el('code',c.fingerprint))
+    if(c.via)box.append(el('small',t('Through your invitation · ','Über deine Einladung · ')+c.via))
     box.append(c.approved?el('p',wait):button(t('Codes match · Accept','Codes stimmen überein · Annehmen'),()=>act(()=>net.approve(c)),'primary'))
   }else if(c.invitation&&c.federated){
     box.append(el('h2',t('Invitation sent','Einladung gesendet')),el('p',t('Waiting for the other person. The invitation expires in 15 minutes.','Warten auf die andere Person. Die Einladung gilt 15 Minuten.')))
   }else if(c.invitation){
-    box.append(el('h2',invite),el('p',t('Share this one-use code privately. It expires in 15 minutes.','Teile diesen Einmalcode privat. Er gilt 15 Minuten.')),
-      el('code',c.invitation.match(/.{4}/g).join(' ')),button(t('Copy link','Link kopieren'),async()=>{
-        try{await navigator.clipboard.writeText('sprigs://connect/'+c.invitation);notice(t('Copied','Kopiert'))}catch{notice(failed)}
-      },'primary'))
+    box.append(el('h2',invite),el('p',t('Let the other person scan this, or share the link or code privately. It works once and expires in 15 minutes.','Lass die andere Person den Code scannen oder teile Link oder Code privat. Er gilt einmal und 15 Minuten.')),
+      ...shareCode(c.invitation))
   }else box.append(el('p',t('Waiting for the other device…','Warte auf das andere Gerät …')))
   jumpState()
 }
@@ -401,9 +406,25 @@ function act(fn){
       await save()
       render(true)
       await refresh()
-    }catch{if($('sheet').open)$('content').append(el('p',failed));else notice(failed)}
+    }catch(e){
+      if(e?.message==='explained')return
+      if($('sheet').open)$('content').append(el('p',failed));else notice(failed)
+    }
   })
   return actions
+}
+// Share the writer queue without closing the open dialog.
+act.quiet=fn=>{
+  const task=actions.then(fn)
+  actions=task.catch(()=>{})
+  return task
+}
+function shareCode(code){
+  const link=inviteLink(location.origin,code)
+  return [drawCode(link,t('QR code for this invitation. The code is also shown as text below.','QR-Code dieser Einladung. Der Code steht auch als Text darunter.')),
+    el('code',grouped(code)),button(t('Copy link','Link kopieren'),async()=>{
+      try{await navigator.clipboard.writeText(link);notice(t('Copied','Kopiert'))}catch{notice(failed)}
+    },'primary')]
 }
 function createInvitation(){
   act(async()=>{await net.pair(state,net.code(),true);select(state.peers.at(-1))})
@@ -415,21 +436,165 @@ function startPeer(peer){
   actions=actions.then(refresh).catch(()=>notice(storageError))
 }
 const handles=directory({get:()=>state,save,el,field,sheet,button,t,notice,close,select:startPeer,sidebar})
+const serviceOnly=t('This code is for joining a delivery service. It can’t add a contact.','Dieser Code gilt für den Beitritt zu einem Dienst. Er fügt keinen Kontakt hinzu.')
+const notInvitation=t('This isn’t a Sprigs invitation.','Das ist keine Sprigs-Einladung.')
 function openConnect(){
-  const input=field(t('Invitation code or link','Einladungscode oder Link'),160)
-  const add=async code=>{
-    await net.pair(state,code||net.code(),!code)
-    select(state.peers.at(-1))
-  }
+  const input=field(t('Invitation code or link','Einladungscode oder Link'),400)
+  const hint=el('p');hint.setAttribute('role','alert');hint.hidden=true
+  const show=text=>{hint.textContent=text;hint.hidden=false;input.focus()}
   const join=button(request,()=>{
     if(input.value.trim().startsWith('@'))return handles.find(input.value.trim())
-    const code=input.value.trim().split('/').at(-1).toUpperCase().replace(/[\s-]/g,'')
-    if(/^[A-HJ-NP-Z2-9]{12}$/.test(code))act(()=>add(code))
-    else input.focus()
+    const found=parseInvitation(input.value)
+    if(!found)return show(notInvitation)
+    if(found.service)return show(serviceOnly)
+    // A typed code is already an explicit request. A link names a service.
+    if(found.origin)return stageInvitation(found)
+    act(()=>redeem(found.code))
   })
+  input.oninput=()=>{hint.hidden=true}
   input.onkeydown=e=>{if(e.key==='Enter')join.click()}
-  sheet(connect,button(invite,createInvitation,'primary'),button(handles.labels.find,()=>handles.find()),input,join)
+  const reusable=button(t('Reusable invitations','Mehrfach nutzbare Einladungen'),invitations)
+  sheet(connect,button(invite,createInvitation,'primary'),reusable,button(handles.labels.find,()=>handles.find()),input,join,hint,
+    button(t('Scan QR code','QR-Code scannen'),scan))
   if(state.peers.some(net.ready))$('content').append(button(group,()=>makeGroup()))
+}
+function scan(){
+  scanCode({t,el,sheet,button,dialog:$('sheet'),manual:openConnect,found:{
+    check(text){
+      const found=parseInvitation(text)
+      return !found?notInvitation:found.service?serviceOnly:''
+    },
+    use:text=>stageInvitation(parseInvitation(text))
+  }})
+}
+// Keep an opened or scanned invitation in this encrypted profile until the
+// reader decides. Nothing reaches the relay before the button below.
+async function stageInvitation({code,origin}){
+  if(origin&&origin!==location.origin)return otherService(code,origin)
+  state.pendingInvite={code,received:Date.now()}
+  await save().catch(()=>notice(storageError))
+  sidebar()
+  reviewInvitation()
+}
+function otherService(code,origin){
+  const go=el('a',t('Open ','Öffnen: ')+new URL(origin).host)
+  go.href=inviteLink(origin,code)
+  go.target='_blank';go.rel='noopener noreferrer';go.className='primary linkButton'
+  sheet(t('Invitation on another service','Einladung bei einem anderen Dienst'),el('strong',new URL(origin).host),
+    el('p',t('Your profile here belongs to ','Dein Profil hier gehört zu ')+location.host+t('. To accept, you need a separate profile on the other service. Only continue if you know the person and the address.','. Zum Annehmen brauchst du ein eigenes Profil beim anderen Dienst. Fahre nur fort, wenn du die Person und die Adresse kennst.')),
+    go,button(t('Not now','Nicht jetzt'),close))
+}
+const inviteErrors={
+  '404':t('This invitation doesn’t work here. Check the code. You can’t use your own invitation.','Diese Einladung funktioniert hier nicht. Prüfe den Code. Eigene Einladungen gehen nicht.'),
+  '410':t('This invitation has ended or you already used it. Ask for a new one.','Diese Einladung ist beendet oder schon genutzt. Bitte um eine neue.'),
+  '429':t('Too many contacts or attempts. Wait a minute, then ask the person who invited you.','Zu viele Kontakte oder Versuche. Warte eine Minute und frage dann nach.')
+}
+async function redeem(code){
+  try{
+    const peer=isReusable(code)?await net.claimInvite(state,code):await net.pair(state,code,false)
+    if(state.pendingInvite?.code===code)delete state.pendingInvite
+    select(peer)
+  }catch(e){
+    const reason=inviteErrors[e.message]
+    if(!reason)throw e
+    if(e.message!=='429'&&state.pendingInvite?.code===code)delete state.pendingInvite
+    sheet(connect,el('p',reason),button(t('Enter a code','Code eingeben'),openConnect))
+    sidebar()
+    await save()
+    throw Error('explained')
+  }
+}
+function reviewInvitation(){
+  const {code}=state.pendingInvite
+  const facts=el('dl')
+  for(const [k,v] of [[t('Service','Dienst'),location.host],[t('Your profile','Dein Profil'),state.name]])facts.append(el('dt',k),el('dd',v))
+  sheet(t('Review invitation','Einladung prüfen'),
+    el('p',t('Someone invited you to a private chat. The link doesn’t prove who they are.','Jemand lädt dich zu einem privaten Chat ein. Der Link beweist nicht, wer das ist.')),facts,
+    el('p',t('They will see your profile name. You both compare a safety code and accept before you can chat.','Die Person sieht deinen Profilnamen. Vor dem Chat vergleicht ihr beide einen Sicherheitscode und bestätigt.')),
+    button(request,()=>act(()=>redeem(code)),'primary'),
+    button(t('Use another profile','Anderes Profil nutzen'),()=>chooseProfile(code)),
+    button(t('Discard invitation','Einladung verwerfen'),()=>act(()=>{delete state.pendingInvite})))
+}
+async function chooseProfile(code){
+  const {profiles:known}=await profiles.list()
+  const send=async id=>{
+    await profiles.handOver(id,{invite:code})
+    delete state.pendingInvite
+    await save()
+    profiles.switchTo(id)
+  }
+  sheet(t('Use another profile','Anderes Profil nutzen'),...known.filter(p=>p.id!==profile).map(p=>button(p.name||t('Unnamed profile','Profil ohne Namen'),()=>send(p.id),'choice')),
+    ...(known.length<profiles.limit?[button(t('Create a new profile','Neues Profil erstellen'),()=>send(profiles.newID()))]:[]),
+    button(t('Back','Zurück'),reviewInvitation))
+}
+const spans=[[900,t('15 minutes','15 Minuten')],[3600,t('1 hour','1 Stunde')],[86400,t('1 day','1 Tag')],[604800,t('7 days','7 Tage')],[2592000,t('30 days','30 Tage')]]
+const until=ms=>new Date(ms).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})
+const usage=i=>i.used+t(' of ',' von ')+i.uses+t(' used',' genutzt')
+function choice(name,options,value){
+  const label=el('label',name),n=el('select')
+  for(const [v,text] of options)n.add(new Option(text,v))
+  n.value=value
+  label.append(n)
+  return [label,n]
+}
+async function invitations(){
+  sheet(t('Reusable invitations','Mehrfach nutzbare Einladungen'),el('p',t('Checking…','Wird geprüft …')))
+  let supported=false,offline=false
+  try{
+    supported=(await net.capabilities()).contacts===true
+    if(supported)await act.quiet(()=>net.syncInvites(state,save))
+  }catch{offline=true}
+  if(!$('sheet').open)return
+  const items=[...(state.invites||[])].sort((a,b)=>b.created-a.created)
+  const active=items.filter(i=>['open','creating'].includes(i.state)),ended=items.filter(i=>!active.includes(i))
+  const row=i=>{
+    const b=button('',()=>showInvite(i),'choice'),text=el('span','','summary')
+    text.append(el('strong',i.label||t('No label','Ohne Bezeichnung')),el('small',i.state==='creating'?t('Not confirmed yet','Noch nicht bestätigt'):
+      i.state==='open'?usage(i)+' · '+t('until ','bis ')+until(i.until):
+      {used:t('All uses taken','Alle Nutzungen vergeben'),expired:t('Expired','Abgelaufen'),revoked:t('Revoked','Widerrufen')}[i.state]))
+    b.append(text)
+    return b
+  }
+  const nodes=[]
+  if(offline)nodes.push(el('p',t('Can’t reach the service. This list may be out of date.','Dienst nicht erreichbar. Die Liste ist eventuell veraltet.')))
+  else if(!supported)nodes.push(el('p',t('This service doesn’t support reusable invitations yet. Use a one-time invitation.','Dieser Dienst unterstützt noch keine mehrfach nutzbaren Einladungen. Nutze eine Einmaleinladung.')))
+  else nodes.push(button(t('Create invitation','Einladung erstellen'),newInvitation,'primary'))
+  nodes.push(el('h3',t('Active','Aktiv')),...(active.length?active.map(row):[el('p',t('No active invitations','Keine aktiven Einladungen'))]))
+  if(ended.length)nodes.push(el('h3',t('Ended recently','Kürzlich beendet')),...ended.map(row))
+  sheet(t('Reusable invitations','Mehrfach nutzbare Einladungen'),...nodes)
+}
+function newInvitation(){
+  const label=field(t('Label, only for you','Bezeichnung, nur für dich'),40)
+  const [usesRow,uses]=choice(t('How many people can use it','Wie viele Personen sie nutzen können'),[1,2,3,5,10,20].map(n=>[n,String(n)]),5)
+  const [timeRow,seconds]=choice(t('Expires after','Läuft ab nach'),spans,86400)
+  sheet(t('Create invitation','Einladung erstellen'),label,usesRow,timeRow,
+    el('p',t('Anyone with the code can ask to connect until it ends. You approve each person separately. The label stays on this device.','Wer den Code hat, kann bis zum Ende einen Kontakt anfragen. Du bestätigst jede Person einzeln. Die Bezeichnung bleibt auf diesem Gerät.')),
+    button(t('Create','Erstellen'),async e=>{
+      const b=e.currentTarget
+      b.disabled=true
+      let item
+      await act.quiet(async()=>{
+        try{item=await net.createInvite(state,{label:label.value.trim(),uses:Number(uses.value),seconds:Number(seconds.value)},save)}
+        catch(err){
+          await save()
+          if(err.message==='429')sheet(t('Create invitation','Einladung erstellen'),el('p',t('You have too many open invitations. Revoke one or wait a minute.','Du hast zu viele offene Einladungen. Widerrufe eine oder warte eine Minute.')),button(t('Back','Zurück'),invitations))
+          else invitations()
+        }
+      })
+      if(item)showInvite(item)
+    },'primary'))
+}
+function showInvite(item){
+  const name=item.label||t('Invitation','Einladung')
+  if(item.state!=='open')return sheet(name,el('p',item.state==='creating'?t('The service hasn’t confirmed this invitation yet. It will retry.','Der Dienst hat diese Einladung noch nicht bestätigt. Es wird erneut versucht.'):usage(item)),button(t('Back','Zurück'),invitations))
+  sheet(name,el('p',usage(item)+' · '+t('until ','bis ')+until(item.until)),...shareCode(item.code),
+    button(t('Revoke invitation','Einladung widerrufen'),()=>{
+      if(!confirm(t('Stop new requests with this code? People who already used it stay in your requests and chats.','Neue Anfragen mit diesem Code stoppen? Bisherige Anfragen und Chats bleiben.')))return
+      act.quiet(async()=>{
+        try{await net.revokeInvite(state,item);await save()}catch{notice(failed);return}
+        invitations()
+      })
+    }),button(t('Back','Zurück'),invitations))
 }
 
 // Keep the mode explicit. A rejected MLS invite must never retry as a forwarded group.
@@ -590,6 +755,7 @@ function info(){
       else{
         if(block)state.blocked.push(c.identity)
         chat.detach(state,c)
+        net.closeRoute(state,c)
         try{
           await net.disconnect(state,c)
           await net.sync(state,c,save,()=>{})
@@ -600,6 +766,7 @@ function info(){
     })
   }
   if(!c.group){
+    if(net.ready(c)||c.identity)contactNote(c)
     if(mls.available()&&net.ready(c)&&!c.federated)$('content').append(
       button(t('Start MLS chat','MLS-Chat starten'),()=>{
         if(confirm(t('Start a separate encrypted chat? Both people need an up-to-date app on this service. You won’t be able to transfer your profile after this.','Beide benötigen diese Testversion. Der Profilexport wird deaktiviert.')))
@@ -630,6 +797,24 @@ function info(){
   }
   $('content').append(button(c.group?(c.host?t('Leave group','Gruppe verlassen'):t('Close group','Gruppe schließen')):t('Remove','Entfernen'),()=>remove(false)))
 }
+// Notes live only in this profile's encrypted contact record. No event, name
+// card, linked browser copy or relay request reads this field.
+function contactNote(c){
+  if(c.note)$('content').append(el('p',c.note,'note'))
+  $('content').append(button(c.note?t('Edit private note','Private Notiz bearbeiten'):t('Add private note','Private Notiz hinzufügen'),()=>{
+    const text=el('textarea')
+    text.maxLength=2000;text.rows=5;text.value=c.note||''
+    text.setAttribute('aria-label',t('Private note','Private Notiz'))
+    sheet(t('Private note','Private Notiz')+' · '+c.name,text,
+      el('p',t('Only in this profile on this device. Never sent to your contact or the service. It’s part of a profile export.','Nur in diesem Profil auf diesem Gerät. Wird weder an den Kontakt noch an den Dienst gesendet. Teil eines Profilexports.')),
+      button(t('Save','Speichern'),()=>act(()=>{
+        const value=text.value.trim()
+        if(value)c.note=value
+        else delete c.note
+      }),'primary'))
+    text.focus()
+  }))
+}
 function back(){current=null;$('app').classList.remove('chat');render()}
 const restoreLabel=t('Restore browser profile','Browserprofil wiederherstellen')
 function restoreProfile(){
@@ -646,6 +831,8 @@ function restoreProfile(){
       net.check(!state&&file.files[0])
       const recovered=await net.importProfile(file.files[0],code.value.trim())
       net.check(!state)
+      const device=await net.deviceID(recovered)
+      net.check(!(await profiles.list()).profiles.some(p=>p.device===device))
       state=recovered
       await save()
       location.reload()
@@ -727,6 +914,7 @@ function serviceSummary(profile,enable){
 function settings(){
   const address=el('p',location.host)
   sheet(state.name,address,el('p',t('This browser has its own identity. Clearing site data removes its keys and conversation history. Use test data only.','Dieser Browser hat eine eigene Identität. Das Löschen der Websitedaten entfernt Schlüssel und Verlauf. Nur Testdaten verwenden.')))
+  $('content').append(button(t('Profiles','Profile'),showProfiles))
   $('content').append(button(t('End temporary alerts','Temporäre Hinweise beenden'),()=>{timers.stop();close()}))
   $('content').append(button(handles.labels.manage,handles.manage),button(handles.labels.requests,handles.requests))
   const notifications=state.alerts?t('Turn off alerts and badges','Hinweise und Zähler ausschalten'):t('Turn on alerts and badges','Hinweise und Zähler einschalten')
@@ -789,10 +977,53 @@ function settings(){
   $('content').append(credits)
   for(const key of state.blocked)$('content').append(button(t('Unblock ','Freigeben ')+key.slice(-12),()=>act(()=>{state.blocked=state.blocked.filter(k=>k!==key)})))
 }
+async function showProfiles(){
+  const label=t('Profiles','Profile'),{profiles:known}=await profiles.list()
+  const rows=known.map(p=>{
+    const mine=p.id===profile
+    const b=button(p.name||t('Unnamed profile','Profil ohne Namen'),()=>{if(mine)close();else profiles.switchTo(p.id)},'choice')
+    if(mine)b.setAttribute('aria-current','true')
+    if(p.unread&&!mine)b.append(el('span',p.unread,'count'))
+    return b
+  })
+  sheet(label,...rows,
+    el('p',t('Each profile has its own identity, contacts, notes and alerts. Contacts can’t see that they belong together. The service may notice that they connect from the same device or network.','Jedes Profil hat eigene Identität, Kontakte, Notizen und Hinweise. Kontakte sehen keinen Zusammenhang. Der Dienst kann bemerken, dass sie dasselbe Gerät oder Netz nutzen.')),
+    ...(known.length<profiles.limit?[button(t('Add profile','Profil hinzufügen'),()=>profiles.switchTo(profiles.newID()),'primary')]:[]),
+    button(t('Remove this profile from this browser','Dieses Profil aus diesem Browser entfernen'),removeProfile))
+}
+function removeProfile(){
+  const typed=field(state.name,40)
+  const erase=button(t('Erase profile','Profil löschen'),async()=>{
+    erase.disabled=true
+    await act.quiet(async()=>{
+      for(const item of state.invites||[])if(['open','creating'].includes(item.state))await net.revokeInvite(state,item).catch(()=>{})
+      timers.stop()
+      await webPush.disable(state).catch(()=>{})
+      if(profile)await workerFor()?.then(reg=>reg?.unregister()).catch(()=>{})
+      vault.close()
+      await new Promise((resolve,reject)=>{
+        const task=indexedDB.deleteDatabase(profiles.databaseName(profile))
+        task.onsuccess=resolve;task.onerror=()=>reject(task.error);task.onblocked=()=>reject(Error('open'))
+      })
+      await profiles.badge(profile,0)
+      await profiles.remove(profile)
+      profiles.forget()
+      location.replace('./')
+    }).catch(()=>{sheet(t('Profiles','Profile'),el('p',storageError))})
+  })
+  erase.disabled=true
+  typed.oninput=()=>{erase.disabled=typed.value.trim()!==state.name}
+  sheet(t('Remove this profile','Profil entfernen'),
+    el('p',t('This erases its keys, chats and notes here and revokes its open invitations. It can’t be undone. Contacts are not told, and other profiles stay. Type the profile name to continue.','Löscht hier Schlüssel, Chats und Notizen und widerruft offene Einladungen. Das ist endgültig. Kontakte erfahren nichts davon, andere Profile bleiben. Gib zum Fortfahren den Profilnamen ein.')),typed,erase)
+}
 function inbox(){
+  document.querySelectorAll('.profileChoice').forEach(n=>n.remove())
+  void net.deviceID(state).then(device=>profiles.remember(profile,state.name,device)).catch(()=>{})
   $('first').hidden=true
   $('app').hidden=false
   $('self').textContent=state.name
+  $('self').onclick=showProfiles
+  $('self').title=t('Switch profile','Profil wechseln')
   $('settings').onclick=settings
   $('searchBox').prepend(glyph('search'))
   $('filters').setAttribute('aria-label',t('Chat filters','Chatfilter'))
@@ -877,7 +1108,7 @@ function inbox(){
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden){
       desktopAlert?.close()
-      if(state.webPush)navigator.serviceWorker?.getRegistration('./').then(async reg=>{
+      if(state.webPush)workerFor()?.then(async reg=>{
         if(reg)for(const item of await reg.getNotifications({tag:'inbox'}))item.close()
       }).catch(()=>{})
       markVisible()
@@ -904,8 +1135,8 @@ function inbox(){
     }
   }
   navigator.serviceWorker?.addEventListener('message',e=>{
-    if(e.data==='wake')void checkMail()
-    if(e.data?.type!=='open-inbox-alert'||!state.webPush)return
+    if(e.data?.type==='wake'&&e.data.profile===profile)void checkMail()
+    if(e.data?.type!=='open-inbox-alert'||(e.data.profile||'')!==profile||!state.webPush)return
     if(e.source?.scriptURL!==new URL('./wake-worker.js',location.href).href)return
     e.ports[0]?.postMessage('received')
     openAlert(e.data.token)
@@ -915,6 +1146,20 @@ function inbox(){
   const refreshTimer=setInterval(renew,12*3600000)
   window.addEventListener('pagehide',()=>{timers.stop();clearInterval(refreshTimer)},{once:true})
   void listen()
+  // Another tab opened an invitation while this one holds the profile.
+  linkChannel.onmessage=e=>{
+    if(e.data?.type!=='invitation'||e.data.profile!==profile||!validCode(e.data.code))return
+    linkChannel.postMessage({type:'received',nonce:e.data.nonce})
+    void stageInvitation({code:e.data.code,origin:''})
+  }
+  if(openedAlert)openAlert(openedAlert)
+  openedAlert=''
+  if(state.pendingInvite?.received<Date.now()-2592000000)delete state.pendingInvite
+  if(opened){
+    const code=opened
+    opened=''
+    void stageInvitation({code,origin:''})
+  }else if(state.pendingInvite)reviewInvitation()
 }
 function waitingForAccess(){
   const id=state.pendingRequest
@@ -961,11 +1206,39 @@ function waitingForAccess(){
   $('status').replaceChildren(heading,help,copy,note,details,
     el('p',t('After they approve, check here to start chatting.','Nach der Freigabe kannst du hier den Chat starten.')),check)
 }
+// A contact invitation waits in the encrypted profile through registration.
+// It never fills in or replaces the service's own registration code.
+async function keepInvitation(){
+  state.pendingInvite={code:opened,received:Date.now()}
+  opened=''
+  await save()
+}
+async function otherProfiles(){
+  const {profiles:known}=await profiles.list().catch(()=>({profiles:[]}))
+  const box=el('div','','profileChoice')
+  if(opened||state?.pendingInvite)box.append(el('p',t('You opened a contact invitation. Set up this profile first. You’ll review the invitation afterwards. It isn’t a registration code for this service.','Du hast eine Kontakteinladung geöffnet. Richte zuerst dieses Profil ein. Danach prüfst du die Einladung. Sie ist kein Zugangscode für diesen Dienst.'),'opened'))
+  for(const p of known)if(p.id!==profile)box.append(button(t('Back to ','Zurück zu ')+(p.name||t('Unnamed profile','Profil ohne Namen')),async()=>{
+    const code=opened||state?.pendingInvite?.code
+    if(code)await profiles.handOver(p.id,{invite:code})
+    if(!state&&profile){
+      // Nothing was created yet. Leave no empty profile behind.
+      vault.close()
+      indexedDB.deleteDatabase(profiles.databaseName(profile))
+    }
+    profiles.switchTo(p.id)
+  }))
+  if(box.children.length)$('welcome').after(box)
+}
 async function start(){
   await initialized
-  vault=await net.storage()
+  vault=await net.storage(profile)
   state=vault.value
+  const parcel=await profiles.received(profile).catch(()=>({}))
+  if(validCode(parcel.invite||''))opened=parcel.invite
+  openedAlert=parcel.alert||''
   if(state?.registered)return inbox()
+  if(state&&opened)await keepInvitation()
+  await otherProfiles()
   if(state?.pendingRequest)return waitingForAccess()
   if(!state)$('first').append(button(restoreLabel,restoreProfile))
   let service
@@ -1009,6 +1282,7 @@ async function start(){
       if(!state)state=await net.profile($('name').value.trim())
       $('name').readOnly=true
       await save()
+      if(opened)await keepInvitation()
       const mode=select.value
       const result=await net.enroll(state,{mode,ticket:$('ticketLabel').hidden?'':$('ticket').value.trim(),
         email:mode==='email'?$('email').value.trim():'',code:$('proof').value.trim()})
@@ -1041,10 +1315,55 @@ for(const [id,s] of Object.entries({welcome,yourName:t('Your name','Dein Name'),
 $('search').placeholder=t('Search people and topics','Personen und Themen suchen')
 $('message').placeholder=t('Message','Nachricht')
 for(const [id,s] of Object.entries({back:t('Back','Zurück'),attach:t('Attach file','Datei anhängen'),close:t('Close','Schließen')}))$(id).setAttribute('aria-label',s)
+const linkChannel=new BroadcastChannel('sprigs-invitations')
+// The tab with the inbox owns its store. Give it the invitation and wait for a
+// receipt. Without one, keep the code visible here because the link is gone.
+function passInvitation(code){
+  const nonce=crypto.randomUUID()
+  return new Promise(resolve=>{
+    linkChannel.onmessage=e=>{if(e.data?.type==='received'&&e.data.nonce===nonce)resolve(true)}
+    linkChannel.postMessage({type:'invitation',profile,code,nonce})
+    setTimeout(()=>resolve(false),1500)
+  })
+}
+async function alreadyOpen(){
+  const status=$('status'),busy=el('p',t('This inbox is open in another tab.','Dieses Postfach ist in einem anderen Tab geöffnet.'))
+  status.replaceChildren(busy)
+  if(opened){
+    if(await passInvitation(opened)){
+      opened=''
+      busy.textContent=t('Your invitation is ready to review in the tab where this inbox is open. You can close this one.','Die Einladung wartet im Tab mit deinem Postfach auf deine Prüfung. Diesen Tab kannst du schließen.')
+    }else status.append(el('p',t('Open that tab, choose Connect and enter this invitation code.','Öffne den Tab, wähle Verbinden und gib diesen Einladungscode ein.')),el('code',grouped(opened)))
+  }
+  const {profiles:known}=await profiles.list().catch(()=>({profiles:[]}))
+  for(const p of known)if(p.id!==profile)status.append(button(t('Open ','Öffnen: ')+(p.name||t('Unnamed profile','Profil ohne Namen')),async()=>{
+    if(opened)await profiles.handOver(p.id,{invite:opened})
+    profiles.switchTo(p.id)
+  }))
+}
+async function boot(){
+  const raw=window.takeInvitation?.()||'',found=raw&&parseInvitation(raw)
+  profile=await profiles.selected()
+  useProfile(profile)
+  if(found?.code)opened=found.code
+  else if(raw)notice(notInvitation)
+  // A clicked alert names its profile. Leave an inbox that belongs to another
+  // profile and reopen there. Its token travels in the encrypted list.
+  navigator.serviceWorker?.addEventListener('message',async e=>{
+    if(e.data?.type!=='open-inbox-alert'||(e.data.profile||'')===profile)return
+    if(e.source?.scriptURL!==new URL('./wake-worker.js',location.href).href)return
+    if(!(await profiles.list()).profiles.some(p=>p.id===(e.data.profile||'')))return
+    e.ports[0]?.postMessage('received')
+    await profiles.handOver(e.data.profile||'',{alert:e.data.token})
+    profiles.switchTo(e.data.profile||'')
+  })
+  navigator.serviceWorker?.startMessages?.()
+  return navigator.locks.request(profiles.lockName(profile),{ifAvailable:true},async lock=>{
+    if(!lock)return alreadyOpen()
+    try{await start()}catch{$('status').textContent=storageError}
+    await new Promise(resolve=>window.addEventListener('pagehide',resolve,{once:true}))
+  })
+}
 if(!navigator.locks||!crypto.subtle)$('status').textContent=t('Use a modern browser over HTTPS.','Öffne diese Seite über HTTPS in einem aktuellen Browser.')
-else navigator.locks.request('messenger-store',{ifAvailable:true},async lock=>{
-  if(!lock){$('status').textContent=t('This inbox is open in another tab.','Dieses Postfach ist in einem anderen Tab geöffnet.');return}
-  try{await start()}catch{$('status').textContent=storageError}
-  await new Promise(resolve=>window.addEventListener('pagehide',resolve,{once:true}))
-})
+else void boot()
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})

@@ -1,8 +1,26 @@
 import {pushKey,pushTarget,check} from './wire.js'
+import {scopeOf} from './profiles.js'
 
+// A separate registration gives each profile its own push address. A relay
+// would otherwise see two devices share one address and connect them.
+let profile=''
+export const useProfile=id=>{profile=id}
+export const workerFor=()=>navigator.serviceWorker?.getRegistration(scopeOf(profile)).then(reg=>
+  reg?.scope===new URL(scopeOf(profile),location.href).href?reg:undefined)
 async function registration(){
-  await navigator.serviceWorker.register('./wake-worker.js',{type:'module',scope:'./'})
-  return navigator.serviceWorker.ready
+  const reg=await navigator.serviceWorker.register('./wake-worker.js',{type:'module',scope:scopeOf(profile)})
+  if(!profile)return navigator.serviceWorker.ready
+  // The page sits outside this scope, so ready would wait for the wrong worker.
+  const worker=reg.active||reg.waiting||reg.installing
+  if(!reg.active)await new Promise((resolve,reject)=>{
+    const done=()=>{
+      if(worker.state==='activated')resolve()
+      else if(worker.state==='redundant')reject(Error('unavailable'))
+    }
+    worker.addEventListener('statechange',done)
+    done()
+  })
+  return reg
 }
 
 export const webPush={
@@ -26,7 +44,7 @@ export const webPush={
   async disable(state){
     delete state.webPush
     delete state.inboxAlert
-    const reg=await navigator.serviceWorker?.getRegistration('./').catch(()=>null)
+    const reg=await workerFor()?.catch(()=>null)
     if(reg){
       const sub=await reg.pushManager.getSubscription().catch(()=>null)
       await sub?.unsubscribe().catch(()=>{})

@@ -38,6 +38,8 @@ The offline image script checks the exact [PEM bundle](../LICENSES/container-ca.
 
 ### Web, design files and build tools
 
+The browser inbox draws QR codes with qrcode-generator 2.0.4 (MIT) and reads them with the browser's own detector or jsQR 1.4.0 (Apache-2.0). Both are unmodified npm files in [`relay/ui/vendor`](../relay/ui/vendor/) with a [combined notice](../LICENSES/third-party/Browser-QR.txt). The relay serves them itself. No QR content leaves the browser.
+
 DM Sans and Newsreader use SIL OFL 1.1. Both web distributions include their respective copyright and OFL files beside the fonts. Keep them there. Check reserved names and modification conditions before changing a font. The design PDF embeds subsets of Open Sans under Apache-2.0 and DejaVu Serif under the [Bitstream Vera terms](../LICENSES/third-party/DejaVu.txt). Send the applicable notices along when sharing the guide separately.
 
 The Gradle 8.13 wrapper has its own license and [upstream notice](../LICENSES/third-party/Gradle-NOTICE.txt). The full Gradle distribution is downloaded separately. The npm lock lists Kotlin compiler 2.2.21, Playwright and Playwright Core 1.58.2 under Apache-2.0, with optional fsevents 2.3.2 under MIT. The demo contains compiled Kotlin/JS runtime code. The release archives omit the compiler, npm installations, browser executables, SDKs and build caches.
