@@ -991,4 +991,46 @@ class ProfileFlowTest {
         eventually("the cards") { model.profiles.size == 2 }
         assertEquals(listOf(plan), model.profiles.first { it.id == "account" }.quiet.schedule)
     }
+
+    // Voice messages
+
+    @Test
+    fun aRecordingWaitsWhereItWasMadeAndGoesWithTheLock() {
+        profile("work", "Alex at work")
+        profile("account", "Alex", lock = true)
+        val model = loaded()
+        model.unlocked()
+        val voices = model.voices
+        val here = Place("account", "chat", "topic")
+        fun temporary() = app.cacheDir.listFiles().orEmpty().filter { it.name.startsWith("voice-") }
+        fun record() {
+            voices.drafts[here] = VoiceDraft(byteArrayOf(1), "f".repeat(VOICE_BARS), 1.0)
+        }
+        record()
+        // Leaving the topic takes the question back. A late answer opens no microphone.
+        voices.ask(here)
+        assertTrue(voices.waiting && voices.place == here)
+        voices.leave()
+        voices.answered(here, true)
+        assertNull(voices.place)
+        assertEquals(emptyList<File>(), temporary())
+        assertTrue(here in voices.drafts)
+        // So does a refusal, which says why.
+        voices.ask(here)
+        voices.answered(here, false)
+        assertEquals(R.string.voice_unavailable, voices.problem)
+        assertNull(voices.place)
+        // A lock leaves nothing of it, and neither does another profile.
+        model.stop()
+        assertTrue(voices.drafts.isEmpty())
+        eventually("the lock") { model.locked && !model.obscured }
+        model.unlocked()
+        record()
+        model.switchTo("work")
+        eventually("the switch") { model.profile == "work" && !model.busy }
+        assertTrue(voices.drafts.isEmpty())
+        // A draft of another profile is never sent from here.
+        model.sendVoice(here, VoiceDraft(byteArrayOf(1), "", 1.0))
+        assertFalse(model.busy)
+    }
 }

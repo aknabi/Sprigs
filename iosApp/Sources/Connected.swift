@@ -66,6 +66,7 @@ import SwiftUI
         prompt?.invalidate()
         prompt = nil
         authorized = false
+        VoiceRecorder.shared.leave(locked: enabled)
         model?.selected = nil
         model?.endPresentation()
       } else if value == .active && !enabled && model == nil {

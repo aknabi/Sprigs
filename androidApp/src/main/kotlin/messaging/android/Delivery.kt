@@ -31,6 +31,10 @@ internal object Delivery {
             stores.clear()
         }
 
+    /** Kept files as the service had them. Each opens only with the key in its message. */
+    private fun parts(c: Context, profile: String) =
+        FolderParts(java.io.File(c.noBackupFilesDir, "kept-$profile"))
+
     /** Revokes open codes before a removal. Tests replace it. */
     var withdraw: (Messenger) -> List<Long> = Messenger::withdrawInvitations
 
@@ -42,6 +46,7 @@ internal object Delivery {
             stores[profile] = listOf(main, windows)
             Messenger(
                 main,
+                kept = parts(context, profile),
                 defaultRelay = BuildConfig.DEFAULT_RELAY,
                 alerts =
                     AlertWindows(
@@ -77,6 +82,7 @@ internal object Delivery {
         vault(c, profile, "").erase()
         vault(c, profile, "windows.").erase()
         vault(c, profile, "look.").erase()
+        parts(c, profile).erase()
         val mgr = c.getSystemService(NotificationManager::class.java)
         for (id in listOf(300, 301)) mgr.cancel(Profiles.tag(profile), id)
         Profiles.remove(c, profile)

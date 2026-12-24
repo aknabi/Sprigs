@@ -379,4 +379,44 @@ class ConnectedInboxTest {
         ui.onNodeWithText("Cancel").performScrollTo().performClick()
         ui.onNodeWithText("Every week", ignoreCase = true).assertExists()
     }
+
+    @Test
+    fun aVoiceMessageHasLabelledControlsAndShowsItsWords() {
+        val post =
+            Post(
+                "voice",
+                text = "Voice.m4a",
+                file = Attachment(type = "audio/mp4"),
+                voice = VoiceNote("f".repeat(VOICE_BARS), 72.0, "Meet at the boathouse"),
+            )
+        val gone = Post("gone", text = "Voice.m4a", voice = VoiceNote(cleaned = true))
+        val chat = Chat("hans", "Hans")
+        screen {
+            VoiceBubble(it, chat, chat.topic(MAIN), post)
+            androidx.compose.material3.Text(gone.shown())
+        }
+        ui.onNodeWithContentDescription("Play voice message").assertIsDisplayed().assertIsEnabled()
+        ui.onNodeWithContentDescription("Position in the voice message").assertIsDisplayed()
+        ui.onNodeWithText("1:12").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Speed 1×").performClick()
+        ui.onNodeWithContentDescription("Speed 1.5×").performClick()
+        ui.onNodeWithContentDescription("Speed 2×").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Written out on this device: Meet at the boathouse")
+            .assertIsDisplayed()
+        ui.onNodeWithText("Voice message · no longer on this device").assertIsDisplayed()
+        // Robolectric has no on-device recognizer, so nothing offers one.
+        ui.onNodeWithText("Write out on this device").assertDoesNotExist()
+    }
+
+    @Test
+    fun cleanupIsOffAndAsksBeforeItStarts() {
+        val model = screen { VoiceCleanup(it, it.state!!) }
+        ui.onNodeWithText("Never").assertIsSelected()
+        ui.onNodeWithText("After 30 days").performClick()
+        ui.waitUntil(5000) { ui.onAllNodesWithText("None is that old yet.").fetchSemanticsNodes().isNotEmpty() }
+        ui.runOnIdle { assertEquals(0, model.state!!.voiceDays) }
+        ui.onNodeWithText("Turn on").performClick()
+        ui.waitUntil(5000) { model.state!!.voiceDays == 30 }
+        ui.onNodeWithText("After 30 days").assertIsSelected()
+    }
 }

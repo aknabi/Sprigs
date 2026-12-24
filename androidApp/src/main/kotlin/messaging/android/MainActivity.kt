@@ -131,6 +131,56 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         selection = id
     }
 
+    val voices = Voices(application, viewModelScope)
+
+    /** Languages this device writes out by itself. Asked once, when a voice message is shown. */
+    var languages by mutableStateOf(listOf<java.util.Locale>())
+        private set
+
+    private var asked = false
+
+    suspend fun findLanguages() {
+        if (asked) return
+        asked = true
+        languages = OfflineSpeech.languages(getApplication())
+    }
+
+    suspend fun fetchVoice(chat: String, topic: String, post: String): ByteArray {
+        val source = session
+        return withContext(worker) {
+            check(session === source)
+            source.engine.download(chat, topic, post)
+        }
+    }
+
+    suspend fun dueVoices(days: Int) = withContext(worker) { session.engine.dueVoices(days) }
+
+    /** It stays under review for another try unless it really was queued. */
+    fun sendVoice(place: Place, draft: VoiceDraft) {
+        if (place.profile != profile) return
+        voices.stop()
+        runAction({
+            attach(place.chat, place.topic, "Voice.m4a", "audio/mp4", draft.data)
+            view().chats
+                .first { it.id == place.chat }
+                .topic(place.topic)
+                .posts
+                .lastOrNull { it.mine && it.isVoice }
+                ?.let { post ->
+                    noteVoice(place.chat, place.topic, post.id) { it.with(draft.wave, draft.seconds) }
+                }
+            // On the main thread, and also if its page was left meanwhile.
+            viewModelScope.launch { if (voices.drafts[place] === draft) voices.drafts.remove(place) }
+        }) {
+            scrollRequest++
+        }
+    }
+
+    fun openAt(chat: Chat, topic: Topic, post: Post) {
+        open(chat, topic)
+        reveal = post.id
+    }
+
     /** The name and photo being edited, while its page is open or its photo is being chosen. */
     var card by mutableStateOf<CardDraft?>(null)
         private set
@@ -451,6 +501,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                 presented = null
                 sharing = null
                 forgetCard()
+                voices.forget()
                 home()
                 obscured = true
                 var seen = Look()
@@ -563,6 +614,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                     forgetProfiles()
                     presented = null
                     forgetCard()
+                    voices.forget()
                     obscured = true
                     var seen = Look()
                     val view =
@@ -950,6 +1002,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         notice = null
         if (locked) forgetProfiles()
         if (locked || hidden) presented = null
+        if (locked || hidden) voices.forget() else voices.leave()
         if (::session.isInitialized && (hidden || locked || page == Page.PIN)) {
             // Cover the last frame until every pending PIN operation and the lock
             // have finished, even when the user immediately reopens the app.
@@ -1069,6 +1122,8 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                 error = R.string.invites_unsupported
             } catch (_: RelayPaused) {
                 error = R.string.service_paused
+            } catch (_: MediaGone) {
+                error = R.string.voice_gone
             } catch (_: DownloadLimited) {
                 error = R.string.media_limited
             } catch (issue: ReplyPending) {
@@ -1291,6 +1346,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
 
     override fun onCleared() {
         polling?.cancel()
+        voices.forget()
         endScan()
     }
 }

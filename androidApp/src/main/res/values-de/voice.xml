@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_message">Sprachnachricht</string>
+    <string name="voice_discard">Verwerfen</string>
+    <string name="voice_waiting">Warte auf Mikrofon …</string>
+    <string name="voice_recording">Aufnahme läuft</string>
+    <string name="voice_unavailable">Aufnahme nicht möglich. Prüfe den Mikrofonzugriff.</string>
+    <string name="voice_nothing">Es wurde nichts aufgenommen.</string>
+    <string name="voice_play">Sprachnachricht abspielen</string>
+    <string name="voice_pause">Pause</string>
+    <string name="voice_position">Stelle in der Sprachnachricht</string>
+    <string name="voice_speed">Tempo %1$s</string>
+    <string name="voice_gone">Der Dienst hat diese Sprachnachricht nicht mehr.</string>
+    <string name="voice_broken">Diese Sprachnachricht lässt sich nicht abspielen.</string>
+    <string name="voice_cleaned">Sprachnachricht · nicht mehr auf diesem Gerät</string>
+    <string name="voice_keep">Auf diesem Gerät behalten</string>
+    <string name="voice_keep_info">Hier auch abspielbar, wenn der Dienst sie gelöscht hat. Das Aufräumen lässt sie stehen.</string>
+    <string name="voice_unkeep">Hier nicht mehr behalten</string>
+    <string name="voice_unkeep_info">Danach nur abspielbar, solange der Dienst sie noch hat. Das Aufräumen kann sie entfernen.</string>
+    <string name="voice_kept">Behalten</string>
+    <string name="voice_kept_here">Behaltene Sprachnachrichten</string>
+    <string name="voice_written">Hier verschriftlicht</string>
+    <string name="voice_write">Auf diesem Gerät verschriftlichen</string>
+    <string name="voice_writing">Wird auf diesem Gerät verschriftlicht …</string>
+    <string name="voice_unwritten">Diese Sprachnachricht ließ sich auf diesem Gerät nicht verschriftlichen.</string>
+    <string name="voice_words">Auf diesem Gerät verschriftlicht: %1$s</string>
+    <string name="voice_forget">Verschriftlichung löschen</string>
+    <string name="voice_forget_all">Alle Verschriftlichungen löschen</string>
+    <string name="voice_cleanup">Sprachnachrichten von diesem Gerät entfernen</string>
+    <string name="voice_never">Nie</string>
+    <string name="voice_after">Nach %1$d Tagen</string>
+    <string name="voice_turn_on">Einschalten</string>
+    <string name="voice_due_none">Noch ist keine so alt.</string>
+    <string name="voice_due">Jetzt so alt: %1$d</string>
+    <string name="voice_remove_now">%1$d jetzt entfernen und einschalten</string>
+    <string name="voice_cleanup_info">Danach sind sie hier nicht mehr abspielbar. Auch die Verschriftlichung verschwindet. Behaltene und ungelesene bleiben. Andere behalten ihre.</string>
+    <string name="found_voice">In einer Sprachnachricht · %1$s</string>
+</resources>

@@ -304,6 +304,7 @@ internal fun PopupScreen(vm: ClientModel, state: InboxView) {
                         if (message != null) {
                             if (message.file != null && !message.recalled && !c.deliveryPaused)
                                 FileActions(vm, c, t, message)
+                            VoiceOptions(vm, c, t, message)
                             if (
                                 message.text.startsWith("sprigs://relay/") &&
                                     !message.mine &&
@@ -319,7 +320,7 @@ internal fun PopupScreen(vm: ClientModel, state: InboxView) {
                                     vm.runAction({ reply(c.id, t.id, message.id) }) { close() }
                                 }
                             if (!message.recalled && state.access == Access.NORMAL)
-                                Option(R.string.copy) {
+                                if (!message.isVoice) Option(R.string.copy) {
                                     ctx.copyLabel(message.text)
                                     close()
                                 }

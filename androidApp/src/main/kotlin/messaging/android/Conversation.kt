@@ -125,7 +125,11 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
             }
         }
     }
-    val entries = topic.posts.filter { vm.query.isBlank() || it.text.contains(vm.query, true) }
+    val entries = topic.posts.filter {
+            vm.query.isBlank() ||
+                (!it.isVoice && it.text.contains(vm.query, true)) ||
+                it.voice?.words?.contains(vm.query, true) == true
+        }
     val history = key(chat.id, topic.id) { rememberLazyListState() }
     // A search result list owns its scroll position. Closing search restores the reader's place.
     val scroll = if (vm.searching) key(vm.query) { rememberLazyListState() } else history
@@ -219,7 +223,7 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                                 if (!message.recalled)
                                     topic.quoted(message.replyTo)?.let { original ->
                                         Text(
-                                            original.writer + " · " + original.text,
+                                            original.writer + " · " + original.shown(),
                                             style = MaterialTheme.typography.bodySmall,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
@@ -230,8 +234,9 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                                             color = LocalContentColor.current.copy(alpha = .22f),
                                         )
                                     }
-                                Text(
-                                    if (message.recalled) stringResource(R.string.recalled)
+                                if (message.isVoice) VoiceBubble(vm, chat, topic, message)
+                                else Text(
+                                    if (message.recalled || message.voice?.cleaned == true) message.shown()
                                     else if (message.file != null) "▤ " + message.text
                                     else if (message.text.startsWith("sprigs://relay/"))
                                         stringResource(R.string.relay_request)
@@ -242,6 +247,9 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                                 Text(
                                     DateFormat.getTimeInstance(DateFormat.SHORT)
                                         .format(Date(message.time)) +
+                                        (if (message.voice?.keep == true)
+                                            " · " + stringResource(R.string.voice_kept)
+                                        else "") +
                                         (if (message.deliveryUnconfirmed)
                                             " · " + stringResource(R.string.mls_unconfirmed)
                                         else if (message.pending)
@@ -283,7 +291,7 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        original.text,
+                        original.shown(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall,
@@ -298,8 +306,13 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
     else if (chat.replacing) Small(stringResource(R.string.renew_wait), Modifier.padding(12.dp))
     else if (chat.deliveryPaused)
         Small(stringResource(R.string.service_paused), Modifier.padding(12.dp))
-    else
-        Row(
+    else {
+        val place = Place(vm.profile, chat.id, topic.id)
+        // Leaving this topic turns the microphone off. What was said waits here.
+        DisposableEffect(place) { onDispose { vm.voices.leave() } }
+        if (vm.voices.problem != 0) Small(stringResource(vm.voices.problem))
+        if (vm.voices.place == place || place in vm.voices.drafts) VoicePanel(vm, place)
+        else Row(
             Modifier.fillMaxWidth().padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -313,7 +326,9 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                 maxLines = 4,
                 placeholder = { Text(stringResource(R.string.send_hint)) },
             )
-            FilledIconButton(
+            // One button, for whichever makes sense.
+            if (vm.draft.isBlank()) RecordButton(vm, place)
+            else FilledIconButton(
                 { vm.sendNow(vm.draft) },
                 enabled = vm.draft.isNotBlank() && !vm.busy,
                 modifier = Modifier.size(48.dp),
@@ -330,4 +345,5 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                 )
             }
         }
+    }
 }

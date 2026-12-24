@@ -259,10 +259,13 @@ private fun Person(vm: ClientModel, c: Chat) {
     val found =
         if (vm.inboxQuery.isBlank()) null
         else c.find(vm.inboxQuery.trim(), stringResource(R.string.main))
+    val said = if (found == Found.VOICE) c.spoken(vm.inboxQuery.trim()) else null
     val preview =
         when {
             found == Found.INVITE -> stringResource(R.string.source_label, c.via.orEmpty())
             found == Found.NOTE -> stringResource(R.string.found_note)
+            found == Found.VOICE ->
+                stringResource(R.string.found_voice, said?.second?.voice?.words.orEmpty())
             c.closed -> stringResource(R.string.closed)
             !c.joined -> stringResource(R.string.group_invite)
             preferred.draft.isNotBlank() ->
@@ -272,7 +275,7 @@ private fun Person(vm: ClientModel, c: Chat) {
             else ->
                 prefix +
                     (if (c.group && !message.mine) message.writer + " · " else "") +
-                    (if (message.recalled) stringResource(R.string.recalled) else message.text)
+                    message.shown()
         }
     Column {
         Row(
@@ -280,7 +283,9 @@ private fun Person(vm: ClientModel, c: Chat) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                Modifier.weight(1f).clickable { vm.open(c) }.padding(vertical = 10.dp),
+                Modifier.weight(1f)
+                    .clickable { if (said == null) vm.open(c) else vm.openAt(c, said.first, said.second) }
+                    .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {

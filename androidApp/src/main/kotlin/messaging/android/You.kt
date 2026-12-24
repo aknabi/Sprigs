@@ -554,6 +554,18 @@ internal fun PrivacyScreen(vm: ClientModel, state: InboxView) {
                 }
             }
         }
+        if (sizes != null && (sizes.kept > 0 || sizes.written > 0)) {
+            Fact(
+                R.string.voice_kept_here,
+                "${sizes.kept} · " + Formatter.formatShortFileSize(ctx, sizes.keptBytes),
+            )
+            Fact(R.string.voice_written, sizes.written.toString())
+            if (sizes.written > 0)
+                Option(R.string.voice_forget_all, true) {
+                    if (!vm.busy) vm.runAction({ forgetWords() })
+                }
+        }
+        VoiceCleanup(vm, state)
         Small(stringResource(R.string.privacy_files))
     }
     clearing?.let { c ->
