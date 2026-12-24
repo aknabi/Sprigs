@@ -119,7 +119,7 @@ Open a contact’s details and choose **Add private note**. Only this profile on
 Open **Your name and photo** in the settings of a profile. Saving tells nobody. Choose **Send to contacts** and pick each person who should get it. They see it as an offer in **Pending** and decide whether to use it. Sprigs doesn’t tell you what they decided. You only see whether it was sent.
 
 - New contacts see your current name. So does someone you renew a connection with.
-- Everyone else keeps the name they know, also in messages and existing groups. When you make a group, Sprigs shows which name its members will see. MLS groups on Apple keep the name from when they were made.
+- Everyone else keeps the name they know, also in messages and existing groups. When you make a group, Sprigs shows which name its members will see.
 - You can’t take back what you sent. A contact with an older app keeps your earlier name.
 - The shared photo is separate from the private picture on your profile card. Sprigs shrinks it to 128 pixels and drops its location and other details.
 
