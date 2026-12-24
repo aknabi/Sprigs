@@ -35,6 +35,29 @@ import Foundation
   }
   func erase() async throws { _ = try await keeper.erase(try ticket(), anyway: true) }
 
+  var leaving: () -> Void = {}
+  /// Creates a code, and lets something happen while its request is under way.
+  func interrupted(_ step: String, shown: Bool = false, _ meanwhile: @escaping () throws -> Void) async throws {
+    let model = keeper.model(for: keeper.profile)
+    let real = model.makeCode
+    let before = Set(model.offers.map(\.id))
+    var made = ""
+    model.makeCode = { access, code in
+      made = code
+      let setup = try await real(access, code)
+      try meanwhile()
+      return setup
+    }
+    defer { model.makeCode = real }
+    var wanted = true
+    leaving = { wanted = false }
+    try await model.presentNew(while: { wanted }, then: {})
+    let added = model.offers.filter { !before.contains($0.id) }
+    try require(step + ": kept as an invitation", added.map(\.code) == [made])
+    try require(step + ": shown", (model.presented?.code == made) == shown)
+    model.endPresentation()
+  }
+
   // One phone, whose first profile is replaced by another person with the same name.
   let one = AppleProfiles.main
   try await keeper.model(for: one).create("Alex", origin, "")
@@ -48,7 +71,7 @@ import Foundation
     try require("look stays out of " + name, bytes.range(of: Data(secret.utf8)) == nil)
   }
   // A code is presented until it is used, and never for a profile that isn't open.
-  guard let quick = try await model.createOffer() else { throw Failed(step: "code") }
+  let quick = try await model.createOffer()
   try require("request stays closed", model.selected == nil)
   model.present("unknown")
   try require("unknown code", model.presented == nil)
@@ -66,10 +89,33 @@ import Foundation
   }
   try require("used code ends", !model.offers(shown) && model.presented == shown)
   try require("used code isn't counted", model.activeInvites == 0)
+  model.endPresentation()
+
+  // Nobody's selection is changed or used, and a late code never appears by itself.
+  let chats = model.ids
+  model.selected = "A"
+  try await interrupted("undisturbed", shown: true) {}
+  try require("selection stays", model.selected == "A")
+  try await interrupted("another chat", shown: true) { model.selected = "B" }
+  try require("new selection stays", model.selected == "B")
+  try await interrupted("nothing selected", shown: true) { model.selected = nil }
+  try require("no selection comes back", model.selected == nil)
+  try await interrupted("closed") { leaving() }
+  // As the inbox does whenever the app leaves the screen, with or without its lock.
+  try await interrupted("in the background") {
+    model.selected = nil
+    model.endPresentation()
+  }
+  try require("background selection", model.selected == nil && model.ids.count == chats.count + 5)
 
   guard let two = keeper.blank else { throw Failed(step: "room") }
+  try await interrupted("there and back") {
+    try keeper.change(to: two)
+    try keeper.change(to: one)
+  }
   let away = try ticket()
-  model.present(quick)
+  model.present(model.offers[0].id)
+  try require("presented again", model.presented != nil)
   try keeper.change(to: two, from: away)
   try require("presentation ends with a switch", model.presented == nil)
   try await keeper.model(for: two).create("Second", origin, "")

@@ -437,6 +437,47 @@ async function refused(){
   await p.getByText('You opened a contact invitation.',{exact:false}).waitFor()
   console.log('PASS a refused file offers another try and keeps the invitation')
 }
+// Two guests of one reusable invitation never learn of each other. Long unique
+// names can't turn up by chance inside a key, plain or as base64 at any offset.
+async function strangers(){
+  const names=['Guest-canary-one-4f1c9e77d2ab','Guest-canary-two-b80a63e5c914']
+  const forms=text=>[text,...[0,1,2].map(n=>Buffer.from('x'.repeat(n)+text).toString('base64').slice(n&&4,-4))]
+  const carries=(where,text)=>forms(text).some(f=>where.includes(f)||where.includes(f.replaceAll('+','-').replaceAll('/','_')))
+  assert.ok(carries(Buffer.from('ab'+names[0]+'cd').toString('base64'),names[0]))
+  const host=await person('Host-canary')
+  await host.click('#connect')
+  await click(host,'Reusable invitations')
+  await click(host,'Create invitation')
+  await host.getByLabel('Label, only for you').fill('Label-canary-5d02e8b7')
+  await click(host,'Create')
+  const code=(await host.locator('#content code').innerText()).replaceAll(' ','')
+  await host.click('#close')
+  const seen=[[],[]],guests=[]
+  for(const [i,name] of names.entries()){
+    const p=await person(name)
+    p.on('response',r=>void r.text().then(text=>seen[i].push(text),()=>{}))
+    await p.click('#connect')
+    await p.fill('#content input',code)
+    await click(p,'Request connection')
+    guests.push(p)
+    await click(p,'Codes match · Accept')
+    const row=host.locator('nav .contact').filter({hasText:name})
+    await row.first().click()
+    await click(host,'Codes match · Accept')
+    await p.waitForSelector('#composer:not([hidden])')
+    await p.fill('#message','Text from '+name)
+    await p.click('#send')
+    await host.locator('.line',{hasText:'Text from '+name}).waitFor()
+  }
+  // Give a leak time to arrive.
+  await delay(2500)
+  for(const [i,p] of guests.entries()){
+    const everything=[JSON.stringify(await stored(p)),await p.locator('body').innerText(),...seen[i]].join('\n')
+    assert.ok(carries(everything,names[i])&&carries(everything,'Host-canary'),'the check sees what is there')
+    for(const text of [names[1-i],'Label-canary-5d02e8b7'])assert.ok(!carries(everything,text),text+' reached '+names[i])
+  }
+  console.log('PASS guests of one invitation get neither each other’s names and messages nor its label')
+}
 // The badge adds up all profiles. A count found before this profile knew its own
 // device must still arrive.
 async function counted(){
@@ -481,6 +522,7 @@ async function run(){
   await pictures()
   await small()
   await refused()
+  await strangers()
   await counted()
   assert.deepEqual(errors,[])
 }

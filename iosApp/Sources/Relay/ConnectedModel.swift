@@ -296,13 +296,30 @@ private struct AccountIndex: Codable {
   /// Asked again with every change, so a late answer can't keep or bring back a used code.
   func offers(_ item: PresentedCode) -> Bool { offers.contains { $0.id == item.id && $0.code == item.code } }
   func present(_ id: String) { presented = offers.first { $0.id == id } }
-  func endPresentation() { presented = nil }
-  /// A new one-time code. Its request stays in the inbox and isn't opened.
-  func createOffer() async throws -> String? {
-    let before = selected
-    defer { selected = before }
-    try await pair(nil)
-    return selected
+  // Leaving the app or this profile, even for a moment, also ends what was about to be shown.
+  private var turn = 0
+  func endPresentation() {
+    turn += 1
+    presented = nil
+  }
+  /// The request for a new code. Tests suspend it.
+  var makeCode: @MainActor (DeviceAccess, String) async throws -> String = {
+    try await $0.pair($1, create: true)
+  }
+  /// A new one-time code. Its request stays in the inbox and isn't opened. What the reader
+  /// has selected is theirs and may change at any time, so it plays no part here.
+  func createOffer() async throws -> String {
+    guard let access else { throw DeviceError.invalid }
+    let code = DeviceAccess.code()
+    return try add(await makeCode(access, code), invitation: code).id
+  }
+  /// Creates a code and shows it, unless its reader left meanwhile. It then waits in the inbox.
+  func presentNew(while wanted: @MainActor () -> Bool, then ready: @MainActor () -> Void) async throws {
+    let asked = turn
+    let id = try await createOffer()
+    guard asked == turn, wanted() else { return }
+    ready()
+    present(id)
   }
 
   /// True if nothing was ever stored: no profile, no key of an unfinished registration and
@@ -451,7 +468,7 @@ private struct AccountIndex: Codable {
   func close() {
     files?.close()
     selected = nil
-    presented = nil
+    endPresentation()
   }
 
   /// Withdraw every code that could still reach this profile. Returns when each one the
@@ -551,11 +568,18 @@ private struct AccountIndex: Codable {
     }
   }
   private func install(_ setup: String, invitation: String?, reusable: Bool = false) async throws {
+    let known = index.contacts.contains { $0.route == setup }
+    let item = try add(setup, invitation: invitation, reusable: reusable)
+    selected = item.id
+    if !known { try await refresh(item.id) }
+  }
+  private func add(
+    _ setup: String, invitation: String?, reusable: Bool = false
+  ) throws -> AccountIndex.Entry {
     if let existing = index.contacts.first(where: { $0.route == setup }) {
       try persist()
       if peers[existing.id] == nil { try load(existing) }
-      selected = existing.id
-      return
+      return existing
     }
     var item = AccountIndex.Entry(route: setup, invitation: invitation)
     if reusable { item.reusable = true }
@@ -563,8 +587,7 @@ private struct AccountIndex: Codable {
     index.contacts.append(item)
     try persist()
     try load(item)
-    selected = item.id
-    try await refresh(item.id)
+    return item
   }
   func poll(background: Bool = false) async {
     guard !busy, !unavailable, !polling else { return }

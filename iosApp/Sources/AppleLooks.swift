@@ -346,9 +346,8 @@ struct ProfileFace: View {
         }
         Button("new_one_time") {
           model.action {
-            let id = try await model.createOffer()
             // Its reader may have closed this or gone on to something else.
-            if shown, let id { show(id) }
+            try await model.presentNew(while: { shown }, then: close)
           }
         }.disabled(model.busy)
         Button("new_reusable", action: more)
