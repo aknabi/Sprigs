@@ -4,7 +4,7 @@ import {webPush,temporary,useProfile,workerFor} from './notifications.js'
 import * as profiles from './profiles.js'
 import {drawCode,scanCode} from './qr.js'
 import {parseInvitation,inviteLink,isReusable,validCode,grouped,activeInvites,quickLife} from './invitations.js'
-import {portrait,cleanLook,editLook,present,presenting,recheck,stopPresenting} from './identity.js'
+import {initials,portrait,cleanLook,editLook,present,presenting,recheck,stopPresenting} from './identity.js'
 import {attachmentMenu} from './capture.js'
 import {directory} from './names.js'
 import * as net from './wire.js'
@@ -122,10 +122,7 @@ function snippet(l){
   if(l.body.startsWith('sprigs://relay/'))return t('Service invitation','Einladung zum Dienst')
   return (l.file?'↓ ':'')+l.body
 }
-function avatar(name){
-  const initials=name.trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase()
-  return el('span',initials||'+','avatar')
-}
+const avatar=name=>el('span',initials(name)||'+','avatar')
 function glyph(id){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
   const path=document.createElementNS(svg.namespaceURI,'path')

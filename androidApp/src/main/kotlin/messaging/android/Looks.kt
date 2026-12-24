@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ColorSpace
 import android.graphics.Matrix
+import android.icu.text.BreakIterator
 import android.media.ExifInterface
 import android.util.Base64
 import androidx.compose.foundation.*
@@ -87,7 +88,7 @@ internal class Look(
     val symbol: Symbol? = null,
     val photo: ByteArray? = null,
 ) {
-    val label = label.filterNot(Char::isISOControl).trim().take(LABEL)
+    val label = label.filterNot(Char::isISOControl).trim().clip(LABEL).trim()
 
     fun with(
         label: String = this.label,
@@ -124,6 +125,35 @@ internal class Look(
             )
         }
     }
+}
+
+/** What a reader sees as one character. An emoji can be many code units. */
+private fun characters(text: String): List<String> {
+    val iterator = BreakIterator.getCharacterInstance().apply { setText(text) }
+    val out = mutableListOf<String>()
+    var start = iterator.first()
+    while (true) {
+        val end = iterator.next()
+        if (end == BreakIterator.DONE) return out
+        out.add(text.substring(start, end))
+        start = end
+    }
+}
+
+internal fun initials(name: String) =
+    name.trim().split(Regex("\\s+")).take(2).joinToString("") {
+        characters(it).firstOrNull().orEmpty()
+    }.uppercase()
+
+/** At most [limit] code units, and never half a character. */
+internal fun String.clip(limit: Int): String {
+    if (length <= limit) return this
+    val out = StringBuilder()
+    for (c in characters(this)) {
+        if (out.length + c.length > limit) break
+        out.append(c)
+    }
+    return out.toString()
 }
 
 /** Draws the picture again, small and square. That drops its place and other metadata. */
@@ -179,8 +209,6 @@ internal fun shrinkPhoto(data: ByteArray): ByteArray? {
 /** Decorative. The name beside it says the same in words. */
 @Composable
 internal fun Portrait(name: String, look: Look, size: Int = 44) {
-    val initials =
-        name.trim().split(Regex("\\s+")).take(2).joinToString("") { it.take(1) }.uppercase()
     val photo =
         remember(look) {
             look.photo?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
@@ -201,7 +229,7 @@ internal fun Portrait(name: String, look: Look, size: Int = 44) {
                 Icon(look.symbol.icon(), null, Modifier.size((size * .5).dp))
             else
                 Text(
-                    initials.ifEmpty { "+" },
+                    initials(name).ifEmpty { "+" },
                     fontSize = (size * .36).sp,
                     fontFamily = FontFamily.SansSerif,
                     fontWeight = FontWeight.SemiBold,
@@ -283,7 +311,7 @@ internal fun ProfileCard(vm: ClientModel, row: ProfileRow, edit: () -> Unit) {
                     )
             }
         }
-        if (row.locked || row.name.isNotEmpty())
+        if (!row.unavailable && (row.locked || row.name.isNotEmpty()))
             Row(Modifier.fillMaxWidth()) {
                 CardAction(R.string.show_qr, title, !vm.busy) { vm.share(row.id, row.identity) }
                 if (!row.locked) CardAction(R.string.edit_look, title, !vm.busy, edit)
@@ -336,7 +364,7 @@ internal fun LookEditor(vm: ClientModel, row: ProfileRow, done: () -> Unit) {
     Small(stringResource(R.string.look_info, row.name))
     OutlinedTextField(
         label,
-        { label = it.take(Look.LABEL) },
+        { label = it.clip(Look.LABEL) },
         Modifier.fillMaxWidth(),
         singleLine = true,
         shape = shape,

@@ -14,16 +14,28 @@ const symbols={
   music:'M9 18V5l11-2v13M9 18a3 2.5 0 1 1-6 0 3 2.5 0 0 1 6 0zM20 16a3 2.5 0 1 1-6 0 3 2.5 0 0 1 6 0z',
   travel:'M3 13l18-9-6 17-4-7z'
 }
+// What a reader sees as one character. An emoji can be many code units.
+const segmenter=globalThis.Intl?.Segmenter&&new Intl.Segmenter
+const characters=text=>segmenter?Array.from(segmenter.segment(text),s=>s.segment):Array.from(text)
+export const initials=name=>name.trim().split(/\s+/).slice(0,2).map(s=>characters(s)[0]||'').join('').toUpperCase()
+// At most this many code units, and never half a character.
+export function clip(text,limit){
+  let out=''
+  for(const c of characters(text)){
+    if(out.length+c.length>limit)break
+    out+=c
+  }
+  return out
+}
 export const labelLimit=24,photoLimit=48000
 const photo=/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/
 // Anything unknown falls back to the plain look. A damaged entry never blocks a profile.
 export function cleanLook(raw){
-  const label=typeof raw?.label==='string'?raw.label.replace(/\p{Cc}/gu,'').trim().slice(0,labelLimit):''
+  const label=typeof raw?.label==='string'?clip(raw.label.replace(/\p{Cc}/gu,'').trim(),labelLimit).trim():''
   return {label,accent:accents.includes(raw?.accent)?raw.accent:accents[0],
     symbol:Object.hasOwn(symbols,raw?.symbol||'')?raw.symbol:'',
     photo:typeof raw?.photo==='string'&&raw.photo.length<=photoLimit&&photo.test(raw.photo)?raw.photo:''}
 }
-const initials=name=>name.trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase()
 // Decorative. The name beside it says the same in words.
 export function portrait(name,look,size=''){
   const node=document.createElement('span')
@@ -62,7 +74,7 @@ export async function shrink(file){
 export function editLook({t,el,button,sheet,name,look,styled=0,save,back}){
   const draft={...look}
   const label=el('input')
-  label.maxLength=labelLimit;label.value=look.label;label.autocomplete='off'
+  label.value=look.label;label.autocomplete='off'
   const labelRow=el('label',t('Private label','Private Bezeichnung'))
   labelRow.append(label)
   const preview=el('div','','lookPreview'),hint=el('p')
@@ -121,7 +133,10 @@ export function editLook({t,el,button,sheet,name,look,styled=0,save,back}){
     if(store.isConnected&&store.closest('dialog').open)back()
   },'primary')
   const chosen=()=>cleanLook({...draft,label:label.value})
-  label.oninput=show
+  label.oninput=e=>{
+    if(!e.isComposing&&label.value.length>labelLimit)label.value=clip(label.value,labelLimit)
+    show()
+  }
   show()
   sheet(t('Edit look','Aussehen bearbeiten'),preview,
     el('p',t('Only on this device. Contacts still see “','Nur auf diesem Gerät. Kontakte sehen weiterhin „')+name+t('” and never this label, colour, symbol or photo.','“ und nie Bezeichnung, Farbe, Symbol oder Foto.')),

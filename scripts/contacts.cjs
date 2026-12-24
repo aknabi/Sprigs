@@ -202,7 +202,9 @@ async function openedLink(alex){
   await alex.locator('.jumpUnread').first().click()
   await line(alex,'Only for Alex').waitFor()
   assert.ok(!JSON.stringify(await state(sam)).includes('Only for Alex'))
-  assert.ok(!JSON.stringify(await state(sam)).includes('Lea'))
+  const other=JSON.stringify(await state(sam))
+  // Three letters can also turn up inside a random key. Only a word is a name.
+  assert.doesNotMatch(other,/(?<![\w+/=-])Lea(?![\w+/=-])/)
   // The relay serves the page for these too. They are scrubbed, but not taken.
   for(const extra of ['?','?other=1']){
     const odd=await tab(await visitor(),host+'/ui/connect'+extra+'#'+code)

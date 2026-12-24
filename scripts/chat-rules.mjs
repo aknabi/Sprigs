@@ -5,7 +5,7 @@ import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
 import {runInNewContext} from 'node:vm'
 import {parseInvitation,activeInvites} from '../relay/ui/invitations.js'
-import {cleanLook,accents} from '../relay/ui/identity.js'
+import {cleanLook,accents,initials} from '../relay/ui/identity.js'
 function examples(name){
   return JSON.parse(readFileSync(new URL('../protocol/fixtures/'+name+'.json',import.meta.url)))
 }
@@ -234,6 +234,15 @@ test('active invitations count every code that could still reach a profile',()=>
     peers:[{invitation:'A',created:now-min},{invitation:'A',created:now-16*min},{invitation:'A',ended:true,created:now},{invitation:'',created:now}]}
   assert.deepEqual(activeInvites(state,now),[now+5*min,now+14*min,now+14*min])
   assert.deepEqual(activeInvites({peers:[]},now),[])
+})
+
+test('labels and initials keep whole characters',()=>{
+  const family='👨‍👩‍👧‍👦',flag='🇳🇱'
+  assert.equal(initials(family+' '+flag),family+flag)
+  assert.equal(initials('e\u0301mile alba'),'E\u0301A')
+  assert.equal(initials('  '),'')
+  assert.equal(cleanLook({label:'x'.repeat(20)+family}).label,'x'.repeat(20))
+  assert.equal(cleanLook({label:'x'.repeat(20)+flag+'y'}).label,'x'.repeat(20)+flag)
 })
 
 test('a damaged look falls back to the plain one',()=>{

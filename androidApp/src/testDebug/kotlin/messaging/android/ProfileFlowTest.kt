@@ -8,6 +8,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Looper
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.SavedStateHandle
@@ -48,10 +49,14 @@ class ProfileFlowTest {
     private val captures = File(app.cacheDir, "camera")
     private val stored = ConcurrentHashMap<String, ByteArray>()
     private val broken = ConcurrentHashMap.newKeySet<String>()
+    private val unreadable = ConcurrentHashMap.newKeySet<String>()
     private val models = mutableListOf<ClientModel>()
 
     private inner class MemoryVault(private val name: String) : ProfileVault {
-        override fun load() = stored[name]?.copyOf()
+        override fun load(): ByteArray? {
+            check(name !in unreadable)
+            return stored[name]?.copyOf()
+        }
 
         override fun save(bytes: ByteArray) {
             check(name !in broken)
@@ -630,6 +635,96 @@ class ProfileFlowTest {
         val size = android.graphics.BitmapFactory.decodeByteArray(photo, 0, photo.size)
         assertEquals(192 to 192, size.width to size.height)
         assertNull(shrinkPhoto(byteArrayOf(1, 2, 3)))
+    }
+
+    @Test
+    fun aProfileThatCannotBeReadSaysNothing() {
+        profile("work", "Alex at work", lock = true)
+        profile("account", "Alex")
+        val identity = onWorker {
+            Delivery.saveLook(app, "work", Look("private-failed", photo = byteArrayOf(1)))
+            Delivery.get(app, "work").identity.also {
+                // Its look is a separate file that still opens. Its lock is unknown.
+                Delivery.reload("work")
+                unreadable.add("work")
+            }
+        }
+        val model = loaded()
+        model.loadProfiles()
+        eventually("the cards") { model.profiles.size == 2 }
+        val row = model.profiles.first { it.id == "work" }
+        assertTrue(row.unavailable)
+        assertFalse(row.locked)
+        assertEquals(listOf("", "", null, 0), listOf(row.name, row.look.label, row.invites, row.unread))
+        assertNull(row.look.photo)
+        val before = stored["look.work"]!!.toList()
+        for (seen in listOf(row.identity, identity)) {
+            model.decorate("work", seen) { it.with("Changed") }
+            eventually("the refusal") { !model.busy }
+            assertNotEquals(0, model.error)
+        }
+        assertEquals(before, stored["look.work"]!!.toList())
+        model.share("work", row.identity)
+        eventually("the refusal") { !model.busy }
+        assertEquals("account", model.profile)
+        assertFalse(model.failed)
+        // Readable again, and still locked.
+        unreadable.clear()
+        model.loadProfiles()
+        eventually("the lock") { model.profiles.first { it.id == "work" }.locked }
+        assertEquals("", model.profiles.first { it.id == "work" }.look.label)
+    }
+
+    @Test
+    fun cardsOfAnUnlockedProfileLeaveWithIt() {
+        val guarded = "0123456789abcdef"
+        profile("account", "Alex")
+        profile(guarded, "Sam", lock = true)
+        onWorker { Delivery.saveLook(app, guarded, Look("Clinic")) }
+        val model = loaded()
+        model.unlocked()
+        fun revealed() = model.profiles.any { it.name == "Sam" || it.look.label == "Clinic" }
+        model.loadProfiles()
+        eventually("its own card") { revealed() }
+        model.switchTo("account")
+        // Checked at every step, so also in the first frame of the other profile.
+        eventually("the switch") {
+            if (model.profile == "account") assertFalse(revealed())
+            model.profile == "account" && !model.busy
+        }
+        val release = block()
+        model.page(Page.PROFILES)
+        model.loadProfiles()
+        idle()
+        assertTrue(model.profiles.isEmpty())
+        assertFalse(model.canAdd)
+        release()
+        eventually("the cards") { model.profiles.size == 2 }
+        assertFalse(revealed())
+        assertTrue(model.profiles.first { it.id == guarded }.locked)
+        // An answer that was under way when the inbox locked comes too late.
+        model.switchTo(guarded)
+        eventually("the lock") { model.profile == guarded && !model.busy }
+        model.unlocked()
+        val late = block()
+        model.loadProfiles()
+        model.stop()
+        assertTrue(model.locked)
+        late()
+        quiet()
+        assertTrue(model.profiles.isEmpty())
+    }
+
+    @Test
+    fun aLabelNeverEndsInHalfACharacter() {
+        val family = "👨‍👩‍👧‍👦"
+        val flag = "🇳🇱"
+        assertEquals(family + flag, initials("$family $flag"))
+        assertEquals("E\u0301A", initials("e\u0301mile alba"))
+        assertEquals("", initials("  "))
+        val label = Look("x".repeat(20) + family).label
+        assertEquals("x".repeat(20), label)
+        assertEquals("x".repeat(20) + flag, Look("x".repeat(20) + flag + "y").label)
     }
 
     @Test

@@ -7,7 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -197,7 +197,7 @@ class InvitationScreensTest {
         val until = System.currentTimeMillis() + 60000
         val item = Presented("account", "", "id", "ABCD2345EFGH", inviteLink(active.origin, "ABCD2345EFGH"), 1, until)
         var requests by
-            androidx.compose.runtime.mutableStateOf(
+            mutableStateOf(
                 listOf(Request("id", "", Phase.INVITED, null, "ABCD2345EFGH", until, route = active.origin))
             )
         show { PresentScreen(view(requests = requests), item) {} }

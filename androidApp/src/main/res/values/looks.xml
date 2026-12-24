@@ -55,4 +55,5 @@
     <string name="done">Done</string>
     <string name="fact_unknown">Invitations unknown until you open it</string>
     <string name="profile_changed">This profile has changed or was removed. Nothing was done.</string>
+    <string name="profile_unavailable">Can’t be opened right now</string>
 </resources>

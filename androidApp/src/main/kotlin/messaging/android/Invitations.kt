@@ -307,6 +307,7 @@ private fun Choices(labels: List<String>, selected: Int, choose: (Int) -> Unit) 
 @Composable
 internal fun ProfileRow.label() =
     when {
+        unavailable -> stringResource(R.string.profile_unavailable)
         locked -> stringResource(R.string.profile_locked)
         name.isEmpty() -> stringResource(R.string.profile_unnamed)
         else -> name
@@ -352,7 +353,7 @@ internal fun ProfilesScreen(vm: ClientModel, state: InboxView) {
     LaunchedEffect(vm.profile) { vm.loadProfiles() }
     var removing by remember(vm.profile) { mutableStateOf(false) }
     var typed by remember(vm.profile) { mutableStateOf("") }
-    val editing = vm.profiles.firstOrNull { it.id == vm.styling && !it.locked }
+    val editing = vm.profiles.firstOrNull { it.id == vm.styling && !it.locked && !it.unavailable }
     Header(vm, stringResource(if (editing == null) R.string.profiles else R.string.edit_look))
     if (editing != null) {
         ScrollForm { LookEditor(vm, editing) { vm.styling = "" } }

@@ -33,8 +33,6 @@ internal fun Context.copyLabel(text: String) {
 
 @Composable
 internal fun Avatar(name: String, size: Int = 44, onClick: (() -> Unit)? = null) {
-    val initials =
-        name.trim().split(Regex("\\s+")).take(2).joinToString("") { it.take(1) }.uppercase()
     Surface(
         Modifier.size(size.dp)
             .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)),
@@ -44,7 +42,7 @@ internal fun Avatar(name: String, size: Int = 44, onClick: (() -> Unit)? = null)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
-                initials,
+                initials(name),
                 fontSize = (size * .36).sp,
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.SemiBold,

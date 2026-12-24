@@ -76,6 +76,8 @@ internal class ProfileRow(
     val id: String,
     val name: String,
     val locked: Boolean,
+    /** Its storage can't be read, so nobody knows whether it has a lock. Says nothing else. */
+    val unavailable: Boolean,
     val vacant: Boolean = false,
     val look: Look = Look(),
     val alerts: Boolean = false,
@@ -117,27 +119,40 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     fun loadProfiles() {
         val app = getApplication<Application>()
         val shown = profile
+        if (locked) return forgetProfiles()
+        val request = ++listing
         viewModelScope.launch {
-            profiles =
+            val rows =
                 withContext(worker) {
                     Profiles.list(app).map { id ->
                         val view = runCatching { Delivery.get(app, id).view() }.getOrNull()
                         // The open one is unlocked, or this list could not be on screen.
-                        val shut = view?.deviceLock == true && id != shown
+                        val open = view?.takeIf { !it.deviceLock || id == shown }
                         ProfileRow(
                             id,
-                            if (shut) "" else view?.name.orEmpty(),
-                            shut,
-                            vacant(app, id),
-                            if (shut) Look() else Delivery.look(app, id),
+                            open?.name.orEmpty(),
+                            view != null && open == null,
+                            view == null,
+                            view != null && vacant(app, id),
+                            if (open == null) Look() else Delivery.look(app, id),
                             Delivery.enabled(app),
-                            if (shut) null else view?.activeInvites(),
-                            if (shut) 0 else view?.chats?.sumOf { it.unread } ?: 0,
+                            open?.activeInvites(),
+                            open?.chats?.sumOf { it.unread } ?: 0,
                             view?.identity.orEmpty(),
                         )
                     }
                 }
+            // It shows what that profile's reader may see. Another one, or a lock, ends that.
+            if (request == listing) profiles = rows
         }
+    }
+
+    private var listing = 0
+
+    /** Rows read for an unlocked profile must not outlive it, not even for one frame. */
+    private fun forgetProfiles() {
+        listing++
+        profiles = emptyList()
     }
 
     /** Changes the look of any profile here, unless it was erased or replaced meanwhile. */
@@ -271,6 +286,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                 moving = true
                 polling?.cancel()
                 generation++
+                forgetProfiles()
                 presented = null
                 sharing = null
                 home()
@@ -382,6 +398,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                     moving = true
                     polling?.cancel()
                     generation++
+                    forgetProfiles()
                     presented = null
                     obscured = true
                     var seen = Look()
@@ -763,6 +780,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         polling?.cancel()
         if (state?.deviceLock == true) locked = true
         notice = null
+        if (locked) forgetProfiles()
         if (locked || hidden) presented = null
         if (::session.isInitialized && (hidden || locked || page == Page.PIN)) {
             // Cover the last frame until every pending PIN operation and the lock
@@ -802,7 +820,10 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                 showHeld()
             }
         }
-        if (!foreground && next.deviceLock) locked = true
+        if (!foreground && next.deviceLock && !locked) {
+            locked = true
+            forgetProfiles()
+        }
         if (locked || obscured || !foreground || presented != null) {
             notice = null
             return
