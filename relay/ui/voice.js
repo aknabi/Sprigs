@@ -1,0 +1,270 @@
+// Voice messages: recording for review, one player for the whole inbox, and what
+// is kept of them on this device. Nothing here is sent or fetched by itself.
+import {canWriteOut,writeOut} from './speech.js'
+import {limit,speeds,bars,peaks,validWave,clock} from './voice-rules.js'
+
+async function decode(blob){
+  // A small rate is enough to see and to recognize speech, and keeps memory low.
+  const context=new OfflineAudioContext(1,1,16000)
+  const sound=await context.decodeAudioData(await blob.arrayBuffer())
+  return {sound,seconds:sound.duration,wave:peaks(sound.getChannelData(0))}
+}
+
+export function voice(ui){
+  const {t,el,button,glyph,notice}=ui
+  const supported=!!globalThis.MediaRecorder&&!!navigator.mediaDevices?.getUserMedia
+  // One recording at a time. Finished ones wait in memory, each at its own chat and topic.
+  const drafts=new Map,place=(c,k)=>(c.group?'g/':'p/')+c.id+'/'+k
+  let take=null,speed=1
+  const icon=(name,label)=>{const b=el('button','','icon round');b.type='button';b.append(glyph(name));b.setAttribute('aria-label',label);return b}
+
+  // Drawn anew with every message, so it only shows what `sound` knows.
+  function wave(source,label,seek){
+    const box=el('span','','wave'),strip=el('span','','bars'),range=el('input'),time=el('small','','time')
+    strip.setAttribute('aria-hidden','true')
+    const digits=validWave(source.wave)?source.wave:'2'.repeat(bars)
+    for(const d of digits){const bar=el('i');bar.style.height=12+parseInt(d,16)*88/15+'%';strip.append(bar)}
+    range.type='range';range.min=0;range.step=.1;range.setAttribute('aria-label',label)
+    range.oninput=()=>seek(Number(range.value))
+    box.append(strip,range)
+    return {box,time,paint(at,length){
+      range.max=length||1;range.value=at;range.disabled=!length
+      const text=length?clock(at)+' / '+clock(length):''
+      range.setAttribute('aria-valuetext',text)
+      time.textContent=text
+      const done=length?at/length*bars:0
+      ;[...strip.children].forEach((bar,i)=>bar.classList.toggle('played',i<done))
+    }}
+  }
+
+  // Playing. One sound for the inbox, whatever is drawn again meanwhile.
+  let sound=null
+  const audio=new Audio
+  const paint=()=>{
+    if(!sound)return
+    for(const view of [...views])if(!view.node.isConnected&&view.drawn)views.delete(view)
+    for(const view of views)if(view.id===sound.id)view.paint()
+  }
+  const views=new Set
+  audio.addEventListener('timeupdate',paint)
+  for(const kind of ['play','pause','ended'])audio.addEventListener(kind,()=>{if(kind==='ended')audio.currentTime=0;paint()})
+  function stop(id){
+    if(!sound||id&&sound.id!==id)return
+    const old=sound
+    audio.pause()
+    audio.removeAttribute('src')
+    sound=null
+    if(old.url)URL.revokeObjectURL(old.url)
+    for(const view of views)if(view.id===old.id&&view.node.isConnected)view.paint()
+  }
+  // `load` answers a blob. Only the newest press counts when it arrives.
+  async function play(id,load,about){
+    if(sound?.id===id&&sound.url){
+      if(audio.paused)await audio.play().catch(()=>{});else audio.pause()
+      return
+    }
+    stop()
+    const mine=sound={id,url:'',loading:true,seconds:about.seconds||0}
+    paint()
+    try{
+      const blob=await load()
+      const known=about.seconds&&validWave(about.wave)?null:await decode(blob)
+      if(sound!==mine)return
+      if(known){mine.seconds=known.seconds;about.learned?.(known)}
+      mine.loading=false
+      mine.url=URL.createObjectURL(blob)
+      audio.src=mine.url
+      audio.playbackRate=speed
+      audio.preservesPitch=true
+      await audio.play().catch(()=>{})
+      paint()
+    }catch(e){
+      if(sound!==mine)return
+      stop()
+      notice(e?.message==='404'||e?.message==='410'?t('The service no longer has this voice message.','Der Dienst hat diese Sprachnachricht nicht mehr.'):e?.message==='429'?ui.limited:t('This voice message can’t be played.','Diese Sprachnachricht lässt sich nicht abspielen.'))
+    }
+  }
+  function controls(id,about,load){
+    const node=el('span','','voice'),toggle=icon('play',''),pace=el('button','','pace')
+    pace.type='button'
+    const line=wave(about,t('Position in the voice message','Stelle in der Sprachnachricht'),at=>{if(sound?.id===id&&sound.url)audio.currentTime=at})
+    toggle.onclick=()=>void play(id,load,about)
+    pace.onclick=()=>{
+      speed=speeds[(speeds.indexOf(speed)+1)%speeds.length]
+      audio.playbackRate=speed
+      for(const view of views)if(view.node.isConnected)view.paint()
+    }
+    const view={id,node,drawn:false,paint(){
+      const here=sound?.id===id,playing=here&&!!sound.url&&!audio.paused
+      toggle.replaceChildren(glyph(playing?'pause':'play'))
+      toggle.setAttribute('aria-label',playing?t('Pause','Pause'):t('Play voice message','Sprachnachricht abspielen'))
+      toggle.toggleAttribute('aria-busy',!!(here&&sound.loading))
+      pace.textContent=String(speed).replace('.',t('.',','))+'×'
+      pace.setAttribute('aria-label',t('Speed ','Tempo ')+pace.textContent)
+      line.paint(here&&sound.url?audio.currentTime:0,here?sound.seconds:about.seconds||0)
+    }}
+    node.append(toggle,line.box,line.time,pace)
+    views.add(view)
+    view.paint()
+    queueMicrotask(()=>{view.drawn=true})
+    return node
+  }
+
+  // Recording. The microphone stops as soon as its reader leaves this place.
+  function finish(keep){
+    const now=take
+    if(!now)return
+    take=null
+    clearInterval(now.timer)
+    now.keep=keep
+    if(now.recorder?.state==='recording')now.recorder.stop()
+    else now.close?.()
+    ui.redraw()
+  }
+  async function record(c,k){
+    if(take)finish(true)
+    stop()
+    const mine=take={place:place(c,k),state:'waiting',level:0,chunks:[]},here=()=>take===mine
+    ui.redraw()
+    let stream
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})
+      const tracks=stream.getTracks(),context=new AudioContext
+      mine.close=()=>{tracks.forEach(track=>track.stop());void context.close().catch(()=>{})}
+      // Permission can come long after its question was left.
+      if(!here()||document.hidden){mine.close();if(here())take=null;ui.redraw();return}
+      const type=['audio/mp4','audio/webm;codecs=opus','audio/ogg;codecs=opus'].find(s=>MediaRecorder.isTypeSupported(s))
+      if(!type)throw Error('type')
+      const recorder=mine.recorder=new MediaRecorder(stream,{mimeType:type,audioBitsPerSecond:64000})
+      const meter=context.createAnalyser(),samples=new Float32Array(meter.fftSize)
+      context.createMediaStreamSource(stream).connect(meter)
+      recorder.ondataavailable=e=>{if(e.data.size)mine.chunks.push(e.data)}
+      recorder.onerror=()=>{if(here())finish(true)}
+      recorder.onstop=async()=>{
+        mine.close()
+        if(here()){take=null;mine.keep=true}
+        if(mine.keep===false)return ui.redraw()
+        const mime=type.split(';')[0],file=new File(mine.chunks,'Voice.'+(mime==='audio/mp4'?'m4a':mime.split('/')[1]),{type:mime})
+        let known
+        try{known=file.size&&file.size<=8388608&&await decode(file)}catch{}
+        if(!known||known.seconds<.3)notice(t('Nothing was recorded.','Es wurde nichts aufgenommen.'))
+        else drafts.set(mine.place,{file,id:crypto.randomUUID(),wave:known.wave,seconds:known.seconds})
+        ui.redraw()
+        ui.focus()
+      }
+      // Another app or the system can take the microphone away.
+      for(const track of tracks)track.onended=()=>{if(here())finish(true)}
+      recorder.start(1000)
+      mine.state='recording'
+      mine.started=performance.now()
+      mine.timer=setInterval(()=>{
+        meter.getFloatTimeDomainData(samples)
+        mine.level=Math.min(1,Math.sqrt(samples.reduce((n,v)=>n+v*v,0)/samples.length)*4)
+        mine.show?.()
+        if(performance.now()-mine.started>=limit)finish(true)
+      },100)
+      ui.redraw()
+      ui.focus()
+    }catch{
+      stream?.getTracks().forEach(track=>track.stop())
+      if(!here())return
+      clearInterval(mine.timer)
+      take=null
+      ui.redraw()
+      notice(t('Recording unavailable. Check your microphone permission.','Aufnahme nicht möglich. Prüfe den Mikrofonzugriff.'))
+    }
+  }
+  // Takes the place of the composer while there is something to say. Null otherwise.
+  function panel(c,k){
+    const here=c?place(c,k):''
+    if(take&&take.place!==here)finish(true)
+    if(!c)return null
+    const row=el('div','','recording')
+    if(take){
+      const mine=take
+      const drop=button(t('Discard','Verwerfen'),()=>finish(false))
+      if(mine.state==='waiting'){
+        const p=el('p',t('Waiting for microphone…','Warte auf Mikrofon …'));p.setAttribute('role','status')
+        row.append(drop,p)
+        return row
+      }
+      const dot=el('span','','dot'),time=el('span','','time'),trail=el('span','','bars live'),status=el('span',t('Recording','Aufnahme läuft'),'sr')
+      status.setAttribute('role','status');trail.setAttribute('aria-hidden','true');dot.setAttribute('aria-hidden','true')
+      mine.trail??=Array(bars).fill(0)
+      for(let i=0;i<bars;i++)trail.append(el('i'))
+      mine.show=()=>{
+        mine.trail.push(mine.level);mine.trail.shift()
+        ;[...trail.children].forEach((bar,i)=>{bar.style.height=8+mine.trail[i]*92+'%'})
+        time.textContent=clock((performance.now()-mine.started)/1000)+' / '+clock(limit/1000)
+      }
+      mine.show()
+      const end=button(t('Stop','Stopp'),()=>finish(true),'primary')
+      row.append(drop,dot,status,trail,time,end)
+      return row
+    }
+    const draft=drafts.get(here)
+    if(!draft)return null
+    const drop=button(t('Discard','Verwerfen'),()=>{stop(draft.id);drafts.delete(here);ui.redraw();ui.focus()})
+    const send=button(t('Send','Senden'),async()=>{
+      send.disabled=drop.disabled=true
+      stop(draft.id)
+      // It stays here for another try unless it really was queued.
+      if(await ui.send(c,k,draft)&&drafts.get(here)===draft)drafts.delete(here)
+      ui.redraw()
+    },'primary')
+    row.append(drop,controls(draft.id,draft,async()=>draft.file),send)
+    return row
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&take)finish(true)})
+  window.addEventListener('pagehide',()=>{if(take)finish(false);stop()})
+
+  // A voice message in the history.
+  let languages=[]
+  const writing=new Map
+  void canWriteOut().then(list=>{languages=list;if(list.length)ui.redraw()})
+  const languageName=code=>{try{return new Intl.DisplayNames([navigator.language],{type:'language'}).of(code)}catch{return code}}
+  function block(c,l){
+    const node=el('div','','voiceLine'),fetch=()=>ui.load(l)
+    const about={wave:l.wave,seconds:l.seconds,learned:known=>void ui.keep(()=>{
+      const old={wave:l.wave,seconds:l.seconds}
+      if(!l.file)return false
+      Object.assign(l,{wave:known.wave,seconds:known.seconds})
+      return ()=>Object.assign(l,old)
+    }).catch(()=>{})}
+    node.append(controls(l.id,about,fetch))
+    if(l.words){const p=el('p',l.words,'words');p.setAttribute('aria-label',t('Written out on this device: ','Auf diesem Gerät verschriftlicht: ')+l.words);node.append(p)}
+    const job=writing.get(l.id)
+    if(job){
+      const p=el('p',t('Writing out on this device…','Wird auf diesem Gerät verschriftlicht …'));p.setAttribute('role','status')
+      node.append(p,button(t('Cancel','Abbrechen'),()=>job.abort()))
+    }else if(!l.words&&languages.length)for(const lang of languages)
+      node.append(button(t('Write out on this device','Auf diesem Gerät verschriftlichen')+(languages.length>1?' · '+languageName(lang):''),()=>void transcribe(l,lang),'quietButton'))
+    return node
+  }
+  async function transcribe(l,lang){
+    if(writing.size)return notice(t('Another voice message is being written out.','Eine andere Sprachnachricht wird gerade verschriftlicht.'))
+    const job=new AbortController,mine=l.file
+    writing.set(l.id,job)
+    stop()
+    ui.redraw()
+    try{
+      const words=await writeOut(await ui.load(l),lang,job.signal)
+      // It may have been recalled, deleted or cleaned while someone listened.
+      if(job.signal.aborted)return
+      if(!words)return notice(t('No words were recognized.','Es wurden keine Wörter erkannt.'))
+      await ui.keep(()=>{
+        if(l.recalled||l.file!==mine||!ui.has(l))return false
+        l.words=words.slice(0,12000)
+        return ()=>{delete l.words}
+      })
+    }catch{
+      if(!job.signal.aborted)notice(t('This voice message couldn’t be written out on this device.','Diese Sprachnachricht ließ sich auf diesem Gerät nicht verschriftlichen.'))
+    }finally{writing.delete(l.id);ui.redraw()}
+  }
+  // Something was recalled, deleted or left. Its sound goes with it.
+  const only=ids=>{
+    if(sound&&!ids.has(sound.id)&&![...drafts.values()].some(d=>d.id===sound.id))stop()
+    for(const [id,job] of writing)if(!ids.has(id))job.abort()
+  }
+  return {supported,record,panel,block,stop,only,get canWrite(){return languages.length>0}}
+}

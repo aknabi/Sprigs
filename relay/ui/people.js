@@ -29,6 +29,8 @@ export function found(c,query){
     if(text&&text.toLocaleLowerCase().includes(query))return kind
   return ''
 }
+// The newest voice message whose words were written out here.
+export const spoken=(c,query)=>query?c.lines.findLast(l=>l.words?.toLocaleLowerCase().includes(query)&&!c.archived?.[l.topic]):undefined
 // One list for everything that isn't a chat yet. `ready` and `available` decide
 // as they do elsewhere. Only the first group needs the reader.
 export function pending(state,{ready,available},now=Date.now()){

@@ -7,9 +7,11 @@ import {parseInvitation,inviteLink,isReusable,validCode,grouped,activeInvites,qu
 import {you as yours} from './you.js'
 import {hush,quietUntil} from './quiet.js'
 import {acceptCard,sameName,photoURL,nameFor} from './card.js'
-import {people,called,found,through,source} from './people.js'
+import {people,spoken,called,found,through,source} from './people.js'
 import {initials,portrait,cleanLook,editLook,present,presenting,recheck,stopPresenting} from './identity.js'
 import {attachmentMenu} from './capture.js'
+import {voice} from './voice.js'
+import {isVoice,clean,keptParts,clock as length} from './voice-rules.js'
 import {directory} from './names.js'
 import * as net from './wire.js'
 import * as chat from './conversations.js'
@@ -149,9 +151,12 @@ function dateLabel(ms){
   if(day(ms)===day(yesterday))return t('Yesterday','Gestern')
   return new Date(ms).toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'})
 }
+const voiceName=t('Voice message','Sprachnachricht')
 function snippet(l){
   if(l.recalled)return recalled
   if(l.body.startsWith('sprigs://relay/'))return t('Service invitation','Einladung zum Dienst')
+  if(l.cleaned)return voiceName+' · '+t('no longer on this device','nicht mehr auf diesem Gerät')
+  if(isVoice(l))return voiceName+(l.seconds?' · '+length(l.seconds):'')+(l.words?' · '+l.words:'')
   return (l.file?'↓ ':'')+l.body
 }
 const avatar=name=>el('span',initials(name)||'+','avatar')
@@ -177,12 +182,22 @@ function glyph(id){
   path.setAttribute('d',{
     open:'M6 9l6 6 6-6',right:'M9 6l6 6-6 6',back:'M19 12H5m7-7-7 7 7 7',
     newTopic:'M4 13V5h13M8 3H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2v4l5-4h2 M18 10v10m-5-5h10',
+    play:'M8 5l11 7-11 7z',pause:'M9 5v14M15 5v14',mic:'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4',
     send:'M3 3l18 9-18 9 3-9-3-9zm3 9h15',info:'M5 12h.2M12 12h.2M19 12h.2',
     attach:'M12 4v16M4 12h16',close:'M5 5l14 14M19 5 5 19',
     search:'M18 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 5 6',
   }[id])
   svg.append(path)
   return svg
+}
+// One button. It records while there is nothing to send.
+const canRecord=()=>voices.supported&&!!current&&!current.linked&&!$('message').value.trim()
+function sendOrRecord(){
+  const b=$('send'),mic=canRecord()
+  if(b.dataset.mode===String(mic))return
+  b.dataset.mode=String(mic)
+  b.classList.remove('send','mic')
+  iconButton(b,mic?'mic':'send',mic?t('Record voice message','Sprachnachricht aufnehmen'):t('Send','Senden'))
 }
 function iconButton(b,name,label){
   b.replaceChildren(glyph(name))
@@ -252,18 +267,20 @@ function appendContact(c,query){
   const name=called(c)||invitation
   const entries=[...chat.topics(c).keys()].filter(k=>query||!c.archived?.[k])
   // Say why someone was found if their name doesn't show it.
+  const said=c.linked?undefined:spoken(c,query)
   const match=c.group||c.linked?name.toLocaleLowerCase().includes(query)&&'name':found(c,query)||(!c.name&&name.toLocaleLowerCase().includes(query)&&'name')
-  const shown=entries.filter(k=>match||title(c,k).toLocaleLowerCase().includes(query))
+  const shown=entries.filter(k=>match||title(c,k).toLocaleLowerCase().includes(query)||said?.topic===k)
   if(!shown.length)return false
   const chosen=c===current
   const item=el('div','','contact'+(chosen?' active':''))
-  const row=button('',()=>select(c),'row')
+  const heard=said&&!match
+  const row=button('',()=>heard?select(c,said.topic,false,said.id):select(c),'row')
   const middle=el('span','','summary')
   const heading=el('span','','rowHeading')
   heading.append(el('strong',name,'clip'))
   const stamp=chat.activity(c)
   if(stamp)heading.append(el('time',day(stamp)===day(Date.now())?time(stamp):dateLabel(stamp)))
-  const preview=el('span',query&&match==='via'?t('Through your invitation · ','Über deine Einladung · ')+c.via:query&&match==='note'?t('In your private note','In deiner privaten Notiz'):rowPreview(c),'clip preview')
+  const preview=el('span',query&&match==='via'?t('Through your invitation · ','Über deine Einladung · ')+c.via:query&&match==='note'?t('In your private note','In deiner privaten Notiz'):heard?t('Voice message · ','Sprachnachricht · ')+said.words:rowPreview(c),'clip preview')
   if(c.drafts.some(d=>d.body.trim()))preview.classList.add('editing')
   middle.append(heading,preview)
   row.append(face(c),middle)
@@ -389,6 +406,14 @@ function render(scroll=false,anchor){
   showReply()
   $('newTopic').hidden=$('composer').hidden=!c||!chat.available(c)
   $('attach').hidden=!!c?.linked
+  // What plays or is being written out belongs to this topic.
+  voices.only(new Set(c?c.lines.filter(l=>l.topic===branch&&isVoice(l)).map(l=>l.id):[]))
+  const recording=voices.panel(c&&!c.linked&&chat.available(c)?c:null,branch)
+  $('voice').replaceChildren(...(recording?[recording]:[]))
+  $('voice').hidden=!recording
+  $('message').hidden=$('send').hidden=!!recording
+  if(recording)$('attach').hidden=true
+  sendOrRecord()
   if(c?.linked)$('newTopic').hidden=true
   $('info').hidden=!c||(c.linked&&c.ended)
   const name=called(c)||(c&&!c.ended?invitation:'')
@@ -428,10 +453,14 @@ function render(scroll=false,anchor){
       if(l.id===unreadStart)h.append(el('div',t('Unread messages','Ungelesene Nachrichten'),'unreadMark'))
       const line=el('div','','line'+(l.mine?' mine':''))
       line.id='msg-'+l.id
-      line.tabIndex=0
-      line.setAttribute('role','button')
-      line.onclick=()=>messageMenu(c,l)
-      line.onkeydown=e=>{if(e.key==='Enter')line.click()}
+      // A voice message has controls of its own, so its menu gets a button.
+      const spokenLine=isVoice(l)&&!l.recalled
+      if(!spokenLine){
+        line.tabIndex=0
+        line.setAttribute('role','button')
+        line.onclick=()=>messageMenu(c,l)
+        line.onkeydown=e=>{if(e.key==='Enter')line.click()}
+      }else line.classList.add('spoken')
       if(c.group&&!l.mine)line.append(el('strong',l.writer))
       const source=byId.get(l.replyTo)
       if(!l.recalled&&source&&!source.recalled){
@@ -441,8 +470,14 @@ function render(scroll=false,anchor){
       }
       if(l.unconfirmed)line.append(el('small',t('Delivery unconfirmed. Check members before resending.','Zustellung unklar. Prüfe vor dem erneuten Senden die Mitglieder.')))
       else if(c.mls?.pending.some(q=>q.localMessage===l.id))line.append(el('small',t('Sending…','Wird gesendet…')))
-      line.append(snippet(l),
-        el('small',(l.waiting?t('Awaiting phone · ','Warte auf Telefon · '):'')+time(l.time)))
+      const when=el('small',(l.waiting?t('Awaiting phone · ','Warte auf Telefon · '):'')+(l.keep?t('Kept · ','Behalten · '):'')+time(l.time))
+      if(spokenLine){
+        const more=button('',()=>messageMenu(c,l))
+        iconButton(more,'info',t('More for this voice message','Mehr zu dieser Sprachnachricht'))
+        const foot=el('div','','voiceFoot')
+        foot.append(when,more)
+        line.append(voices.block(c,l),foot)
+      }else line.append(snippet(l),when)
       h.append(line)
     }
     // Position before jumpState marks anything read, even for a long backlog.
@@ -483,6 +518,7 @@ async function refresh(){
   const {offline,changed}=await receiveMail(state,save)
   if(changed){
     checkEndings()
+    if(state.peers.concat(state.groups).some(c=>c.lines.some(l=>l.recalled)))await sweep()
     if($('sheet').open&&current?.link&&!current.offer)close()
     if(current?.linked&&current.ended){
       close()
@@ -499,6 +535,7 @@ async function refresh(){
     }
     if(current&&$('sheet').open&&$('sheet').dataset.topics===current.id)showTopics(current)
   }
+  await tidy()
   const hushed=own.quietText()
   if(hushed!==shownQuiet){shownQuiet=hushed;showSelf()}
   // Quiet time can end without a new message. One alert then, if still needed.
@@ -517,6 +554,8 @@ function act(fn){
       await fn()
       close()
       await save()
+      // Whatever this took away needs its kept copy no more.
+      await sweep()
       render(true)
       await refresh()
     }catch(e){
@@ -599,7 +638,7 @@ function startPeer(peer){
   actions=actions.then(refresh).catch(()=>notice(storageError))
 }
 let viaFilter=null
-const own=yours({t,el,button,sheet,field,chat,net,get:()=>state,keep:fn=>keep(fn),notSaved,until:ms=>until(ms),face,notice,settings:()=>settings(),
+const own=yours({media:()=>vault.media,sweep:()=>act.quiet(sweep),tidy:()=>{cleanedAt=0;actions=actions.then(tidy).catch(()=>notice(storageError));return actions},t,el,button,sheet,field,chat,net,get:()=>state,keep:fn=>keep(fn),notSaved,until:ms=>until(ms),face,notice,settings:()=>settings(),
   render:()=>{render();showSelf()},sync:()=>{actions=actions.then(refresh).then(checkEndings).catch(()=>notice(storageError))},whileValid:(...a)=>whileValid(...a),
   renamed:()=>void profiles.remember(profile,state.name,device).catch(()=>{})})
 // The very card its reader looked at, from someone who is still a contact here.
@@ -883,6 +922,48 @@ function newTopic(){
   input.onkeydown=e=>{if(e.key==='Enter')create.click()}
   input.focus()
 }
+const limited=t('Download limit reached for this file. Text messages still work.','Downloadlimit für diese Datei erreicht. Textnachrichten sind weiter möglich.')
+const has=l=>[...state.peers,...state.groups].some(c=>c.lines.includes(l))
+const voices=voice({t,el,button,glyph,notice,limited,keep:fn=>keep(fn),has,redraw:()=>{if(state?.registered)render()},
+  focus:()=>{if(!$('sheet').open)($('voice').querySelector('.primary')||$('send')).focus({preventScroll:true})},
+  load:l=>net.download(state,l.file,vault.media),
+  send:(c,k,draft)=>act.quiet(async()=>{
+    net.check([...state.peers,...state.groups].includes(c)&&chat.available(c)&&!c.linked&&chat.topics(c).has(k))
+    const id=crypto.randomUUID()
+    chat.send(state,c,k,draft.file.name,await net.upload(state,draft.file,c.mls,save),'text',id)
+    const line=c.lines.find(l=>l.id===id)
+    if(line)Object.assign(line,{wave:draft.wave,seconds:draft.seconds})
+    await save()
+    if(current===c&&k===branch)render(true)
+  }).then(()=>{actions=actions.then(refresh).catch(()=>notice(storageError));return true},()=>{notice(failed);return false})})
+// Only what a message still needs stays. Queued like every other change.
+const sweep=()=>vault.media.sweep(keptParts(state)).catch(()=>{})
+async function keepVoice(l){
+  close()
+  try{
+    if(!l.keep)await net.download(state,l.file,vault.media,true)
+    await keep(()=>{
+      if(!has(l)||!isVoice(l))return false
+      if(l.keep)delete l.keep;else l.keep=true
+      return ()=>{if(l.keep)delete l.keep;else l.keep=true}
+    })
+  }catch(e){
+    notice(e?.message==='404'||e?.message==='410'?t('The service no longer has this voice message.','Der Dienst hat diese Sprachnachricht nicht mehr.'):e?.message==='429'?limited:notSaved)
+  }
+  await act.quiet(sweep)
+  render()
+}
+let cleanedAt=0
+// Part of a refresh, so nothing else changes meanwhile.
+async function tidy(){
+  if(!state.voiceDays||!net.clockAgrees()||Date.now()-cleanedAt<3600000)return
+  cleanedAt=Date.now()
+  const {count,undo}=clean(state)
+  if(!count)return
+  try{await save()}catch(e){undo();throw e}
+  await sweep()
+  render()
+}
 function messageMenu(c,l){
   sheet(t('Message','Nachricht'),el('p',snippet(l).slice(0,150)))
   if(!c.linked&&!l.recalled&&chat.available(c)){
@@ -895,9 +976,9 @@ function messageMenu(c,l){
   }
   if(l.file)$('content').append(button(t('Download','Herunterladen'),()=>act(async()=>{
     let blob
-    try{blob=await net.download(state,l.file)}catch(e){
+    try{blob=await net.download(state,l.file,vault.media)}catch(e){
       if(e.message!=='429')throw e
-      notice(t('Download limit reached for this file. Text messages still work.','Downloadlimit für diese Datei erreicht. Textnachrichten sind weiter möglich.'))
+      notice(limited)
       return
     }
     const url=URL.createObjectURL(blob)
@@ -907,6 +988,15 @@ function messageMenu(c,l){
     a.click()
     setTimeout(()=>URL.revokeObjectURL(url),20000)
   })))
+  if(isVoice(l)&&!c.linked){
+    $('content').append(button(l.keep?t('Stop keeping it here','Hier nicht mehr behalten'):t('Keep on this device','Auf diesem Gerät behalten'),()=>void keepVoice(l)),
+      el('small',l.keep?t('Then it plays only while the service still has it, and cleanup can remove it.','Danach nur abspielbar, solange der Dienst sie noch hat. Das Aufräumen kann sie entfernen.'):t('Plays here even when the service has deleted it. Cleanup leaves it alone.','Hier auch abspielbar, wenn der Dienst sie gelöscht hat. Das Aufräumen lässt sie stehen.')))
+    if(l.words)$('content').append(button(t('Delete written text','Verschriftlichung löschen'),()=>{
+      close()
+      const words=l.words
+      keep(()=>{delete l.words;return ()=>{l.words=words}}).then(()=>render(),()=>notice(notSaved))
+    }))
+  }
   if(!c.linked&&!l.recalled&&l.mine&&chat.available(c)){
     for(const [k] of chat.topics(c))if(k!==l.topic)$('content').append(button(t('Move to ','Verschieben nach ')+title(c,k),()=>act(()=>chat.send(state,c,k,'',null,'move',l.id))))
     $('content').append(button(t('Recall for everyone','Für alle zurückrufen'),()=>act(()=>chat.send(state,c,l.topic,'',null,'recall',l.id))))
@@ -1328,7 +1418,7 @@ function inbox(){
   $('sheet').onclose=()=>{if(!$('sheet').open){$('content').replaceChildren();markVisible()}}
   $('latest').onclick=()=>{$('history').scrollTop=$('history').scrollHeight;jumpState()}
   for(const [id,label,icon] of [['newTopic',topic,'newTopic'],['back',t('Back','Zurück'),'back'],
-    ['info',details,'info'],['send',t('Send','Senden'),'send'],['attach',t('Attach file','Datei anhängen'),'attach'],
+    ['info',details,'info'],['attach',t('Attach file','Datei anhängen'),'attach'],
     ['close',t('Close','Schließen'),'close'],['latest',latest,'open']])iconButton($(id),icon,label)
   $('connect').onclick=openConnect
   $('newTopic').onclick=newTopic
@@ -1339,11 +1429,18 @@ function inbox(){
   msg.oninput=()=>{
     msg.style.height='auto'
     msg.style.height=msg.scrollHeight+'px'
+    sendOrRecord()
     chat.draft(current,branch,chat.topics(current).get(branch),msg.value)
     sidebar()
     save().catch(()=>notice(storageError))
   }
-  msg.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('composer').requestSubmit()}}
+  msg.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(msg.value.trim())$('composer').requestSubmit()}}
+  // Only a press records. Enter in an empty message does nothing.
+  $('send').onclick=e=>{
+    if(!canRecord())return
+    e.preventDefault()
+    void voices.record(current,branch)
+  }
   $('composer').onsubmit=e=>{
     e.preventDefault()
     if(!msg.value.trim())return
@@ -1370,7 +1467,7 @@ function inbox(){
   let target
   $('attach').onclick=()=>{
     const c=current,k=branch
-    attachmentMenu({t,el,sheet,button,close,dialog:$('sheet'),send:file=>sendFile(c,k,file),choose:camera=>{
+    attachmentMenu({t,el,sheet,button,choose:camera=>{
       close()
       target={c,k}
       $(camera?'camera':'file').click()
@@ -1385,6 +1482,7 @@ function inbox(){
       if(c===current&&k===branch)sendFile(c,k,f)
     }
   }
+  void act.quiet(sweep)
   if(chat.expireLinks(state))save().catch(()=>notice(storageError))
   render()
   let polling=false

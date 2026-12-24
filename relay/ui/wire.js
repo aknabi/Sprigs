@@ -107,6 +107,20 @@ export async function storage(profile=''){
   return {
     value,
     close:()=>db.close(),
+    // Kept files, as the service had them. Each opens only with the key in its message.
+    media:{
+      get:hash=>read('media/'+hash),
+      put:(hash,data)=>write([['media/'+hash,data]]),
+      async size(){
+        const range=IDBKeyRange.bound('media/','media0'),store=db.transaction('vault').objectStore('vault')
+        return (await result(store.getAll(range))).reduce((n,d)=>n+d.length,0)
+      },
+      async sweep(needed){
+        const keys=await result(db.transaction('vault').objectStore('vault').getAllKeys(IDBKeyRange.bound('media/','media0')))
+        const old=keys.filter(k=>!needed.has(k.slice(6)))
+        if(old.length)await write([],old)
+      }
+    },
     async save(state){
       const index=structuredClone(state),next=new Map(),changed=[]
       for(const section of sections){
@@ -167,9 +181,14 @@ export async function importProfile(file,code){
   delete state.inboxAlert
   return state
 }
+// How far this device's clock is from the service's. Nothing is cleaned up in doubt.
+let skew=Infinity
+export const clockAgrees=()=>skew<86400000
 async function request(path,method='POST',headers={},body){
   const r=await fetch(path,{method,headers,body,redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)})
   if(r.status===401)expires=0
+  const date=Date.parse(r.headers.get('Date'))
+  if(date)skew=Math.abs(date-Date.now())
   if(!r.ok)throw Error(String(r.status))
   return r
 }
@@ -538,7 +557,8 @@ export async function upload(state,file,conversation,save){
   await request('/v3/media/'+hash,'PUT',await device(state),blob)
   return {hash,key:b64(secret),type,size:file.size}
 }
-export async function download(state,file){
+// `kept` holds copies on this device. With `keep` it gets one of every part.
+export async function download(state,file,kept,keep=false){
   check(Number.isSafeInteger(file.size)&&file.size>0&&file.size<=8388608)
   const {chunks,size,type}=file
   const parts=chunks??[file.hash]
@@ -548,10 +568,12 @@ export async function download(state,file){
   const key=await api.importKey('raw',bin(file.key),'AES-GCM',false,['decrypt'])
   const result=[]
   for(const [i,hash] of parts.entries()){
-    const response=await request('/v3/media/'+hash,'GET',await device(state))
-    const data=bytes(await response.arrayBuffer())
+    let data=await kept?.get(hash)
+    const here=!!data
+    if(!data)data=bytes(await (await request('/v3/media/'+hash,'GET',await device(state))).arrayBuffer())
     const length=chunks?Math.min(partSize,size-i*partSize):size
     check(data.length===length+28&&hex(await sum(data))===hash)
+    if(keep&&!here)await kept.put(hash,data)
     result.push(await open(key,data,chunks?chunkAAD(type,size,i):utf(type)))
   }
   return new Blob(result,{type:'application/octet-stream'})

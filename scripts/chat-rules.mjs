@@ -7,6 +7,7 @@ import {runInNewContext} from 'node:vm'
 import {parseInvitation,activeInvites,oneTime} from '../relay/ui/invitations.js'
 import {readCard,same,shownAs,nameFor,keepNames} from '../relay/ui/card.js'
 import {quietLeft,quietUntil,quietFor,endQuiet,validPlan,hush} from '../relay/ui/quiet.js'
+import {peaks,clean,keptParts} from '../relay/ui/voice-rules.js'
 import {cleanLook,accents,initials} from '../relay/ui/identity.js'
 function examples(name){
   return JSON.parse(readFileSync(new URL('../protocol/fixtures/'+name+'.json',import.meta.url)))
@@ -341,6 +342,23 @@ test('a new name reaches nobody it was not sent to, in messages, groups or roste
   assert.equal(shownAs(state,dee),'Secret-name')
   assert.equal(chat.group(state,'One',[cy]).as,'Ann')
   assert.equal(nameFor(state,[cy,dee]),'Secret-name')
+})
+
+test('voice messages: the same bars everywhere, and cleanup only of what was read, is old and is not kept',()=>{
+  const {cases}=JSON.parse(readFileSync(new URL('../protocol/fixtures/voice-peaks.json',import.meta.url),'utf8'))
+  for(const c of cases)assert.equal(peaks(c.samples,c.bars),c.wave,c.note)
+  const day=86400000,now=100*day,audio=(id,days,more={})=>({id,topic:'main',body:'Voice.m4a',time:now-days*day,file:{type:'audio/mp4',hash:'h'+id,key:'k'},words:'hello',...more})
+  const lines=[audio('old',31),audio('edge',30),audio('young',29),audio('kept',90,{keep:true}),audio('unread',90,{unread:true}),{id:'text',time:0,body:'Old text'},{id:'photo',time:0,body:'a.jpg',file:{type:'image/jpeg',hash:'x'}}]
+  const state={peers:[{id:'a',lines}],groups:[]},before=structuredClone(lines)
+  assert.equal(clean(state,undefined,now).count,0)
+  assert.equal(clean(state,1,now).count,0)
+  const {count,undo}=clean(state,30,now)
+  assert.equal(count,2)
+  assert.deepEqual(lines[0],{id:'old',topic:'main',body:'Voice.m4a',time:now-31*day,cleaned:true})
+  assert.deepEqual(lines.slice(2),before.slice(2))
+  assert.deepEqual([...keptParts(state)],['hkept'])
+  undo()
+  assert.deepEqual(lines,before)
 })
 
 test('only small, complete cards with a real photo header are read',()=>{

@@ -211,3 +211,30 @@ dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .days label,#content label.check{display:flex;align-items:center;gap:10px;min-height:44px;margin:0}
 .entry{overflow-wrap:anywhere}
 .entry small{display:block}
+
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#voice{flex:1;min-width:0}
+.recording{display:flex;align-items:center;gap:8px;min-height:44px;padding-inline:4px}
+.recording p{margin:0;flex:1}
+.recording .voice{flex:1;min-width:0}
+.recording .time,.voice .time{font-variant-numeric:tabular-nums;font-size:13px;color:var(--soft);white-space:nowrap}
+.dot{width:11px;height:11px;border-radius:50%;background:#d3271c;flex:none}
+.bars{display:flex;align-items:center;gap:2px;height:32px;flex:1;min-width:0;overflow:hidden}
+.bars i{flex:1 1 0;min-width:1px;max-width:4px;min-height:3px;border-radius:2px;background:currentColor;opacity:.35}
+.bars i.played,.bars.live i{opacity:1;background:var(--accent)}
+.voice{display:flex;align-items:center;gap:8px;white-space:normal}
+.voice .icon{background:var(--paper)}
+.voice .icon[aria-busy]{opacity:.5}
+.wave{position:relative;flex:1;min-width:36px;color:var(--ink)}
+.wave input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.wave input:disabled{cursor:default}
+.wave:focus-within{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+.pace{min-width:44px;min-height:44px;padding:0 4px;font-size:14px;font-weight:600;background:none}
+.line.spoken{cursor:default;width:min(83%,400px)}
+.voiceLine .words{margin:8px 0 0;white-space:pre-wrap}
+.quietButton{background:none;color:var(--accent);padding:8px 0;font-size:14px;text-align:left}
+.voiceFoot{display:flex;align-items:center;justify-content:flex-end;gap:4px}
+.voiceFoot .icon{background:none}
+@media(prefers-reduced-motion:no-preference){.dot{animation:recording 1.4s infinite alternate}@keyframes recording{to{opacity:.3}}}
+@media(max-width:480px){.recording:has(.voice){flex-wrap:wrap;justify-content:space-between}.recording .voice{order:-1;flex-basis:100%}#composer:has(.recording .voice){border-radius:20px}}
+@media(max-width:380px){.recording .bars.live{display:none}.recording .dot{margin-left:auto}.recording button{padding-inline:9px}}

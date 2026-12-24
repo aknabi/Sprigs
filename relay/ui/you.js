@@ -2,6 +2,7 @@
 // what, and the name and photo it shares.
 import {quietUntil,quietFor,endQuiet,validPlan,planLimit,mustShow} from './quiet.js'
 import {validName,validPhoto,photoBytes,cardBody,log,keepNames,shownAs} from './card.js'
+import {isVoice,cleaningDays,cleanable} from './voice-rules.js'
 import {activeInvites} from './invitations.js'
 import {called} from './people.js'
 import {shrink} from './identity.js'
@@ -104,7 +105,8 @@ export function you(ui){
   async function privacy(){
     const s=get(),chats=[...s.peers,...s.groups].filter(c=>!c.ended||c.lines.length)
     const facts=(...rows)=>{const n=el('dl');for(const [k,v] of rows)n.append(el('dt',k),el('dd',v));return n}
-    const [space,kept]=await Promise.all([navigator.storage?.estimate?.().catch(()=>null),navigator.storage?.persisted?.().catch(()=>false)])
+    const voices=chats.flatMap(c=>c.linked?[]:c.lines).filter(isVoice),keeping=voices.filter(l=>l.keep),written=voices.filter(l=>l.words)
+    const [space,kept,copies]=await Promise.all([navigator.storage?.estimate?.().catch(()=>null),navigator.storage?.persisted?.().catch(()=>false),ui.media().size().catch(()=>0)])
     const people=s.peers.filter(net.ready),messages=chats.reduce((n,c)=>n+c.lines.length,0)
     const yes=t('Yes','Ja'),no=t('No','Nein'),known=people.filter(p=>p.told?.photo)
     const waits=known.filter(chat.cardWaits).length,handed=known.length-waits
@@ -124,6 +126,8 @@ export function you(ui){
       el('h3',t('Storage','Speicher')),facts([t('This profile','Dieses Profil'),size(weight(s))],[t('Contacts','Kontakte'),people.length],[t('Blocked people','Blockierte Personen'),s.blocked.length],[t('Messages','Nachrichten'),messages],
         ...(space?.usage?[[t('All profiles in this browser','Alle Profile in diesem Browser'),size(space.usage)]]:[]),
         [t('Protected against cleanup','Vor Aufräumen geschützt'),kept?yes:no]),
+      el('h3',t('Voice messages','Sprachnachrichten')),facts([t('Kept on this device','Auf diesem Gerät behalten'),keeping.length+(copies?' · '+size(copies):'')],[t('Written out here','Hier verschriftlicht'),written.length]),
+      cleaning(voices),...(written.length?[button(t('Delete all written texts','Alle Verschriftlichungen löschen'),()=>forgetWords(written))]:[]),
       el('p',t('Files stay with the service until they expire. This browser keeps only what is needed to open them.','Dateien liegen beim Dienst, bis sie ablaufen. Dieser Browser behält nur, was zum Öffnen nötig ist.')),
       ...heavy.map(({c,size:n})=>{
         const b=button('',()=>clear(c),'choice'),text=el('span','','summary')
@@ -131,6 +135,33 @@ export function you(ui){
         b.append(text)
         return b
       }),button(t('Back','Zurück'),settings))
+  }
+  const span=days=>days?t('After ','Nach ')+days+t(' days',' Tagen'):t('Never','Nie')
+  // Off until someone turns it on, and it says what goes at once.
+  function cleaning(voices){
+    const label=el('label',t('Remove voice messages from this device','Sprachnachrichten von diesem Gerät entfernen')),pick=el('select'),now=get().voiceDays||0
+    for(const days of [0,...cleaningDays]){const o=el('option',span(days));o.value=days;pick.append(o)}
+    pick.value=now
+    label.append(pick)
+    pick.onchange=()=>{
+      const days=Number(pick.value),due=days?voices.filter(l=>cleanable(l,days)).length:0,hint=status()
+      if(!days)return change(swap('voiceDays',()=>0),privacy,hint,label)
+      const go=button(due?t('Remove ','')+due+t(' now and turn on',' jetzt entfernen und einschalten'):t('Turn on','Einschalten'),
+        ()=>change(swap('voiceDays',()=>days),()=>void ui.tidy().then(()=>{if(open()&&go.isConnected)privacy()}),hint,go),'primary')
+      sheet(t('Remove voice messages','Sprachnachrichten entfernen')+' · '+span(days),
+        el('p',t('Then they can’t be played here again, and their written text goes too. Messages you keep stay, and so do unread ones. Other people keep theirs.','Danach sind sie hier nicht mehr abspielbar. Auch die Verschriftlichung verschwindet. Behaltene und ungelesene bleiben. Andere behalten ihre.')),
+        el('p',due?due+t(' are that old now.',' sind jetzt so alt.'):t('None is that old yet.','Noch ist keine so alt.')),go,hint,button(t('Back','Zurück'),privacy))
+    }
+    return label
+  }
+  function forgetWords(written){
+    const hint=status()
+    const go=button(t('Delete all written texts','Alle Verschriftlichungen löschen'),()=>change(()=>{
+      const old=written.map(l=>[l,l.words])
+      for(const [l] of old)delete l.words
+      return ()=>{for(const [l,w] of old)if(w!==undefined)l.words=w}
+    },privacy,hint,go),'primary')
+    sheet(t('Written texts','Verschriftlichungen'),el('p',t('The voice messages stay. You can write them out again.','Die Sprachnachrichten bleiben. Du kannst sie erneut verschriftlichen.')),go,hint,button(t('Back','Zurück'),privacy))
   }
   function clear(c,newer=false){
     const hint=status(),last=c.lines.at(-1)?.id,count=c.lines.length
@@ -143,7 +174,7 @@ export function you(ui){
       const undo=()=>{c.lines=lines;for(const [k,v] of Object.entries(old))if(v===undefined)delete c[k];else c[k]=v}
       try{for(const k of [...chat.topics(c).keys()])chat.clearTopic(s,c,k)}catch(e){undo();throw e}
       return undo
-    },privacy,hint,go,()=>[...get().peers,...get().groups].includes(c)?clear(c,true):privacy()),'primary')
+    },privacy,hint,go,()=>[...get().peers,...get().groups].includes(c)?clear(c,true):privacy()).then(ui.sweep),'primary')
     sheet(called(c),el('p',count+t(' messages',' Nachrichten')),el('p',t('This removes the messages and drafts of this chat from this browser. Other people keep theirs, and the chat stays connected. It can’t be undone.','Entfernt Nachrichten und Entwürfe dieses Chats aus diesem Browser. Andere behalten ihre. Der Chat bleibt verbunden. Das lässt sich nicht rückgängig machen.')),
       go,hint,button(t('Back','Zurück'),privacy))
   }

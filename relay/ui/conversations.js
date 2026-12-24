@@ -1,5 +1,6 @@
 import * as mls from './foundation.js'
 import {check,ready} from './wire.js'
+import {strip} from './voice-rules.js'
 import {offerCard,readCard,shownAs,nameFor} from './card.js'
 const uuid=()=>crypto.randomUUID()
 const isID=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/i.test(id)
@@ -240,6 +241,8 @@ function applyLocally(c,e,author,writer,line,mine=false){
   if(e.type!=='text'&&!line)return false
   if(e.type==='recall'){
     if(c.replying?.[line.topic]===line.id)reply(c,line.topic,null)
+    strip(line)
+    delete line.cleaned
     Object.assign(line,{recalled:true,body:'',file:null,unread:false})
     return true
   }
