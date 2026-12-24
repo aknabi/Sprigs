@@ -102,6 +102,21 @@ struct DirectHistory: Codable, Sendable {
     project(message)
   }
 
+  /// Removes the words of one chat for good. Empty records stay, because groups count them.
+  mutating func clear(group: String) {
+    for i in messages.indices {
+      guard let e = try? JSONDecoder().decode(ChatEvent.self, from: Data(messages[i].body.utf8)),
+        e.group == group, ["text", "move", "recall"].contains(e.type)
+      else { continue }
+      messages[i] = PeerText(outgoing: messages[i].outgoing, topic: "", body: "")
+    }
+    if group.isEmpty {
+      lines = []
+      positions = [:]
+      early = EarlyChanges()
+    }
+  }
+
   private mutating func project(_ message: PeerText) {
     guard let e = try? JSONDecoder().decode(ChatEvent.self, from: Data(message.body.utf8)),
       e.group.isEmpty, e.file?.valid != false, UUID(uuidString: e.id) != nil

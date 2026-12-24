@@ -320,6 +320,34 @@ private struct AccountIndex: Codable {
     return out
   }
 
+  /// Deletes the messages and drafts of one chat here, for good. False if something changed since
+  /// its reader saw the `last` one, and then nothing is deleted.
+  func clear(_ id: String, last: String?, count: Int) async throws -> Bool {
+    let now = lines(id)
+    guard ids.contains(id), now.last?.id == last, now.count == count else { return false }
+    let key = group(id) == nil ? "" : id
+    for (contact, peer) in peers where key.isEmpty ? contact == id : true {
+      try await peer.clear(group: key)
+      views[contact] = await peer.view()
+    }
+    try revise { index in
+      if var group = index.book?.groups[id] {
+        // One that came meanwhile stays.
+        let gone = Set(now.map(\.id))
+        group.lines.removeAll { gone.contains($0.id) }
+        index.book?.groups[id] = group
+      }
+      index.settings?[id]?.seen = []
+      index.settings?[id]?.removed = []
+      if let i = index.contacts.firstIndex(where: { $0.id == id }) {
+        index.contacts[i].drafts = nil
+        index.contacts[i].draftOrder = nil
+      }
+    }
+    rebuildGroups()
+    return true
+  }
+
   private(set) var directory: HandleDirectory?
   private(set) var serviceOrigin = ""
   @Published var firstContacts = 0
@@ -424,6 +452,7 @@ private struct AccountIndex: Codable {
     let identity: String
     /// Codes that could still reach it, as far as this device knows.
     let invites: Int
+    let quiet: Quiet
   }
   /// A stored profile without opening its mailboxes. Nil if it isn't set up yet. Throws if it
   /// can't be read, and then nothing about it may be shown.
@@ -437,7 +466,7 @@ private struct AccountIndex: Codable {
     return Glance(
       name: profile.name, origin: profile.origin,
       identity: MediaDescriptor.digest(profile.identity + profile.device),
-      invites: quick.count + reusable.count)
+      invites: quick.count + reusable.count, quiet: index.quiet ?? Quiet())
   }
   // An entry without a time was made before this launch. Its code ends at the latest now + 15 min.
   private static let launched = Date()

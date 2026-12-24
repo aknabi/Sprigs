@@ -23,11 +23,12 @@ private struct WaitingRow: View {
   let title: Text
   let detail: Text
   var face: String?
+  var look = ProfileLook()
   let open: () -> Void
   var body: some View {
     Button(action: open) {
       HStack(spacing: 12) {
-        if let face { Portrait(name: face, look: ProfileLook(), size: 36) }
+        if let face { Portrait(name: face, look: look, size: 36) }
         VStack(alignment: .leading) {
           title.fontWeight(.semibold)
           detail.font(.footnote).foregroundStyle(.secondary)
@@ -44,6 +45,7 @@ private struct WaitingRow: View {
   let review: (Invitation) -> Void
   let invite: (String) -> Void
   let requests: () -> Void
+  let card: (String) -> Void
 
   private func open(_ id: String) {
     model.selected = id
@@ -70,6 +72,11 @@ private struct WaitingRow: View {
         }
         ForEach(work.checks, id: \.self) { contact($0, "pending_check") }
         ForEach(work.groups, id: \.self) { contact($0, "pending_group") }
+        ForEach(work.cards, id: \.self) { id in
+          WaitingRow(
+            title: Text(verbatim: model.called(id) ?? ""), detail: Text("pending_card"),
+            face: model.called(id), look: model.face(id), open: { card(id) })
+        }
       } header: {
         Text("pending_todo")
       } footer: {
@@ -154,13 +161,19 @@ extension ContactInvite {
       Form {
         Section {
           HStack(spacing: 14) {
-            Portrait(name: model.called(id) ?? "", look: ProfileLook(), size: 56)
+            Portrait(name: model.called(id) ?? "", look: model.face(id), size: 56)
             VStack(alignment: .leading) {
               Text(verbatim: model.called(id) ?? "").font(.title2)
               if !model.nick(id).isEmpty {
                 Text(verbatim: String(format: String(localized: "contact_calls"), name))
                   .font(.footnote).foregroundStyle(.secondary)
               }
+            }
+          }
+          if model.views[id]?.offered != nil {
+            NavigationLink("card_review") {
+              CardReview(model: model, id: id, done: { dismiss() }).formStyle(.grouped)
+                .navigationTitle("card_title")
             }
           }
           LabeledContent("contact_added") {

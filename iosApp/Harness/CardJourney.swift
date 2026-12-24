@@ -142,5 +142,17 @@ import Foundation
   try require("quiet wins", await ben.checkAlerts() == nil)
   let store = ben.storage()
   try require("sizes", store.total > 0 && store.chats.contains { $0.id == fromAnn && $0.messages > 0 })
+  // Deleting one chat's messages here is for good, and only what its reader saw.
+  let seen = ben.lines(fromAnn)
+  try require("newer line", try await !ben.clear(fromAnn, last: seen.first?.id, count: 1))
+  try require("held before", try holds("Ben", "During quiet time"))
+  try require("deleted", try await ben.clear(fromAnn, last: seen.last?.id, count: seen.count))
+  let all = cy.lines(group)
+  try require("group", try await cy.clear(group, last: all.last?.id, count: all.count))
+  for name in ["During quiet time", "Muted"] { try require("still there", try !holds("Ben", name)) }
+  try require("group still there", try !holds("Cy", "Hi all") && holds("Cy", "Hi Cy"))
+  try await ann.send(toBen, "main", "", "Afterwards")
+  await sync(ann, ben)
+  try require("goes on", ben.lines(fromAnn).map(\.body) == ["Afterwards"])
   print("PASS Swift shared names and photos, consent, what each chat is told, and quiet time")
 }
