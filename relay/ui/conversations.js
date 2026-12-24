@@ -1,5 +1,6 @@
 import * as mls from './foundation.js'
 import {check,ready} from './wire.js'
+import {offerCard} from './card.js'
 const uuid=()=>crypto.randomUUID()
 const isID=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/i.test(id)
 const text=(s,n)=>typeof s==='string'&&s.length<=n
@@ -278,6 +279,17 @@ export function send(state,c,topic,body,file=null,action='text',id=uuid()){
   if(!c.mls)circulate(state,c,e)
   if(action==='text'&&!file){draft(c,topic,e.title,'');reply(c,topic,null)}
 }
+export function sendCard(p,body){
+  const e=frame('card','',{id:uuid(),body})
+  check(ready(p)&&new TextEncoder().encode(body).length<=12000&&fits(e))
+  p.out.push(e)
+}
+// Whether an alert kept during quiet time still has a reason.
+export function stillWaiting(state,target){
+  const c=[...state.peers,...state.groups].find(item=>chatKey(item)===target.chat)
+  const line=c&&alertChat(c)&&c.lines.find(item=>item.id===target.message)
+  return !!line&&alertLine(c,line)&&!c.muted?.[line.topic]
+}
 export function receive(state,p,e){
   if(e&&typeof e.type==='string'&&e.type.startsWith('mls')){
     try{mls.incoming(state,p,e)}catch{ /* Reject malformed enrollment without changing delivery mode. */ }
@@ -307,6 +319,7 @@ export function receive(state,p,e){
     }
     return
   }
+  if(e.group===''&&e.type==='card'){offerCard(p,e.body);return}
   if(e.group===''){apply(p,e,p.id,p.name);return}
   const generation=e.generation??0
   if(!isID(e.group)||!Number.isSafeInteger(generation)||generation<0)return

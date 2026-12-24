@@ -35,6 +35,7 @@ export function pending(state,{ready,available},now=Date.now()){
   const todo=[],waiting=[],open=[],ended=[]
   for(const item of state.pendingInvites||[])todo.push({kind:'review',code:item.code})
   for(const c of state.peers){
+    if(ready(c)&&!c.ended&&c.offered)todo.push({kind:'card',c})
     if(c.ended||ready(c))continue
     if(c.identity)(c.approved?waiting:todo).push({kind:c.approved?'approved':'check',c})
     else if(['live','expired'].includes(oneTime(c,now)))
@@ -54,14 +55,14 @@ export function pending(state,{ready,available},now=Date.now()){
 }
 
 export function people(ui){
-  const {t,el,button,sheet,field,quiet,chat,net,get,avatar,until,usage,notice,close}=ui
+  const {t,el,button,sheet,field,quiet,chat,net,get,avatar,face,until,usage,notice,close}=ui
   const views={ready:net.ready,available:chat.available}
   const state=()=>get()
   const label=c=>called(c)||t('One-time code','Einmalcode')
-  const row=(face,name,detail,open)=>{
+  const row=(who,name,detail,open)=>{
     const b=button('',open,'choice'),text=el('span','','summary')
     text.append(el('strong',name),el('small',detail))
-    b.append(...(face?[avatar(face)]:[]),text)
+    b.append(...(who?[typeof who==='string'?avatar(who):face(who)]:[]),text)
     return b
   }
   const entry=x=>{
@@ -69,6 +70,7 @@ export function people(ui){
     switch(x.kind){
       case 'review':return row('',t('Review an invitation','Einladung prüfen'),t('Someone invited you. Nothing has been sent.','Jemand lädt dich ein. Es wurde nichts gesendet.'),()=>ui.review(x.code))
       case 'check':return row(called(c),called(c),t('Compare the code, then accept','Code vergleichen, dann annehmen')+(c.via?' · '+c.via:''),()=>ui.select(c))
+      case 'card':return row(c,called(c),t('Wants to change their name or photo','Möchte Namen oder Foto ändern'),()=>review(c,open))
       case 'join':return row(c.name,c.name,t('Group invitation from ','Gruppeneinladung von ')+called(chat.contact(state(),c.host)),()=>ui.select(c))
       case 'approved':return row(called(c),called(c),t('You accepted. Waiting for them.','Du hast angenommen. Warten auf die andere Person.'),()=>ui.select(c))
       case 'requested':return row('',c.remote?t('Someone used your code','Jemand hat deinen Code genutzt'):c.invitation?t('Invitation sent','Einladung gesendet'):t('Request sent','Anfrage gesendet'),(c.remote?t('Waiting for their name · ','Warten auf den Namen · '):t('Waiting for an answer · ','Warten auf Antwort · '))+until(c.created),()=>ui.select(c))
@@ -138,13 +140,31 @@ export function people(ui){
       }).then(()=>{ui.refresh();if($open()&&input.isConnected)back()},()=>{hint.textContent=ui.notSaved}),'primary'),
       button(t('Back','Zurück'),back))
   }
+  // A new name or photo shows only after its reader agrees. Neither proves anything.
+  function review(c,back){
+    const card=c.offered
+    if(!card)return back()
+    const top=el('div','','lookPreview'),names=el('div','','summary'),hint=el('p')
+    hint.setAttribute('role','alert')
+    names.append(el('strong',card.name),el('small',c.name===card.name?t('Same name as before','Name wie bisher'):t('Until now: ','Bisher: ')+c.name))
+    top.append(face({name:card.name,photo:card.photo}),names)
+    const same=ui.sameName(c,card.name),current=()=>c.offered===card
+    const done=()=>{ui.refresh();if($open()&&hint.isConnected)back()},failed=()=>{hint.textContent=ui.notSaved}
+    // A newer card may have arrived since this one was drawn.
+    const act=run=>()=>current()?run(c).then(done,failed):review(c,back)
+    sheet(t('New name or photo','Neuer Name oder neues Foto'),top,
+      el('p',card.photo?c.photo?t('They also sent another photo.','Die Person hat auch ein anderes Foto gesendet.'):t('They also sent a photo.','Die Person hat auch ein Foto gesendet.'):c.photo?t('Their photo will be removed.','Ihr Foto wird entfernt.'):t('Without a photo.','Ohne Foto.')),
+      ...(same?[el('p',t('Careful. Another contact already goes by this name: ','Vorsicht. Ein anderer Kontakt heißt schon so: ')+called(same),'opened')]:[]),
+      el('p',t('Anyone can choose any name and photo. This is the same contact with the same safety code.','Namen und Fotos kann jede Person frei wählen. Es ist derselbe Kontakt mit demselben Sicherheitscode.')),
+      button(t('Use it','Übernehmen'),act(ui.accept),'primary'),button(t('Keep the old one','Beim Alten bleiben'),act(ui.decline)),hint,button(t('Back','Zurück'),back))
+  }
   const $open=()=>document.getElementById('sheet').open
   // The first part of a contact's details. The caller adds its own controls.
   function details(c,back){
     const top=el('div','','lookPreview'),names=el('div','','summary')
     names.append(el('strong',called(c)))
     if(c.nick)names.append(el('small',t('Calls themselves ','Nennt sich ')+c.name))
-    top.append(avatar(called(c)),names)
+    top.append(face(c),names)
     const facts=el('dl')
     const fact=(k,v)=>facts.append(el('dt',k),el('dd',v))
     fact(t('Added','Hinzugefügt'),until(c.created))
@@ -152,6 +172,7 @@ export function people(ui){
     fact(t('Safety code','Sicherheitscode'),!c.approved?t('Not accepted yet','Noch nicht angenommen'):
       c.approvedAt?t('You accepted it on ','Von dir angenommen am ')+until(c.approvedAt):t('You accepted it. The date wasn’t recorded.','Von dir angenommen. Das Datum wurde nicht aufgezeichnet.'))
     const nodes=[top,facts]
+    if(c.offered)nodes.push(button(t('Review new name or photo','Neuen Namen oder Foto prüfen'),()=>review(c,back),'primary'))
     if(c.fingerprint){
       const code=el('details','','safety')
       code.append(el('summary',t('Show safety code','Sicherheitscode zeigen')),el('code',c.fingerprint),

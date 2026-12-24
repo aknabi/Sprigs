@@ -178,6 +178,25 @@ async function closedBrowser(a,sender){
   await send(sender,'Closed inbox wake test')
   for(let i=0;i<80&&old===await revision();i++)await delay(60)
   assert.notEqual(await revision(),old)
+  // Quiet time first. The worker collects the message and shows nothing.
+  const rest=quiet=>a.evaluate(async quiet=>{
+    const vault=await (await import('./wire.js')).storage()
+    vault.value.quiet=quiet
+    await vault.save(vault.value)
+    vault.close()
+  },quiet)
+  const kept=()=>a.evaluate(async()=>{
+    const vault=await (await import('./wire.js')).storage()
+    vault.close()
+    return !!vault.value.missed
+  })
+  await rest({plans:[],timed:{since:0,until:null}})
+  await cdp.send('ServiceWorker.deliverPushMessage',{origin:host,registrationId,data:''})
+  for(let i=0;i<100&&!await kept();i++)await delay(100)
+  assert.ok(await kept())
+  assert.equal(await a.evaluate(async()=>(await (await navigator.serviceWorker.ready).getNotifications()).length),0)
+  // Afterwards the next push alerts once about it.
+  await rest(undefined)
   await cdp.send('ServiceWorker.deliverPushMessage',{origin:host,registrationId,data:''})
   let notices=[]
   for(let i=0;i<100&&!notices.length;i++){

@@ -52,6 +52,7 @@ private struct AccountIndex: Codable {
   var settings: [String: ChatSettings]?
   var invites: [ContactInvite]?
   var closedRoutes: [String]?
+  var quiet: Quiet?
   struct Entry: Codable, Identifiable {
     var id = UUID().uuidString
     let route: String
@@ -127,6 +128,17 @@ private struct AccountIndex: Codable {
   enum Alert: Equatable {
     case ordinary(Int)
     case temporary(Date, UInt64)
+    /// Something arrived in quiet time. Tell once when it ends, if it does.
+    case later(Date)
+  }
+  var quiet: Quiet { index.quiet ?? Quiet() }
+  func setQuiet(_ next: Quiet) throws {
+    let old = index.quiet
+    index.quiet = next
+    do { try persist() } catch {
+      index.quiet = old
+      throw error
+    }
   }
   func checkAlerts() async -> Alert? {
     guard !busy, !polling, !unavailable else { return nil }
@@ -138,15 +150,17 @@ private struct AccountIndex: Codable {
     await poll(background: true)
     guard !Task.isCancelled else { return nil }
     var expiry: Date?
+    // Quiet time wins over every chat, topic and temporary alert.
+    let hush = quiet.until(clock())
     for id in ids where views[id]?.ready == true {
       for line in unread(id) where old[id]?.contains(line.id) != true {
-        if !muted(id, line.topic) { return .ordinary(badge) }
+        if !muted(id, line.topic) { return hush.map { .later($0) } ?? .ordinary(badge) }
         if generation == cancellation, let end = until(id, line.topic) {
           expiry = min(expiry ?? end, end)
         }
       }
     }
-    return expiry.map { .temporary($0, generation) }
+    return hush == nil ? expiry.map { .temporary($0, generation) } : nil
   }
 
   private(set) var directory: HandleDirectory?

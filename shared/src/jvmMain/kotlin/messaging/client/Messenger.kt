@@ -360,6 +360,7 @@ class Messenger(
             pendingInvites =
                 if (access != Access.NORMAL) emptyList()
                 else waiting().map { Invitation(it.code, it.origin) },
+            quiet = if (access == Access.NORMAL) db.quiet ?: Quiet() else Quiet(),
         )
     }
 
@@ -1519,7 +1520,36 @@ class Messenger(
         val epoch = alerts.generation()
         sync()
         val eligible = db.chats.filter { allowed(it) && !route(it.origin).paused }
-        return arrivals.delivery(eligible, alerts, epoch)
+        val decision = arrivals.delivery(eligible, alerts, epoch)
+        val quiet = { (db.quiet?.until(now()) ?: 0) > 0 }
+        if (quiet()) {
+            if (decision.ordinaryCount > 0 && !db.missed) {
+                db.missed = true
+                commit()
+            }
+            return DeliveryDecision(0) { 0 }
+        }
+        var count = decision.ordinaryCount
+        if (db.missed) {
+            db.missed = false
+            commit()
+            count = arrivals.unread(eligible)
+        }
+        // Quiet time can begin between this check and the moment of display.
+        return DeliveryDecision(count) { if (quiet()) 0 else decision.temporaryMillis() }
+    }
+
+    fun setQuiet(next: Quiet) {
+        requireNormal()
+        db.quiet = next
+        commit()
+    }
+
+    /** Its reader looked at the inbox, so nothing that came before needs an alert any more. */
+    fun seen() {
+        if (access != Access.NORMAL || !db.missed) return
+        db.missed = false
+        commit()
     }
 
     private fun pushRoutes() = db.relays.filter { !it.paused && it.status == "active" }

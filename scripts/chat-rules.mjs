@@ -5,6 +5,7 @@ import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
 import {runInNewContext} from 'node:vm'
 import {parseInvitation,activeInvites,oneTime} from '../relay/ui/invitations.js'
+import {quietLeft,quietUntil,quietFor,endQuiet,validPlan,hush} from '../relay/ui/quiet.js'
 import {cleanLook,accents,initials} from '../relay/ui/identity.js'
 function examples(name){
   return JSON.parse(readFileSync(new URL('../protocol/fixtures/'+name+'.json',import.meta.url)))
@@ -256,4 +257,43 @@ test('a damaged look falls back to the plain one',()=>{
   const plain={label:'',accent:accents[0],symbol:'',photo:''}
   for(const bad of [undefined,null,7,'x',{label:7,accent:'red',symbol:'constructor',photo:'https://example.test/a.jpg'},{photo:'data:image/svg+xml;base64,AAAA'},{photo:'data:image/jpeg;base64,'+'A'.repeat(48000)}])assert.deepEqual(cleanLook(bad),plain)
   assert.deepEqual(cleanLook({label:' Work\u0007 ',accent:'teal',symbol:'work',photo:'data:image/jpeg;base64,AAAA'}),{label:'Work',accent:'teal',symbol:'work',photo:'data:image/jpeg;base64,AAAA'})
+})
+
+test('quiet hours follow the wall clock, across midnight, joined plans and a clock set back',()=>{
+  const {cases}=JSON.parse(readFileSync(new URL('../protocol/fixtures/quiet-hours.json',import.meta.url),'utf8'))
+  assert.ok(cases.length>15)
+  for(const c of cases){
+    assert.ok(c.plans.every(validPlan))
+    assert.equal(quietLeft(c.plans,c.minute),c.left,c.why)
+  }
+  for(const bad of [null,{},{on:true,days:[],from:0,to:1},{on:true,days:[7],from:0,to:1},{on:true,days:[1,1],from:0,to:1},{on:true,days:[1],from:-1,to:1},{on:true,days:[1],from:0,to:1440},{on:1,days:[1],from:0,to:1}])assert.ok(!validPlan(bad))
+  const at=(...a)=>new Date(...a).getTime(),night={on:true,days:[0,1,2,3,4,5,6],from:22*60,to:7*60}
+  const now=at(2026,11,24,23,15,30)
+  assert.equal(quietUntil(undefined,now),0)
+  assert.equal(quietUntil({plans:[night]},now),at(2026,11,25,7))
+  // Clocks change in this night in Europe. It still ends at seven.
+  assert.equal(quietUntil({plans:[night]},at(2026,2,28,23)),at(2026,2,29,7))
+  // By hand. It joins a plan that starts before it ends.
+  assert.equal(quietUntil(quietFor({},1,now),now),now+3600000)
+  assert.equal(quietUntil(quietFor({plans:[night]},4,at(2026,11,24,19)),at(2026,11,24,20)),at(2026,11,25,7))
+  assert.equal(quietUntil(quietFor({},0,now),now+1e12),Infinity)
+  assert.equal(quietUntil(quietFor({},4,now),now-1),0)
+  // Ending it early skips this night only.
+  const skipped=endQuiet({plans:[night]},now)
+  assert.equal(quietUntil(skipped,now+60000),0)
+  assert.equal(quietUntil(skipped,at(2026,11,25,22)),at(2026,11,26,7))
+  assert.equal(quietUntil(quietFor(skipped,1,now),now),at(2026,11,25,7))
+})
+
+test('nothing gets through quiet time, and one alert follows if it is still needed',()=>{
+  const target={chat:'peer/a',message:'m'},alerts={ordinary:target,temporary:true}
+  const state={quiet:{timed:{since:0,until:100}}}
+  assert.deepEqual(hush(state,alerts,()=>true,50),{quiet:true,changed:true})
+  assert.deepEqual(state.missed,target)
+  assert.deepEqual(hush(state,{ordinary:false,temporary:true},()=>true,60),{quiet:true,changed:false})
+  assert.deepEqual(hush(state,{ordinary:false,temporary:false},()=>true,100),{quiet:false,changed:true,ordinary:target,temporary:false})
+  assert.equal(state.missed,undefined)
+  state.missed=target
+  assert.equal(hush(state,{ordinary:false,temporary:false},()=>false,100).ordinary,false)
+  assert.equal(hush(state,{ordinary:false,temporary:false},()=>true,100).ordinary,false)
 })

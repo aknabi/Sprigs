@@ -3,7 +3,8 @@ import {storage,pushTarget,deviceID} from './wire.js'
 import {receiveMail} from './mail.js'
 import './notification-click.js'
 import {badge,lockName,profileOfScope} from './profiles.js'
-import {messageIDs,deliveryAlerts,rememberAlert} from './conversations.js'
+import {messageIDs,deliveryAlerts,rememberAlert,stillWaiting} from './conversations.js'
+import {hush} from './quiet.js'
 
 const profile=profileOfScope(self.registration.scope)
 async function wake(){
@@ -24,12 +25,17 @@ async function collect(vault){
   if(!state?.registered||!state.alerts||!state.webPush)return
   const before=messageIDs(state)
   await receiveMail(state,()=>vault.save(state))
-  const {count,ordinary}=deliveryAlerts(state,before)
-  await badge(profile,count,await deviceID(state))
-  if(ordinary){
-    const data=rememberAlert(state,ordinary)
+  const found=deliveryAlerts(state,before)
+  await badge(profile,found.count,await deviceID(state))
+  const {quiet,changed,ordinary}=hush(state,found,target=>stillWaiting(state,target))
+  if(changed)await vault.save(state)
+  // Safari ends push for a page that stays silent after a push. Show it there
+  // without sound instead of losing every later alert.
+  const strict=/AppleWebKit/.test(navigator.userAgent)&&!/Chrom/.test(navigator.userAgent)
+  if(ordinary||quiet&&found.ordinary&&strict){
+    const data=rememberAlert(state,ordinary||found.ordinary)
     await vault.save(state)
-    await self.registration.showNotification(product,{data,
+    await self.registration.showNotification(product,{data,silent:quiet,
       body:navigator.language.startsWith('de')?'Neue Nachricht':'New message',
       tag:'inbox',icon:'mark.svg'
     })

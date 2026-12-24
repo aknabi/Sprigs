@@ -4,6 +4,9 @@ import {webPush,temporary,useProfile,workerFor} from './notifications.js'
 import * as profiles from './profiles.js'
 import {drawCode,scanCode} from './qr.js'
 import {parseInvitation,inviteLink,isReusable,validCode,grouped,activeInvites,quickLife,shareable,oneTime} from './invitations.js'
+import {you as yours} from './you.js'
+import {hush,quietUntil} from './quiet.js'
+import {acceptCard,sameName,photoURL} from './card.js'
 import {people,called,found,through,source} from './people.js'
 import {initials,portrait,cleanLook,editLook,present,presenting,recheck,stopPresenting} from './identity.js'
 import {attachmentMenu} from './capture.js'
@@ -99,7 +102,7 @@ let device=''
 // Keep the card that other profiles show of this one honest.
 let summary=''
 function summarize(){
-  const next={alerts:!state.alerts?'off':state.webPush?'closed':'open',invites:activeInvites(state)}
+  const next={alerts:!state.alerts?'off':state.webPush?'closed':'open',invites:activeInvites(state),quiet:state.quiet||null}
   if(!device||!state.registered||JSON.stringify(next)===summary)return
   summary=JSON.stringify(next)
   void profiles.summarize(profile,device,next).catch(()=>{summary=''})
@@ -116,9 +119,10 @@ async function loadLook(){
 function showSelf(){
   const text=el('span','','summary')
   text.append(el('strong',look.label||state.name,'clip'))
-  if(look.label)text.append(el('small',state.name,'clip'))
+  const hushed=own.quietText()
+  if(look.label||hushed)text.append(el('small',[look.label&&state.name,hushed].filter(Boolean).join(' · '),'clip'))
   $('self').replaceChildren(portrait(state.name,look),text)
-  $('self').setAttribute('aria-label',t('Profiles. Open now: ','Profile. Gerade offen: ')+state.name+(look.label?' · '+look.label:''))
+  $('self').setAttribute('aria-label',t('Profiles. Open now: ','Profile. Gerade offen: ')+state.name+(look.label?' · '+look.label:'')+(hushed?' · '+hushed:''))
 }
 // Who a message goes out as. The label is this device's own reminder and is never sent.
 function sender(){
@@ -148,6 +152,18 @@ function snippet(l){
   return (l.file?'↓ ':'')+l.body
 }
 const avatar=name=>el('span',initials(name)||'+','avatar')
+// Someone's accepted photo, or their initials. Decorative beside their name.
+function face(c,size=''){
+  const node=avatar(called(c)||invitation)
+  if(size)node.classList.add('portrait',size)
+  if(c.photo){
+    const img=el('img')
+    img.src=photoURL(c.photo);img.alt=''
+    node.classList.add('photo')
+    node.replaceChildren(img)
+  }
+  return node
+}
 function glyph(id){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
   const path=document.createElementNS(svg.namespaceURI,'path')
@@ -245,7 +261,7 @@ function appendContact(c,query){
   const preview=el('span',query&&match==='via'?t('Through your invitation · ','Über deine Einladung · ')+c.via:query&&match==='note'?t('In your private note','In deiner privaten Notiz'):rowPreview(c),'clip preview')
   if(c.drafts.some(d=>d.body.trim()))preview.classList.add('editing')
   middle.append(heading,preview)
-  row.append(avatar(name),middle)
+  row.append(face(c),middle)
   row.setAttribute('aria-label',name+', '+preview.textContent)
   item.append(row)
   const count=c.lines.filter(l=>l.unread).length
@@ -374,7 +390,7 @@ function render(scroll=false,anchor){
   $('heading').replaceChildren()
   $('heading').disabled=!c||(c.linked&&c.ended)
   $('heading').onclick=()=>chat.available(c)&&!c.linked?showTopics(c):info()
-  if(name)$('heading').append(avatar(name),el('span',name,'clip'))
+  if(name)$('heading').append(face(c),el('span',name,'clip'))
   // A linked copy sends through the phone, as the phone's profile.
   const from=c&&!c.linked&&!c.ended?sender():''
   h.replaceChildren()
@@ -471,16 +487,25 @@ async function refresh(){
     }
     render()
     if(before&&state.alerts&&document.hidden){
-      const alerts=chat.deliveryAlerts(state,before,timers.until)
+      const alerts=hush(state,chat.deliveryAlerts(state,before,timers.until),target=>chat.stillWaiting(state,target))
+      if(alerts.changed)await save()
       if(alerts.ordinary)await notifyInbox(alerts.ordinary)
       else if(alerts.temporary)timers.notify()
     }
     if(current&&$('sheet').open&&$('sheet').dataset.topics===current.id)showTopics(current)
   }
+  const hushed=own.quietText()
+  if(hushed!==shownQuiet){shownQuiet=hushed;showSelf()}
+  // Quiet time can end without a new message. One alert then, if still needed.
+  if(state.missed&&state.alerts&&document.hidden&&!quietUntil(state.quiet)){
+    const {ordinary}=hush(state,{},target=>chat.stillWaiting(state,target))
+    await save()
+    if(ordinary)await notifyInbox(ordinary)
+  }
   if(offline)notice(again)
   if(!document.hidden)void handles.poll()
 }
-let actions=Promise.resolve()
+let actions=Promise.resolve(),shownQuiet=''
 function act(fn){
   actions=actions.then(async()=>{
     try{
@@ -569,7 +594,16 @@ function startPeer(peer){
   actions=actions.then(refresh).catch(()=>notice(storageError))
 }
 let viaFilter=null
-const contacts=people({t,el,button,sheet,field,avatar,notice,close,chat,net,save,get:()=>state,quiet:fn=>act.quiet(fn),keep:fn=>keep(fn),notSaved,until:ms=>until(ms),usage:i=>usage(i),
+const own=yours({t,el,button,sheet,field,chat,net,get:()=>state,keep:fn=>keep(fn),notSaved,until:ms=>until(ms),face,notice,settings:()=>settings(),
+  render:()=>{render();showSelf()},sync:()=>{actions=actions.then(refresh).catch(()=>notice(storageError))},
+  renamed:()=>void profiles.remember(profile,state.name,device).catch(()=>{})})
+const contacts=people({t,el,button,sheet,field,avatar,face,notice,close,chat,net,save,get:()=>state,quiet:fn=>act.quiet(fn),keep:fn=>keep(fn),notSaved,until:ms=>until(ms),usage:i=>usage(i),
+  accept:c=>keep(()=>{
+    const old={name:c.name,photo:c.photo,offered:c.offered},history=state.history
+    acceptCard(state,c)
+    return ()=>{state.history=history;for(const [k,v] of Object.entries(old))if(v===undefined)delete c[k];else c[k]=v}
+  }),
+  decline:c=>keep(()=>{const old=c.offered;delete c.offered;return ()=>{c.offered=old}}),sameName:(c,name)=>sameName(state,c,name),
   select:c=>select(c),refresh:()=>render(),review:code=>reviewInvitation(code),showInvite:(item,back)=>showInvite(item,back),invitations:()=>invitations(),
   filter:next=>{viaFilter=next;filter='all';$('search').value='';sidebar()},
   requests:{count:()=>handles.count(),open:()=>handles.requests(),get label(){return handles.labels.requests}}})
@@ -1091,7 +1125,8 @@ function serviceSummary(profile,enable){
 function settings(){
   const address=el('p',location.host)
   sheet(state.name,address,el('p',t('This browser has its own identity. Clearing site data removes its keys and conversation history. Use test data only.','Dieser Browser hat eine eigene Identität. Das Löschen der Websitedaten entfernt Schlüssel und Verlauf. Nur Testdaten verwenden.')))
-  $('content').append(button(t('Profiles','Profile'),showProfiles))
+  $('content').append(button(t('Profiles','Profile'),showProfiles),button(t('Your name and photo','Dein Name und Foto'),own.identity),
+    button(t('Quiet time','Ruhezeit')+(own.quietText()?' · '+own.quietText():''),own.quiet),button(t('Privacy and storage','Privatsphäre und Speicher'),()=>void own.privacy()))
   $('content').append(button(t('End temporary alerts','Temporäre Hinweise beenden'),()=>{timers.stop();close()}))
   $('content').append(button(handles.labels.manage,handles.manage),button(handles.labels.requests,handles.requests))
   const notifications=state.alerts?t('Turn off alerts and badges','Hinweise und Zähler ausschalten'):t('Turn on alerts and badges','Hinweise und Zähler einschalten')
@@ -1169,8 +1204,9 @@ function facts(p){
   if(!mine&&!p.invites)return [t('Alerts and invitations unknown until you open it','Hinweise und Einladungen unbekannt, bis du es öffnest'),
     ...(p.unread?[p.unread+t(' unread',' ungelesen')]:[])].join(' · ')
   const count=(mine?activeInvites(state):p.invites.filter(end=>end>Date.now())).length
+  const hushed=own.quietText(mine?state.quiet:p.quiet)
   const alerts=mine?!state.alerts?'off':state.webPush?'closed':'open':p.alerts
-  return [{off:t('Alerts off','Hinweise aus'),open:t('Alerts while its tab is open','Hinweise bei offenem Tab'),closed:t('Alerts on','Hinweise an')}[alerts],
+  return [{off:t('Alerts off','Hinweise aus'),open:t('Alerts while its tab is open','Hinweise bei offenem Tab'),closed:t('Alerts on','Hinweise an')}[alerts],hushed,
     count?(mine?'':t('up to ','bis zu '))+count+(count===1?t(' active invitation',' aktive Einladung'):t(' active invitations',' aktive Einladungen')):t('no active invitations','keine aktiven Einladungen'),
     ...(p.unread&&!mine?[p.unread+t(' unread',' ungelesen')]:[])].filter(Boolean).join(' · ')
 }
@@ -1348,6 +1384,7 @@ function inbox(){
     if(!document.hidden){
       desktopAlert?.close()
       checkEndings()
+      if(state.missed){delete state.missed;save().catch(()=>{})}
       // Another tab may have changed how this profile looks.
       void loadLook().then(changed=>{if(changed){showSelf();render()}})
       if(state.webPush)workerFor()?.then(async reg=>{

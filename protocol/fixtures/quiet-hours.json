@@ -1,0 +1,392 @@
+{
+ "about": "Minutes count from Monday 00:00 on the local clock. \"left\" is how many minutes stay quiet, 0 for none and -1 for always.",
+ "cases": [
+  {
+   "why": "no plans",
+   "plans": [],
+   "minute": 720,
+   "left": 0
+  },
+  {
+   "why": "before a night",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "from": 1320,
+     "to": 420,
+     "on": true
+    }
+   ],
+   "minute": 4199,
+   "left": 0
+  },
+  {
+   "why": "first minute of a night",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "from": 1320,
+     "to": 420,
+     "on": true
+    }
+   ],
+   "minute": 4200,
+   "left": 540
+  },
+  {
+   "why": "after midnight belongs to the day before",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "from": 1320,
+     "to": 420,
+     "on": true
+    }
+   ],
+   "minute": 4500,
+   "left": 240
+  },
+  {
+   "why": "last minute",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "from": 1320,
+     "to": 420,
+     "on": true
+    }
+   ],
+   "minute": 4739,
+   "left": 1
+  },
+  {
+   "why": "the end is not quiet",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "from": 1320,
+     "to": 420,
+     "on": true
+    }
+   ],
+   "minute": 4740,
+   "left": 0
+  },
+  {
+   "why": "Sunday night runs into Monday",
+   "plans": [
+    {
+     "days": [
+      6
+     ],
+     "from": 1320,
+     "to": 420,
+     "on": true
+    }
+   ],
+   "minute": 300,
+   "left": 120
+  },
+  {
+   "why": "Monday night is not Sunday night",
+   "plans": [
+    {
+     "days": [
+      6
+     ],
+     "from": 1320,
+     "to": 420,
+     "on": true
+    }
+   ],
+   "minute": 1740,
+   "left": 0
+  },
+  {
+   "why": "switched off",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "from": 0,
+     "to": 0,
+     "on": false
+    }
+   ],
+   "minute": 1740,
+   "left": 0
+  },
+  {
+   "why": "same start and end lasts a day",
+   "plans": [
+    {
+     "days": [
+      5
+     ],
+     "from": 540,
+     "to": 540,
+     "on": true
+    }
+   ],
+   "minute": 9120,
+   "left": 60
+  },
+  {
+   "why": "that day is over",
+   "plans": [
+    {
+     "days": [
+      5
+     ],
+     "from": 540,
+     "to": 540,
+     "on": true
+    }
+   ],
+   "minute": 9180,
+   "left": 0
+  },
+  {
+   "why": "touching plans join",
+   "plans": [
+    {
+     "days": [
+      4
+     ],
+     "from": 1080,
+     "to": 1439,
+     "on": true
+    },
+    {
+     "days": [
+      4
+     ],
+     "from": 1439,
+     "to": 480,
+     "on": true
+    }
+   ],
+   "minute": 6840,
+   "left": 840
+  },
+  {
+   "why": "overlapping plans join",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "from": 480,
+     "to": 720,
+     "on": true
+    },
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "from": 660,
+     "to": 1020,
+     "on": true
+    }
+   ],
+   "minute": 540,
+   "left": 480
+  },
+  {
+   "why": "a gap ends it",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "from": 480,
+     "to": 720,
+     "on": true
+    },
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "from": 721,
+     "to": 1020,
+     "on": true
+    }
+   ],
+   "minute": 540,
+   "left": 180
+  },
+  {
+   "why": "a weekend of whole days",
+   "plans": [
+    {
+     "days": [
+      5,
+      6
+     ],
+     "from": 0,
+     "to": 0,
+     "on": true
+    }
+   ],
+   "minute": 7200,
+   "left": 2880
+  },
+  {
+   "why": "every day all day never ends",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "from": 0,
+     "to": 0,
+     "on": true
+    }
+   ],
+   "minute": 4533,
+   "left": -1
+  },
+  {
+   "why": "two plans that cover the week never end",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "from": 480,
+     "to": 1200,
+     "on": true
+    },
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "from": 1200,
+     "to": 480,
+     "on": true
+    }
+   ],
+   "minute": 10079,
+   "left": -1
+  },
+  {
+   "why": "a night on workdays only",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "from": 1320,
+     "to": 390,
+     "on": true
+    }
+   ],
+   "minute": 7320,
+   "left": 270
+  },
+  {
+   "why": "no night from Saturday",
+   "plans": [
+    {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "from": 1320,
+     "to": 390,
+     "on": true
+    }
+   ],
+   "minute": 8760,
+   "left": 0
+  }
+ ]
+}

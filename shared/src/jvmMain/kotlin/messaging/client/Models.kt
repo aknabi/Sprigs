@@ -293,6 +293,7 @@ class InboxView(
     val canTransfer: Boolean = true,
     val invites: List<InviteView> = emptyList(),
     val pendingInvites: List<Invitation> = emptyList(),
+    val quiet: Quiet = Quiet(),
 ) {
     /**
      * Codes that could still reach this profile, one-time codes included. An unconfirmed one
@@ -382,6 +383,10 @@ internal class Account {
     val claimant = encode(random(32))
     var name = ""
     var deviceLock = false
+    var quiet: Quiet? = null
+
+    /** Something arrived in quiet time. One alert follows if it is still unread then. */
+    var missed = false
     var protection: HiddenHistory? = null
     val pins = Pins()
     val contacts = mutableListOf<Contact>()
