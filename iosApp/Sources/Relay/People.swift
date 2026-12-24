@@ -11,7 +11,7 @@ struct GuestFilter: Equatable, Sendable {
 }
 
 /// Where a search found someone, so the inbox can say why.
-enum Found: Equatable, Sendable { case name, topic, invite, note }
+enum Found: Equatable, Sendable { case name, topic, invite, note, voice }
 
 /// Everything of the open profile that isn't a chat yet. Only `todo` needs its reader.
 struct PendingWork: Equatable, Sendable {

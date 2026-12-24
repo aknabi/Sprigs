@@ -50,6 +50,7 @@ struct PeerView: Codable, Sendable {
     history.record(message)
   }
   mutating func clear(group: String) { history.clear(group: group) }
+  mutating func strip(_ ids: Set<String>) { history.strip(ids) }
   /// The newest one waits for its reader. One that changes nothing ends it.
   private mutating func offer(_ card: SharedCard) {
     offered = card.name == name && card.photo == photo ? nil : card
@@ -361,9 +362,11 @@ actor RelayPeer {
     return old
   }
 
-  func clear(group: String) throws {
+  func strip(_ ids: Set<String>) throws { try rewrite { $0.strip(ids) } }
+  func clear(group: String) throws { try rewrite { $0.clear(group: group) } }
+  private func rewrite(_ work: (inout PeerView) -> Void) throws {
     let old = state
-    state.clear(group: group)
+    work(&state)
     do { try checkpoint() } catch {
       state = old
       throw error

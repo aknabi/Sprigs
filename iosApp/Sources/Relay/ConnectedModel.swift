@@ -38,6 +38,7 @@ private struct ChatSettings: Codable {
   var note: String?
   /// This reader's own name for a contact. Groups and cards use the one the person chose.
   var nick: String?
+  var voices: [String: VoiceNote]?
 
   func isUnread(_ line: Line) -> Bool {
     !line.outgoing && !line.body.isEmpty && !removed.contains(line.id) && !seen.contains(line.id)
@@ -54,6 +55,7 @@ private struct AccountIndex: Codable {
   var closedRoutes: [String]?
   var quiet: Quiet?
   var shared: SharedIdentity?
+  var voiceDays: Int?
   struct Entry: Codable, Identifiable {
     var id = UUID().uuidString
     let route: String
@@ -297,10 +299,150 @@ private struct AccountIndex: Codable {
   }
   func clearHistory() throws { try revise { $0.shared?.history = [] } }
 
+  // MARK: Voice messages
+
+  private func kept(_ keep: Bool = false) -> KeptParts {
+    guard let files else { return .none }
+    return KeptParts(
+      read: { try files.read("part-" + $0) }, write: { try files.write($0, id: "part-" + $1) },
+      keep: keep)
+  }
+  private func release(_ parts: [String]) {
+    for part in parts { try? files?.remove("part-" + part) }
+  }
+  func voice(_ id: String, _ line: String) -> VoiceNote? { preferences(id).voices?[line] }
+  private func current(_ id: String, _ line: Line) -> Line? {
+    lines(id).first { $0.id == line.id && $0.isVoice }
+  }
+  /// The newest voice message whose words were written out here.
+  func spoken(_ id: String, _ query: String) -> Line? {
+    guard let voices = preferences(id).voices, !query.isEmpty else { return nil }
+    return lines(id).last {
+      !archived(id, $0.topic)
+        && voices[$0.id]?.words?.localizedCaseInsensitiveContains(query) == true
+    }
+  }
+  /// Changes what this device knows about one voice message, if it is still there.
+  func noteVoice(_ id: String, _ line: Line, _ change: (inout VoiceNote) -> Void) throws -> Bool {
+    guard current(id, line) != nil else { return false }
+    var note = voice(id, line.id) ?? VoiceNote(seen: clock())
+    change(&note)
+    try store([id: [line.id: note]])
+    return true
+  }
+  // Nil takes a note away.
+  private func store(_ notes: [String: [String: VoiceNote?]]) throws {
+    try revise { index in
+      for (id, changes) in notes {
+        var settings = index.settings?[id] ?? ChatSettings()
+        var voices = settings.voices ?? [:]
+        for (line, note) in changes { voices[line] = note }
+        settings.voices = voices
+        index.settings = (index.settings ?? [:]).merging([id: settings]) { $1 }
+      }
+    }
+  }
+  /// Fetches what is missing before it says that the message stays.
+  func keepVoice(_ id: String, _ line: Line, _ on: Bool) async throws -> Bool {
+    guard let access, let file = current(id, line)?.file else { return false }
+    if !on {
+      let parts = voice(id, line.id)?.parts ?? []
+      guard try noteVoice(id, line, { $0.parts = nil }) else { return false }
+      release(parts)
+      return true
+    }
+    _ = try await access.download(file, kept: kept(true))
+    // It may have been recalled or removed meanwhile.
+    do {
+      if try noteVoice(id, line, { $0.parts = file.parts }) { return true }
+    } catch {
+      release(file.parts)
+      throw error
+    }
+    release(file.parts)
+    return false
+  }
+  // Notes begin when a voice message is first seen, and end with it.
+  private func tidyVoices() throws {
+    var changes = [String: [String: VoiceNote?]]()
+    var gone = [String]()
+    for id in ids {
+      let known = preferences(id).voices ?? [:]
+      let voices = Set(lines(id).lazy.filter(\.isVoice).map(\.id))
+      for line in voices where known[line] == nil { changes[id, default: [:]][line] = VoiceNote(seen: clock()) }
+      for (line, note) in known where !voices.contains(line) && note.cleaned != true {
+        changes[id, default: [:]].updateValue(nil, forKey: line)
+        gone += note.parts ?? []
+      }
+    }
+    guard !changes.isEmpty else { return }
+    try store(changes)
+    release(gone)
+  }
+  var voiceDays: Int { index.voiceDays ?? 0 }
+  /// Voice messages that cleanup after `days` would remove now.
+  func dueVoices(_ days: Int) -> [(chat: String, line: Line)] {
+    guard VoiceNote.days.contains(days) else { return [] }
+    let before = clock().addingTimeInterval(-Double(days) * 86400)
+    return ids.flatMap { id in
+      let settings = preferences(id)
+      return lines(id).filter { line in
+        guard line.isVoice, !settings.isUnread(line), let note = settings.voices?[line.id] else {
+          return false
+        }
+        return !note.keep && note.seen <= before
+      }.map { (id, $0) }
+    }
+  }
+  func setVoiceDays(_ days: Int) async throws {
+    guard days == 0 || VoiceNote.days.contains(days) else { throw DeviceError.invalid }
+    try revise { $0.voiceDays = days == 0 ? nil : days }
+    try await cleanVoices(access?.clock.skew)
+  }
+  /// Takes the keys of old voice messages, so nobody here can open them again. Does nothing while
+  /// this device's clock is a day or more away from the service's, or if it hasn't answered yet.
+  func cleanVoices(_ skew: TimeInterval?) async throws {
+    guard let skew, abs(skew) < 86400 else { return }
+    let due = dueVoices(voiceDays)
+    guard !due.isEmpty else { return }
+    var changes = [String: [String: VoiceNote?]]()
+    for (id, line) in due {
+      changes[id, default: [:]][line.id] = VoiceNote(seen: clock(), cleaned: true)
+    }
+    let gone = Set(due.map(\.line.id))
+    let direct = Set(due.map(\.chat)).subtracting(due.map(\.chat).filter { group($0) != nil })
+    // An event of a group came through a contact, so its key is stored there too.
+    for (contact, peer) in peers where direct.contains(contact) || direct.count < Set(due.map(\.chat)).count {
+      try await peer.strip(gone)
+      views[contact] = await peer.view()
+    }
+    try revise { index in
+      for id in changes.keys {
+        guard var group = index.book?.groups[id] else { continue }
+        for i in group.lines.indices where gone.contains(group.lines[i].id) { group.lines[i].file = nil }
+        index.book?.groups[id] = group
+      }
+    }
+    try store(changes)
+    rebuildGroups()
+  }
+  func forgetWords() throws {
+    try revise { index in
+      for id in (index.settings ?? [:]).keys {
+        for line in (index.settings?[id]?.voices ?? [:]).keys {
+          index.settings?[id]?.voices?[line]?.words = nil
+        }
+      }
+    }
+  }
+
   /// What this profile takes on this device. Files stay with the service.
   struct Storage: Sendable {
     var total = 0
     var chats = [(id: String, bytes: Int, messages: Int)]()
+    var kept = 0
+    var keptBytes = 0
+    var written = 0
   }
   func storage() -> Storage {
     guard let files else { return Storage() }
@@ -316,6 +458,13 @@ private struct AccountIndex: Codable {
       let bytes = (try? JSONEncoder().encode(group.lines))?.count ?? 0
       out.chats.append((group.id, bytes, lines(group.id).count))
     }
+    for note in (index.settings ?? [:]).values.flatMap({ ($0.voices ?? [:]).values }) {
+      if note.words != nil { out.written += 1 }
+      guard let parts = note.parts else { continue }
+      out.kept += 1
+      out.keptBytes += parts.reduce(0) { $0 + size("part-" + $1) }
+    }
+    out.total += out.keptBytes
     out.chats.sort { $0.bytes > $1.bytes }
     return out
   }
@@ -326,6 +475,8 @@ private struct AccountIndex: Codable {
     let now = lines(id)
     guard ids.contains(id), now.last?.id == last, now.count == count else { return false }
     let key = group(id) == nil ? "" : id
+    let parts = (preferences(id).voices ?? [:]).values.flatMap { $0.parts ?? [] }
+    defer { release(parts) }
     for (contact, peer) in peers where key.isEmpty ? contact == id : true {
       try await peer.clear(group: key)
       views[contact] = await peer.view()
@@ -338,6 +489,7 @@ private struct AccountIndex: Codable {
         index.book?.groups[id] = group
       }
       index.settings?[id]?.seen = []
+      index.settings?[id]?.voices = nil
       index.settings?[id]?.removed = []
       if let i = index.contacts.firstIndex(where: { $0.id == id }) {
         index.contacts[i].drafts = nil
@@ -795,7 +947,8 @@ private struct AccountIndex: Codable {
       return .topic
     }
     if has(via(id)) { return .invite }
-    return has(settings.note) ? .note : nil
+    if has(settings.note) { return .note }
+    return spoken(id, query) == nil ? nil : .voice
   }
   func via(_ id: String) -> String? { index.contacts.first { $0.id == id }?.via }
 
@@ -920,6 +1073,10 @@ private struct AccountIndex: Codable {
       do { try await drain(id) } catch { failed = true }
     }
     await drainCards()
+    do {
+      try tidyVoices()
+      try await cleanVoices(access?.clock.skew)
+    } catch { failed = true }
     guard let access, MLSDelivery.available else { return }
     for id in ids where group(id)?.mls != nil {
       if busy || Task.isCancelled { return }
@@ -1006,7 +1163,7 @@ private struct AccountIndex: Codable {
   }
   func download(_ file: MediaDescriptor) async throws -> Data {
     guard let access else { throw DeviceError.invalid }
-    return try await access.download(file)
+    return try await access.download(file, kept: kept())
   }
   func change(_ id: String, _ line: Line, to topic: String? = nil, title: String = "") async throws
   {
@@ -1200,6 +1357,8 @@ private struct AccountIndex: Codable {
     try detach(id)
   }
   private func detach(_ id: String) throws {
+    let parts = (preferences(id).voices ?? [:]).values.flatMap { $0.parts ?? [] }
+    defer { release(parts) }
     detachFromGroups(id)
     index.settings?[id] = nil
     index.shared?.waiting[id] = nil
