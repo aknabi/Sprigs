@@ -1,10 +1,76 @@
 # Engineering guide
 
+## Working in the monorepo
+
+Sprigs is a [polyglot monorepo](../README.md#repository-structure). One checkout contains the Go relay, the apps and the libraries they use. Start with the client or service whose behavior you want to change. For example, a change to the browser composer usually stays in `relay/ui/`. A change to what a topic title may contain affects several implementations and their shared examples.
+
+### Where to make a change
+
+| Area | Source and responsibility |
+| --- | --- |
+| Relay and connected web apps | [`relay/`](../relay/) owns delivery and storage. Go embeds [`relay/ui/`](../relay/ui/) in the binary, including the inbox and the `admin*.js` dashboard scripts. Rebuild and restart after editing assets. |
+| Android | [`androidApp/`](../androidApp/) contains the Compose UI. [`shared/src/jvmMain/`](../shared/src/jvmMain/) contains the connected Kotlin client. |
+| iOS and macOS | [`iosApp/Sources/`](../iosApp/Sources/) contains both SwiftUI apps and the connected Swift model. Both targets also link the Kotlin `MessagingCore` framework for the sample code. |
+| Shared model and offline demo | [`shared/src/commonMain/`](../shared/src/commonMain/) defines the sample inbox and common rules. [`jsMain/`](../shared/src/jsMain/) exposes that model to [`web/`](../web/). The demo builds into `build/web/` and never connects to a relay. |
+| Message Layer Security (MLS) | [`engine/src/`](../engine/src/) implements the Rust engine. [`engine/bindings/`](../engine/bindings/) connects it to native clients. |
+| Protocol and tests | [`protocol/`](../protocol/) describes what clients exchange. [`fixtures/`](../protocol/fixtures/) holds examples shared across languages. [`scripts/interop/`](../scripts/interop/) contains cross-client test drivers. |
+| Public website | [`website/`](../website/) builds the static site and manuals into `build/website/`. It has its own npm lockfile and runs without a relay. |
+| Operations and documentation | [`deploy/`](../deploy/) packages and operates the service. [`scripts/`](../scripts/) automates builds and checks. [`docs/`](./) contains guides and test records. |
+| Embedded prototype | [`firmware/esp32p4/`](../firmware/esp32p4/) contains a C mailbox index and a host test. |
+
+### How the MLS engine reaches each client
+
+The [component diagram](../README.md#component-dependencies) shows which clients use each library and connect to the relay. This diagram follows the build outputs for MLS-enabled clients. Each arrow points from a build input to its consumer.
+
+```mermaid
+flowchart TD
+    E["Rust engine"] --> J["Android JNI library"]
+    E --> X["Apple XCFramework"]
+    E --> W["WebAssembly and JavaScript"]
+    J --> A["Android app"]
+    X --> I["iOS and macOS apps"]
+    W --> U["Browser assets in relay/ui"]
+    U --> G["Go relay binary"]
+```
+
+The browser runs the WebAssembly module. Go packages and serves the files. To test an engine change in the browser, run `bash scripts/build-engine.sh` **before** rebuilding the relay. To test ordinary browser chat from a clean checkout, skip the engine build.
+
+### Build and test one component
+
+Run commands from the repository root. For the root npm scripts, run `npm ci --ignore-scripts` once. The website has a separate install command. For MLS builds, install the [Rust targets and platform tools](FOUNDATION.md#build-from-a-checkout) for the client you need.
+
+| Target | Tools | Build or run | Focused check |
+| --- | --- | --- | --- |
+| Go relay | Go 1.26+, Bash, OpenSSL | `bash scripts/mobile-relay.sh` | `(cd relay && go test ./...)` |
+| Connected browser | Relay tools, browser, Node.js 22+ for tests | [Start the relay and open two profiles](../README.md#try-it-locally) | `node scripts/chat-rules.mjs` checks conversation rules in memory |
+| Shared Kotlin and offline demo | JDK 21, Node.js 22+, npm | `npm run build` | `npm test` runs browser rules and shared scenarios on the JVM and Kotlin/JS |
+| Rust engine | Rust and Cargo | `(cd engine && cargo build --locked)` | `(cd engine && cargo test --locked)` |
+| Android | JDK 17, Android SDK and NDK, Rust | [Build JNI, then the APK](#android) | `./gradlew -Pandroid :androidApp:testDebugUnitTest :androidApp:lintDebug` after JNI setup |
+| Apple | Apple Silicon Mac, Xcode, XcodeGen, JDK 17, Rust | `bash scripts/apple-build.sh ios` or `bash scripts/apple-build.sh macos` | [Run the Kotlin and Swift relay lab](#two-device-relay-test) for transport changes. Test native UI on the target platform. |
+| [Public website](../website/README.md#build-and-check) | Node.js 22.19+, npm | `npm --prefix website ci --ignore-scripts` | `npm --prefix website run check` builds the site and runs its tests |
+| ESP32-P4 mailbox | Bash, C11 compiler | `bash scripts/firmware-test.sh` | The script compiles and runs the host test. |
+
+### Changing a protocol
+
+1. **Describe the behavior.** Update the relevant [protocol document](../protocol/) and, for an event format change, [`events.proto`](../protocol/events.proto). State what an older client should do with the new input.
+2. **Give each implementation the same examples.** For a title rule, add accepted and rejected cases to [`titles.json`](../protocol/fixtures/titles.json). Check Kotlin, Swift and browser behavior against those cases. For example, the current tests accept 64 letters and reject 65. Changing only Kotlin would leave the Swift and JavaScript rules unchanged.
+3. **Test the affected paths together.** Run the focused checks above. For MLS interoperability, use the [Linux setup](../.github/workflows/foundation.yml) and run `bash scripts/test-foundation.sh`. Include the specification, fixtures, code and tests in the same pull request.
+
+### Compatibility and releases
+
+Clients and relays can upgrade at different times. Follow the [0.4 transition contract](../protocol/FOUNDATION.md). Reject unknown protocol versions and preserve each existing conversation’s delivery mode. Choose compatibility mode when creating a group for older clients or federation. Keep 0.3.8 data separate from 0.4 test profiles and relay storage. The baseline is tagged `sprigs-0.3.8-baseline`.
+
+[GitHub Actions](../.github/workflows/check.yml) runs Linux checks on pushes and pull requests. On pull requests, changed paths determine whether the [native](../.github/workflows/native.yml) and [MLS](../.github/workflows/foundation.yml) workflows also run. A push to `main` runs all six checks, including for documentation changes.
+
+The [public website](../website/README.md#publish-to-sprigsnet) and [hosted relay](../deploy/DEPLOY.md#automatic-updates-from-github) deploy separately. Pushes limited to `website/`, `docs/`, `deploy/DEPLOY.md` and the checks workflow skip relay deployment. A change to the root `README.md` can trigger it. Automatic relay deployment requires all six checks to pass on the same revision and `SPRIGS_AUTO_DEPLOY` to be enabled. Mobile store releases are separate.
+
+When editing a guide bundled with the [white papers](../scripts/whitepapers/README.md), run `python3 scripts/whitepapers/build.py` and include the updated files under `docs/papers/`. This guide is one of those sources.
+
 ## 0.4 implementation
 
 See [build instructions](FOUNDATION.md) and [the transition contract](../protocol/FOUNDATION.md). One shared Rust library owns MLS credentials, ratchets, author checks and revision ordering. Kotlin, Swift and JavaScript own outboxes and local views. Go owns an opaque transactional mailbox. `mailstore.go` handles mail and delivery markers. File replacement remains in use for configuration, admin and directory records. The following connected pair and demo descriptions apply to their respective paths.
 
-The [connected Android client](../protocol/MOBILE.md) uses a persistent JVM repository and device-specific vault. The shared sample model below remains the basis for the browser, Apple demo and isolated Android regression tests.
+The [connected Android client](../protocol/MOBILE.md) uses a persistent JVM repository and device-specific vault. The shared sample model below remains the basis for the offline browser demo, Apple demo and isolated Android regression tests.
 
 ## Product language
 
@@ -39,7 +105,7 @@ The [managed contract](../protocol/MANAGED.md) describes the connected clients, 
 
 ## Tooling
 
-The verified development path uses Java 21, Node, npm, Python 3, Go 1.27.5 and Linux Chromium. Run the README commands first. The pinned Kotlin CLI builds the same common sources for JVM tests and Kotlin/JS. The CLI avoids requiring Android tooling for browser work. Gradle files define the native project. Use a recent JDK supported by Gradle and a JDK 17 toolchain for the Android target.
+See [Build and test one component](#build-and-test-one-component) for the tools each target needs. The full Linux test suite also uses Python 3 and Chromium. The pinned Kotlin CLI builds the same common sources for JVM tests and Kotlin/JS. The CLI avoids requiring Android tooling for browser work. Gradle files define the native project. Use a recent JDK supported by Gradle and a JDK 17 toolchain for the Android target.
 
 ### Android
 

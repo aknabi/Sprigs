@@ -4,7 +4,7 @@ Sprigs is an open-source messaging app with end-to-end encryption for one-to-one
 
 Say you and Hans are planning drinks, trading job leads and catching up. Keep everyday hellos in **Main**, pick a date in **Drinks** and share vacancies in **Job hunt**. Each topic remembers its messages, drafts and unread count. Select Hans to resume your latest draft, jump to the newest unread message or return to Main when you're caught up.
 
-[Open Sprigs](https://relay.sprigs.net/ui/) · [iOS and Android](#ios-and-android) · [Federation](#relay-federation) · [Security](#security) · [Try it locally](#try-it-locally) · [Run a relay](#run-your-own-relay) · [User guide](docs/CONNECTED.md)
+[Open Sprigs](https://relay.sprigs.net/ui/) · [iOS and Android](#ios-and-android) · [Federation](#relay-federation) · [Security](#security) · [Repository map](#repository-structure) · [Try it locally](#try-it-locally) · [Run a relay](#run-your-own-relay) · [User guide](docs/CONNECTED.md)
 
 > **Alpha software.** Use invented names, messages and files. Sprigs still needs independent security review. [Read the current limits](#security).
 
@@ -67,18 +67,45 @@ Both native apps support private and group chats, topics, attachments and option
 
 Sprigs is in alpha and still needs independent security review. Use test data only. Read the [internal security review](docs/SECURITY.md) and [test results](docs/TESTING.md) before running a pilot.
 
-## Repository components
+<a id="repository-components"></a>
+
+## Repository structure
+
+Sprigs is a **polyglot monorepo**. A *monorepo* keeps several related projects in one Git repository. *Polyglot* means those projects use multiple programming languages. Here, one change can update a message format, the clients that read it and the tests that check they agree. Each project still has its own build tools.
+
+For a first change, pick the part you want to work on. You can [run the relay and browser inbox](#try-it-locally) with Go, Bash and OpenSSL without installing Rust or either mobile toolchain. If you want to change the live inbox, start in [`relay/ui/`](relay/ui/). Use [`web/`](web/) for the offline demo and [`website/`](website/) for the public website.
 
 | Component | What it does |
 | --- | --- |
 | [Web client and dashboard](relay/ui/) | The browser inbox lets people connect, chat and manage topics. A separate dashboard lets operators approve devices, issue invitations and check usage. |
 | [Go relay](relay/) | Registers devices, queues encrypted messages in SQLite, stores encrypted files and serves both web interfaces. Supports optional notifications and federation. |
-| [Shared Kotlin code](shared/) | Provides the Kotlin Multiplatform inbox model for the demos and messaging code for Android. The connected Apple and browser apps have their own implementations. |
+| [Shared Kotlin code](shared/) | Provides the Kotlin Multiplatform inbox model for the demos and messaging code for Android. Apple builds also link the sample framework. Swift and JavaScript implement their own connected inboxes. |
 | [Android](androidApp/) and [Apple](iosApp/) | Provide native interfaces with Jetpack Compose on Android and SwiftUI on iOS and macOS. Handle local storage, device security and notifications. |
 | [Rust messaging engine](engine/) | Implements Message Layer Security (MLS) for supported chats. Native apps use it directly and browsers load a WebAssembly build. It lets group members chat while the owner is offline. |
 | [Offline demo](web/) | Runs sample conversations in a browser using Kotlin/JS. For real message delivery, use the web client in `relay/ui`. |
+| [Public website](website/) | Builds the information site, manuals and white papers for sprigs.net separately from the inbox. |
 | [Deployment](deploy/) and [scripts](scripts/) | Package the relay, start local services, build clients and run tests. |
+| [ESP32-P4 prototype](firmware/esp32p4/) | Tests a small mailbox index in C on a development computer. |
 | [Protocol](protocol/) and [docs](docs/) | Describe how clients exchange data, how to operate the service and what has been tested. |
+
+### Component dependencies
+
+Solid arrows point from a library to the apps that use it. Dashed arrows show which apps talk to the Go relay. The Rust engine runs on each device for Message Layer Security (MLS) chats.
+
+```mermaid
+flowchart TD
+    K["Shared Kotlin code"] --> D["Offline demo"]
+    K --> A["Android"]
+    K --> I["iOS and macOS"]
+    E["Rust MLS engine"] --> A
+    E --> I
+    E --> W["Browser inbox"]
+    A -.-> R["Go relay"]
+    I -.-> R
+    W -.-> R
+```
+
+The relay serves the browser inbox and dashboard. The offline demo runs entirely in the browser. See the [engineering guide](docs/ENGINEERING.md#working-in-the-monorepo) for build commands, test coverage and how to change a protocol across clients.
 
 ## Try it locally
 
