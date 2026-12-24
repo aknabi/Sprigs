@@ -51,6 +51,8 @@ function field(name,max=64){
   return n
 }
 function sheet(title,...nodes){
+  // Tell the previous sheet it is gone, even though the dialog stays open.
+  $('sheet').dispatchEvent(new Event('replaced'))
   delete $('sheet').dataset.topics
   $('sheetTitle').textContent=title
   $('content').replaceChildren(...nodes)
@@ -269,7 +271,8 @@ function sidebar(){
   }
   if(!query&&filter==='all'){
     handles.row(list)
-    if(state.pendingInvite)list.append(button(t('Review an invitation','Einladung prüfen'),()=>reviewInvitation(),'directoryRow'))
+    const held=state.pendingInvites?.length
+    if(held)list.append(button(held===1?t('Review an invitation','Einladung prüfen'):t('Review invitations','Einladungen prüfen')+' · '+held,()=>reviewInvitation(),'directoryRow'))
   }
   section(t('Requests','Anfragen'),items.filter(c=>!c.ended&&!chat.available(c)))
   section('',items.filter(chat.available))
@@ -471,10 +474,32 @@ function scan(){
 // reader decides. Nothing reaches the relay before the button below.
 async function stageInvitation({code,origin}){
   if(origin&&origin!==location.origin)return otherService(code,origin)
-  state.pendingInvite={code,received:Date.now()}
-  await save().catch(()=>notice(storageError))
+  try{
+    if(!hold(code))return notice(t('You have 8 invitations to review. Discard one first.','Du hast 8 Einladungen zu prüfen. Verwirf zuerst eine.'))
+    await save()
+  }catch{notice(storageError);throw Error('unsaved')}
   sidebar()
   reviewInvitation()
+}
+// Newest first. Opening the same link twice keeps one entry.
+function hold(code,received=Date.now()){
+  const others=(state.pendingInvites||[]).filter(i=>i.code!==code&&i.received>Date.now()-2592000000)
+  if(others.length>=8)return false
+  state.pendingInvites=[{code,received},...others]
+  return true
+}
+const release=code=>{
+  state.pendingInvites=(state.pendingInvites||[]).filter(i=>i.code!==code)
+  if(!state.pendingInvites.length)delete state.pendingInvites
+}
+// Empty this profile's tray. Settle it only after the encrypted store has the
+// invitation, and leave anything that did not fit for the next time.
+async function collectTray(){
+  const {invites,alert}=await profiles.waiting(profile)
+  const kept=invites.filter(i=>hold(i.code,i.received))
+  if(kept.length)await save()
+  if(kept.length||alert)await profiles.settle(profile,{invites:kept,alert})
+  return {arrived:kept.length>0,alert}
 }
 function otherService(code,origin){
   const go=el('a',t('Open ','Öffnen: ')+new URL(origin).host)
@@ -492,12 +517,12 @@ const inviteErrors={
 async function redeem(code){
   try{
     const peer=isReusable(code)?await net.claimInvite(state,code):await net.pair(state,code,false)
-    if(state.pendingInvite?.code===code)delete state.pendingInvite
+    release(code)
     select(peer)
   }catch(e){
     const reason=inviteErrors[e.message]
     if(!reason)throw e
-    if(e.message!=='429'&&state.pendingInvite?.code===code)delete state.pendingInvite
+    if(e.message!=='429')release(code)
     sheet(connect,el('p',reason),button(t('Enter a code','Code eingeben'),openConnect))
     sidebar()
     await save()
@@ -505,7 +530,8 @@ async function redeem(code){
   }
 }
 function reviewInvitation(){
-  const {code}=state.pendingInvite
+  const code=state.pendingInvites?.[0]?.code
+  if(!code)return close()
   const facts=el('dl')
   for(const [k,v] of [[t('Service','Dienst'),location.host],[t('Your profile','Dein Profil'),state.name]])facts.append(el('dt',k),el('dd',v))
   sheet(t('Review invitation','Einladung prüfen'),
@@ -513,13 +539,15 @@ function reviewInvitation(){
     el('p',t('They will see your profile name. You both compare a safety code and accept before you can chat.','Die Person sieht deinen Profilnamen. Vor dem Chat vergleicht ihr beide einen Sicherheitscode und bestätigt.')),
     button(request,()=>act(()=>redeem(code)),'primary'),
     button(t('Use another profile','Anderes Profil nutzen'),()=>chooseProfile(code)),
-    button(t('Discard invitation','Einladung verwerfen'),()=>act(()=>{delete state.pendingInvite})))
+    button(t('Discard invitation','Einladung verwerfen'),()=>act(()=>release(code))))
 }
 async function chooseProfile(code){
   const {profiles:known}=await profiles.list()
   const send=async id=>{
-    await profiles.handOver(id,{invite:code})
-    delete state.pendingInvite
+    // The other profile's tray holds it safely before this one lets go.
+    try{await profiles.handOver(id,{invite:code})}
+    catch{notice(t('That profile already has 8 invitations to review.','Dieses Profil hat schon 8 Einladungen zu prüfen.'));return}
+    release(code)
     await save()
     profiles.switchTo(id)
   }
@@ -993,10 +1021,20 @@ async function showProfiles(){
 }
 function removeProfile(){
   const typed=field(state.name,40)
-  const erase=button(t('Erase profile','Profil löschen'),async()=>{
-    erase.disabled=true
+  const label=t('Remove this profile','Profil entfernen')
+  const wipe=async anyway=>{
     await act.quiet(async()=>{
-      for(const item of state.invites||[])if(['open','creating'].includes(item.state))await net.revokeInvite(state,item).catch(()=>{})
+      if(!anyway){
+        const left=await net.withdrawInvites(state,save).catch(()=>[Date.now()+2592000000])
+        if(left.length){
+          sheet(label,el('p',t('Couldn’t revoke every invitation. Nothing has been erased.','Nicht alle Einladungen konnten widerrufen werden. Es wurde nichts gelöscht.')),
+            el('p',t('Not revoked: ','Nicht widerrufen: ')+left.length+t('. If you erase now, those codes keep working until ','. Wenn du jetzt löschst, funktionieren diese Codes weiter bis ')+until(Math.max(...left))+t('. Nobody will answer the requests, and you can’t revoke them later.','. Anfragen bleiben dann unbeantwortet, und du kannst sie später nicht mehr widerrufen.')),
+            button(t('Try again','Erneut versuchen'),()=>wipe(false),'primary'),
+            button(t('Erase without revoking','Ohne Widerruf löschen'),()=>wipe(true)),
+            button(t('Keep profile','Profil behalten'),close))
+          return
+        }
+      }
       timers.stop()
       await webPush.disable(state).catch(()=>{})
       if(profile)await workerFor()?.then(reg=>reg?.unregister()).catch(()=>{})
@@ -1010,11 +1048,12 @@ function removeProfile(){
       profiles.forget()
       location.replace('./')
     }).catch(()=>{sheet(t('Profiles','Profile'),el('p',storageError))})
-  })
+  }
+  const erase=button(t('Erase profile','Profil löschen'),()=>{erase.disabled=true;void wipe(false)})
   erase.disabled=true
   typed.oninput=()=>{erase.disabled=typed.value.trim()!==state.name}
-  sheet(t('Remove this profile','Profil entfernen'),
-    el('p',t('This erases its keys, chats and notes here and revokes its open invitations. It can’t be undone. Contacts are not told, and other profiles stay. Type the profile name to continue.','Löscht hier Schlüssel, Chats und Notizen und widerruft offene Einladungen. Das ist endgültig. Kontakte erfahren nichts davon, andere Profile bleiben. Gib zum Fortfahren den Profilnamen ein.')),typed,erase)
+  sheet(label,
+    el('p',t('This first revokes its open invitations, then erases its keys, chats and notes here. It can’t be undone. Contacts are not told, and other profiles stay. Type the profile name to continue.','Widerruft zuerst offene Einladungen und löscht dann hier Schlüssel, Chats und Notizen. Das ist endgültig. Kontakte erfahren nichts davon, andere Profile bleiben. Gib zum Fortfahren den Profilnamen ein.')),typed,erase)
 }
 function inbox(){
   document.querySelectorAll('.profileChoice').forEach(n=>n.remove())
@@ -1113,6 +1152,7 @@ function inbox(){
       }).catch(()=>{})
       markVisible()
       void checkMail()
+      void collectTray().then(({arrived})=>{if(arrived){sidebar();reviewInvitation()}}).catch(()=>{})
     }
   })
   // Wait off the writer queue so sending and reading remain responsive.
@@ -1147,19 +1187,23 @@ function inbox(){
   window.addEventListener('pagehide',()=>{timers.stop();clearInterval(refreshTimer)},{once:true})
   void listen()
   // Another tab opened an invitation while this one holds the profile.
-  linkChannel.onmessage=e=>{
-    if(e.data?.type!=='invitation'||e.data.profile!==profile||!validCode(e.data.code))return
-    linkChannel.postMessage({type:'received',nonce:e.data.nonce})
-    void stageInvitation({code:e.data.code,origin:''})
+  // Answer only once the invitation is in this profile's own store.
+  linkChannel.onmessage=async e=>{
+    if(e.data?.type!=='tray'||e.data.profile!==profile)return
+    try{
+      const {arrived}=await collectTray()
+      linkChannel.postMessage({type:'received',nonce:e.data.nonce})
+      sidebar()
+      if(arrived)reviewInvitation()
+    }catch{notice(storageError)}
   }
   if(openedAlert)openAlert(openedAlert)
   openedAlert=''
-  if(state.pendingInvite?.received<Date.now()-2592000000)delete state.pendingInvite
   if(opened){
     const code=opened
     opened=''
-    void stageInvitation({code,origin:''})
-  }else if(state.pendingInvite)reviewInvitation()
+    void stageInvitation({code,origin:''}).catch(()=>{})
+  }else if(state.pendingInvites?.length)reviewInvitation()
 }
 function waitingForAccess(){
   const id=state.pendingRequest
@@ -1209,17 +1253,17 @@ function waitingForAccess(){
 // A contact invitation waits in the encrypted profile through registration.
 // It never fills in or replaces the service's own registration code.
 async function keepInvitation(){
-  state.pendingInvite={code:opened,received:Date.now()}
+  hold(opened)
   opened=''
   await save()
 }
 async function otherProfiles(){
   const {profiles:known}=await profiles.list().catch(()=>({profiles:[]}))
   const box=el('div','','profileChoice')
-  if(opened||state?.pendingInvite)box.append(el('p',t('You opened a contact invitation. Set up this profile first. You’ll review the invitation afterwards. It isn’t a registration code for this service.','Du hast eine Kontakteinladung geöffnet. Richte zuerst dieses Profil ein. Danach prüfst du die Einladung. Sie ist kein Zugangscode für diesen Dienst.'),'opened'))
+  if(opened||state?.pendingInvites)box.append(el('p',t('You opened a contact invitation. Set up this profile first. You’ll review the invitation afterwards. It isn’t a registration code for this service.','Du hast eine Kontakteinladung geöffnet. Richte zuerst dieses Profil ein. Danach prüfst du die Einladung. Sie ist kein Zugangscode für diesen Dienst.'),'opened'))
   for(const p of known)if(p.id!==profile)box.append(button(t('Back to ','Zurück zu ')+(p.name||t('Unnamed profile','Profil ohne Namen')),async()=>{
-    const code=opened||state?.pendingInvite?.code
-    if(code)await profiles.handOver(p.id,{invite:code})
+    for(const code of new Set([opened,...(state?.pendingInvites||[]).map(i=>i.code)]))if(code)await profiles.handOver(p.id,{invite:code})
+    if(state?.pendingInvites){delete state.pendingInvites;await save()}
     if(!state&&profile){
       // Nothing was created yet. Leave no empty profile behind.
       vault.close()
@@ -1233,9 +1277,10 @@ async function start(){
   await initialized
   vault=await net.storage(profile)
   state=vault.value
-  const parcel=await profiles.received(profile).catch(()=>({}))
-  if(validCode(parcel.invite||''))opened=parcel.invite
-  openedAlert=parcel.alert||''
+  if(state){
+    const {alert}=await collectTray().catch(()=>({alert:''}))
+    openedAlert=alert
+  }else if(!opened)opened=(await profiles.waiting(profile).catch(()=>({invites:[]}))).invites.at(-1)?.code||''
   if(state?.registered)return inbox()
   if(state&&opened)await keepInvitation()
   await otherProfiles()
@@ -1283,6 +1328,7 @@ async function start(){
       $('name').readOnly=true
       await save()
       if(opened)await keepInvitation()
+      await collectTray().catch(()=>{})
       const mode=select.value
       const result=await net.enroll(state,{mode,ticket:$('ticketLabel').hidden?'':$('ticket').value.trim(),
         email:mode==='email'?$('email').value.trim():'',code:$('proof').value.trim()})
@@ -1316,28 +1362,41 @@ $('search').placeholder=t('Search people and topics','Personen und Themen suchen
 $('message').placeholder=t('Message','Nachricht')
 for(const [id,s] of Object.entries({back:t('Back','Zurück'),attach:t('Attach file','Datei anhängen'),close:t('Close','Schließen')}))$(id).setAttribute('aria-label',s)
 const linkChannel=new BroadcastChannel('sprigs-invitations')
-// The tab with the inbox owns its store. Give it the invitation and wait for a
-// receipt. Without one, keep the code visible here because the link is gone.
-function passInvitation(code){
+// The tab with the inbox owns its store. Put the invitation in that profile's
+// tray first, then ask the tab to save it and wait for a receipt. Without one
+// the tray still holds it for the next time that inbox opens or gains focus.
+function ringInbox(){
   const nonce=crypto.randomUUID()
   return new Promise(resolve=>{
     linkChannel.onmessage=e=>{if(e.data?.type==='received'&&e.data.nonce===nonce)resolve(true)}
-    linkChannel.postMessage({type:'invitation',profile,code,nonce})
-    setTimeout(()=>resolve(false),1500)
+    linkChannel.postMessage({type:'tray',profile,nonce})
+    setTimeout(()=>resolve(false),2000)
   })
 }
 async function alreadyOpen(){
   const status=$('status'),busy=el('p',t('This inbox is open in another tab.','Dieses Postfach ist in einem anderen Tab geöffnet.'))
   status.replaceChildren(busy)
-  if(opened){
-    if(await passInvitation(opened)){
+  let stored=false
+  try{
+    if(opened)await profiles.handOver(profile,{invite:opened})
+    stored=(await profiles.waiting(profile)).invites.length>0
+  }catch{/* Show the code below. */}
+  if(opened||stored){
+    if(stored&&await ringInbox()){
       opened=''
       busy.textContent=t('Your invitation is ready to review in the tab where this inbox is open. You can close this one.','Die Einladung wartet im Tab mit deinem Postfach auf deine Prüfung. Diesen Tab kannst du schließen.')
-    }else status.append(el('p',t('Open that tab, choose Connect and enter this invitation code.','Öffne den Tab, wähle Verbinden und gib diesen Einladungscode ein.')),el('code',grouped(opened)))
+    }else{
+      if(stored)status.append(el('p',t('Your invitation is saved. It will be ready to review when you go back to that inbox.','Die Einladung ist gespeichert und wartet beim nächsten Öffnen dieses Postfachs.')))
+      if(opened)status.append(el('p',t('You can also open that tab, choose Connect and enter this invitation code.','Du kannst auch den Tab öffnen, Verbinden wählen und diesen Einladungscode eingeben.')),el('code',grouped(opened)))
+    }
   }
   const {profiles:known}=await profiles.list().catch(()=>({profiles:[]}))
   for(const p of known)if(p.id!==profile)status.append(button(t('Open ','Öffnen: ')+(p.name||t('Unnamed profile','Profil ohne Namen')),async()=>{
-    if(opened)await profiles.handOver(p.id,{invite:opened})
+    // An undelivered invitation follows the reader. Otherwise it stays put.
+    if(opened){
+      await profiles.handOver(p.id,{invite:opened})
+      await profiles.settle(profile,{invites:[{code:opened}]})
+    }
     profiles.switchTo(p.id)
   }))
 }

@@ -39,6 +39,7 @@ The creator collects claims while its app syncs. A claim lapses after seven days
 - 8 open invitations per device
 - 12 new invitations and 12 claims per device and minute, counting misses
 - Up to 16 ended invitations per device, kept for at most seven days to answer retries. The oldest go first. They never count toward anyone's open invitations.
+- An ended invitation with an unanswered claim stays listed until the creator collects it. Each such claim uses one of the creator's contacts, so `list` returns at most 8 + 16 + 512 records. Clients accept up to 600.
 - The relay's normal contact limit applies to both people
 
 A person who holds a reusable code can pass it on. With open registration, one person can also use up all places with several devices. Keep the number of uses low, share codes privately and revoke a code that spreads.

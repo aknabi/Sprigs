@@ -226,11 +226,11 @@ async function heldInbox(alex,guest){
   await second.getByText('ready to review in the tab',{exact:false}).waitFor()
   assert.equal(second.url(),host+'/ui/')
   await guest.getByRole('heading',{name:'Review invitation'}).waitFor()
-  assert.equal((await state(guest)).pendingInvite.code,code)
+  assert.equal((await state(guest)).pendingInvites[0].code,code)
   assert.equal(claims(),before)
   await click(guest,'Discard invitation')
   await second.close()
-  assert.equal((await state(guest)).pendingInvite,undefined)
+  assert.equal((await state(guest)).pendingInvites,undefined)
   // A holder that cannot answer must not lose the only copy of the code.
   const silent=await visitor()
   const holder=await tab(silent,host+'/ui/mark.svg')
@@ -238,6 +238,15 @@ async function heldInbox(alex,guest){
   const stranded=await tab(silent,link)
   await stranded.getByText('enter this invitation code',{exact:false}).waitFor()
   assert.equal((await stranded.locator('#status code').innerText()).replaceAll(' ',''),code)
+  assert.equal(claims(),before)
+  // The tray keeps it for whenever that inbox does open.
+  await stranded.close()
+  await holder.goto('about:blank')
+  const later=await tab(silent)
+  await later.getByText('You opened a contact invitation.',{exact:false}).waitFor()
+  await register(later,'Later')
+  await later.getByRole('heading',{name:'Review invitation'}).waitFor()
+  assert.equal((await state(later)).pendingInvites[0].code,code)
   assert.equal(claims(),before)
   await silent.close()
   console.log('PASS a link opened beside a running inbox moves there for review, or stays visible, and claims nothing')
@@ -272,7 +281,7 @@ async function manageInvites(alex,late,code){
   await click(late,'Request connection')
   await late.getByRole('heading',{name:'Invitation on another service'}).waitFor()
   assert.equal(await late.locator('#content a').getAttribute('href'),'https://chat.example.org/ui/connect#'+code)
-  assert.equal((await state(late)).pendingInvite,undefined)
+  assert.equal((await state(late)).pendingInvites,undefined)
   await late.click('#close')
   console.log('PASS invitation list, revocation, service codes and links for another service')
 }
@@ -292,7 +301,7 @@ async function scanning(alex,late){
   await late.getByText('No QR code found',{exact:false}).waitFor()
   await late.setInputFiles('#content input[type=file]',{name:'invite.png',mimeType:'image/png',buffer:picture})
   await late.getByRole('heading',{name:'Review invitation'}).waitFor()
-  assert.equal((await state(late)).pendingInvite.code,code)
+  assert.equal((await state(late)).pendingInvites[0].code,code)
   await click(late,'Request connection')
   await approve(alex,late)
   // The same drawing, this time through a camera.
@@ -306,11 +315,46 @@ async function scanning(alex,late){
     navigator.mediaDevices.getUserMedia=async options=>window.testStream=await open(options)
   })
   const before=claims()
+  // A picture with no invitation keeps the camera running. Then leave it by
+  // hand, without ever closing the shared dialog.
+  await filmCode('https://example.org/menu')
+  await click(eve,'Scan QR code')
+  await eve.getByText('isn’t a Sprigs invitation',{exact:false}).waitFor()
+  assert.deepEqual(await eve.evaluate(()=>testStream.getTracks().map(t=>t.readyState)),['live'])
+  await eve.evaluate(()=>{
+    const native=CanvasRenderingContext2D.prototype.drawImage
+    window.painted=0
+    CanvasRenderingContext2D.prototype.drawImage=function(...args){painted++;return native.apply(this,args)}
+  })
+  await click(eve,'Enter the code instead')
+  assert.ok(await eve.evaluate(()=>document.querySelector('#sheet').open))
+  assert.deepEqual(await eve.evaluate(()=>testStream.getTracks().map(t=>t.readyState)),['ended'])
+  await delay(400)
+  const frames=await eve.evaluate(()=>painted)
+  await delay(600)
+  assert.equal(await eve.evaluate(()=>painted),frames,'decoder still running')
+  // Permission granted after the reader has already moved on.
+  await eve.evaluate(()=>{
+    const open=navigator.mediaDevices.getUserMedia
+    navigator.mediaDevices.getUserMedia=async options=>{
+      navigator.mediaDevices.getUserMedia=open
+      await new Promise(resolve=>{window.grant=resolve})
+      return open(options)
+    }
+    window.testStream=null
+  })
+  await click(eve,'Scan QR code')
+  await click(eve,'Enter the code instead')
+  await eve.evaluate(()=>grant())
+  await eve.waitForFunction(()=>window.testStream)
+  await eve.waitForFunction(()=>testStream.getTracks().every(t=>t.readyState==='ended'))
+  assert.ok(await eve.isVisible('#content input'))
+  await filmCode(host+'/ui/connect#'+next)
   await click(eve,'Scan QR code')
   await eve.getByRole('heading',{name:'Review invitation'}).waitFor()
   assert.deepEqual(await eve.evaluate(()=>testStream.getTracks().map(t=>t.readyState)),['ended'])
   assert.equal(claims(),before)
-  assert.equal((await state(eve)).pendingInvite.code,next)
+  assert.equal((await state(eve)).pendingInvites[0].code,next)
   await click(eve,'Discard invitation')
   console.log('PASS QR codes read from a picture and a camera, camera stopped, manual entry and denied permission')
 }
@@ -375,7 +419,7 @@ async function separateProfiles(alex,lea){
   const work=await state(alex,id),home=await state(alex)
   for(const key of ['identity','device'])assert.notEqual(work[key].pub,home[key].pub)
   assert.deepEqual([home.identity,home.device],[a.identity,a.device])
-  assert.equal(home.pendingInvite,undefined)
+  assert.equal(home.pendingInvites,undefined)
   assert.equal(work.peers.length,1)
   assert.ok(!JSON.stringify(work).includes('Allergic')&&!JSON.stringify(home).includes('From work'))
   assert.equal(await alex.locator('nav .contact').count(),1)
@@ -406,7 +450,40 @@ async function separateProfiles(alex,lea){
     return out.join('\n')
   })
   for(const text of ['A. Work','Alex','Lea','EXTRACTABLE'])assert.ok(!names.includes(text),text+' stored in plain text')
-  console.log('PASS separate identities, keys, storage and relay sessions, moved invitation and two open profiles')
+  // Move an invitation to a profile that is already open in another tab, with
+  // a second one and an alert waiting there. None may replace another.
+  const one=await reusable(lea,'First of two',1)
+  await lea.click('#close')
+  const two=await reusable(lea,'Second of two',1)
+  await lea.click('#close')
+  const before=claims()
+  await personal.evaluate(async([id,code])=>{
+    const profiles=await import('/ui/profiles.js')
+    await Promise.all([profiles.handOver(id,{invite:code}),profiles.handOver(id,{alert:'0'.repeat(36)})])
+  },[id,one])
+  const mover=await tab(alex.context(),host+'/ui/mark.svg')
+  await personal.click('#connect')
+  await personal.fill('#content input',host+'/ui/connect#'+two)
+  await click(personal,'Request connection')
+  await click(personal,'Use another profile')
+  await personal.locator('#content .choice').filter({hasText:'A. Work'}).click()
+  await personal.getByText('ready to review in the tab',{exact:false}).waitFor()
+  await alex.getByRole('heading',{name:'Review invitation'}).waitFor()
+  assert.deepEqual((await state(alex,id)).pendingInvites.map(i=>i.code).sort(),[one,two].sort())
+  assert.deepEqual(await alex.evaluate(async id=>(await import('/ui/profiles.js')).waiting(id),id),{invites:[],alert:''})
+  assert.equal((await state(alex)).pendingInvites,undefined)
+  assert.equal(claims(),before)
+  await alex.click('#close')
+  for(let i=0;i<2;i++){
+    await alex.locator('.directoryRow').filter({hasText:'Review'}).click()
+    await click(alex,'Discard invitation')
+    await alex.locator('#sheet').waitFor({state:'hidden'})
+  }
+  await mover.close()
+  await click(personal,'Open Alex')
+  await personal.waitForSelector('#app:not([hidden])')
+  await nav(personal,'Lea')
+  console.log('PASS separate identities, keys, storage and relay sessions, two open profiles, and invitations moved to new and open profiles')
   return {id,personal}
 }
 
@@ -443,6 +520,8 @@ async function alerts(work,id,personal,lea){
   // Close only the work inbox. Its worker must write its own profile and must
   // not use the tab that is showing the personal one.
   await work.goto(host+'/ui/mark.svg')
+  await menu(lea)
+  await nav(lea,'A. Work')
   await send(lea,'Meeting moved')
   await delay(700)
   await personal.cdp.send('ServiceWorker.deliverPushMessage',{origin:host,registrationId:addresses.get(scope),data:''})
@@ -486,8 +565,25 @@ async function alerts(work,id,personal,lea){
   await fresh.click('#self')
   await click(fresh,'Remove this profile from this browser')
   assert.ok(await button(fresh,'Erase profile').isDisabled())
+  // Open one invitation of each kind, then fail to reach the relay.
+  await fresh.click('#close')
+  await reusable(fresh,'Left behind',3)
+  await fresh.click('#close')
+  await fresh.click('#connect')
+  await click(fresh,'Invite someone')
+  const open=(await fresh.locator('#history code').innerText()).replaceAll(' ','')
+  await fresh.route('**/v4/contacts',route=>route.request().postData().includes('revoke')?route.abort():route.continue())
+  await fresh.route('**/v2/cancel',route=>route.abort())
+  await fresh.click('#self')
+  await click(fresh,'Remove this profile from this browser')
   await fresh.fill('#content input','A. Work')
   await click(fresh,'Erase profile')
+  await fresh.getByText('Nothing has been erased.',{exact:false}).waitFor()
+  assert.match(await fresh.innerText('#content'),/Not revoked: 2\./)
+  assert.equal((await state(fresh,id)).name,'A. Work')
+  await fresh.unroute('**/v4/contacts')
+  await fresh.unroute('**/v2/cancel')
+  await click(fresh,'Try again')
   await fresh.getByText('This inbox is open in another tab.').waitFor()
   const left=await personal.evaluate(async()=>[(await indexedDB.databases()).map(d=>d.name).sort(),(await navigator.serviceWorker.getRegistrations()).map(r=>r.scope)])
   assert.deepEqual(left,[['sprigs-profiles','sprigs-v4'],[host+'/ui/']])
@@ -496,6 +592,12 @@ async function alerts(work,id,personal,lea){
   await personal.locator('#content .choice').first().waitFor()
   assert.equal(await personal.locator('#content .choice').count(),1)
   await personal.click('#close')
+  await personal.click('#connect')
+  await personal.fill('#content input',open)
+  await click(personal,'Request connection')
+  await personal.getByText('This invitation doesn’t work here.',{exact:false}).waitFor()
+  await personal.click('#close')
+  console.log('PASS erasing waits until the relay confirms every revoked invitation')
   console.log('PASS erasing one profile removes only its keys, history and alerts')
 }
 
@@ -531,7 +633,7 @@ async function run(){
   await german()
   assert.deepEqual(errors,[])
 }
-const timeout=setTimeout(()=>{relay?.kill();console.error('Timed out');process.exit(2)},240000)
+const timeout=setTimeout(()=>{relay?.kill();console.error('Timed out');process.exit(2)},300000)
 run().catch(async e=>{
   console.error(e)
   for(const c of browser?.contexts()||[])for(const p of c.pages())console.error('--- '+(await p.locator('body').innerText().catch(()=>'')).slice(-260))

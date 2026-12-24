@@ -49,31 +49,46 @@ function paint(canvas,source,width,height,longest){
   canvas.height=Math.max(1,Math.round(height*scale))
   canvas.getContext('2d',{willReadFrequently:true}).drawImage(source,0,0,canvas.width,canvas.height)
 }
-// The dialog owns the camera. Closing it, hiding the page or finding a code
-// stops every track. Unusable codes keep the camera open with an explanation.
+// This one sheet owns the camera. Closing it, showing any other sheet, hiding
+// the page, an error or a usable code stops every track and the decoder. A
+// camera granted after that point stops at once. Codes that are no invitation
+// keep the camera open with an explanation.
 export function scanCode({t,el,sheet,button,dialog,manual,found}){
-  let active=true,stream
-  const title=t('Scan QR code','QR-Code scannen')
-  const cancel=()=>{
-    active=false
-    stream?.getTracks().forEach(track=>track.stop())
-    document.removeEventListener('visibilitychange',hide)
-    window.removeEventListener('pagehide',cancel)
-  }
-  function hide(){if(document.hidden)cancel()}
+  let active=true,gone=false,stream
   const status=el('p',t('Waiting for the camera…','Warte auf die Kamera …'))
   status.setAttribute('role','status')
   const canvas=document.createElement('canvas')
   const video=el('video')
+  const title=t('Scan QR code','QR-Code scannen')
+  const cancel=()=>{
+    active=false
+    stream?.getTracks().forEach(track=>track.stop())
+    stream=null
+    video.srcObject=null
+    video.hidden=true
+    document.removeEventListener('visibilitychange',hide)
+    window.removeEventListener('pagehide',leave)
+  }
+  const leave=()=>{
+    gone=true
+    cancel()
+    dialog.removeEventListener('close',leave)
+    dialog.removeEventListener('replaced',leave)
+  }
+  function hide(){
+    if(!document.hidden)return
+    cancel()
+    status.textContent=t('Camera stopped. Choose a picture or enter the code.','Kamera beendet. Wähle ein Bild oder gib den Code ein.')
+  }
   video.muted=true;video.playsInline=true;video.hidden=true
   video.setAttribute('aria-label',t('Camera view','Kamerabild'))
   const picture=el('input')
   picture.type='file';picture.accept='image/*';picture.hidden=true
   const accept=text=>{
-    if(!text||!active)return false
+    if(!text||gone)return false
     const problem=found.check(text)
     if(problem){status.textContent=problem;return false}
-    cancel()
+    leave()
     found.use(text)
     return true
   }
@@ -81,7 +96,6 @@ export function scanCode({t,el,sheet,button,dialog,manual,found}){
     const file=picture.files[0]
     picture.value=''
     if(!file)return
-    active=true
     try{
       const image=await createImageBitmap(file)
       const read=await reader()
@@ -91,32 +105,36 @@ export function scanCode({t,el,sheet,button,dialog,manual,found}){
         if(text){accept(text);return}
       }
       throw Error('empty')
-    }catch{status.textContent=t('No QR code found in this picture. Try another one or enter the code.','Kein QR-Code im Bild gefunden. Versuche ein anderes Bild oder gib den Code ein.')}
+    }catch{if(!gone)status.textContent=t('No QR code found in this picture. Try another one or enter the code.','Kein QR-Code im Bild gefunden. Versuche ein anderes Bild oder gib den Code ein.')}
   }
   sheet(title,video,status,button(t('Choose a picture','Bild auswählen'),()=>picture.click()),picture,
     button(t('Enter the code instead','Code stattdessen eingeben'),manual))
-  dialog.addEventListener('close',cancel,{once:true})
-  window.addEventListener('pagehide',cancel,{once:true})
+  dialog.addEventListener('close',leave)
+  dialog.addEventListener('replaced',leave)
+  window.addEventListener('pagehide',leave)
   document.addEventListener('visibilitychange',hide)
   void (async()=>{
     try{
-      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})
-      if(!active||!dialog.open){cancel();stream.getTracks().forEach(track=>track.stop());return}
+      const granted=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})
+      if(!active||!dialog.open){granted.getTracks().forEach(track=>track.stop());return}
+      stream=granted
       video.srcObject=stream
       await video.play()
+      if(!active)return
       video.hidden=false
       status.textContent=t('Point the camera at the invitation.','Richte die Kamera auf die Einladung.')
       const read=await reader()
       while(active&&dialog.open){
         if(video.videoWidth){
           paint(canvas,video,video.videoWidth,video.videoHeight,800)
-          if(accept(await read(canvas).catch(()=>'')))return
+          const text=await read(canvas).catch(()=>'')
+          if(!active||accept(text))return
         }
         await new Promise(resolve=>setTimeout(resolve,150))
       }
     }catch{
       if(!active)return
-      video.hidden=true
+      cancel()
       status.textContent=t('Camera unavailable. Check its permission, choose a picture or enter the code.','Kamera nicht verfügbar. Prüfe die Berechtigung, wähle ein Bild oder gib den Code ein.')
     }
   })()

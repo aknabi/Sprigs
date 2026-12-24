@@ -453,3 +453,18 @@ func TestInviteHistoryNeverBlocksASmallRelay(t *testing.T) {
 		t.Fatal("history displaced an unanswered claim")
 	}
 }
+
+// Clients refuse longer lists. Every record that history trimming must keep
+// has an unanswered claim, which takes one of its creator's contacts.
+func TestInviteListFitsClientLimit(t *testing.T) {
+	const clientLimit, largestPairPolicy = 600, 512
+	a := &admission{}
+	p := policy{Name: "Large", Members: 1, Pairs: largestPairPolicy, Hours: 1, Methods: []string{"open"}}
+	if !a.validPolicy(p) {
+		t.Fatal("largest policy changed")
+	}
+	p.Pairs++
+	if a.validPolicy(p) || inviteActive+inviteHistory+largestPairPolicy > clientLimit {
+		t.Fatal("a permitted list can exceed the client limit")
+	}
+}

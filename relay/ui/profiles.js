@@ -103,6 +103,7 @@ export const remember=(id,name,device)=>change(value=>{
 export const remove=id=>change(value=>{
   value.profiles=value.profiles.filter(p=>p.id!==id)
   if(value.last===id)value.last=value.profiles[0]?.id??''
+  if(value.trays)delete value.trays[id]
 })
 // The app icon is shared. Add the counts instead of letting one replace another.
 export async function badge(id,count){
@@ -114,12 +115,30 @@ export async function badge(id,count){
   if(total)await navigator.setAppBadge?.(total).catch(()=>{})
   else await navigator.clearAppBadge?.().catch(()=>{})
 }
-// Carry one invitation or alert to another profile. Encrypted, short lived and
-// removed when that profile reads it. Never put either value in a URL.
-export const handOver=(id,item)=>change(value=>{value.handover={...item,id,until:Date.now()+600000}})
-export async function received(id){
-  const {handover}=await list().catch(()=>({}))
-  if(!handover||handover.id!==id&&handover.until>Date.now())return {}
-  await change(value=>{delete value.handover})
-  return handover.until>Date.now()?handover:{}
+// Each profile has its own tray for invitations and one alert. A second item
+// joins the first and never replaces an invitation. The tray is encrypted and
+// stays until that profile has saved its contents, so a closed tab, a busy
+// inbox or two tabs at once cannot lose one. Never put either value in a URL.
+const trayLimit=8,trayLife=2592000000
+export const handOver=(id,{invite,alert})=>change(value=>{
+  const trays=value.trays??={},tray=trays[id]??={invites:[]}
+  if(invite){
+    tray.invites=tray.invites.filter(i=>i.code!==invite)
+    if(tray.invites.length>=trayLimit)throw Error('full')
+    tray.invites.push({code:invite,received:Date.now()})
+  }
+  if(alert)tray.alert={token:alert,until:Date.now()+600000}
+})
+export async function waiting(id){
+  const {trays}=await list(),tray=trays?.[id]
+  return {invites:(tray?.invites||[]).filter(i=>i.received>Date.now()-trayLife),
+    alert:tray?.alert?.until>Date.now()?tray.alert.token:''}
 }
+// Call this only after the profile's own store has committed these items.
+export const settle=(id,{invites,alert})=>change(value=>{
+  const tray=value.trays?.[id]
+  if(!tray)return
+  tray.invites=tray.invites.filter(i=>!invites.some(done=>done.code===i.code)&&i.received>Date.now()-trayLife)
+  if(alert&&tray.alert?.token===alert)delete tray.alert
+  if(!tray.invites.length&&!tray.alert)delete value.trays[id]
+})

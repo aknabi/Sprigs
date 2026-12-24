@@ -305,6 +305,26 @@ export async function revokeInvite(state,item){
   if(item.state==='creating')await registerInvite(state,item)
   updateInvite(item,await contacts(state,{action:'revoke',id:item.id}))
 }
+// Withdraw everything a code could still reach. Return what the relay did not
+// confirm, with the time it ends by itself. A quick code that was just used is
+// a pending request, no longer an invitation.
+export async function withdrawInvites(state,save){
+  const left=[]
+  for(const item of [...(state.invites||[])]){
+    if(!['open','creating'].includes(item.state))continue
+    try{await revokeInvite(state,item)}
+    catch(e){if(!['404','409'].includes(e.message))left.push(item.until||item.created+item.seconds*1000)}
+  }
+  for(const p of state.peers){
+    if(!p.invitation||p.ended||p.created+900000<Date.now())continue
+    try{
+      await rendezvous(state,p.invitation,'cancel')
+      p.ended=true;p.invitation='';p.pending=[];p.out=[]
+    }catch(e){if(!['404','409'].includes(e.message))left.push(p.created+900000)}
+  }
+  await save()
+  return left
+}
 export async function claimInvite(state,code){
   check(/^[A-HJ-NP-Z2-9]{20}$/.test(code))
   const route=mailboxes((await contacts(state,{action:'claim',code})).setup,'spr1')
@@ -330,7 +350,9 @@ export async function syncInvites(state,save){
     changed=true
   }
   const {invites}=await contacts(state,{action:'list'})
-  check(Array.isArray(invites)&&invites.length<=64)
+  // 8 open, 16 ended and at most one more for each of the 512 contacts a relay
+  // may allow, because an unanswered request keeps its invitation listed.
+  check(Array.isArray(invites)&&invites.length<=600)
   for(const item of [...state.invites]){
     const report=invites.find(r=>r.id===item.id)
     if(!report){
