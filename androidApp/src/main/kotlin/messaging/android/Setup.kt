@@ -1,6 +1,5 @@
 package messaging.android
 
-import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +33,8 @@ internal fun Welcome(vm: ClientModel) {
         Spacer(Modifier.height(20.dp))
         Title(stringResource(R.string.tagline))
         Small(stringResource(R.string.setup_intro))
+        if (vm.state?.pendingInvites?.isNotEmpty() == true)
+            Text(stringResource(R.string.invite_after_setup), fontWeight = FontWeight.Medium)
         OutlinedTextField(
             name,
             { if (it.length <= 40) name = it },
@@ -51,12 +52,11 @@ internal fun Welcome(vm: ClientModel) {
         ErrorLine(vm)
         Primary(R.string.create_profile, !vm.busy && name.isNotBlank()) {
             val label = name
-            vm.runAction({ profile(label) }) { if (vm.inputCode.isNotEmpty()) vm.page(Page.ENTER) }
+            vm.runAction({ profile(label) })
         }
         Small(stringResource(R.string.privacy_note))
         Restore(vm)
-        if (vm.work)
-            TextButton(vm::switchAccount) { Text(stringResource(R.string.switch_personal)) }
+        ProfileReturn(vm)
     }
 }
 
@@ -88,6 +88,7 @@ internal fun Connect(vm: ClientModel) {
     } else if (!enter) {
         ScrollForm {
             Option(R.string.invite) { vm.connect(null) }
+            Option(R.string.invites) { vm.page(Page.INVITES) }
             Option(R.string.find_handle) { vm.page(Page.FIND_HANDLE) }
             Option(R.string.redeem) { vm.page(Page.ENTER) }
             vm.state
@@ -111,7 +112,7 @@ internal fun Connect(vm: ClientModel) {
             Small(stringResource(R.string.request_hint))
             OutlinedTextField(
                 vm.inputCode,
-                { vm.inputCode = it.take(256) },
+                { vm.inputCode = it.take(400) },
                 Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = shape,
@@ -122,9 +123,19 @@ internal fun Connect(vm: ClientModel) {
                         autoCorrectEnabled = false,
                     ),
             )
-            Primary(R.string.request, !vm.busy && validCode(cleanCode(vm.inputCode))) {
-                vm.connect(vm.inputCode)
+            val typed = vm.inputCode.trim()
+            val found = parseInvitation(typed)
+            if (typed.startsWith("sprigs://relay/")) Small(stringResource(R.string.service_code))
+            else if (found == null && typed.length > 24) Small(stringResource(R.string.not_invite))
+            Primary(R.string.request, !vm.busy && found != null) {
+                // A typed code is an explicit request. A link names a service to review.
+                if (found!!.origin.isEmpty()) vm.connect(typed)
+                else {
+                    vm.inputCode = ""
+                    vm.review(found)
+                }
             }
+            ScanOption(vm)
         }
     }
 }
@@ -143,6 +154,12 @@ internal fun RequestScreen(vm: ClientModel, state: InboxView) {
         if (req.replaces != null) {
             Small(stringResource(R.string.renew_connection))
             Small(req.route)
+        }
+        req.via?.let {
+            Small(
+                if (it.isEmpty()) stringResource(R.string.via_unlabelled)
+                else stringResource(R.string.via_invite, it)
+            )
         }
         if (req.name.isNotBlank()) {
             Row(
@@ -171,20 +188,9 @@ internal fun RequestScreen(vm: ClientModel, state: InboxView) {
                         fontFamily = FontFamily.Monospace,
                     )
                 }
-                CodeImage(link(code))
-                Primary(R.string.invite_link) {
-                    val text =
-                        ctx.getString(
-                            R.string.link_text,
-                            ctx.getString(R.string.product_name),
-                            link(code),
-                        )
-                    val intent =
-                        Intent(Intent.ACTION_SEND)
-                            .setType("text/plain")
-                            .putExtra(Intent.EXTRA_TEXT, text)
-                    ctx.startActivity(Intent.createChooser(intent, null))
-                }
+                CodeImage(inviteLink(req.route, code), true)
+                SharedName(state.name)
+                Primary(R.string.invite_link) { ctx.shareInvitation(inviteLink(req.route, code)) }
                 Secondary(R.string.copy_code) {
                     ctx.copyLabel(code)
                     Toast.makeText(ctx, R.string.copied, Toast.LENGTH_SHORT).show()
@@ -295,9 +301,7 @@ internal fun Settings(vm: ClientModel, state: InboxView, auth: (() -> Unit) -> U
             vm.page(Page.RELAYS)
         }
         Option(R.string.transfer) { vm.page(Page.TRANSFER) }
-        Option(if (vm.work) R.string.switch_personal else R.string.switch_work) {
-            vm.switchAccount()
-        }
+        Option(R.string.profiles) { vm.page(Page.PROFILES) }
         Alerts()
         Section(R.string.privacy)
         Row(verticalAlignment = Alignment.CenterVertically) {

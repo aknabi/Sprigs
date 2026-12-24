@@ -40,6 +40,9 @@ internal enum class Page {
     ADD,
     ENTER,
     REQUEST,
+    REVIEW,
+    INVITES,
+    PROFILES,
     GROUP,
     MEMBER,
     PIN,
@@ -62,32 +65,107 @@ internal enum class Popup {
     EXPEL,
 }
 
+internal class ProfileRow(val id: String, val name: String, val locked: Boolean)
+
 internal class ClientModel(application: Application) : AndroidViewModel(application) {
     private val worker = Delivery.worker
-    var work by mutableStateOf(Delivery.prefs(application).getBoolean("work", false))
+    var profile by mutableStateOf(Profiles.current(application))
+        private set
+
+    var profiles by mutableStateOf(listOf<ProfileRow>())
+        private set
+
+    // End times of invitations a service did not confirm as withdrawn.
+    var unrevoked by mutableStateOf(listOf<Long>())
+    var relayAddress by mutableStateOf("")
     var sponsorID by mutableStateOf("")
 
-    fun switchAccount() {
-        if (busy || hidden || locked) return
+    // Read names on the device only. A profile with a device lock stays unnamed.
+    fun loadProfiles() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            profiles =
+                withContext(worker) {
+                    Profiles.list(app).map { id ->
+                        val view = runCatching { Delivery.get(app, id).view() }.getOrNull()
+                        ProfileRow(id, view?.name.orEmpty(), view?.deviceLock == true)
+                    }
+                }
+        }
+    }
+
+    /** [carry] is saved in the other profile before this one lets go of it. */
+    fun switchTo(next: String, carry: Invitation? = null) {
+        if (busy || hidden || locked || next == profile) return
         busy = true
         polling?.cancel()
         generation++
         home()
         obscured = true
-        val next = !work
         val app = getApplication<Application>()
         viewModelScope.launch {
             try {
                 state =
                     withContext(worker) {
+                        val target = Delivery.get(app, next)
+                        target.lock()
+                        if (carry != null) {
+                            target.holdInvitation(carry.code, carry.origin)
+                            engine.dropInvitation(carry.code, carry.origin)
+                        }
                         engine.lock()
-                        engine = Delivery.get(app, next)
-                        engine.lock()
+                        val fresh = next !in Profiles.list(app)
+                        Profiles.select(app, next)
+                        engine = target
+                        if (fresh) Push.added(app, next)
                         engine.view()
                     }
-                work = next
-                Delivery.prefs(app).edit().putBoolean("work", next).apply()
+                profile = next
                 locked = state!!.deviceLock
+                expanded = emptySet()
+                announce = carry != null
+                if (foreground) resume()
+                showHeld()
+            } catch (_: InviteLimit) {
+                error = R.string.invites_full
+            } catch (_: Exception) {
+                failed = true
+            } finally {
+                busy = false
+                obscured = false
+            }
+        }
+    }
+
+    /** Stops before erasing if a code could still reach a profile that no longer exists. */
+    fun removeProfile(anyway: Boolean) {
+        if (busy || hidden || locked) return
+        busy = true
+        error = 0
+        val app = getApplication<Application>()
+        val gone = profile
+        viewModelScope.launch {
+            try {
+                val left =
+                    if (anyway) emptyList() else withContext(worker) { engine.withdrawInvitations() }
+                unrevoked = left
+                if (left.isNotEmpty()) return@launch
+                polling?.cancel()
+                generation++
+                obscured = true
+                val next =
+                    withContext(worker) {
+                        runCatching { engine.registerPush(null) }
+                        Delivery.erase(app, gone)
+                        val id = Profiles.current(app)
+                        engine = Delivery.get(app, id)
+                        engine.lock()
+                        id to engine.view()
+                    }
+                home()
+                profile = next.first
+                state = next.second
+                locked = next.second.deviceLock
                 expanded = emptySet()
                 if (foreground) resume()
             } catch (_: Exception) {
@@ -96,6 +174,56 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
                 busy = false
                 obscured = false
             }
+        }
+    }
+
+    // An opened link. Memory only until the profile's encrypted store has it.
+    private var opened: Invitation? = null
+    private var announce = false
+    private var wanted: String? = null
+
+    private fun hold() {
+        val item = opened ?: return
+        if (!::engine.isInitialized || state == null || hidden || failed) return
+        opened = null
+        viewModelScope.launch {
+            try {
+                val next =
+                    withContext(worker) {
+                        engine.holdInvitation(item.code, item.origin)
+                        engine.view()
+                    }
+                publish(next)
+                announce = true
+                showHeld()
+            } catch (_: InviteLimit) {
+                error = R.string.invites_full
+            } catch (_: Exception) {
+                failed = true
+            }
+        }
+    }
+
+    /** Scanned codes and pasted links wait for the same review as opened ones. */
+    fun review(item: Invitation) {
+        opened = item
+        hold()
+    }
+
+    // Show the review once. Leaving it keeps the invitation in the inbox.
+    private fun showHeld() {
+        val view = state ?: return
+        if (!announce || locked || hidden || view.name.isEmpty() || view.pendingInvites.isEmpty())
+            return
+        announce = false
+        page(Page.REVIEW)
+    }
+
+    fun accept(item: Invitation, service: String) {
+        var connection = ""
+        runAction({ connection = connect(item.code, service) }) {
+            selection = connection
+            page(Page.REQUEST)
         }
     }
 
@@ -152,35 +280,33 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
                             .listFiles()
                             ?.filter { it.name.startsWith("voice-") && it.name.endsWith(".m4a") }
                             ?.forEach { it.delete() }
-                        engine = Delivery.get(application, work)
+                        engine = Delivery.get(application, profile)
                         engine.view()
                     }
                 locked = state!!.deviceLock
-                checkLink()
+                hold()
+                wanted?.let { switchTo(it) }
+                wanted = null
             } catch (_: Exception) {
                 failed = true
             }
         }
     }
 
-    private fun checkLink() {
-        if (inputCode.isNotEmpty() && !locked && !hidden && !state?.name.isNullOrEmpty())
-            page(Page.ENTER)
-    }
-
     fun incoming(intent: Intent?) {
-        val uri = intent?.data ?: return
-        intent.data = null
-        if (
-            intent.action == Intent.ACTION_VIEW &&
-                uri.scheme == "sprigs" &&
-                uri.host == "connect" &&
-                uri.pathSegments.size == 1
-        ) {
-            if (hidden && state != null) return
-            inputCode = uri.lastPathSegment.orEmpty().take(256)
-            checkLink()
+        if (intent == null) return
+        // A notification names the profile it belongs to. Accept only known ones.
+        val target = intent.getStringExtra(Profiles.EXTRA)
+        intent.removeExtra(Profiles.EXTRA)
+        if (target != null && target != profile && target in Profiles.list(getApplication())) {
+            if (state == null) wanted = target else switchTo(target)
         }
+        val uri = intent.data ?: return
+        intent.data = null
+        if (intent.action != Intent.ACTION_VIEW) return
+        // The strict parser decides. Opening a link never contacts any service.
+        opened = parseInvitation(uri.toString()) ?: return
+        hold()
     }
 
     fun resume() {
@@ -195,7 +321,7 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
                             val next =
                                 withContext(worker) {
                                     engine.sync()
-                                    Push.refresh(getApplication<Application>(), engine, work)
+                                    Push.refresh(getApplication<Application>(), engine, profile)
                                     engine.pollIntroductions()
                                     if (engine.revisionNumber != before) engine.view() else null
                                 }
@@ -236,13 +362,21 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
 
     fun unlocked() {
         locked = false
-        checkLink()
+        hold()
+        showHeld()
     }
 
     private fun publish(next: InboxView, incoming: Boolean = false) {
         if ((state?.revision ?: -1) > next.revision) return
         val previous = state
         state = next
+        if (previous?.access != Access.NORMAL || previous?.name.isNullOrEmpty()) {
+            hold()
+            if (next.name.isNotEmpty() && previous?.name?.isEmpty() == true) {
+                announce = announce || next.pendingInvites.isNotEmpty()
+                showHeld()
+            }
+        }
         if (!foreground && next.deviceLock) locked = true
         if (locked || obscured || !foreground) {
             notice = null
@@ -310,6 +444,10 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
                 failed = true
             } catch (_: InvalidInvitation) {
                 error = R.string.expired
+            } catch (_: InviteLimit) {
+                error = R.string.invites_limit
+            } catch (_: InvitesUnsupported) {
+                error = R.string.invites_unsupported
             } catch (_: RelayPaused) {
                 error = R.string.service_paused
             } catch (_: DownloadLimited) {
@@ -381,7 +519,9 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
             Page.MEMBER -> page(Page.DETAILS)
             Page.MY_HANDLE,
             Page.BLOCKED,
+            Page.PROFILES,
             Page.TRANSFER -> page(Page.SETTINGS)
+            Page.INVITES -> page(Page.ADD)
             Page.RELAYS -> if (sponsorID.isNotBlank()) page(Page.DETAILS) else page(Page.SETTINGS)
             Page.PIN -> {
                 if (pinMode == PinMode.OPEN) page(Page.SETTINGS) else home()
@@ -542,7 +682,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        model.incoming(intent)
+        // A recreated activity can carry an old intent. Its link was handled already.
+        if (savedInstanceState == null) model.incoming(intent)
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) nightColors else paperColors) {
                 Root(model, ::authenticate)
@@ -559,7 +700,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         Delivery.foreground = true
         Push.start(applicationContext)
-        getSystemService(android.app.NotificationManager::class.java).cancel(300)
+        getSystemService(android.app.NotificationManager::class.java)
+            .cancel(Profiles.tag(Profiles.current(this)), 300)
         Delivery.clearTemporary(this)
         model.resume()
     }
@@ -634,6 +776,9 @@ private fun Root(vm: ClientModel, auth: (() -> Unit) -> Unit) {
                                     Page.ADD,
                                     Page.ENTER -> Connect(vm)
                                     Page.REQUEST -> RequestScreen(vm, state)
+                                    Page.REVIEW -> ReviewScreen(vm, state)
+                                    Page.INVITES -> InvitesScreen(vm, state)
+                                    Page.PROFILES -> ProfilesScreen(vm, state)
                                     Page.GROUP,
                                     Page.MEMBER -> GroupEditor(vm, state)
                                     Page.PIN -> PinScreen(vm)

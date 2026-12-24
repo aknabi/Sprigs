@@ -29,10 +29,12 @@ class EndAlertsActivity : Activity() {
 // A notification provider has no authority to display alerts. Ignore its payload.
 class UnifiedWake : PushService() {
     override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) =
-        Push.token(this, "unified", endpoint.url)
+        Push.token(this, "unified", endpoint.url, Profiles.ofPushInstance(instance))
 
     override fun onMessage(message: PushMessage, instance: String) {
-        if (Push.choice(this) == "unified") Delivery.wake(this)
+        val profile = Profiles.ofPushInstance(instance)
+        if (Push.choice(this) == "unified" && profile in Profiles.list(this))
+            Delivery.wake(this, profile)
     }
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) =
@@ -47,19 +49,37 @@ internal object Push {
 
     private data class Renewal(val origins: Set<String>, val after: Long)
 
-    private val next = mutableMapOf<Boolean, Renewal>()
+    private val next = mutableMapOf<String, Renewal>()
 
     private fun scope() = CoroutineScope(Delivery.worker)
 
     fun choice(c: Context) = Delivery.prefs(c).getString("provider", "").orEmpty()
 
-    private fun store(c: Context) = DeviceVault(c, false, "endpoint.")
+    private fun store(c: Context, profile: String) = DeviceVault(c, profile, "endpoint.")
+
+    private fun register(c: Context, profile: String) =
+        runCatching { UnifiedPush.register(c, Profiles.pushInstance(profile)) }
+            .onFailure { failed(c, "unified") }
+
+    /** A profile added later needs its own address while push is already on. */
+    fun added(c: Context, profile: String) {
+        if (Delivery.enabled(c) && choice(c) == "unified") register(c, profile)
+        else if (Delivery.enabled(c) && choice(c) == "fcm") FirebaseSupport.start(c)
+    }
+
+    fun forget(c: Context, profile: String) {
+        next.remove(profile)
+        if (choice(c) == "unified")
+            runCatching { UnifiedPush.unregister(c, Profiles.pushInstance(profile)) }
+        store(c, profile).erase()
+        Delivery.prefs(c).edit { remove(Profiles.pushField(profile)) }
+    }
 
     fun start(c: Context) {
         if (!Delivery.enabled(c)) return
         provider = choice(c)
         when (provider) {
-            "unified" -> runCatching { UnifiedPush.register(c) }.onFailure { failed(c, "unified") }
+            "unified" -> for (profile in Profiles.list(c)) register(c, profile)
             "fcm" -> FirebaseSupport.start(c)
             else ->
                 if (FirebaseSupport.available(c) && !Delivery.prefs(c).contains("provider"))
@@ -72,18 +92,20 @@ internal object Push {
         val old = choice(c)
         Delivery.prefs(c).edit {
             putString("provider", value)
-            putBoolean("remove.false", true)
-            putBoolean("remove.true", true)
+            for (profile in Profiles.list(c)) putBoolean(Profiles.pushField(profile), true)
         }
         provider = value
         ready = false
-        if (old == "unified" && value != "unified") runCatching { UnifiedPush.unregister(c) }
+        if (old == "unified" && value != "unified")
+            for (profile in Profiles.list(c)) runCatching {
+                UnifiedPush.unregister(c, Profiles.pushInstance(profile))
+            }
         if (old == "fcm" && value != "fcm") FirebaseSupport.stop(c)
         scope().launch {
             next.clear()
-            runCatching { store(c).save(byteArrayOf()) }
-            for (work in listOf(false, true)) runCatching {
-                refresh(c, Delivery.get(c, work), work)
+            for (profile in Profiles.list(c)) {
+                runCatching { store(c, profile).save(byteArrayOf()) }
+                runCatching { refresh(c, Delivery.get(c, profile), profile) }
             }
         }
         if (distributor != null) UnifiedPush.saveDistributor(c, distributor)
@@ -94,36 +116,39 @@ internal object Push {
         if (choice(c) == source) ready = false
     }
 
-    fun token(context: Context, source: String, value: String) {
+    /** Firebase has one address per installation, so it reaches every profile. */
+    fun token(context: Context, source: String, value: String, profile: String? = null) {
         val c = context.applicationContext
         if (value.length !in 1..2048) return
         scope().launch {
             if (choice(c) != source || !Delivery.enabled(c)) return@launch
-            runCatching {
-                    store(c).save((source + "\n" + value).encodeToByteArray())
-                    next.clear()
-                    val work = Delivery.prefs(c).getBoolean("work", false)
-                    refresh(c, Delivery.get(c, work), work)
-                }
-                .onFailure { failed(c, source) }
+            for (id in Profiles.list(c)) {
+                if (profile != null && id != profile) continue
+                runCatching {
+                        store(c, id).save((source + "\n" + value).encodeToByteArray())
+                        next.remove(id)
+                        refresh(c, Delivery.get(c, id), id)
+                    }
+                    .onFailure { failed(c, source) }
+            }
         }
     }
 
     // Called only on Delivery.worker. A provider failure never pauses ordinary messaging.
-    fun refresh(c: Context, engine: Messenger, work: Boolean) {
+    fun refresh(c: Context, engine: Messenger, profile: String) {
         val now = SystemClock.elapsedRealtime()
         val prefs = Delivery.prefs(c)
-        val field = "remove." + work
+        val field = Profiles.pushField(profile)
         val name = choice(c)
         if (name.isEmpty() && !prefs.getBoolean(field, false)) return
         // An added or resumed relay cannot inherit the previous set's hour-long delay.
         val origins = engine.pushOrigins
-        val last = next[work]
+        val last = next[profile]
         if (last != null && now < last.after && origins == last.origins) return
-        next[work] = Renewal(origins, now + 60000)
+        next[profile] = Renewal(origins, now + 60000)
         val ok =
             runCatching {
-                    val target = store(c).load()?.decodeToString().orEmpty()
+                    val target = store(c, profile).load()?.decodeToString().orEmpty()
                     val register =
                         name.isNotEmpty() && Delivery.enabled(c) && target.startsWith(name + "\n")
                     if (!register && !prefs.getBoolean(field, false)) return
@@ -139,8 +164,8 @@ internal object Push {
                     register
                 }
                 .getOrDefault(false)
-        if (ok) next[work] = Renewal(origins, now + 3600000)
-        if (work == prefs.getBoolean("work", false)) ready = ok
+        if (ok) next[profile] = Renewal(origins, now + 3600000)
+        if (profile == Profiles.current(c)) ready = ok
     }
 }
 

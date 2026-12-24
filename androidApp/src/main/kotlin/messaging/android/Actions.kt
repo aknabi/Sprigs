@@ -76,6 +76,7 @@ internal fun Details(vm: ClientModel, state: InboxView) {
                 vm.popup = Popup.LEAVE
             }
         } else {
+            if (vm.hidden == c.hidden) PrivateNote(vm, c)
             if (c.safety.isNotEmpty()) {
                 Section(R.string.safety_code)
                 SafetyCode(c.safety)
@@ -458,7 +459,7 @@ private fun Renewal(vm: ClientModel, state: InboxView, c: Chat) {
                     Small(stringResource(R.string.renew_hint))
                     OutlinedTextField(
                         code,
-                        { code = it.take(256) },
+                        { code = it.take(400) },
                         singleLine = true,
                         label = { Text(stringResource(R.string.renew_code)) },
                     )
@@ -469,7 +470,7 @@ private fun Renewal(vm: ClientModel, state: InboxView, c: Chat) {
                 TextButton(
                     { begin(code.takeIf { it.isNotBlank() }) },
                     enabled =
-                        !vm.busy && !relay.paused && (code.isBlank() || validCode(cleanCode(code))),
+                        !vm.busy && !relay.paused && (code.isBlank() || parseInvitation(code)?.reusable == false),
                 ) {
                     Text(
                         stringResource(

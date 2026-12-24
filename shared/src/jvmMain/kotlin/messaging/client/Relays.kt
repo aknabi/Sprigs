@@ -27,6 +27,9 @@ internal fun endpoint(origin: String): Triple<String, String, Int> {
     return Triple(uri.scheme, uri.host.lowercase().trimEnd('.'), port)
 }
 
+fun sameService(a: String, b: String) =
+    runCatching { endpoint(a) == endpoint(b) }.getOrDefault(false)
+
 class RelayPaused : IOException("Delivery service paused")
 
 class RelayView(

@@ -42,5 +42,18 @@
                 <data android:scheme="sprigs" android:host="connect"/>
             </intent-filter>
         </activity>
+        <!-- HTTPS invitations of the build's own service. Disabled without one. The
+             fragment with the code never leaves the device to verify the link. -->
+        <activity-alias android:name=".InviteLinks" android:targetActivity=".MainActivity"
+            android:enabled="${inviteLinks}" android:exported="true">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:host="${inviteHost}"/>
+                <data android:path="/ui/connect"/>
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

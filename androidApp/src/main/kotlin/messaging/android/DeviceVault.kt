@@ -15,8 +15,16 @@ import javax.crypto.spec.GCMParameterSpec
 import messaging.client.Vault
 
 /** Installation-local encrypted storage, excluded from Android backup and device transfer. */
-internal class DeviceVault(context: Context, work: Boolean = false, purpose: String = "") : Vault {
-    private val name = purpose + if (work) "work" else "account"
+internal class DeviceVault(
+    context: Context,
+    profile: String = Profiles.PERSONAL,
+    purpose: String = "",
+) : Vault {
+    init {
+        require(Profiles.valid(profile))
+    }
+
+    private val name = purpose + profile
     private val file = File(context.noBackupFilesDir, "$name.v4.sqlite")
     private val legacy = File(context.noBackupFilesDir, "$name.v1")
     private val alias = "sprigs.$name.v4"
@@ -60,6 +68,13 @@ internal class DeviceVault(context: Context, work: Boolean = false, purpose: Str
         } finally {
             bytes.fill(0)
         }
+    }
+
+    /** Destroy the key first. Any page left behind by a failure stays unreadable. */
+    fun erase() {
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
+        SQLiteDatabase.deleteDatabase(file)
+        check(!file.exists())
     }
 }
 
