@@ -495,6 +495,22 @@ class Messenger(
     private fun waiting() = db.pendingInvites.filter { now() - it.since < 2592000000L }
 
     /**
+     * True for a setup that was opened and left. It has no name, no signing key, no contact and no
+     * invitation waiting for review, so using it again loses nothing.
+     */
+    val vacant
+        get() =
+            access == Access.NORMAL &&
+                db.name.isEmpty() &&
+                db.signing == null &&
+                db.mls == null &&
+                db.contacts.isEmpty() &&
+                db.chats.isEmpty() &&
+                db.invites.isEmpty() &&
+                db.relays.all { it.status == "new" } &&
+                waiting().isEmpty()
+
+    /**
      * Hold opened invitations in this profile until its owner reviews them, newest first. This also
      * works before the profile has a name. A new one never pushes out another.
      */

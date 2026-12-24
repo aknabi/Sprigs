@@ -1,7 +1,7 @@
 <resources>
     <string name="profiles">Profile</string>
     <string name="profiles_intro">Jedes Profil hat eigene Identität, Kontakte, Notizen und Hinweise. Kontakte sehen keinen Zusammenhang. Ein Dienst kann bemerken, dass sie dasselbe Gerät oder Netz nutzen.</string>
-    <string name="profiles_full">Das Limit von 8 Profilen ist erreicht.</string>
+    <string name="profiles_full">Das Limit von 8 Profilen ist erreicht. Öffne ein nicht eingerichtetes, um es zu verwerfen, oder entferne ein Profil.</string>
     <string name="profile_new">Neues Profil erstellen</string>
     <string name="profile_locked">Gesperrtes Profil</string>
     <string name="profile_unnamed">Noch nicht eingerichtetes Profil</string>
@@ -69,4 +69,8 @@
         <item quantity="one">%1$d Einladung konnte nicht widerrufen werden. Es wurde nichts gelöscht. Wenn du jetzt löschst, funktioniert dieser Code weiter bis %2$s. Anfragen bleiben unbeantwortet, und ein späterer Widerruf ist nicht möglich.</item>
         <item quantity="other">%1$d Einladungen konnten nicht widerrufen werden. Es wurde nichts gelöscht. Wenn du jetzt löschst, funktionieren diese Codes weiter bis %2$s. Anfragen bleiben unbeantwortet, und ein späterer Widerruf ist nicht möglich.</item>
     </plurals>
+    <string name="invites_full_there">Dieses Profil hat schon 8 Einladungen zu prüfen. Verwirf dort zuerst eine. Diese Einladung bleibt hier.</string>
+    <string name="profile_closed">Dieses Profil lässt sich gerade nicht öffnen. Es wurde nichts geändert.</string>
+    <string name="setup_discard">Diese Einrichtung verwerfen</string>
+    <string name="setup_discard_info">Löscht dieses unfertige Profil und hier wartende Einladungen von diesem Gerät. Andere Profile bleiben. Um die neueste Einladung zu behalten, wechsle stattdessen zu einem anderen Profil.</string>
 </resources>

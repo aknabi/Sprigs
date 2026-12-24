@@ -6,8 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.text.format.DateUtils
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -24,12 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
 import com.google.zxing.*
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
-import java.io.File
-import kotlinx.coroutines.*
 import messaging.client.*
 
 internal fun Context.shareInvitation(link: String) {
@@ -73,67 +68,24 @@ internal fun readCode(data: ByteArray): String? {
     return readCode(image.width, image.height, pixels).also { image.recycle() }
 }
 
+/** Starts a scan. The activity owns it, so the result outlives this screen. */
+internal interface Scanner {
+    fun camera()
+
+    fun picture()
+}
+
+internal val LocalScanner = staticCompositionLocalOf<Scanner?> { null }
+
 /** The system camera takes the picture, so this app never asks for camera access. */
 @Composable
 internal fun ScanOption(vm: ClientModel) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var problem by remember { mutableIntStateOf(0) }
-    var capture by remember { mutableStateOf<File?>(null) }
-    DisposableEffect(Unit) { onDispose { capture?.delete() } }
-    fun read(load: () -> ByteArray) {
-        problem = 0
-        scope.launch {
-            val text =
-                withContext(Dispatchers.Default) {
-                    runCatching { readCode(load()) }.getOrNull()
-                }
-            val item = text?.let(::parseInvitation)
-            when {
-                item != null -> vm.review(item)
-                text == null -> problem = R.string.no_code
-                text.startsWith("sprigs://relay/") -> problem = R.string.service_code
-                else -> problem = R.string.not_invite
-            }
-        }
-    }
-    val camera =
-        rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-            val file = capture
-            capture = null
-            if (file != null && success)
-                read {
-                    try {
-                        file.inputStream().use { it.bounded(32 * 1024 * 1024) }
-                    } finally {
-                        file.delete()
-                    }
-                }
-            else file?.delete()
-        }
-    val picker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null)
-                read {
-                    ctx.contentResolver.openInputStream(uri)!!.use { it.bounded(32 * 1024 * 1024) }
-                }
-        }
+    val scanner = LocalScanner.current
     HorizontalDivider()
-    Option(R.string.scan_camera) {
-        runCatching {
-                val dir = File(ctx.cacheDir, "camera").apply { mkdirs() }
-                val file = File.createTempFile("code-", ".jpg", dir)
-                capture = file
-                camera.launch(FileProvider.getUriForFile(ctx, ctx.packageName + ".camera", file))
-            }
-            .onFailure {
-                capture?.delete()
-                capture = null
-                problem = R.string.no_camera
-            }
-    }
-    Option(R.string.scan_picture) { picker.launch(arrayOf("image/*")) }
-    if (problem != 0) Text(stringResource(problem), color = MaterialTheme.colorScheme.error)
+    Option(R.string.scan_camera) { scanner?.camera() }
+    Option(R.string.scan_picture) { scanner?.picture() }
+    if (vm.scanProblem != 0)
+        Text(stringResource(vm.scanProblem), color = MaterialTheme.colorScheme.error)
 }
 
 @Composable
@@ -181,8 +133,8 @@ internal fun ReviewScreen(vm: ClientModel, state: InboxView) {
                 TextButton({ vm.switchTo(row.id, item) }, enabled = !vm.busy) {
                     Text(row.label())
                 }
-            if (vm.profiles.size in 1 until Profiles.LIMIT)
-                TextButton({ vm.switchTo(Profiles.newID(), item) }, enabled = !vm.busy) {
+            if (vm.canAdd)
+                TextButton({ vm.switchTo(null, item) }, enabled = !vm.busy) {
                     Text(stringResource(R.string.profile_new))
                 }
         }
@@ -363,6 +315,28 @@ internal fun ProfileReturn(vm: ClientModel) {
         TextButton({ vm.switchTo(row.id, vm.state?.pendingInvites?.firstOrNull()) }, enabled = !vm.busy) {
             Text(stringResource(R.string.profile_back, row.label()))
         }
+    if (vm.profiles.size < 2) return
+    var confirm by remember(vm.profile) { mutableStateOf(false) }
+    TextButton({ confirm = true }, enabled = !vm.busy) {
+        Text(stringResource(R.string.setup_discard), color = MaterialTheme.colorScheme.error)
+    }
+    if (confirm)
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.setup_discard)) },
+            text = { Text(stringResource(R.string.setup_discard_info)) },
+            confirmButton = {
+                TextButton({
+                    confirm = false
+                    vm.removeProfile(false)
+                }) {
+                    Text(stringResource(R.string.setup_discard))
+                }
+            },
+            dismissButton = {
+                TextButton({ confirm = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
 }
 
 @Composable
@@ -390,8 +364,7 @@ internal fun ProfilesScreen(vm: ClientModel, state: InboxView) {
                 Text(row.label(), Modifier.weight(1f))
             }
         Small(stringResource(R.string.profiles_intro))
-        if (vm.profiles.size in 1 until Profiles.LIMIT)
-            Primary(R.string.profile_new, !vm.busy) { vm.switchTo(Profiles.newID()) }
+        if (vm.canAdd) Primary(R.string.profile_new, !vm.busy) { vm.switchTo(null) }
         else if (vm.profiles.isNotEmpty()) Small(stringResource(R.string.profiles_full))
         HorizontalDivider()
         Option(R.string.profile_remove, true) { removing = !removing }

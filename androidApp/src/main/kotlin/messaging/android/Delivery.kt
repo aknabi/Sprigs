@@ -22,15 +22,22 @@ internal object Delivery {
     @Volatile var foreground = false
     private val managers = mutableMapOf<String, Messenger>()
 
+    /** Encrypted storage by profile and purpose. Tests replace it and forget open profiles. */
+    var vault: (Context, String, String) -> ProfileVault = ::DeviceVault
+        set(value) {
+            field = value
+            managers.clear()
+        }
+
     fun get(source: Context, profile: String): Messenger {
         val context = source.applicationContext
         return managers.getOrPut(profile) {
             Messenger(
-                DeviceVault(context, profile),
+                vault(context, profile, ""),
                 defaultRelay = BuildConfig.DEFAULT_RELAY,
                 alerts =
                     AlertWindows(
-                        DeviceVault(context, profile, "windows."),
+                        vault(context, profile, "windows."),
                         epoch = { prefs(context).getLong("alertEpoch", 0) },
                         elapsed = android.os.SystemClock::elapsedRealtime,
                         boot = {
@@ -47,13 +54,18 @@ internal object Delivery {
         }
     }
 
+    /** Read a profile again after a failed save, so memory is never ahead of its storage. */
+    fun reload(profile: String) {
+        managers.remove(profile)
+    }
+
     /** Erase one profile. Runs on [worker], after its relay registration was withdrawn. */
     fun erase(source: Context, profile: String) {
         val c = source.applicationContext
         managers.remove(profile)
         Push.forget(c, profile)
-        DeviceVault(c, profile).erase()
-        DeviceVault(c, profile, "windows.").erase()
+        vault(c, profile, "").erase()
+        vault(c, profile, "windows.").erase()
         val mgr = c.getSystemService(NotificationManager::class.java)
         for (id in listOf(300, 301)) mgr.cancel(Profiles.tag(profile), id)
         Profiles.remove(c, profile)
@@ -115,7 +127,7 @@ internal object Delivery {
                     PendingIntent.getActivity(
                         c,
                         profile.hashCode(),
-                        Intent(c, MainActivity::class.java).putExtra(Profiles.EXTRA, profile),
+                        Profiles.alert(c, profile),
                         PendingIntent.FLAG_IMMUTABLE,
                     )
                 )

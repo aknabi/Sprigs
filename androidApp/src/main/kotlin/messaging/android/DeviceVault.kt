@@ -14,12 +14,16 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import messaging.client.Vault
 
+internal interface ProfileVault : Vault {
+    fun erase()
+}
+
 /** Installation-local encrypted storage, excluded from Android backup and device transfer. */
 internal class DeviceVault(
     context: Context,
     profile: String = Profiles.PERSONAL,
     purpose: String = "",
-) : Vault {
+) : ProfileVault {
     init {
         require(Profiles.valid(profile))
     }
@@ -71,7 +75,7 @@ internal class DeviceVault(
     }
 
     /** Destroy the key first. Any page left behind by a failure stays unreadable. */
-    fun erase() {
+    override fun erase() {
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
         SQLiteDatabase.deleteDatabase(file)
         check(!file.exists())

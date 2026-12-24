@@ -55,7 +55,7 @@ internal object Push {
 
     fun choice(c: Context) = Delivery.prefs(c).getString("provider", "").orEmpty()
 
-    private fun store(c: Context, profile: String) = DeviceVault(c, profile, "endpoint.")
+    private fun store(c: Context, profile: String) = Delivery.vault(c, profile, "endpoint.")
 
     private fun register(c: Context, profile: String) =
         runCatching { UnifiedPush.register(c, Profiles.pushInstance(profile)) }

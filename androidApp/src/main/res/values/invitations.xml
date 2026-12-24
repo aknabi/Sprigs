@@ -1,7 +1,7 @@
 <resources>
     <string name="profiles">Profiles</string>
     <string name="profiles_intro">Each profile has its own identity, contacts, notes and alerts. Contacts can’t see that they belong together. A service may notice that they connect from the same device or network.</string>
-    <string name="profiles_full">You have reached the limit of 8 profiles.</string>
+    <string name="profiles_full">You have reached the limit of 8 profiles. Open an unfinished one to discard it, or remove a profile.</string>
     <string name="profile_new">Create a new profile</string>
     <string name="profile_locked">Locked profile</string>
     <string name="profile_unnamed">Profile not set up yet</string>
@@ -69,4 +69,8 @@
         <item quantity="one">Couldn’t revoke %1$d invitation. Nothing has been erased. If you erase now, that code keeps working until %2$s. Nobody will answer the requests, and you can’t revoke it later.</item>
         <item quantity="other">Couldn’t revoke %1$d invitations. Nothing has been erased. If you erase now, those codes keep working until %2$s. Nobody will answer the requests, and you can’t revoke them later.</item>
     </plurals>
+    <string name="invites_full_there">That profile already has 8 invitations to review. Discard one there first. This invitation stays here.</string>
+    <string name="profile_closed">That profile can’t be opened right now. Nothing was changed.</string>
+    <string name="setup_discard">Discard this setup</string>
+    <string name="setup_discard_info">Deletes this unfinished profile and any invitation waiting here from this device. Other profiles stay. To keep the newest invitation, go back to another profile instead.</string>
 </resources>

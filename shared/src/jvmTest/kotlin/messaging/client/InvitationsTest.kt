@@ -363,6 +363,20 @@ class InvitationJourneyTest {
     }
 
     @Test
+    fun onlyAnUntouchedSetupIsVacant(): Unit = TestRelay().use { relay ->
+        relay.ready()
+        val store = Store()
+        fun open() = Messenger(store, relay.port)
+        assertTrue(open().vacant)
+        open().holdInvitation("ABCDEFGHJKLMNPQRSTUV", "")
+        assertFalse(open().vacant)
+        open().dropInvitation("ABCDEFGHJKLMNPQRSTUV", "")
+        assertTrue(open().vacant)
+        open().profile("Alex")
+        assertFalse(open().vacant)
+    }
+
+    @Test
     fun privateNotes(): Unit = TestRelay().use { relay ->
         relay.ready()
         val store = Store()

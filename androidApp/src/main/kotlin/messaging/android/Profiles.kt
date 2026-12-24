@@ -1,6 +1,7 @@
 package messaging.android
 
 import android.content.Context
+import android.content.Intent
 import androidx.core.content.edit
 import java.io.File
 import java.security.SecureRandom
@@ -15,6 +16,8 @@ internal object Profiles {
     const val WORK = "work"
     const val LIMIT = 8
     const val EXTRA = "messaging.android.PROFILE"
+    /** An alias of the inbox that only this app can start. See [ClientModel.incoming]. */
+    private const val ALERTS = "messaging.android.AlertLinks"
     private val format = Regex("account|work|[a-f0-9]{16}")
 
     fun valid(id: String) = format.matches(id)
@@ -70,6 +73,18 @@ internal object Profiles {
                 WORK -> "true"
                 else -> id
             }
+
+    /** Opens the inbox at the profile an alert belongs to. */
+    fun alert(c: Context, id: String): Intent =
+        Intent().setClassName(c, ALERTS).putExtra(EXTRA, id)
+
+    /**
+     * The profile named by one of our own alerts. Any app can start the inbox itself and add
+     * extras, so those are never read. The system sets the component, and refuses the alias to
+     * other apps.
+     */
+    fun ofAlert(intent: Intent): String? =
+        if (intent.component?.className == ALERTS) intent.getStringExtra(EXTRA) else null
 
     /** UnifiedPush gives every instance its own address. Keep the original one for personal. */
     fun pushInstance(id: String) = if (id == PERSONAL) "default" else id
