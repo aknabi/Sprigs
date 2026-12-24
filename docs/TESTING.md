@@ -112,6 +112,8 @@ Run the administrator and Docker checks below as well. See [CI](../.github/workf
 
 ## Administrator passkeys and iPhone layouts
 
+The HTTPS part starts its browser only after Linux has finished checking the IPv6 addresses of new interfaces. Docker creates one with every container. The check ends one to two seconds later, and Chromium then drops all HTTP/2 requests in flight with `ERR_NETWORK_CHANGED`. If a dashboard page doesn’t start, the test names the file and the reason from fixed lists. It quotes no page text, address or error message. Run `node scripts/page-start-test.cjs` and `node --test scripts/host-network-test.cjs` after changing either helper.
+
 The [dashboard guide](ADMINISTRATION.md) covers the phone and private tunnel flows. This run used temporary identities, a disposable Docker volume, a local TLS certificate and Chromium WebAuthn virtual authenticators. No live relay or corporate account was required.
 
 - [Go tests](../relay/console_test.go) cover private bootstrap, origin checks, pending links, server-side timeouts, one-use action proofs, role boundaries and lockout protection. A local TLS OpenID Connect provider exercises discovery, signed tokens, PKCE, browser binding, invalid nonce, unmapped identity and replay refusal.

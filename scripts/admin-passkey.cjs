@@ -5,6 +5,7 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs'),os=require('node:os')
 const stopChild=require('./stop-child.cjs')
 const {watch,describe,guard,shown,pick}=require('./page-start.cjs')
+const {hostNetworkReady}=require('./host-network.cjs')
 guard('admin-passkey.cjs')
 const actions=['addKey','beginJoin','beginLogin','beginRecover','beginStep','bootstrap','cancelGrant','changeRole','endSession','finish','logout','newAdmin','options','removeAdmin','removeKey','renameKey','rotateRecovery']
 const {setTimeout:delay}=require('node:timers/promises')
@@ -178,6 +179,8 @@ async function run(){
   assert.match(pin,/^[A-Za-z0-9+/]{43}=$/,'Expected the ephemeral dashboard certificate pin')
   args.push('--host-resolver-rules=MAP '+domain+' '+process.env.SPRIGS_HTTPS_BIND,
     '--ignore-certificate-errors-spki-list='+pin)
+  // The container may have been replaced a moment ago.
+  await hostNetworkReady()
  }
  browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args})
  const link=await bootstrap()

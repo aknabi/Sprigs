@@ -124,8 +124,6 @@ if [[ ${1:-} != --package ]]; then bash "$root/scripts/test-actions.sh" "$root" 
 # Chromium verifies worker downloads separately. Trust only this run's test key.
 TEST_ADMIN_SPKI=$(openssl x509 -in "$stage/cert" -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
 export TEST_ADMIN_SPKI
-node "$root/scripts/network-probe.cjs" "$stage" || true
-bash sprigs start
 export TEST_RECOVERY="$stage/admin-restore.code"
 bash sprigs token | node "$root/scripts/admin-passkey.cjs" --https
 public /v3/capabilities -f | grep -q '"web"'

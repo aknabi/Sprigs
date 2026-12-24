@@ -55,6 +55,7 @@ jobs:
           cp relay/ui/legal/credits.txt relay/Dockerfile.binary /etc/ssl/certs/ca-certificates.crt build/compose-test/
           image=$(docker compose -f deploy/compose.yaml config --images)
           docker build --network=none -f build/compose-test/Dockerfile.binary -t "$image" build/compose-test
+          node --test scripts/host-network-test.cjs
           node scripts/page-start-test.cjs
           TEST_RELAY=./build/test-relay node scripts/admin-passkey.cjs
           bash scripts/deploy-smoke.sh
