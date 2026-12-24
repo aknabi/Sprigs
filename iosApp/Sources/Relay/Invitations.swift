@@ -39,11 +39,16 @@ struct Invitation: Codable, Equatable, Sendable {
       return Invitation(code: code, origin: "")
     }
     if lower.hasPrefix("https://") || lower.hasPrefix("http://") {
-      guard let url = URLComponents(string: text), let scheme = url.scheme?.lowercased(),
-        let host = url.host?.lowercased(), url.percentEncodedPath == path,
+      // Foundation decodes %61, look-alike dots and xn-- in a host. Read it as written.
+      let server = text.dropFirst(lower.hasPrefix("https") ? 8 : 7).prefix { $0 != "/" }
+      guard text.utf8.allSatisfy({ $0 > 32 && $0 < 127 }), !server.contains("%"),
+        let url = URLComponents(string: text), let scheme = url.scheme?.lowercased(),
+        url.host != nil, url.percentEncodedPath == path,
         url.percentEncodedQuery == nil, url.user == nil, url.password == nil,
         let fragment = url.percentEncodedFragment
       else { throw InviteIssue.invalid }
+      let host = server.lowercased().replacingOccurrences(
+        of: ":[0-9]*$", with: "", options: .regularExpression)
       let origin = scheme + "://" + host + (url.port.map { ":" + String($0) } ?? "")
       let code = clean(fragment)
       guard DeviceProfile.validOrigin(origin), valid(code) else { throw InviteIssue.invalid }

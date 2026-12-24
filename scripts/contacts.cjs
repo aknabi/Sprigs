@@ -203,6 +203,15 @@ async function openedLink(alex){
   await line(alex,'Only for Alex').waitFor()
   assert.ok(!JSON.stringify(await state(sam)).includes('Only for Alex'))
   assert.ok(!JSON.stringify(await state(sam)).includes('Lea'))
+  // The relay serves the page for these too. They are scrubbed, but not taken.
+  for(const extra of ['?','?other=1']){
+    const odd=await tab(await visitor(),host+'/ui/connect'+extra+'#'+code)
+    await odd.getByText('isn’t a Sprigs invitation',{exact:false}).waitFor()
+    assert.equal(odd.url(),host+'/ui/')
+    assert.equal(await odd.evaluate(()=>window.takeInvitation()),'')
+    assert.equal(await odd.getByText('You opened a contact invitation.',{exact:false}).count(),0)
+    await odd.context().close()
+  }
   // Both places are taken.
   const late=await person('Late')
   await late.click('#connect')

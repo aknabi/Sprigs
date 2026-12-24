@@ -17,6 +17,19 @@ class InvitationsTest {
             get() = data!!.decodeToString()
     }
 
+    /** The same examples as in the browser and Swift tests. */
+    @Test
+    fun linksAreReadAsWritten() {
+        val examples = checkNotNull(javaClass.getResource("/invitation-links.json")).readText()
+        for (row in com.google.gson.JsonParser.parseString(examples).asJsonArray) {
+            val (text, code, origin) =
+                listOf("text", "code", "origin").map { row.asJsonObject.get(it).asString }
+            val found = parseInvitation(text)
+            assertEquals(code, found?.code.orEmpty(), text)
+            assertEquals(origin, found?.origin.orEmpty().removeSuffix(":443"), text)
+        }
+    }
+
     @Test
     fun strictLinks() {
         val quick = "ABCD2345EFGH"

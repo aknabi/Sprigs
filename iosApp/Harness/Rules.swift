@@ -4,6 +4,7 @@ func checkRules(_ path: String) throws {
   try checkGroups()
   try checkAlertWindows()
   try checkInvitations()
+  try checkLinks(URL(fileURLWithPath: path).deletingLastPathComponent())
   struct Example: Decodable { let input, expected: String }
   let examples = try JSONDecoder().decode(
     [Example].self, from: Data(contentsOf: URL(fileURLWithPath: path)))
@@ -81,6 +82,18 @@ func checkGroups() throws {
   guard group.members.last?.active == true else { throw DeviceError.invalid }
 }
 
+/// The same examples as in the browser and Kotlin tests.
+private func checkLinks(_ folder: URL) throws {
+  struct Link: Decodable { let text, code, origin: String }
+  let links = try JSONDecoder().decode(
+    [Link].self, from: Data(contentsOf: folder.appendingPathComponent("invitation-links.json")))
+  for link in links {
+    let found = try? Invitation.parse(link.text)
+    guard found?.code ?? "" == link.code,
+      (found?.origin ?? "").replacingOccurrences(of: ":443", with: "") == link.origin
+    else { throw DeviceError.invalid }
+  }
+}
 private func checkInvitations() throws {
   let quick = "ABCD2345EFGH"
   let long = "ABCDEFGHJKLMNPQRSTUV"
