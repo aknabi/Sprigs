@@ -151,6 +151,9 @@ struct ProfileChanged: Error {}
     }
     erased(ticket.id)
     AppleProfiles.remove(ticket.id)
+    // A fresh first profile can reuse this ID. It must not inherit the state either.
+    failures.remove(ticket.id)
+    unnamed.remove(ticket.id)
     show(AppleProfiles.current)
     return []
   }
@@ -225,12 +228,14 @@ struct ProfileChanged: Error {}
       }
       renewing = nil
       if !Task.isCancelled, current == version {
-        let open = failures.subtracting(chosen).union(failed)
+        // An erased profile has nothing left to register or withdraw.
+        let known = Set(AppleProfiles.all)
+        let open = failures.subtracting(chosen).union(failed).intersection(known)
         if failures != open {
           willChange()
           failures = open
         }
-        unnamed = unnamed.subtracting(chosen).union(blank)
+        unnamed = unnamed.subtracting(chosen).union(blank).intersection(known)
         if full || retry || !failed.isEmpty { nextRetry = now.addingTimeInterval(60) }
         if full { nextPass = now.addingTimeInterval(3600) }
         if open.isEmpty { AppleProfiles.defaults.set(false, forKey: "pushWithdrawal") }

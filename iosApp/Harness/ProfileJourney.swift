@@ -290,6 +290,12 @@ private struct Failed: Error { let step: String }
   try require("other bytes", try [two, three].map { try device.contents($0) } == kept)
   try require("one address withdrawn", calls.filter { $0.hasPrefix("none") } == ["none One"])
   await keeper.settled()
+  // Two profiles fail to register and one of them is erased. Only the other stays pending.
+  offline = ["Two", "Three"]
+  keeper.setToken("y")
+  await keeper.settled()
+  try require("both pending", keeper.failures == [two, three])
+  offline = ["Three"]
   // The override path takes the same route and skips only the invitations.
   calls = []
   keeper.withdraw = { _ in throw Failed(step: "override withdrew") }
@@ -298,6 +304,25 @@ private struct Failed: Error { let step: String }
   try require("override", device.erased == [one, two] && AppleProfiles.all == [three])
   try require("last bytes", try device.contents(three) == kept[1])
   await keeper.settled()
+  try require("erased one forgotten, survivor pending", keeper.failures == [three])
+  keeper.setPush(false)
+  await keeper.settled()
+  try require("survivor not withdrawn", defaults.bool(forKey: "pushWithdrawal"))
+  offline = []
+  calls = []
+  keeper.renew(now: Date().addingTimeInterval(65))
+  await keeper.settled()
+  try require("survivor withdrawn", calls == ["none Three"] && keeper.failures.isEmpty)
+  try require("nothing pending", !defaults.bool(forKey: "pushWithdrawal"))
+  // An unfinished setup that is erased leaves nothing to wait for either.
+  keeper.setPush(true)
+  keeper.setToken("z")
+  guard let unfinished = keeper.blank else { throw Failed(step: "room for a setup") }
+  try notified(unfinished)
+  await keeper.settled()
+  _ = try await keeper.erase(try confirm(), anyway: false)
+  await keeper.settled()
+  try require("setup forgotten", keeper.failures.isEmpty && keeper.profile == three)
 
   // An abandoned setup is used again. One with a key or an invitation is not.
   var setups = [String]()
@@ -333,6 +358,6 @@ private struct Failed: Error { let step: String }
     try setups.enumerated().allSatisfy {
       try $0.offset == 3 || device.contents($0.element) == before[$0.offset]
     })
-  try require("only that one", device.erased == [one, two, setups[3]])
+  try require("only that one", device.erased == [one, two, unfinished, setups[3]])
   print("PASS Swift erasures bound to one profile, independent push and reusable setups")
 }
