@@ -59,9 +59,29 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
                 ) {
                     Text("+", fontSize = 30.sp, color = MaterialTheme.colorScheme.primary)
                 }
-            Box(Modifier.semantics { contentDescription = settings }) {
-                Avatar(state.name, 40) { vm.page(Page.SETTINGS) }
+            IconButton(
+                { vm.page(Page.SETTINGS) },
+                Modifier.semantics { contentDescription = settings },
+            ) {
+                Portrait(state.name, vm.look, 40)
             }
+        }
+        val open = stringResource(R.string.profiles_open, vm.look.beside(state.name))
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(enabled = !vm.busy) { vm.page(Page.PROFILES) }
+                .heightIn(min = 48.dp)
+                .semantics { contentDescription = open },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                vm.look.beside(state.name),
+                Modifier.weight(1f),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(painterResource(R.drawable.expand), null, Modifier.size(18.dp))
         }
         if (state.firstContacts > 0) {
             TextButton({ vm.page(Page.FIRST_CONTACTS) }, enabled = !vm.busy) {
@@ -82,7 +102,7 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
                     .padding(horizontal = 10.dp, vertical = 52.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Avatar(state.name, 70)
+                Portrait(state.name, vm.look, 70)
                 Title(stringResource(R.string.empty_title))
                 Small(stringResource(R.string.empty_intro))
                 Spacer(Modifier.height(6.dp))

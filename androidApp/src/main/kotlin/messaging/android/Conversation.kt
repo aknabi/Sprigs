@@ -80,14 +80,16 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
             Modifier.weight(1f),
             contentPadding = PaddingValues(horizontal = 4.dp),
         ) {
-            Text(
-                topic.label(),
-                Modifier.weight(1f),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    topic.label(),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!chat.closed) Sender(state.name, vm.look)
+            }
             Icon(
                 painterResource(R.drawable.expand),
                 stringResource(R.string.topics),

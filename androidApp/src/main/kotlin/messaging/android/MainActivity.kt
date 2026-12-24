@@ -45,6 +45,7 @@ internal enum class Page {
     REVIEW,
     INVITES,
     PROFILES,
+    SHARE,
     GROUP,
     MEMBER,
     PIN,
@@ -67,11 +68,20 @@ internal enum class Popup {
     EXPEL,
 }
 
+/**
+ * A listed profile. The ID says where it is stored, not who it is. A new profile can take the place of
+ * an erased one, so whatever acts on a row later compares [identity] as well.
+ */
 internal class ProfileRow(
     val id: String,
     val name: String,
     val locked: Boolean,
     val vacant: Boolean = false,
+    val look: Look = Look(),
+    val alerts: Boolean = false,
+    val invites: Int? = null,
+    val unread: Int = 0,
+    val identity: String = "",
 )
 
 internal class ClientModel(application: Application, private val handle: SavedStateHandle) :
@@ -89,27 +99,119 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     val unrevoked
         get() = refusal?.takeIf { it.first == profile }?.second.orEmpty()
 
+    /** How the open profile looks to its owner. Only this device has it. */
+    var look by mutableStateOf(Look())
+        private set
+
+    /** The profile whose look is being edited. */
+    var styling by mutableStateOf("")
+    var presented by mutableStateOf<Presented?>(null)
+
+    // "Show QR" on another card. Opens that profile's invitations once it is open and unlocked.
+    private var sharing: Pair<String, String>? = null
+
     var relayAddress by mutableStateOf("")
     var sponsorID by mutableStateOf("")
 
     // Read names on the device only. A profile with a device lock stays unnamed.
     fun loadProfiles() {
         val app = getApplication<Application>()
+        val shown = profile
         viewModelScope.launch {
             profiles =
                 withContext(worker) {
                     Profiles.list(app).map { id ->
                         val view = runCatching { Delivery.get(app, id).view() }.getOrNull()
+                        // The open one is unlocked, or this list could not be on screen.
+                        val shut = view?.deviceLock == true && id != shown
                         ProfileRow(
                             id,
-                            view?.name.orEmpty(),
-                            view?.deviceLock == true,
+                            if (shut) "" else view?.name.orEmpty(),
+                            shut,
                             vacant(app, id),
+                            if (shut) Look() else Delivery.look(app, id),
+                            Delivery.enabled(app),
+                            if (shut) null else view?.activeInvites(),
+                            if (shut) 0 else view?.chats?.sumOf { it.unread } ?: 0,
+                            view?.identity.orEmpty(),
                         )
                     }
                 }
         }
     }
+
+    /** Changes the look of any profile here, unless it was erased or replaced meanwhile. */
+    fun decorate(id: String, identity: String, done: () -> Unit = {}, edit: (Look) -> Look) {
+        if (busy || locked || hidden || failed) return
+        busy = true
+        error = 0
+        brokenPhoto = null
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            var saved = false
+            try {
+                val next =
+                    withContext(worker) {
+                        Delivery.requireSame(app, id, identity)
+                        edit(Delivery.look(app, id)).also { Delivery.saveLook(app, id, it) }
+                    }
+                if (id == profile) look = next
+                saved = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: ProfileReplaced) {
+                error = R.string.profile_changed
+            } catch (_: Exception) {
+                error = R.string.look_failed
+            } finally {
+                busy = false
+            }
+            loadProfiles()
+            if (saved && !locked) done()
+            settle()
+        }
+    }
+
+    /** Opens the invitations of one profile. Another profile opens first, and may ask to unlock. */
+    fun share(id: String, identity: String) {
+        if (busy || locked) return
+        if (id == profile && identity == state?.identity) return page(Page.SHARE)
+        change(id, null, identity, true)
+    }
+
+    private fun showShare() {
+        if (sharing != profile to state?.identity || locked || hidden) return
+        sharing = null
+        page(Page.SHARE)
+    }
+
+    fun present(item: InviteView) {
+        if (item.open)
+            present(item.id, item.code, item.origin, item.uses, item.until)
+    }
+
+    fun present(id: String, code: String, origin: String, uses: Int, until: Long) {
+        val next = Presented(profile, state?.identity.orEmpty(), id, code, inviteLink(origin, code), uses, until)
+        if (!locked && !hidden && valid(next)) presented = next
+    }
+
+    /** Asked again with every change, so a late answer can't keep or bring back a used code. */
+    fun valid(item: Presented) =
+        item.profile == profile && state?.let(item::stillOpen) == true
+
+    fun inviteOnce() {
+        if (state?.relays?.any { it.selected && it.paused } == true) {
+            error = R.string.service_paused
+            return
+        }
+        var id = ""
+        runAction({ id = invite() }) {
+            state?.requests?.firstOrNull { it.id == id }?.let { r ->
+                r.invite?.let { present(r.id, it, r.route, 1, r.expires) }
+            }
+        }
+    }
+
 
     val canAdd
         get() =
@@ -120,14 +222,20 @@ internal class ClientModel(application: Application, private val handle: SavedSt
      * Opens another profile, or a new one for null. [carry] is saved there before this one lets go
      * of it. Until then nothing changes here, so a refusal leaves this profile open and in sync.
      */
-    fun switchTo(next: String?, carry: Invitation? = null) {
-        if (!locked) change(next, carry)
+    fun switchTo(next: String?, carry: Invitation? = null, identity: String? = null) {
+        if (!locked) change(next, carry, identity)
     }
 
     // While this is set the profile on screen is about to be replaced.
     private var moving = false
 
-    private fun change(next: String?, carry: Invitation?) {
+    // [identity] is the one its row showed. Without it only the place counts, as for a new setup.
+    private fun change(
+        next: String?,
+        carry: Invitation?,
+        identity: String? = null,
+        share: Boolean = false,
+    ) {
         if (busy || hidden || failed || !::session.isInitialized || next == profile) return
         busy = true
         error = 0
@@ -140,6 +248,8 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                 val (id, target) =
                     withContext(worker) {
                         val known = Profiles.list(app)
+                        if (next != null && identity != null)
+                            Delivery.requireSame(app, next, identity)
                         // An abandoned setup is used again before another one is added.
                         val id =
                             next
@@ -161,10 +271,14 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                 moving = true
                 polling?.cancel()
                 generation++
+                presented = null
+                sharing = null
                 home()
                 obscured = true
+                var seen = Look()
                 state =
                     withContext(worker) {
+                        seen = Delivery.look(app, id)
                         if (carry != null)
                             source.engine.dropInvitation(carry.code, carry.origin)
                         source.engine.lock()
@@ -175,17 +289,23 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                         target.view()
                     }
                 profile = id
+                look = seen
                 locked = state!!.deviceLock
                 expanded = emptySet()
                 announce = carry != null
+                if (share) sharing = id to state!!.identity
                 if (foreground) resume()
                 showHeld()
+                showShare()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: InviteLimit) {
                 error = R.string.invites_full_there
             } catch (_: ProfilesFull) {
                 error = R.string.profiles_full
+            } catch (_: ProfileReplaced) {
+                error = R.string.profile_changed
+                loadProfiles()
             } catch (_: Exception) {
                 // Before that point only the other profile was touched. This one still works.
                 if (ready) failed = true else error = R.string.profile_closed
@@ -262,7 +382,9 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                     moving = true
                     polling?.cancel()
                     generation++
+                    presented = null
                     obscured = true
+                    var seen = Look()
                     val view =
                         withContext(worker) {
                             check(session === source && source.id == gone)
@@ -270,12 +392,14 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                             Delivery.erase(app, gone)
                             val id = Profiles.current(app)
                             session = Session(id, Delivery.get(app, id))
+                            seen = Delivery.look(app, id)
                             session.engine.lock()
                             session.engine.view()
                         }
                     arrived.removeAll { it.profile == gone }
                     home()
                     profile = session.id
+                    look = seen
                     state = view
                     locked = view.deviceLock
                     expanded = emptySet()
@@ -406,6 +530,60 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         read({ reader.openInputStream(uri)!! }) {}
     }
 
+    private var brokenPhoto by mutableStateOf<String?>(null)
+    val photoFailed
+        get() = brokenPhoto
+    val photoProblem
+        get() = brokenPhoto != null && brokenPhoto == styling
+
+    // Choosing a photo leaves the app too, so the saved state remembers whose look it is for.
+    fun startPhoto(id: String, identity: String) {
+        photoTurn++
+        brokenPhoto = null
+        handle["photoProfile"] = id
+        handle["photoIdentity"] = identity
+    }
+
+    // The last choice counts, whether that is another photo or none. Reading one takes a moment.
+    private var photoTurn = 0
+
+    fun removePhoto(id: String, identity: String) {
+        photoTurn++
+        decorate(id, identity) { it.without() }
+    }
+
+    /** Saved even while locked, but only for the profile that asked and still exists. */
+    fun portrait(uri: android.net.Uri?) {
+        val id = handle.remove<String>("photoProfile") ?: return
+        val identity = handle.remove<String>("photoIdentity") ?: return
+        if (uri == null) return
+        val turn = ++photoTurn
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val saved =
+                runCatching {
+                    val small =
+                        withContext(Dispatchers.Default) {
+                            app.contentResolver.openInputStream(uri)!!.use {
+                                shrinkPhoto(it.bounded(32 * 1024 * 1024))
+                            }
+                        }
+                    if (turn != photoTurn) return@launch
+                    withContext(worker) {
+                        Delivery.requireSame(app, id, identity)
+                        Delivery.look(app, id).with(photo = checkNotNull(small)).also {
+                            Delivery.saveLook(app, id, it)
+                        }
+                    }
+                }
+            saved.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            if (turn != photoTurn) return@launch loadProfiles()
+            val next = saved.getOrNull()
+            if (next == null) brokenPhoto = id else if (id == profile) look = next
+            loadProfiles()
+        }
+    }
+
     /** Decodes in memory even while locked. The result waits for its own, unlocked profile. */
     private fun read(open: () -> java.io.InputStream, done: () -> Unit) {
         val owner = handle.remove<String>("scanProfile")
@@ -508,6 +686,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         val expected = handle.get<String>("scanFile")
         viewModelScope.launch {
             try {
+                var seen = Look()
                 state =
                     withContext(worker) {
                         // Remove temporary captures left by a process death.
@@ -518,8 +697,10 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                             ?.filter { it.name.startsWith("voice-") && it.name.endsWith(".m4a") }
                             ?.forEach { it.delete() }
                         session = Session(profile, Delivery.get(application, profile))
+                        seen = Delivery.look(application, profile)
                         session.engine.view()
                     }
+                look = seen
                 locked = state!!.deviceLock
                 settle()
             } catch (_: Exception) {
@@ -582,6 +763,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         polling?.cancel()
         if (state?.deviceLock == true) locked = true
         notice = null
+        if (locked || hidden) presented = null
         if (::session.isInitialized && (hidden || locked || page == Page.PIN)) {
             // Cover the last frame until every pending PIN operation and the lock
             // have finished, even when the user immediately reopens the app.
@@ -605,6 +787,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         locked = false
         showHeld()
         showProblem()
+        showShare()
         settle()
     }
 
@@ -620,7 +803,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
             }
         }
         if (!foreground && next.deviceLock) locked = true
-        if (locked || obscured || !foreground) {
+        if (locked || obscured || !foreground || presented != null) {
             notice = null
             return
         }
@@ -731,6 +914,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         notice = null
         popup = null
         if (p != Page.ENTER) problem = null
+        if (p != Page.PROFILES) styling = ""
         refusal = null
         if (p != Page.CHAT) {
             searching = false
@@ -754,6 +938,14 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     }
 
     fun back() {
+        if (presented != null) {
+            presented = null
+            return
+        }
+        if (page == Page.PROFILES && styling.isNotEmpty()) {
+            styling = ""
+            return
+        }
         if (popup != null) {
             popup = null
             error = 0
@@ -772,6 +964,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
             Page.BLOCKED,
             Page.PROFILES,
             Page.TRANSFER -> page(Page.SETTINGS)
+            Page.SHARE -> page(Page.PROFILES)
             Page.INVITES -> page(Page.ADD)
             Page.RELAYS -> if (sponsorID.isNotBlank()) page(Page.DETAILS) else page(Page.SETTINGS)
             Page.PIN -> {
@@ -907,8 +1100,19 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.TakePicture()) { model.photographed(it) }
     private val choose =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { model.picked(it) }
+    private val portrait =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { model.portrait(it) }
     private val scanner =
         object : Scanner {
+            override fun portrait(profile: String, identity: String) {
+                try {
+                    model.startPhoto(profile, identity)
+                    portrait.launch(arrayOf("image/*"))
+                } catch (_: Exception) {
+                    model.portrait(null)
+                }
+            }
+
             override fun camera() {
                 try {
                     val file = checkNotNull(model.startScan(true))
@@ -998,7 +1202,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun Root(vm: ClientModel, auth: (() -> Unit) -> Unit) {
     val state = vm.state
-    BackHandler(enabled = !vm.locked && (vm.page != Page.HOME || vm.hidden || vm.popup != null)) {
+    BackHandler(enabled = !vm.locked && (vm.page != Page.HOME || vm.hidden || vm.popup != null || vm.presented != null)) {
         vm.back()
     }
     Surface(Modifier.fillMaxSize()) {
@@ -1015,6 +1219,8 @@ private fun Root(vm: ClientModel, auth: (() -> Unit) -> Unit) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                         Box(Modifier.widthIn(max = 510.dp)) { Welcome(vm) }
                     }
+                vm.presented != null ->
+                    PresentScreen(state, vm.presented!!) { vm.presented = null }
                 else -> {
                     if (vm.error != 0 && vm.popup == null) ErrorLine(vm)
                     BoxWithConstraints(
@@ -1061,6 +1267,7 @@ private fun Root(vm: ClientModel, auth: (() -> Unit) -> Unit) {
                                     Page.REVIEW -> ReviewScreen(vm, state)
                                     Page.INVITES -> InvitesScreen(vm, state)
                                     Page.PROFILES -> ProfilesScreen(vm, state)
+                                    Page.SHARE -> ShareScreen(vm, state)
                                     Page.GROUP,
                                     Page.MEMBER -> GroupEditor(vm, state)
                                     Page.PIN -> PinScreen(vm)

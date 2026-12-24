@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_open">✓ Open now</string>
+    <string name="profiles_open">Profiles. Open now: %1$s</string>
+    <string name="contacts_see">Contacts see %1$s</string>
+    <string name="sender">as %1$s</string>
+    <string name="show_qr">Show QR</string>
+    <string name="edit_look">Edit look</string>
+    <string name="look_info">Only on this device. Contacts still see “%1$s” and never this label, colour, symbol or photo.</string>
+    <string name="look_label">Private label</string>
+    <string name="look_accent">Colour</string>
+    <string name="look_symbol">Symbol</string>
+    <string name="look_photo">Choose a photo</string>
+    <string name="look_photo_remove">Remove photo</string>
+    <string name="look_photo_bad">This picture can’t be used. Try another one.</string>
+    <string name="look_failed">Not saved. This profile may have been removed.</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_rose">Rose</string>
+    <string name="accent_plum">Plum</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_olive">Olive</string>
+    <string name="symbol_initials">Initials</string>
+    <string name="symbol_leaf">Leaf</string>
+    <string name="symbol_home">Home</string>
+    <string name="symbol_work">Briefcase</string>
+    <string name="symbol_study">Book</string>
+    <string name="symbol_heart">Heart</string>
+    <string name="symbol_star">Star</string>
+    <string name="symbol_music">Music</string>
+    <string name="symbol_travel">Paper plane</string>
+    <string name="fact_alerts_on">Alerts on</string>
+    <string name="fact_alerts_off">Alerts off</string>
+    <string name="fact_no_invites">no active invitations</string>
+    <string name="fact_unread">%1$d unread</string>
+    <plurals name="fact_invites">
+        <item quantity="one">%1$d active invitation</item>
+        <item quantity="other">%1$d active invitations</item>
+    </plurals>
+    <plurals name="fact_invites_up_to">
+        <item quantity="one">up to %1$d active invitation</item>
+        <item quantity="other">up to %1$d active invitations</item>
+    </plurals>
+    <string name="share_as">Invite as %1$s</string>
+    <string name="one_time_code">One-time code</string>
+    <string name="new_one_time">New one-time code</string>
+    <string name="new_reusable">Reusable invitations</string>
+    <string name="show_code_only">Show QR code only</string>
+    <string name="qr_of">QR code of an invitation from %1$s</string>
+    <string name="invite_over">This invitation can’t be used anymore.</string>
+    <plurals name="for_people">
+        <item quantity="one">For one person</item>
+        <item quantity="other">For up to %1$d people</item>
+    </plurals>
+    <string name="done">Done</string>
+    <string name="fact_unknown">Invitations unknown until you open it</string>
+    <string name="profile_changed">This profile has changed or was removed. Nothing was done.</string>
+</resources>

@@ -277,7 +277,15 @@ class InboxView(
     val canTransfer: Boolean = true,
     val invites: List<InviteView> = emptyList(),
     val pendingInvites: List<Invitation> = emptyList(),
-)
+) {
+    /**
+     * Codes that could still reach this profile, one-time codes included. An unconfirmed one
+     * counts, because the service may already have it.
+     */
+    fun activeInvites(now: Long = System.currentTimeMillis()) =
+        requests.count { it.invite != null && it.expires > now } +
+            invites.count { it.active && it.until > now }
+}
 
 internal data class Event(
     val type: String = "",

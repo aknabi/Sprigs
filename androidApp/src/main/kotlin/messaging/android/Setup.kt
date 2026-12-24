@@ -190,6 +190,9 @@ internal fun RequestScreen(vm: ClientModel, state: InboxView) {
                 }
                 CodeImage(inviteLink(req.route, code), true)
                 SharedName(state.name)
+                Secondary(R.string.show_code_only) {
+                    vm.present(req.id, code, req.route, 1, req.expires)
+                }
                 Primary(R.string.invite_link) { ctx.shareInvitation(inviteLink(req.route, code)) }
                 Secondary(R.string.copy_code) {
                     ctx.copyLabel(code)
@@ -278,7 +281,7 @@ internal fun Settings(vm: ClientModel, state: InboxView, auth: (() -> Unit) -> U
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Avatar(name, 56)
+            Portrait(name, vm.look, 56)
             OutlinedTextField(
                 name,
                 { if (it.length <= 40) name = it },

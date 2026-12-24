@@ -20,27 +20,28 @@ import com.google.zxing.*
 import java.util.Base64
 import messaging.client.*
 
+internal fun codeImage(value: String): androidx.compose.ui.graphics.ImageBitmap {
+    val m = MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, 420, 420)
+    val data =
+        IntArray(420 * 420) {
+            if (m[it % 420, it / 420]) android.graphics.Color.BLACK
+            else android.graphics.Color.WHITE
+        }
+    return android.graphics.Bitmap.createBitmap(
+            data,
+            420,
+            420,
+            android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        .asImageBitmap()
+}
+
 @Composable
 internal fun CodeImage(value: String, open: Boolean = false) {
     var show by remember(value) { mutableStateOf(open) }
     TextButton({ show = !show }) { Text(stringResource(R.string.qr)) }
     if (show) {
-        val image =
-            remember(value) {
-                val m = MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, 420, 420)
-                val data =
-                    IntArray(420 * 420) {
-                        if (m[it % 420, it / 420]) android.graphics.Color.BLACK
-                        else android.graphics.Color.WHITE
-                    }
-                android.graphics.Bitmap.createBitmap(
-                        data,
-                        420,
-                        420,
-                        android.graphics.Bitmap.Config.ARGB_8888,
-                    )
-                    .asImageBitmap()
-            }
+        val image = remember(value) { codeImage(value) }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Image(image, stringResource(R.string.qr), Modifier.size(220.dp))
         }

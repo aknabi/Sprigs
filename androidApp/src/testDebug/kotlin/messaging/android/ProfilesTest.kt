@@ -193,6 +193,23 @@ class InvitationScreensTest {
     }
 
     @Test
+    fun aPresentedCodeEndsWhenItIsUsed() {
+        val until = System.currentTimeMillis() + 60000
+        val item = Presented("account", "", "id", "ABCD2345EFGH", inviteLink(active.origin, "ABCD2345EFGH"), 1, until)
+        var requests by
+            androidx.compose.runtime.mutableStateOf(
+                listOf(Request("id", "", Phase.INVITED, null, "ABCD2345EFGH", until, route = active.origin))
+            )
+        show { PresentScreen(view(requests = requests), item) {} }
+        ui.onNodeWithContentDescription("QR code of an invitation from Alex at work").assertIsDisplayed()
+        ui.onNodeWithText("For one person", substring = true).assertIsDisplayed()
+        ui.runOnIdle { requests = listOf(Request("id", "Lea", Phase.VERIFY, "safety", null, until)) }
+        ui.onNodeWithContentDescription("QR code of an invitation from Alex at work").assertDoesNotExist()
+        ui.onNodeWithText("This invitation can’t be used anymore.").assertIsDisplayed()
+        ui.onNodeWithText("Lea").assertDoesNotExist()
+    }
+
+    @Test
     fun hiddenInboxesNeverShowHeldInvitations() {
         show {
             Inbox(

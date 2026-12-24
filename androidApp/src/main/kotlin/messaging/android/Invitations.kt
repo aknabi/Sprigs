@@ -73,6 +73,9 @@ internal interface Scanner {
     fun camera()
 
     fun picture()
+
+    /** A photo for the look of [profile], as long as it is still [identity]. */
+    fun portrait(profile: String, identity: String)
 }
 
 internal val LocalScanner = staticCompositionLocalOf<Scanner?> { null }
@@ -130,8 +133,8 @@ internal fun ReviewScreen(vm: ClientModel, state: InboxView) {
         }
         if (moving) {
             for (row in vm.profiles) if (row.id != vm.profile)
-                TextButton({ vm.switchTo(row.id, item) }, enabled = !vm.busy) {
-                    Text(row.label())
+                TextButton({ vm.switchTo(row.id, item, row.identity) }, enabled = !vm.busy) {
+                    Text(if (row.locked) row.label() else row.look.beside(row.label()))
                 }
             if (vm.canAdd)
                 TextButton({ vm.switchTo(null, item) }, enabled = !vm.busy) {
@@ -155,7 +158,7 @@ private fun Fact(label: Int, value: String) {
     }
 }
 
-private fun Context.moment(time: Long) =
+internal fun Context.moment(time: Long) =
     DateUtils.formatDateTime(
         this,
         time,
@@ -199,7 +202,7 @@ internal fun InvitesScreen(vm: ClientModel, state: InboxView) {
 }
 
 @Composable
-private fun InviteView.status(ctx: Context): String =
+internal fun InviteView.status(ctx: Context): String =
     when (state) {
         "creating" -> stringResource(R.string.invite_unconfirmed)
         "open" ->
@@ -236,6 +239,7 @@ private fun InviteDetails(vm: ClientModel, state: InboxView, item: InviteView, d
         }
         Small(item.origin)
         SharedName(state.name)
+        Secondary(R.string.show_code_only) { vm.present(item) }
         Primary(R.string.invite_link) { ctx.shareInvitation(link) }
         Secondary(R.string.copy_code) {
             ctx.copyLabel(item.code)
@@ -312,8 +316,11 @@ internal fun ProfileRow.label() =
 internal fun ProfileReturn(vm: ClientModel) {
     LaunchedEffect(vm.profile) { vm.loadProfiles() }
     for (row in vm.profiles) if (row.id != vm.profile)
-        TextButton({ vm.switchTo(row.id, vm.state?.pendingInvites?.firstOrNull()) }, enabled = !vm.busy) {
-            Text(stringResource(R.string.profile_back, row.label()))
+        TextButton(
+            { vm.switchTo(row.id, vm.state?.pendingInvites?.firstOrNull(), row.identity) },
+            enabled = !vm.busy,
+        ) {
+            Text(stringResource(R.string.profile_back, row.look.label.ifEmpty { row.label() }))
         }
     if (vm.profiles.size < 2) return
     var confirm by remember(vm.profile) { mutableStateOf(false) }
@@ -345,21 +352,14 @@ internal fun ProfilesScreen(vm: ClientModel, state: InboxView) {
     LaunchedEffect(vm.profile) { vm.loadProfiles() }
     var removing by remember(vm.profile) { mutableStateOf(false) }
     var typed by remember(vm.profile) { mutableStateOf("") }
-    Header(vm, stringResource(R.string.profiles))
+    val editing = vm.profiles.firstOrNull { it.id == vm.styling && !it.locked }
+    Header(vm, stringResource(if (editing == null) R.string.profiles else R.string.edit_look))
+    if (editing != null) {
+        ScrollForm { LookEditor(vm, editing) { vm.styling = "" } }
+        return
+    }
     ScrollForm {
-        for (row in vm.profiles)
-            Row(
-                Modifier.fillMaxWidth()
-                    .clickable(enabled = !vm.busy) {
-                        if (row.id == vm.profile) vm.home() else vm.switchTo(row.id)
-                    }
-                    .heightIn(min = 52.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(row.id == vm.profile, null)
-                Text(row.label(), Modifier.weight(1f))
-            }
+        for (row in vm.profiles) ProfileCard(vm, row) { vm.styling = row.id }
         Small(stringResource(R.string.profiles_intro))
         if (vm.canAdd) Primary(R.string.profile_new, !vm.busy) { vm.switchTo(null) }
         else if (vm.profiles.isNotEmpty()) Small(stringResource(R.string.profiles_full))

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_open">✓ Gerade offen</string>
+    <string name="profiles_open">Profile. Gerade offen: %1$s</string>
+    <string name="contacts_see">Kontakte sehen %1$s</string>
+    <string name="sender">als %1$s</string>
+    <string name="show_qr">QR zeigen</string>
+    <string name="edit_look">Aussehen</string>
+    <string name="look_info">Nur auf diesem Gerät. Kontakte sehen weiterhin „%1$s“ und nie Bezeichnung, Farbe, Symbol oder Foto.</string>
+    <string name="look_label">Private Bezeichnung</string>
+    <string name="look_accent">Farbe</string>
+    <string name="look_symbol">Symbol</string>
+    <string name="look_photo">Foto auswählen</string>
+    <string name="look_photo_remove">Foto entfernen</string>
+    <string name="look_photo_bad">Dieses Bild lässt sich nicht nutzen. Versuche ein anderes.</string>
+    <string name="look_failed">Nicht gespeichert. Das Profil wurde vielleicht entfernt.</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_rose">Rosa</string>
+    <string name="accent_plum">Pflaume</string>
+    <string name="accent_blue">Blau</string>
+    <string name="accent_teal">Türkis</string>
+    <string name="accent_olive">Oliv</string>
+    <string name="symbol_initials">Initialen</string>
+    <string name="symbol_leaf">Blatt</string>
+    <string name="symbol_home">Haus</string>
+    <string name="symbol_work">Aktentasche</string>
+    <string name="symbol_study">Buch</string>
+    <string name="symbol_heart">Herz</string>
+    <string name="symbol_star">Stern</string>
+    <string name="symbol_music">Musik</string>
+    <string name="symbol_travel">Papierflieger</string>
+    <string name="fact_alerts_on">Hinweise an</string>
+    <string name="fact_alerts_off">Hinweise aus</string>
+    <string name="fact_no_invites">keine aktiven Einladungen</string>
+    <string name="fact_unread">%1$d ungelesen</string>
+    <plurals name="fact_invites">
+        <item quantity="one">%1$d aktive Einladung</item>
+        <item quantity="other">%1$d aktive Einladungen</item>
+    </plurals>
+    <plurals name="fact_invites_up_to">
+        <item quantity="one">bis zu %1$d aktive Einladung</item>
+        <item quantity="other">bis zu %1$d aktive Einladungen</item>
+    </plurals>
+    <string name="share_as">Einladen als %1$s</string>
+    <string name="one_time_code">Einmalcode</string>
+    <string name="new_one_time">Neuer Einmalcode</string>
+    <string name="new_reusable">Mehrfach nutzbare Einladungen</string>
+    <string name="show_code_only">Nur QR-Code zeigen</string>
+    <string name="qr_of">QR-Code einer Einladung von %1$s</string>
+    <string name="invite_over">Diese Einladung ist nicht mehr nutzbar.</string>
+    <plurals name="for_people">
+        <item quantity="one">Für eine Person</item>
+        <item quantity="other">Für bis zu %1$d Personen</item>
+    </plurals>
+    <string name="done">Fertig</string>
+    <string name="fact_unknown">Einladungen unbekannt, bis du es öffnest</string>
+    <string name="profile_changed">Dieses Profil hat sich geändert oder wurde entfernt. Es ist nichts passiert.</string>
+</resources>
