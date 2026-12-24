@@ -4,6 +4,7 @@ const {spawn}=require('node:child_process')
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),os=require('node:os')
 const stopChild=require('./stop-child.cjs')
+const {watch,redact}=require('./page-start.cjs')
 const {setTimeout:delay}=require('node:timers/promises')
 const dir=fs.mkdtempSync(os.tmpdir()+'/sprigs-keys-')
 const remote=process.argv.includes('--https')
@@ -11,7 +12,10 @@ const domain='manage.example.test'
 const port=remote?process.env.SPRIGS_ADMIN_PORT:'19483'
 const admin='http://127.0.0.1:'+port
 const site=remote?'https://'+domain:'http://localhost:'+port
-const errors=[]
+const watched=new Map()
+const errors=()=>[...watched.values()].flatMap(page=>page.errors)
+// Fails at once if a script is missing, instead of waiting for its controls.
+const open=(p,url)=>watched.get(p).open(url)
 let browser,relay,secret
 async function start(){
  relay=spawn(process.env.TEST_RELAY||'build/test-relay',['-managed','-registration','invite','-public-url','https://chat.example.test','-listen','127.0.0.1:19482','-admin-listen','127.0.0.1:'+port,'-data',dir,'-operator-file',dir+'/operator'],{env:{...process.env,RELAY_ADMIN:''},stdio:['ignore','ignore','inherit']})
@@ -35,7 +39,7 @@ async function screen(p,label){
 async function page(width=390,locale='en-GB'){
  const p=await browser.newPage({locale,viewport:{width,height:844},isMobile:width<600,hasTouch:width<600})
  p.setDefaultTimeout(5500)
- p.on('pageerror',err=>errors.push(err.message))
+ watched.set(p,watch(p,[admin,site]))
  p.on('response',async r=>{
   if([admin,site].includes(new URL(r.url()).origin)&&r.url().endsWith('/v3/console')&&r.status()>=400){
     const action=r.request().postDataJSON()?.action
@@ -54,7 +58,7 @@ async function privateStatus(){
 }
 async function bootstrap(){
  const p=await page(1180)
- await p.goto(admin+'/admin')
+ await open(p,admin+'/admin')
  await p.fill('#secret',secret);await p.click('#unlock')
  await dashboard(p)
  await click(p,'Set up passkeys')
@@ -97,7 +101,7 @@ async function finish(p,needsCode=true){
  return code
 }
 async function join(p,link,label,needsCode=true){
- await p.goto(link)
+ await open(p,link)
  await p.fill('#keyName',label)
  assert.equal(new URL(p.url()).hash,'')
  if(label==='My iPhone')await screen(p,'create-passkey')
@@ -195,7 +199,7 @@ async function run(){
  console.log('PASS owner passkey confirmation enables browser notifications')
  await testNotificationWithPasskey(owner)
  const reuse=await page()
- await reuse.goto(link)
+ await open(reuse,link)
  await click(reuse,'Create passkey')
  await reuse.waitForSelector('#signinError:not(:empty)')
  await reuse.close()
@@ -206,7 +210,7 @@ async function run(){
   await lockPage(owner)
   assert.equal((await loggedOut).status(),200)
  }
- await owner.goto(site+'/admin')
+ await open(owner,site+'/admin')
  await button(owner,'Sign in with a passkey').waitFor()
  await screen(owner,'passkey-login')
  await click(owner,'Sign in with a passkey');await dashboard(owner)
@@ -255,12 +259,12 @@ async function run(){
  assert.equal(await signedRequest(second,{action:'status'}),403)
  await second.close()
  const recovery=await page()
- await recovery.goto(site+'/admin');await click(recovery,'Use recovery code')
+ await open(recovery,site+'/admin');await click(recovery,'Use recovery code')
  await recovery.fill('#recoveryCode',original)
  const next=await finish(recovery)
  assert.notEqual(next,original)
  assert.equal(await signedRequest(owner,{action:'status'}),403)
- await owner.goto(site+'/admin');await click(owner,'Use recovery code')
+ await open(owner,site+'/admin');await click(owner,'Use recovery code')
  await owner.fill('#recoveryCode',original);await click(owner,'Create passkey')
  await owner.waitForSelector('#signinError:not(:empty)')
  await owner.close()
@@ -275,13 +279,13 @@ async function run(){
   fs.writeFileSync(process.env.TEST_RECOVERY,next,{mode:0o600})
   assert.notEqual(next,viewerCode)
  }
- assert.deepEqual(errors,[])
+ assert.deepEqual(errors(),[])
  console.log('PASS device removal, recovery rotation, replay refusal and administrator removal')
 }
 run().catch(async e=>{
- console.error(e.message.split('Call log:')[0].replace(/#join=[^ ]+/g,'#join=…'))
+ console.error(redact(e.message,[secret]))
  if(browser)for(const ctx of browser.contexts())for(const p of ctx.pages()){
-  console.log(await p.evaluate(()=>[$('title')?.textContent,$('signinError')?.textContent,$('modalError')?.textContent,$('modalHeading')?.textContent]).catch(()=>[]))
+  console.log(await p.evaluate(()=>['title','signinError','modalError','modalHeading'].map(id=>document.getElementById(id)?.textContent)).then(texts=>texts.map(text=>redact(text||'',[secret])),()=>[]))
  }
- console.error(errors);process.exitCode=1
+ console.error(errors());process.exitCode=1
 }).finally(async()=>{await browser?.close();await stop();fs.rmSync(dir,{recursive:true,force:true})})

@@ -3,6 +3,7 @@ const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const {randomBytes}=require('node:crypto')
+const {watch,redact}=require('./page-start.cjs')
 const token=fs.readFileSync(0,'utf8').trim()
 const origin='http://127.0.0.1:'+process.env.SPRIGS_ADMIN_PORT
 const remote=process.argv.includes('--https')
@@ -36,14 +37,15 @@ async function delivery(){
 }
 async function run(){
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox']})
- const errors=[]
+ const pages=[]
  try{
   const open=async(locale='en-GB',width=1210)=>{
    const p=await browser.newPage({locale,viewport:{width,height:820}})
    p.setDefaultTimeout(7500)
-   p.on('pageerror',err=>errors.push(err.message))
+   const page=watch(p,[origin])
+   pages.push(page)
    await p.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort())
-   await p.goto(origin+'/admin')
+   await page.open(origin+'/admin')
    await p.fill('#secret',token)
    await p.click('#unlock')
    return p
@@ -140,8 +142,8 @@ async function run(){
   }
   await button(p,'Lock')
   await p.waitForSelector('#gate:not([hidden])')
-  assert.deepEqual(errors,[])
+  assert.deepEqual(pages.flatMap(page=>page.errors),[])
   console.log('PASS',remote?'https':'loopback',restored?'restored settings and invitation':'browser wizard, responsive layout, access policy, storage, monthly targets, lockout')
  }finally{await browser.close()}
 }
-run().catch(e=>{console.error(e);process.exitCode=1})
+run().catch(e=>{console.error(redact(e.stack,[token]));process.exitCode=1})
