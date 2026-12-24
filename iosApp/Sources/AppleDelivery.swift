@@ -54,6 +54,25 @@ import UserNotifications
   func change(to id: String, carrying item: Invitation? = nil, from ticket: Ticket? = nil) throws {
     try keeper.change(to: id, carrying: item, from: ticket)
   }
+  func change(
+    to row: Listed, carrying item: Invitation? = nil, from ticket: Ticket, sharing: Bool = false
+  ) throws {
+    try keeper.change(to: row, carrying: item, from: ticket, sharing: sharing)
+  }
+  func wantsShare(_ model: ConnectedModel) -> Bool { keeper.wantsShare(model) }
+  // Read once for each opened profile. Views ask for it with every update.
+  private var known: (revision: Int, look: ProfileLook)?
+  var look: ProfileLook {
+    if let known, known.revision == revision { return known.look }
+    let look = keeper.look
+    known = (revision, look)
+    return look
+  }
+  func decorate(_ row: Listed, _ look: ProfileLook) throws {
+    try keeper.decorate(row, look)
+    known = nil
+    objectWillChange.send()
+  }
   func erase(_ ticket: Ticket, anyway: Bool) async throws -> [Date] {
     try await keeper.erase(ticket, anyway: anyway)
   }

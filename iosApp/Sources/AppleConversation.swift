@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 @MainActor struct AppleConversation: View {
   @ObservedObject var model: ConnectedModel
   let id: String
+  let covered: Bool
   @Environment(\.scenePhase) private var phase
   @State private var topic = "main"
   @State private var adding = false
@@ -166,6 +167,10 @@ import UniformTypeIdentifiers
       }.frame(maxWidth: .infinity, alignment: line.outgoing ? .trailing : .leading).id(line.id)
   }
 
+  private func markRead() {
+    guard phase == .active, !covered, !noting, let last = lines.last else { return }
+    model.read(id, topic, through: last.id)
+  }
   private var history: some View {
     ScrollViewReader { scroll in
       ScrollView {
@@ -173,12 +178,9 @@ import UniformTypeIdentifiers
       }.onChange(of: lines.last?.id, initial: true) { _, _ in
         if let last = lines.last { scroll.scrollTo(last.id, anchor: .bottom) }
       }
-      .task(id: lines.last?.id) {
-        if phase == .active, let last = lines.last { model.read(id, topic, through: last.id) }
-      }
-      .onChange(of: phase) { _, value in
-        if value == .active, let last = lines.last { model.read(id, topic, through: last.id) }
-      }
+      .task(id: lines.last?.id) { markRead() }
+      .onChange(of: phase) { _, _ in markRead() }
+      .onChange(of: covered || noting) { _, _ in markRead() }
     }
   }
   @ViewBuilder private var composer: some View {
@@ -263,6 +265,7 @@ import UniformTypeIdentifiers
         Text("Connection ended")
       } else if view.ready {
         topicMenu
+        SenderLine(name: model.display)
         history
         composer
       } else if let group {
@@ -292,7 +295,10 @@ import UniformTypeIdentifiers
             .buttonStyle(.borderedProminent)
         }
       } else if let code = model.invitation(id) {
-        ScrollView { InviteCode(origin: model.serviceOrigin, code: code, name: model.display) }
+        ScrollView {
+          InviteCode(origin: model.serviceOrigin, code: code, name: model.display)
+          Button("show_code_only") { model.present(id) }
+        }
       } else {
         ProgressView()
       }

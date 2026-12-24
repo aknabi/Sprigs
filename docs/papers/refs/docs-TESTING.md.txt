@@ -3,9 +3,11 @@
 ## Profile cards, looks and single codes · 24 December 2026
 
 - `node scripts/identity.cjs` runs seven browser scenarios. It looks for a private label, colour and photo in every request, in the stored profile and on the contact’s page. It reads Chromium’s accessibility tree while a code is presented, sends a message and a second invitation at that moment, and uses or expires the code. That message must stay unread until nothing covers its chat. It also covers a profile that is erased, or replaced by another one with the same name, while its card or editor is open. Slow pictures are finished out of order, also after the editor was left. The rest covers German screens at 320 pixels, and a page file that the relay refuses.
+- `ProfileFlowTest` and `InvitationScreensTest` cover the same on Android: looks beside the encrypted profile, a replaced profile with the same name, photos that arrive late or after a lock, cards that leave with their unlocked profile, storage that can’t be read, and the words an accessibility service gets while a code is shown.
+- `LookJourney` runs the Apple rules in the Swift harness, with real profiles and a relay.
 - `node scripts/chat-rules.mjs` covers the count of active invitations and damaged looks.
 
-**Not covered.** No screen reader was used. Chromium’s tree shows what it would receive.
+**Not covered.** No screen reader was used. Chromium’s tree shows what it would receive. CI compiles the Apple screens, and no test opens them. No phone was used, so check there: VoiceOver and TalkBack while a code is shown, photos from the system picker with the app lock on, and scanning the shown code at arm’s length.
 
 ## Profiles and contact invitations · 24 December 2026
 

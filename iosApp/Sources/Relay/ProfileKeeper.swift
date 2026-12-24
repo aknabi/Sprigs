@@ -13,10 +13,20 @@ struct ProfileChanged: Error {}
     let model: ConnectedModel
     fileprivate let revision: Int
   }
+  /// A profile on the list. The ID says where it is stored, not who it is. A fresh first
+  /// profile can take the place of an erased one, so a tap on a row names its identity too.
   struct Listed: Identifiable {
     let id: String
-    let name: String
-    let origin: String
+    var name = ""
+    var origin = ""
+    var identity = ""
+    var look = ProfileLook()
+    /// Exact for the open profile. A code of another one may have been used since, so its
+    /// number is a limit.
+    var invites = 0
+    var unread = 0
+    /// Its storage can't be read. Then nothing else about it is shown.
+    var unavailable = false
   }
   /// Files and keys on the device. Tests replace them.
   struct Shelf {
@@ -72,9 +82,60 @@ struct ProfileChanged: Error {}
   /// Read names on the device only. Call this from an unlocked inbox.
   var listed: [Listed] {
     AppleProfiles.all.map { id in
-      let saved = (try? shelf.open(id)).flatMap { ConnectedModel.peek($0) }
-      return Listed(id: id, name: saved?.name ?? "", origin: saved?.origin ?? "")
+      do {
+        let store = try shelf.open(id)
+        guard let saved = try ConnectedModel.peek(store) else { return Listed(id: id) }
+        let open = engines[id].flatMap { $0.unavailable ? nil : $0 }
+        return Listed(
+          id: id, name: saved.name, origin: saved.origin, identity: saved.identity,
+          look: Self.look(store), invites: open?.activeInvites ?? saved.invites,
+          unread: open?.badge ?? 0)
+      } catch { return Listed(id: id, unavailable: true) }
     }
+  }
+  private static func look(_ store: any ProfileStorage) -> ProfileLook {
+    guard let bytes = try? store.read("look") else { return ProfileLook() }
+    return (try? JSONDecoder().decode(ProfileLook.self, from: bytes)) ?? ProfileLook()
+  }
+  /// How the open profile looks to its owner.
+  var look: ProfileLook {
+    guard let store = try? shelf.open(profile), (try? ConnectedModel.peek(store)) != nil else {
+      return ProfileLook()
+    }
+    return Self.look(store)
+  }
+  // Nothing suspends between this check and what follows it.
+  private func verify(_ row: Listed) throws -> any ProfileStorage {
+    guard !row.unavailable, AppleProfiles.all.contains(row.id) else { throw InviteIssue.replaced }
+    let store = try shelf.open(row.id)
+    guard try ConnectedModel.peek(store)?.identity ?? "" == row.identity else {
+      throw InviteIssue.replaced
+    }
+    return store
+  }
+  /// Changes only how a listed profile looks here, unless it was erased or replaced.
+  func decorate(_ row: Listed, _ look: ProfileLook) throws {
+    let store = try verify(row)
+    guard !row.identity.isEmpty else { throw InviteIssue.replaced }
+    willChange()
+    try store.write(JSONEncoder().encode(look), id: "look")
+  }
+  /// Opens a listed profile. "Show QR" also asks for its invitations.
+  func change(
+    to row: Listed, carrying item: Invitation? = nil, from ticket: Ticket, sharing: Bool = false
+  ) throws {
+    try check(ticket)
+    _ = try verify(row)
+    try change(to: row.id, carrying: item, from: ticket)
+    if sharing { share = (row.identity, revision) }
+  }
+  private var share: (identity: String, revision: Int)?
+  /// True once, for the profile that was asked for and only until another one opens.
+  func wantsShare(_ model: ConnectedModel) -> Bool {
+    guard let wish = share, holds(model, as: profile) else { return false }
+    share = nil
+    let now = (try? shelf.open(profile)).flatMap { try? ConnectedModel.peek($0) }
+    return wish.revision == revision && !wish.identity.isEmpty && wish.identity == now?.identity
   }
   /// Where "Create a new profile" leads. An earlier one that was opened and left without
   /// entering anything is used again. One with a stored key or invitation is never touched.
@@ -103,6 +164,7 @@ struct ProfileChanged: Error {}
     }
     source?.selected = nil
     source?.reviewing = false
+    source?.endPresentation()
     try AppleProfiles.select(id)
     show(id)
     selected(id)
@@ -110,6 +172,7 @@ struct ProfileChanged: Error {}
   }
   private func show(_ id: String) {
     willChange()
+    share = nil
     profile = id
     revision += 1
   }

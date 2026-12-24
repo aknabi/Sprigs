@@ -59,6 +59,8 @@ private struct AccountIndex: Codable {
     var draftOrder: [String]?
     var via: String?
     var reusable: Bool?
+    /// When a one-time code was made. Missing in entries of earlier releases.
+    var created: Date?
     var slot: String { route.components(separatedBy: ".").dropFirst().first ?? "" }
   }
 }
@@ -238,12 +240,69 @@ private struct AccountIndex: Codable {
   }
   private var nextInvites = Date.distantPast
 
-  /// Name and service of a stored profile, without opening its mailboxes.
-  static func peek(_ store: any ProfileStorage) -> (name: String, origin: String)? {
-    guard let bytes = try? store.read("index"),
-      let profile = (try? JSONDecoder().decode(AccountIndex.self, from: bytes))?.profile
-    else { return nil }
-    return (profile.name, profile.origin)
+  struct Glance {
+    let name: String
+    let origin: String
+    /// Tells this profile from another one that takes its place later. Not a key.
+    let identity: String
+    /// Codes that could still reach it, as far as this device knows.
+    let invites: Int
+  }
+  /// A stored profile without opening its mailboxes. Nil if it isn't set up yet. Throws if it
+  /// can't be read, and then nothing about it may be shown.
+  static func peek(_ store: any ProfileStorage) throws -> Glance? {
+    guard let bytes = try store.read("index") else { return nil }
+    let index = try JSONDecoder().decode(AccountIndex.self, from: bytes)
+    guard let profile = index.profile else { throw DeviceError.invalid }
+    let now = Date()
+    let quick = index.contacts.filter {
+      $0.invitation != nil && !$0.route.hasPrefix("sprf.") && quickEnd($0) > now
+    }
+    let reusable = (index.invites ?? []).filter { $0.active && $0.until > now }
+    return Glance(
+      name: profile.name, origin: profile.origin,
+      identity: MediaDescriptor.digest(profile.identity + profile.device),
+      invites: quick.count + reusable.count)
+  }
+  // An entry without a time was made before this launch. Its code ends at the latest now + 15 min.
+  private static let launched = Date()
+  private static func quickEnd(_ entry: AccountIndex.Entry) -> Date {
+    (entry.created ?? launched).addingTimeInterval(900)
+  }
+
+  // MARK: Showing one invitation
+
+  /// Replaces the whole inbox while someone else scans it.
+  @Published private(set) var presented: PresentedCode?
+
+  /// Every code of this profile that works right now, one-time codes first.
+  var offers: [PresentedCode] {
+    let now = Date()
+    let quick = index.contacts.reversed().compactMap { entry -> PresentedCode? in
+      guard let code = invitation(entry.id), views[entry.id]?.fingerprint == nil,
+        views[entry.id]?.ended != true
+      else { return nil }
+      return PresentedCode(id: entry.id, code: code, uses: 1, until: Self.quickEnd(entry))
+    }
+    let reusable = invites.filter(\.open).map {
+      PresentedCode(id: $0.id, code: $0.code, uses: $0.uses, until: $0.until)
+    }
+    return (quick + reusable).filter { $0.until > now }
+  }
+  /// Includes codes the service has not confirmed yet, because it may already have them.
+  var activeInvites: Int {
+    offers.count + invites.filter { $0.state == "creating" && $0.until > Date() }.count
+  }
+  /// Asked again with every change, so a late answer can't keep or bring back a used code.
+  func offers(_ item: PresentedCode) -> Bool { offers.contains { $0.id == item.id && $0.code == item.code } }
+  func present(_ id: String) { presented = offers.first { $0.id == id } }
+  func endPresentation() { presented = nil }
+  /// A new one-time code. Its request stays in the inbox and isn't opened.
+  func createOffer() async throws -> String? {
+    let before = selected
+    defer { selected = before }
+    try await pair(nil)
+    return selected
   }
 
   /// True if nothing was ever stored: no profile, no key of an unfinished registration and
@@ -392,6 +451,7 @@ private struct AccountIndex: Codable {
   func close() {
     files?.close()
     selected = nil
+    presented = nil
   }
 
   /// Withdraw every code that could still reach this profile. Returns when each one the
@@ -499,6 +559,7 @@ private struct AccountIndex: Codable {
     }
     var item = AccountIndex.Entry(route: setup, invitation: invitation)
     if reusable { item.reusable = true }
+    if invitation != nil { item.created = Date() }
     index.contacts.append(item)
     try persist()
     try load(item)

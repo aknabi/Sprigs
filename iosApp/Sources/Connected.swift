@@ -67,6 +67,7 @@ import SwiftUI
         prompt = nil
         authorized = false
         model?.selected = nil
+        model?.endPresentation()
       } else if value == .active && !enabled && model == nil {
         model = AppleDelivery.shared.model()
       }
@@ -102,6 +103,17 @@ import SwiftUI
   @State private var code = ""
   @State private var page: InvitePage?
   @State private var pageAfterDismiss: InvitePage?
+  /// Something lies over the open chat, so nothing in it counts as read.
+  private var covered: Bool {
+    page != nil || add || handlePage != nil || showService || credits
+  }
+  private func review() {
+    // Someone else may be looking at the screen. This waits for them.
+    guard model.reviewing, !model.display.isEmpty, model.presented == nil else { return }
+    model.reviewing = false
+    // Never cover something the reader is in the middle of.
+    if add { pageAfterDismiss = .review } else { page = .review }
+  }
   var body: some View {
     Group {
       if model.unavailable {
@@ -193,9 +205,12 @@ import SwiftUI
           method = ""
           proof = ""
         }
+      } else if let code = model.presented {
+        PresentedInvitation(model: model, code: code)
       } else {
         NavigationSplitView {
           List(selection: $model.selected) {
+            OwnProfile(name: model.display) { page = .profiles }
             if !model.held.isEmpty {
               Button {
                 model.reviewing = true
@@ -222,7 +237,7 @@ import SwiftUI
               let view = model.views[id]
               NavigationLink(value: id) {
                 HStack {
-                  Text(String((view?.name ?? "+").prefix(1)).uppercased()).font(
+                  Text(ProfileLook.initials(view?.name ?? "+")).font(
                     .system(.body, design: .default, weight: .semibold)
                   ).foregroundStyle(.black).frame(width: 38, height: 38).background(
                     .orange, in: Circle())
@@ -289,7 +304,7 @@ import SwiftUI
             }
         } detail: {
           if let id = model.selected {
-            AppleConversation(model: model, id: id).id(id)
+            AppleConversation(model: model, id: id, covered: covered).id(id)
           } else {
             Text("Choose a conversation")
           }
@@ -440,11 +455,14 @@ import SwiftUI
       .sheet(item: $page) { page in
         InviteSheet(model: model, page: page)
       }
-      .onChange(of: model.reviewing, initial: true) { _, show in
-        guard show, !model.display.isEmpty else { return }
-        model.reviewing = false
-        // Never cover something the reader is in the middle of.
-        if add { pageAfterDismiss = .review } else { page = .review }
+      .onChange(of: model.reviewing, initial: true) { _, _ in review() }
+      .onChange(of: model.presented) { old, now in
+        guard old != nil, now == nil else { return }
+        if model.reviewing { review() } else { page = .share }
+      }
+      // The new model can arrive just after this view did.
+      .task(id: ObjectIdentifier(model)) {
+        if AppleDelivery.shared.wantsShare(model) { page = .share }
       }
       .sheet(isPresented: $showService) {
         ServiceSheet(model: model, origin: model.display.isEmpty ? relay : model.serviceOrigin)
