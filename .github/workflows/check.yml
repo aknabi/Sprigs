@@ -19,6 +19,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BEFORE"
           git diff --no-renames --name-only "$BEFORE" HEAD -- . \
             ':(exclude)website/' ':(exclude)docs/' ':(exclude)deploy/DEPLOY.md' \
+            ':(exclude)README.md' ':(exclude).github/workflows/manuals.yml' \
             ':(exclude).github/workflows/check.yml' > "$RUNNER_TEMP/relay-changes"
           if test -s "$RUNNER_TEMP/relay-changes"; then
             echo 'relay_changed=true' >> "$GITHUB_OUTPUT"
@@ -34,11 +35,6 @@ jobs:
         with:
           go-version: '1.26.x'
           cache: false
-      - name: Check the public website and manuals
-        run: |
-          npm --prefix website ci --include=dev --ignore-scripts
-          npm --prefix website run check
-          npm --prefix website run deploy -- --dry-run
       - run: python3 scripts/licenses.py
       - run: python3 scripts/whitepapers/build.py && git diff --exit-code -- docs/index.html docs/papers
       - run: npm ci --ignore-scripts

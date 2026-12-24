@@ -73,7 +73,7 @@ Sprigs is in alpha and still needs independent security review. Use test data on
 
 Sprigs is a **polyglot monorepo**. A *monorepo* keeps several related projects in one Git repository. *Polyglot* means those projects use multiple programming languages. Here, one change can update a message format, the clients that read it and the tests that check they agree. Each project still has its own build tools.
 
-For a first change, pick the part you want to work on. You can [run the relay and browser inbox](#try-it-locally) with Go, Bash and OpenSSL without installing Rust or either mobile toolchain. If you want to change the live inbox, start in [`relay/ui/`](relay/ui/). Use [`web/`](web/) for the offline demo and [`website/`](website/) for the public website.
+For a first change, pick the part you want to work on. You can [run the relay and browser inbox](#try-it-locally) with Go, Bash and OpenSSL without installing Rust or either mobile toolchain. If you want to change the live inbox, start in [`relay/ui/`](relay/ui/). Use [`web/`](web/) for the offline demo. The [information website](https://sprigs.net/) is maintained separately and publishes the manuals from this repository.
 
 | Component | What it does |
 | --- | --- |
@@ -83,7 +83,6 @@ For a first change, pick the part you want to work on. You can [run the relay an
 | [Android](androidApp/) and [Apple](iosApp/) | Provide native interfaces with Jetpack Compose on Android and SwiftUI on iOS and macOS. Handle local storage, device security and notifications. |
 | [Rust messaging engine](engine/) | Implements Message Layer Security (MLS) for supported chats. Native apps use it directly and browsers load a WebAssembly build. It lets group members chat while the owner is offline. |
 | [Offline demo](web/) | Runs sample conversations in a browser using Kotlin/JS. For real message delivery, use the web client in `relay/ui`. |
-| [Public website](website/) | Builds the information site, manuals and white papers for sprigs.net separately from the inbox. |
 | [Deployment](deploy/) and [scripts](scripts/) | Package the relay, start local services, build clients and run tests. |
 | [ESP32-P4 prototype](firmware/esp32p4/) | Tests a small mailbox index in C on a development computer. |
 | [Protocol](protocol/) and [docs](docs/) | Describe how clients exchange data, how to operate the service and what has been tested. |
