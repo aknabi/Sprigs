@@ -39,7 +39,7 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Avatar(chat.called, 38)
+            Avatar(chat.called, 38, chat.photo)
             Text(
                 chat.called,
                 fontSize = 19.sp,

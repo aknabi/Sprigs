@@ -210,6 +210,9 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
     internal var sealedCard: String? = null
     @Transient var told: Told? = null
 
+    /** The name of this profile that this contact knows. */
+    @Transient var knows = ""
+
     /** This profile's name in a group, once its own has changed. */
     internal var shownAs = ""
     internal var sealedNote: String? = null
@@ -289,6 +292,11 @@ class Request(
     /** The other person's key has arrived. Their name follows. */
     val answered: Boolean = false,
 )
+
+/** What the chats of one inbox take on this device. Another inbox is not mentioned. */
+class Storage(val total: Int = 0, val chats: List<Item> = emptyList()) {
+    class Item(val id: String, val bytes: Int, val messages: Int)
+}
 
 class InboxView(
     val name: String,

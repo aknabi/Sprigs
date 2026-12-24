@@ -281,29 +281,19 @@ internal fun SafetyCode(text: String) {
 
 @Composable
 internal fun Settings(vm: ClientModel, state: InboxView, auth: (() -> Unit) -> Unit) {
-    var name by remember(state.name) { mutableStateOf(state.name) }
     Header(vm, stringResource(R.string.settings))
     ScrollForm {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Portrait(name, vm.look, 56)
-            OutlinedTextField(
-                name,
-                { if (it.length <= 40) name = it },
-                Modifier.weight(1f),
-                singleLine = true,
-                shape = shape,
-                label = { Text(stringResource(R.string.your_name)) },
-            )
+            Portrait(state.name, vm.look, 56)
+            Title(state.name)
         }
-        if (name.trim() != state.name)
-            Primary(R.string.save, name.isNotBlank() && !vm.busy) {
-                val value = name
-                vm.runAction({ profile(value) })
-            }
+        Option(R.string.identity_title) { vm.page(Page.IDENTITY) }
         EndAlerts()
+        Option(R.string.quiet_title) { vm.page(Page.QUIET) }
+        quietLine(state.quiet)?.let { Small(it) }
         Option(R.string.my_handle) { vm.page(Page.MY_HANDLE) }
         Option(R.string.first_contacts) { vm.page(Page.FIRST_CONTACTS) }
         Option(R.string.relays) {
@@ -314,6 +304,7 @@ internal fun Settings(vm: ClientModel, state: InboxView, auth: (() -> Unit) -> U
         Option(R.string.profiles) { vm.page(Page.PROFILES) }
         Alerts()
         Section(R.string.privacy)
+        Option(R.string.privacy_title) { vm.page(Page.PRIVACY) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.app_lock))

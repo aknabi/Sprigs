@@ -202,4 +202,37 @@ class CardTest {
         val (_, fromAnn) = pair(ann, late)
         assertEquals("Secret-name", late.view().chats.single { it.id == fromAnn }.name)
     }
+
+    @Test
+    fun storageAndClearingStayInsideOneInbox() = TestRelay().use { server ->
+        server.ready()
+        val store = Store()
+        val ann = Messenger(store, server.port).apply { profile("Ann") }
+        val ben = Messenger(Store(), server.port).apply { profile("Ben") }
+        val (toBen, fromAnn) = pair(ann, ben)
+        fun syncAll() = repeat(2) { ben.sync(); ann.sync() }
+        fun posts() = ann.view().chats.single().topics.flatMap { it.posts }.map { it.id }.toSet()
+        val branch = ben.send(fromAnn, MAIN, "Secret words", "Secret branch")
+        ben.send(fromAnn, MAIN, "Open words")
+        syncAll()
+        ann.setPin("389901")
+        ann.hide(toBen, branch)
+        val seen = posts()
+        assertEquals(1, ann.storage().chats.single().messages)
+        ben.send(fromAnn, MAIN, "Newer")
+        syncAll()
+        assertFalse(ann.clearChat(toBen, seen), "it would delete one that nobody saw")
+        assertEquals(2, posts().size)
+        assertTrue(ann.clearChat(toBen, posts()))
+        assertTrue(posts().isEmpty())
+        assertFalse(store.value!!.decodeToString().contains("Open words"))
+        // The hidden topic is neither deleted nor mentioned.
+        assertEquals(0, ann.storage().chats.single().messages)
+        assertTrue(ann.unlock("389901"))
+        assertEquals(listOf("Secret words"), ann.view().chats.single().topics.flatMap { it.posts }.map { it.text })
+        ann.lock()
+        ben.send(fromAnn, MAIN, "Still connected")
+        syncAll()
+        assertEquals(1, posts().size)
+    }
 }

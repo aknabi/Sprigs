@@ -281,6 +281,7 @@ class Messenger(
                                     }
                             }
                             it.replacing = replacement(c.id) != null
+                            it.knows = db.nameFor(c.id)
                             it.renewalDue = (peer.state?.accepted?.size ?: 0) >= 15000
                             if (access == Access.NORMAL && !c.closed) {
                                 it.canLink = peer.offerUntil > now() && peer.offer.isNotBlank()
@@ -473,6 +474,11 @@ class Messenger(
                 label.none { it.isISOControl() } &&
                 label.encodeToByteArray().size <= 120
         )
+        if (db.name.isNotEmpty() && db.name != label) {
+            // A rename tells nobody either.
+            setIdentity(label, db.photo, Card(db.name, db.photo))
+            return
+        }
         if (db.signing == null) db.signing = SigningKey.generate()
         db.name = label
         commit()
@@ -1672,6 +1678,55 @@ class Messenger(
         requireNormal()
         db.quiet = next
         commit()
+    }
+
+    /** [next] gets the quiet time of this moment, not one drawn earlier. Null changes nothing. */
+    fun changeQuiet(next: (Quiet) -> Quiet?): Boolean {
+        requireNormal()
+        val value = next(db.quiet ?: Quiet()) ?: return false
+        setQuiet(value)
+        return true
+    }
+
+    /** When to look again for the one alert after quiet time, or null if none is due. */
+    fun followUp(): Long? =
+        if (!db.missed) null
+        else (db.quiet?.until(now()) ?: 0).takeIf { it in 1 until Long.MAX_VALUE }
+
+    fun storage(): Storage {
+        if (access == Access.EMPTY) return Storage()
+        val chats =
+            db.chats.mapNotNull { c ->
+                val topics = c.topics.filter { visible(c, it) }
+                if (topics.isEmpty()) null
+                else
+                    Storage.Item(
+                        c.id,
+                        json.toJson(topics).encodeToByteArray().size,
+                        topics.sumOf { it.posts.size },
+                    )
+            }
+        return Storage(chats.sumOf { it.bytes }, chats.sortedByDescending { it.bytes })
+    }
+
+    /**
+     * Deletes the messages and drafts of one chat that this inbox shows, for good. False if
+     * anything but the messages it [seen] is there now, or one still waits to be sent. Nothing is
+     * deleted then.
+     */
+    fun clearChat(chat: String, seen: Set<String>): Boolean {
+        val c = db.chats.firstOrNull { it.id == chat } ?: return false
+        val topics = c.topics.filter { visible(c, it) }
+        val posts = topics.flatMap { it.posts }
+        if (posts.map { it.id }.toSet() != seen || posts.any { it.pending }) return false
+        for (t in topics) {
+            t.posts.toList().forEach { messages.delete(c, t, it) }
+            t.draft = ""
+            t.replying = ""
+            t.edited = 0
+        }
+        commit()
+        return true
     }
 
     /** Its reader looked at the inbox, so nothing that came before needs an alert any more. */

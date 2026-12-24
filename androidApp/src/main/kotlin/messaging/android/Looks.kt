@@ -157,7 +157,12 @@ internal fun String.clip(limit: Int): String {
 }
 
 /** Draws the picture again, small and square. That drops its place and other metadata. */
-internal fun shrinkPhoto(data: ByteArray): ByteArray? {
+internal fun shrinkPhoto(
+    data: ByteArray,
+    size: Int = 192,
+    limit: Int = Look.PHOTO,
+    qualities: List<Int> = listOf(85, 70, 50),
+): ByteArray? {
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(data, 0, data.size, options)
     if (options.outWidth !in 1..16000 || options.outHeight !in 1..16000) return null
@@ -184,7 +189,7 @@ internal fun shrinkPhoto(data: ByteArray): ByteArray? {
             }
             .getOrDefault(0f)
     val side = minOf(image.width, image.height)
-    val scale = 192f / side
+    val scale = size.toFloat() / side
     val square =
         Bitmap.createBitmap(
             image,
@@ -198,10 +203,10 @@ internal fun shrinkPhoto(data: ByteArray): ByteArray? {
             },
             true,
         )
-    for (quality in listOf(85, 70, 50)) {
+    for (quality in qualities) {
         val out = ByteArrayOutputStream()
         square.compress(Bitmap.CompressFormat.JPEG, quality, out)
-        if (out.size() <= Look.PHOTO) return out.toByteArray()
+        if (out.size() <= limit) return out.toByteArray()
     }
     return null
 }
@@ -344,7 +349,7 @@ private fun ProfileRow.facts(mine: Boolean): String {
             else -> pluralStringResource(R.plurals.fact_invites_up_to, invites, invites)
         }
     val rest = if (unread > 0 && !mine) stringResource(R.string.fact_unread, unread) else null
-    return listOfNotNull(alerts, invites, rest).joinToString(" · ")
+    return listOfNotNull(alerts, quietLine(quiet), invites, rest).joinToString(" · ")
 }
 
 @OptIn(ExperimentalLayoutApi::class)

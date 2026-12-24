@@ -70,6 +70,10 @@ internal fun PendingScreen(vm: ClientModel, state: InboxView) {
             }
         for (c in list.groups)
             Entry(c.name, stringResource(R.string.group_invite), c.name) { vm.open(c) }
+        for (c in list.cards)
+            Entry(c.called, stringResource(R.string.pending_card), c.called, c.photo) {
+                vm.reviewCard(c)
+            }
         if (list.waiting.isNotEmpty() || list.waitingGroups.isNotEmpty())
             Section(R.string.pending_waiting)
         for (r in list.waiting)
@@ -122,13 +126,19 @@ private fun InviteEntry(vm: ClientModel, item: InviteView) {
 }
 
 @Composable
-private fun Entry(title: String, detail: String, face: String = "", open: () -> Unit) {
+private fun Entry(
+    title: String,
+    detail: String,
+    face: String = "",
+    photo: String = "",
+    open: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (face.isNotEmpty()) Avatar(face, 40)
+        if (face.isNotEmpty()) Avatar(face, 40, photo)
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Small(detail)
@@ -142,6 +152,7 @@ internal fun ContactFacts(vm: ClientModel, state: InboxView, c: Chat) {
     val ctx = LocalContext.current
     if (c.nick.isNotEmpty()) Small(stringResource(R.string.contact_calls, c.name))
     if (!c.local) return
+    if (c.offered != null) Option(R.string.card_review) { vm.reviewCard(c) }
     Nickname(vm, c)
     val unknown = stringResource(R.string.contact_unknown)
     Known(R.string.contact_added, if (c.added > 0) ctx.moment(c.added) else unknown)
