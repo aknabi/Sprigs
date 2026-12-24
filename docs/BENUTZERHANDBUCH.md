@@ -99,6 +99,24 @@ Ein Code verschwindet nach 15 Minuten. Hat die andere Person ihn rechtzeitig ein
 
 Nach dem Ausschluss aus einer Gruppe kannst du eine neue Einladung annehmen. Dein bisheriger Verlauf bleibt erhalten, wenn du ihn behalten hast. Nachrichten aus der Zeit deiner Abwesenheit erhältst du nicht. Beide Seiten sollten vorher die App aktualisieren.
 
+## Per QR-Code oder Link einladen
+
+Jede Einladung hat einen QR-Code, einen HTTPS-Link und einen Code zum Eintippen. Daneben steht, welchen Profilnamen die andere Person sieht. Erst wenn beide den Sicherheitscode verglichen und bestätigt haben, könnt ihr schreiben.
+
+**Mehrere Personen einladen.** Wähle **Mehrfach nutzbare Einladungen → Einladung erstellen**. Lege Bezeichnung, Anzahl der Nutzungen und Ablauf zwischen 15 Minuten und 30 Tagen fest. Jede Person wird eine eigene Anfrage. Die Bezeichnung bleibt auf deinem Gerät. In der Liste kannst du Einladungen widerrufen. Bisherige Anfragen und Chats bleiben. Wer den Code hat, kann ihn nutzen oder weitergeben. Teile ihn deshalb privat.
+
+**Eine Einladung annehmen.** Öffne den Link, scanne den QR-Code oder gib den Code ein. Prüfe Dienst und Profil und wähle dann **Kontakt anfragen** oder **Anfrage senden**. Öffnen und Scannen verbrauchen die Einladung nicht. Ohne Profil richtest du zuerst eines ein. Die Einladung wartet so lange. Sie ist kein Zugangscode für den Dienst. Gehört sie zu einem anderen Dienst, wechselt Sprigs nicht von selbst.
+
+## Mehrere Profile
+
+Jedes Profil hat eigenen Namen, Schlüssel, Kontakte, Notizen, Dienste und Hinweise. Kontakte sehen keinen Zusammenhang. Möglich sind bis zu acht. Wähle im Browser deinen Namen unter dem Postfach, auf Android deine Initialen → **Profile** und auf Apple-Geräten das Profilmenü → **Profile**. Ein Dienst kann dennoch bemerken, dass Profile dasselbe Gerät oder Netz nutzen. Mit Push von Apple oder Firebase teilen sie sich eine Zustelladresse.
+
+**Profil entfernen** widerruft zuerst offene Einladungen. Bestätigt der Dienst das nicht, wird nichts gelöscht. Danach werden Schlüssel, Chats und Notizen auf diesem Gerät gelöscht.
+
+## Private Notizen
+
+Öffne die Details eines Kontakts und wähle **Private Notiz hinzufügen**. Nur dieses Profil auf diesem Gerät kann sie lesen. Sie wird nie gesendet. Auf Android schützt die PIN auch die Notizen verborgener Kontakte.
+
 ## Medien und Gerätewechsel
 
 Tippe neben dem Eingabefeld auf **+**. Wähle eine Datei, ein Bild oder Video, nimm ein kleines Kamerabild auf oder erstelle eine Sprachnachricht. Dateien dürfen bis zu 8 MiB groß sein. Aufnahmen enden nach spätestens zwei Minuten. Downloads laufen normalerweise nach sieben Tagen ab.
@@ -109,7 +127,7 @@ Unter **Gerät wechseln** erhältst du eine verschlüsselte Datei und einmalig e
 
 Unter deinen Initialen → **Nachrichtendienste** kannst du eine HTTPS-Adresse hinzufügen. Ein Dienst kann eine Einladung, manuelle Freigabe, E-Mail oder Anmeldung beim Identitätsanbieter verlangen. Teile bei der manuellen Freigabe den vollständigen Anfragecode wie oben beschrieben. Gib den Bestätigungscode aus dem Browser nur in der ursprünglichen App ein. Ein Dienstzugang erlaubt noch keine Direktnachrichten.
 
-Wähle einen Standarddienst für neue Verbindungen. Bestehende Gespräche bleiben beim gewählten Dienst. Mit **Zum Arbeitsprofil wechseln** richtest du eine getrennte Identität ein. Über **Zu einem Relay einladen** sendest du einem bestätigten Kontakt eine an dessen Profilschlüssel gebundene Einladung.
+Wähle einen Standarddienst für neue Verbindungen. Bestehende Gespräche bleiben beim gewählten Dienst. Für eine getrennte Identität erstellst du ein [weiteres Profil](#mehrere-profile). Über **Zu einem Relay einladen** sendest du einem bestätigten Kontakt eine an dessen Profilschlüssel gebundene Einladung.
 
 ## Verbundener Browser
 

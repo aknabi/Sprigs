@@ -1,5 +1,17 @@
 # Verification record
 
+## Profiles and contact invitations · 24 December 2026
+
+Run these against a relay build with browser assets. All of them use invented profiles and disposable relays.
+
+- `go test -race ./...` in `relay/` covers the use limit under concurrent claims, a failed disk write, repeated requests, expiry, revocation, a guest who leaves, per-device limits, a restart and an older reader opening the database after a rollback.
+- `node scripts/contacts.cjs` runs eleven browser scenarios, including review before use, separate requests, QR codes from a picture and from Chromium’s simulated camera, separate profile data and push addresses, notes and removal. With `BASE_RELAY` set to a build of the previous release, it first creates a profile there and then updates that relay in place.
+- `InvitationsTest` and `InvitationJourneyTest` cover the strict parser, refused links, several services, hidden notes and withdrawal in Kotlin. The same journey connects Kotlin with a browser and with the Swift client. The Swift part runs on macOS in CI.
+- `ProfileListTest` and `InvitationScreensTest` run the Android profile list, link intake and screens under Robolectric.
+- The Swift harness covers parsing, invitations waiting before registration, separate requests, notes, withdrawal and a closed profile that can no longer save.
+
+**Not covered.** CI compiles the Apple screens, profile folders, Keychain entries, live camera and alert routing. No test exercises them. No physical phone, installed web app, signed app link, Associated Domain or real push provider was used. Universal Links and Android App Links need the operator’s own signing identities. German screens were checked in the browser only.
+
 ## Notification clicks · r8
 
 - Build the relay with browser assets and set `TEST_RELAY` to its path. Run `node scripts/chat-rules.mjs`, `node scripts/connected.cjs`, `node scripts/operator.cjs` and `node scripts/admin-passkey.cjs`. Verify direct and group destinations, draft preservation, muted exceptions, superseded references, moves, recalls, duplicate IDs, disabled alerts and the dashboard lock.

@@ -9,6 +9,25 @@ protocol ProfileStorage: Sendable {
   func write(_ data: Data, id: String) throws
 }
 
+/// Ends every write of a profile that is being erased. A request still in flight could
+/// otherwise save records into the folder of a new profile that reuses the same name.
+private final class ProfileGate: ProfileStorage, @unchecked Sendable {
+  private let store: any ProfileStorage
+  private let lock = NSLock()
+  private var closed = false
+  init(_ store: any ProfileStorage) { self.store = store }
+  func close() { lock.withLock { closed = true } }
+  func read(_ id: String) throws -> Data? { try whileOpen { try store.read(id) } }
+  func write(_ data: Data, id: String) throws { try whileOpen { try store.write(data, id: id) } }
+  func remove(_ id: String) throws { try whileOpen { try store.remove(id) } }
+  private func whileOpen<T>(_ work: () throws -> T) throws -> T {
+    try lock.withLock {
+      guard !closed else { throw DeviceError.unavailable }
+      return try work()
+    }
+  }
+}
+
 private struct ChatSettings: Codable {
   var muted: Set<String>?
   var seen = Set<String>()
@@ -45,7 +64,7 @@ private struct AccountIndex: Codable {
 }
 
 @MainActor final class ConnectedModel: ObservableObject {
-  private var files: (any ProfileStorage)?
+  private var files: ProfileGate?
   @Published private var index = AccountIndex()
   private var access: DeviceAccess?
   private var peers = [String: RelayPeer]()
@@ -139,7 +158,7 @@ private struct AccountIndex: Codable {
 
   init(store: () throws -> any ProfileStorage) {
     do {
-      let store = try store()
+      let store = ProfileGate(try store())
       files = store
       if let saved = try store.read("setup") {
         incomplete = try JSONDecoder().decode(DeviceProfile.self, from: saved)
@@ -357,15 +376,27 @@ private struct AccountIndex: Codable {
       }
     }
   }
+  /// Nothing can read or save through this model afterwards.
+  func close() {
+    files?.close()
+    selected = nil
+  }
+
   /// Withdraw every code that could still reach this profile. Returns when each one the
   /// service did not confirm will end by itself.
   func withdrawInvites() async throws -> [Date] {
     guard let access else { return [] }
     var left = [Date]()
     for item in invites where item.active {
-      do { try await revokeInvite(item.id) } catch is InviteIssue {} catch {
-        left.append(item.until)
-      }
+      do {
+        do { try await revokeInvite(item.id) } catch InviteIssue.ended {
+          // A service without this feature also answers 404, and keeps the invitation until
+          // it is updated again. Only its own list can confirm that nothing is left.
+          guard try await !access.invites().contains(where: { $0.id == item.id }) else {
+            throw DeviceError.unavailable
+          }
+        }
+      } catch { left.append(item.until) }
     }
     for entry in index.contacts {
       guard let code = entry.invitation, !entry.route.hasPrefix("sprf."),
@@ -387,7 +418,15 @@ private struct AccountIndex: Codable {
   func setNote(_ id: String, _ text: String) throws {
     let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard group(id) == nil, value.utf16.count <= 2000 else { throw DeviceError.invalid }
-    update(id) { $0.note = value.isEmpty ? nil : value }
+    let old = index.settings
+    var settings = preferences(id)
+    settings.note = value.isEmpty ? nil : value
+    index.settings = (old ?? [:]).merging([id: settings]) { $1 }
+    // The editor stays open unless this was stored.
+    do { try persist() } catch {
+      index.settings = old
+      throw error
+    }
   }
 
   @Published var registration: Registration?

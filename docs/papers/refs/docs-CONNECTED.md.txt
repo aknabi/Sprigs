@@ -68,6 +68,40 @@ A profile lives on a device. You can call yourself Hans even if someone else alr
 
 On Android, the code disappears after 15 minutes. If the other person used it in time, reconnect to finish the safety check. A paused service has to be resumed first.
 
+## Invite by QR code or link
+
+Every invitation has a QR code, an HTTPS link and a code to type. The screen also shows which profile name the other person will see. All three lead to the same steps. Nobody is connected until both people have compared the safety code and accepted.
+
+**Invite one person.** Choose **Invite someone**. The code works once within 15 minutes.
+
+**Invite several people.** Choose **Reusable invitations → Create invitation**. Add a label for yourself, set how many people can use it and when it ends, from 15 minutes to 30 days. Each person becomes a separate request marked with your label. The label stays on your device. Open the list to see how often a code was used or to revoke it. Revoking stops new requests. Existing requests and chats stay.
+
+Anyone who has a reusable code can use it or pass it on. Keep the number of uses low and share it privately.
+
+**Accept an invitation.** Open the link, or choose **Scan QR code** or **Enter a code**. The review shows the service and your profile. Choose **Request connection**, use another profile or discard the invitation. Opening or scanning never uses it up.
+
+- If you have no profile yet, set one up first. The invitation waits, even if the service still has to approve you. It isn’t a registration code.
+- If the invitation belongs to a service you haven’t joined, Sprigs says so. It never joins or switches by itself.
+- On Android, scanning opens the phone’s camera app to take a picture of the code. On iPhone it uses a live camera view. Every client can also read a code from a saved picture. Pictures are read on the device.
+
+Links open the app when the operator has [set that up](../deploy/DEPLOY.md#open-invitations-in-the-app). Otherwise they open in the browser.
+
+## Use more than one profile
+
+Keep separate identities, for example for family and work. Each profile has its own name, keys, contacts, notes, services and alerts. Contacts can’t see that two profiles belong together. You can have up to eight on a device.
+
+- **Browser** · Select your name below the inbox, then **Add profile** or another profile. Two tabs can show two profiles.
+- **Android** · Tap your initials → **Profiles**. Existing personal and work profiles are listed there.
+- **iPhone, iPad and Mac** · Open the profile menu → **Profiles**. Each profile belongs to one service.
+
+A service can still notice that profiles connect from the same device or network. With Apple or Firebase push, profiles on a device also share one push address. Use the browser or UnifiedPush on Android for separate addresses.
+
+**Remove a profile.** Open **Profiles → Remove this profile** and type its name. Sprigs first revokes its open invitations. If the service can’t confirm that, nothing is erased and you can try again. Removing erases the keys, chats and notes on this device. Contacts are not told.
+
+## Keep a private note
+
+Open a contact’s details and choose **Add private note**. Only this profile on this device can read it. It is never sent to your contact or the service. Removing the contact deletes the note. On Android, the note of a hidden contact is locked with your hidden chats PIN.
+
 ## Handles and message requests
 
 You can exchange invitation codes without ever choosing a handle. Use invented names on a single service or two services in a shared directory.
@@ -155,7 +189,7 @@ Moving an unread message between topics can change a badge when one topic is mut
 
 1. Tap your initials and enable **Background notifications**. Grant notification permission. The selected profile checks periodically, usually every 15 minutes or later. When available, choose **Delivery** to select a UnifiedPush distributor, Firebase in a configured build, or periodic checks only. The phone shares its push endpoint with enrolled, active services when push is enabled. Choose periodic checks if you prefer to avoid that link.
 2. For a hidden chat, open **Hidden chats** with the real PIN, select the chat, then open its details. Choose **Temporary alerts for this topic** for a narrow exception, or **Temporary alerts for this chat** for all topics of a hidden contact or group. A chat timer replaces narrower timers there. For an ordinary muted topic use the same topic action in details.
-3. Choose **1, 4, 12 or 24 hours**. Check the end time in details. Use **Turn off** there to end one permission. **End temporary alerts** ends all of them across the personal and work profiles on this installation. A successful alternate PIN entry does the same. An Android reboot cancels all remaining timers. Switching apps seals hidden history without ending the timer.
+3. Choose **1, 4, 12 or 24 hours**. Check the end time in details. Use **Turn off** there to end one permission. **End temporary alerts** ends all of them across all profiles on this installation. A successful alternate PIN entry does the same. An Android reboot cancels all remaining timers. Switching apps seals hidden history without ending the timer.
 4. While Sprigs is in the background, an eligible temporary alert displays only the app name and a generic message. It adds no badge count. Tap to open Sprigs normally. The alert never opens a hidden topic or bypasses the PIN. Use Android notification channel settings for sound and vibration. Launcher behavior can vary.
 
 An exception applies when a new message reaches the device during the window. An earlier offline message could arrive during that time. A delayed wake after expiry cannot trigger a temporary alert. Normal delivery and unread history continue. Cancellation attempts to remove the current temporary notification. A notification log, accessory or another person may already have seen it. Leave timers off when any indication of activity would be unsafe.
@@ -200,7 +234,7 @@ Suppose you chat with Nora from both your iPhone and your laptop. Each has a sep
 
 ## Personal and work delivery
 
-Tap your initials → **Delivery services**. The preconfigured service in the simulator is for testing. A separately installed APK needs a reachable service or development port forwarding. To keep identities separate, use **Switch to work** and create a second profile before adding an employer’s service.
+Tap your initials → **Delivery services**. The preconfigured service in the simulator is for testing. A separately installed APK needs a reachable service or development port forwarding. To keep identities separate, [create a second profile](#use-more-than-one-profile) before adding an employer’s service.
 
 1. Choose **Add a service**, enter the exact HTTPS address your operator gave you, and choose **Check service**. Verify the address before entering an invitation or signing in.
 2. Use a method offered by that service. For an invitation, enter your invitation code. For manual review, tap **Copy request code** and [follow the approval steps](APPROVAL.md), then tap **Check approval**. For email use the code from your mailbox. For Google, Apple or company sign-in, return to the original app and enter the browser code. Never send that code to anyone.
@@ -223,7 +257,7 @@ On Android tap your initials and scroll to **Licenses and credits**. In the brow
 
 **Phone setup.** Install before joining when possible. On iPhone or iPad, use Safari → Share → Add to Home Screen and select Open as Web App if offered. Launch from the icon for Web Push on iOS or iPadOS 16.4 and later. On Android use Install app or Add to Home screen in a supported browser. The installed app can have separate storage and require new approval. Keep the original browser data. The web app needs connectivity to load. Use your device’s screen lock to protect the whole browser.
 
-Open the connected browser inbox from the private preview or the relay’s `/ui/` path. Create a test profile and use **Connect**. It has its own encryption keys. Keep a single inbox tab open. Clearing site data or closing a private browsing session can lose that identity and its history.
+Open the connected browser inbox from the private preview or the relay’s `/ui/` path. Create a test profile and use **Connect**. It has its own encryption keys. Keep a single tab open for each profile. Clearing site data or closing a private browsing session can lose that identity and its history.
 
 ![The connected inbox with people, topics and a group](screens/connected.png){width=5.8in}
 

@@ -339,6 +339,20 @@ class InvitationJourneyTest {
         val open = alex.view().invites.first { it.open }.code
         relay.stop()
         assertEquals(9, alex.withdrawInvitations().size)
+        // An older release answers 404 here. Its next update would accept the codes again.
+        val older = com.sun.net.httpserver.HttpServer.create(
+            java.net.InetSocketAddress("127.0.0.1", relay.port), 0
+        )
+        older.createContext("/") {
+            it.sendResponseHeaders(404, -1)
+            it.close()
+        }
+        older.start()
+        try {
+            assertTrue(alex.withdrawInvitations().size >= 8)
+        } finally {
+            older.stop(0)
+        }
         relay.restart()
         assertTrue(alex.withdrawInvitations().isEmpty())
         val guest = person(relay, "Guest")

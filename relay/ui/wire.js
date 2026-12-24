@@ -313,7 +313,13 @@ export async function withdrawInvites(state,save){
   for(const item of [...(state.invites||[])]){
     if(!['open','creating'].includes(item.state))continue
     try{await revokeInvite(state,item)}
-    catch(e){if(!['404','409'].includes(e.message))left.push(item.until||item.created+item.seconds*1000)}
+    catch(e){
+      // A relay rolled back to a release without this feature also answers 404,
+      // and keeps the invitation for its next update. Believe only its list.
+      const gone=['404','409'].includes(e.message)&&
+        await contacts(state,{action:'list'}).then(r=>!r.invites.some(i=>i.id===item.id),()=>false)
+      if(!gone)left.push(item.until||item.created+item.seconds*1000)
+    }
   }
   for(const p of state.peers){
     if(!p.invitation||p.ended||p.created+900000<Date.now())continue

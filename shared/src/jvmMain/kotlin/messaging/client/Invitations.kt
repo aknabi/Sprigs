@@ -170,6 +170,15 @@ internal class InviteClient(private val relay: Relay, private val db: Account) {
         update(item, checkNotNull(call("action" to "revoke", "id" to item.id)))
     }
 
+    /**
+     * A service without this feature also answers 404, and keeps the invitation until it is
+     * updated again. Only its own list can confirm that nothing is left.
+     */
+    fun gone(item: ContactInvite): Boolean =
+        checkNotNull(call("action" to "list")).getAsJsonArray("invites").none {
+            it.asJsonObject.get("id").asString == item.id
+        }
+
     fun claim(code: String): String =
         checkNotNull(call("action" to "claim", "code" to code)).get("setup").asString
 

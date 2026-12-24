@@ -261,6 +261,18 @@ private struct TestStore: ProfileStorage {
   else { throw DeviceError.invalid }
   try await refused(.ended) { try await late.pair(open) }
   guard (try? await late.pair(quick)) == nil, late.ids.isEmpty else { throw DeviceError.invalid }
+  // An erased profile never writes again, not even from a request that was still running.
+  let folder = root.appendingPathComponent("invite-Rosa")
+  let gone = rosa
+  let running = Task { await gone.poll() }
+  await Task.yield()
+  gone.close()
+  try FileManager.default.removeItem(at: folder)
+  _ = try TestStore(folder)
+  await running.value
+  guard (try? gone.hold(foreign)) == nil,
+    try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty
+  else { throw DeviceError.invalid }
   print("PASS Swift held links, separate invited contacts, strict codes, private note and withdrawal")
 }
 

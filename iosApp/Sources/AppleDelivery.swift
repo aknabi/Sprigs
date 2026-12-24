@@ -87,8 +87,13 @@ import UserNotifications
   func eraseCurrent() async throws {
     let gone = profile
     if enabled { try? await engine?.registerPush(nil) }
+    engines[gone]?.close()
     engines[gone] = nil
-    try AppleFiles.erase(gone)
+    do { try AppleFiles.erase(gone) } catch {
+      // Show what is still stored instead of the closed model.
+      revision += 1
+      throw error
+    }
     let tags = ["inbox", "temporary"].map { AppleProfiles.tag($0, gone) }
     center.removeDeliveredNotifications(withIdentifiers: tags)
     AppleProfiles.remove(gone)

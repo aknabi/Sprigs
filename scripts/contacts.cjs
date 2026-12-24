@@ -585,6 +585,13 @@ async function alerts(work,id,personal,lea){
   assert.equal((await state(fresh,id)).name,'A. Work')
   await fresh.unroute('**/v4/contacts')
   await fresh.unroute('**/v2/cancel')
+  // A relay rolled back to an older release doesn’t know this path. Its next
+  // update would accept the code again, so this confirms nothing.
+  await fresh.route('**/v4/contacts',route=>route.fulfill({status:404}))
+  await click(fresh,'Try again')
+  await fresh.getByText('Not revoked: 1.',{exact:false}).waitFor()
+  assert.equal((await state(fresh,id)).name,'A. Work')
+  await fresh.unroute('**/v4/contacts')
   await click(fresh,'Try again')
   await fresh.getByText('This inbox is open in another tab.').waitFor()
   const left=await personal.evaluate(async()=>[(await indexedDB.databases()).map(d=>d.name).sort(),(await navigator.serviceWorker.getRegistrations()).map(r=>r.scope)])

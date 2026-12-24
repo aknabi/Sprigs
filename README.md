@@ -16,6 +16,7 @@ Make private messaging easy to use and possible to run independently. A family, 
 
 - **Choose who can reach you.** Create a profile on your device. You don't need a phone number or a public @handle. Both people must approve a private chat. Joining the same group gives members no automatic access to each other's private inboxes.
 - **Keep message contents private.** Apps encrypt messages and attachments before sending them. The keys used to read them stay on participants' devices.
+- **Keep parts of your life apart.** Use separate profiles with their own identity, contacts and private notes. Invite people by QR code, link or a [reusable invitation](docs/CONNECTED.md#invite-by-qr-code-or-link) you can revoke.
 - **Choose where messages travel.** Use a service you trust or host one yourself. Independent services can agree to exchange messages so friends can stay on their own services.
 
 ## How Sprigs works

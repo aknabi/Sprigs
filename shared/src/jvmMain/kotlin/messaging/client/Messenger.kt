@@ -525,11 +525,14 @@ class Messenger(
         val left = mutableListOf<Long>()
         for (item in db.invites.filter { it.state == "open" || it.state == "creating" }) {
             try {
-                InviteClient(route(item.origin), db).revoke(item)
+                val client = InviteClient(route(item.origin), db)
+                try {
+                    client.revoke(item)
+                } catch (e: InvalidInvitation) {
+                    if (!client.gone(item)) throw e
+                }
             } catch (e: VaultFailure) {
                 throw e
-            } catch (_: InvalidInvitation) {
-                /* The service no longer has it. */
             } catch (_: Exception) {
                 route(item.origin).expires = 0
                 left.add(if (item.until > 0) item.until else item.created + item.seconds * 1000)
