@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
 import {runInNewContext} from 'node:vm'
-import {parseInvitation} from '../relay/ui/invitations.js'
+import {parseInvitation,activeInvites} from '../relay/ui/invitations.js'
+import {cleanLook,accents,initials} from '../relay/ui/identity.js'
 function examples(name){
   return JSON.parse(readFileSync(new URL('../protocol/fixtures/'+name+'.json',import.meta.url)))
 }
@@ -188,13 +189,34 @@ test('invitation links are read as written, like in the apps',()=>{
 test('an opened link is scrubbed at once and handed over only if exact',()=>{
   const source=readFileSync(new URL('../relay/ui/invite-link.js',import.meta.url),'utf8')
   const code='ABCDEFGHJKLM',site='https://chat.example.test'
+  let again
   const open=address=>{
     let at=new URL(address)
-    const window={}
-    runInNewContext(source,{window,decodeURIComponent,get location(){return at},history:{replaceState:(a,b,to)=>{at=new URL(to,at)}}})
-    return [at.href,window.takeInvitation(),window.takeInvitation()]
+    const window={},went=[],status={nodes:[],replaceChildren(...n){this.nodes=n}}
+    let failed
+    class HTMLScriptElement{}
+    runInNewContext(source,{window,decodeURIComponent,HTMLScriptElement,navigator:{language:'en-GB'},
+      get location(){return {href:at.href,hash:at.hash,pathname:at.pathname,replace:to=>went.push(new URL(to,at).href),reload:()=>went.push('reload')}},
+      history:{replaceState:(a,b,to)=>{at=new URL(to,at)}},
+      document:{getElementById:id=>id==='status'?status:null,createElement:()=>({})},
+      addEventListener:(name,fn,capture)=>{assert.deepEqual([name,capture],['error',true]);failed=fn}})
+    // Only a script that didn't load leaves the page empty.
+    failed({target:{}})
+    assert.deepEqual(status.nodes,[])
+    const retry=()=>{
+      failed({target:new HTMLScriptElement})
+      assert.match(status.nodes[0],/couldn’t load/)
+      status.nodes[1].onclick()
+      return went.pop()
+    }
+    again=[retry(),retry()]
+    const taken=[window.takeInvitation(),window.takeInvitation()]
+    again.push(retry())
+    return [at.href,...taken]
   }
   assert.deepEqual(open(site+'/ui/connect#'+code),[site+'/ui/',code,''])
+  // Trying again opens exactly the same link, until the inbox has taken it once.
+  assert.deepEqual(again,[site+'/ui/connect#'+code,site+'/ui/connect#'+code,'reload'])
   assert.deepEqual(open(site+'/ui/connect#abcd-efgh-jklm'),[site+'/ui/','abcd-efgh-jklm',''])
   assert.deepEqual(open(site+'/ui/#'+code),[site+'/ui/',code,''])
   assert.deepEqual(open(site+'/ui/connect'),[site+'/ui/','',''])
@@ -203,4 +225,28 @@ test('an opened link is scrubbed at once and handed over only if exact',()=>{
     assert.deepEqual(open(site+'/ui/'+bad+code),[site+'/ui/','invalid',''],bad)
   }
   assert.deepEqual(open(site+'/ui/connect#'+code.repeat(6)),[site+'/ui/','invalid',''])
+  assert.deepEqual(again,['reload','reload','reload'])
+})
+
+test('active invitations count every code that could still reach a profile',()=>{
+  const now=1e12,min=60000
+  const state={invites:[{state:'open',until:now+5*min},{state:'open',until:now-1},{state:'creating',created:now-min,seconds:900},{state:'used',until:now+min},{state:'revoked',until:now+min}],
+    peers:[{invitation:'A',created:now-min},{invitation:'A',created:now-16*min},{invitation:'A',ended:true,created:now},{invitation:'',created:now}]}
+  assert.deepEqual(activeInvites(state,now),[now+5*min,now+14*min,now+14*min])
+  assert.deepEqual(activeInvites({peers:[]},now),[])
+})
+
+test('labels and initials keep whole characters',()=>{
+  const family='👨‍👩‍👧‍👦',flag='🇳🇱'
+  assert.equal(initials(family+' '+flag),family+flag)
+  assert.equal(initials('e\u0301mile alba'),'E\u0301A')
+  assert.equal(initials('  '),'')
+  assert.equal(cleanLook({label:'x'.repeat(20)+family}).label,'x'.repeat(20))
+  assert.equal(cleanLook({label:'x'.repeat(20)+flag+'y'}).label,'x'.repeat(20)+flag)
+})
+
+test('a damaged look falls back to the plain one',()=>{
+  const plain={label:'',accent:accents[0],symbol:'',photo:''}
+  for(const bad of [undefined,null,7,'x',{label:7,accent:'red',symbol:'constructor',photo:'https://example.test/a.jpg'},{photo:'data:image/svg+xml;base64,AAAA'},{photo:'data:image/jpeg;base64,'+'A'.repeat(48000)}])assert.deepEqual(cleanLook(bad),plain)
+  assert.deepEqual(cleanLook({label:' Work\u0007 ',accent:'teal',symbol:'work',photo:'data:image/jpeg;base64,AAAA'}),{label:'Work',accent:'teal',symbol:'work',photo:'data:image/jpeg;base64,AAAA'})
 })

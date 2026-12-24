@@ -4,7 +4,7 @@
 // The first profile keeps the original database name, so existing inboxes open
 // in place without a copy or conversion, and the previous release still works.
 const api=crypto.subtle,aad=new TextEncoder().encode('profiles/v1')
-const tabKey='sprigs-profile',changes='sprigs-profiles'
+const tabKey='sprigs-profile',shareKey='sprigs-share',changes='sprigs-profiles'
 const prefix='sprigs-v4-'
 export const limit=8
 const valid=id=>id===''||typeof id==='string'&&/^[0-9a-f]{32}$/.test(id)
@@ -93,12 +93,51 @@ export function switchTo(id){
   sessionStorage.setItem(tabKey,id||'default')
   location.replace('./')
 }
+// An ID says where a profile is stored, not who it is. A new identity can take
+// the place of an erased one, even with the same name. Whatever acts on a
+// profile seen earlier names its device too, and is refused once that differs.
+const seen=(value,id,device)=>{
+  const item=value.profiles.find(p=>p.id===id)
+  if(!item||item.device!==device)throw Error('gone')
+  return item
+}
+// Open the profile on a card. "Show QR" also asks for its invitations.
+export async function choose({id,device},share=false){
+  const {profiles}=await list()
+  seen({profiles},id,device)
+  if(share)sessionStorage.setItem(shareKey,(id||'default')+'/'+device)
+  switchTo(id)
+}
+// Take the wish at once. It counts only for this same device, so a blocked or
+// reloaded tab, or another identity in that place, never acts on it.
+export function wantsToShare(id){
+  try{
+    const wish=sessionStorage.getItem(shareKey)||''
+    sessionStorage.removeItem(shareKey)
+    const [place,device]=wish.split('/')
+    return place===(id||'default')?device:''
+  }catch{return ''}
+}
 export function forget(){try{sessionStorage.removeItem(tabKey)}catch{/* Nothing stored. */}}
 export const remember=(id,name,device)=>change(value=>{
   let item=value.profiles.find(p=>p.id===id)
   if(!item)value.profiles.push(item={id})
+  // Another identity inherits neither the look nor the facts of the last one.
+  if(item.device&&item.device!==device)for(const key of ['look','styled','alerts','invites','unread'])delete item[key]
   Object.assign(item,{name,device})
   value.last=id
+})
+// What another profile's card may say while this one is closed. Never create an
+// entry here, because the profile may have been erased a moment ago.
+const update=(id,device,fields)=>change(value=>{Object.assign(seen(value,id,device),fields)})
+export const summarize=(id,device,{alerts,invites})=>update(id,device,{alerts,invites})
+// Saving can wait for a picture. A look chosen later, in any tab, must not give
+// way to it, so the time of the choice decides and not the time of the write.
+export const decorate=(id,device,look,at)=>change(value=>{
+  const item=seen(value,id,device)
+  if(item.styled>=at)return false
+  Object.assign(item,{look,styled:at})
+  return true
 })
 export const remove=id=>change(value=>{
   value.profiles=value.profiles.filter(p=>p.id!==id)
@@ -106,9 +145,9 @@ export const remove=id=>change(value=>{
   if(value.trays)delete value.trays[id]
 })
 // The app icon is shared. Add the counts instead of letting one replace another.
-export async function badge(id,count){
+export async function badge(id,count,device){
   const total=await change(value=>{
-    const item=value.profiles.find(p=>p.id===id)
+    const item=value.profiles.find(p=>p.id===id&&(!p.device||p.device===device))
     if(item)item.unread=count
     return value.profiles.reduce((n,p)=>n+(p.unread||0),0)
   }).catch(()=>count)
@@ -120,7 +159,8 @@ export async function badge(id,count){
 // stays until that profile has saved its contents, so a closed tab, a busy
 // inbox or two tabs at once cannot lose one. Never put either value in a URL.
 const trayLimit=8,trayLife=2592000000
-export const handOver=(id,{invite,alert})=>change(value=>{
+export const handOver=(id,{invite,alert},device)=>change(value=>{
+  if(device)seen(value,id,device)
   const trays=value.trays??={},tray=trays[id]??={invites:[]}
   if(invite){
     tray.invites=tray.invites.filter(i=>i.code!==invite)

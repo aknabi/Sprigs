@@ -19,4 +19,17 @@
     value=''
     return once
   }
+  // A busy relay can refuse one of the app's files, which would leave an empty
+  // page. Offer another try and keep the invitation for it.
+  addEventListener('error',e=>{
+    const status=document.getElementById('status')
+    if(!(e.target instanceof HTMLScriptElement)||!status)return
+    const german=navigator.language.startsWith('de'),again=document.createElement('button')
+    again.textContent=german?'Erneut versuchen':'Try again'
+    again.onclick=()=>{
+      if(value&&value!=='invalid')location.replace('./connect#'+value)
+      else location.reload()
+    }
+    status.replaceChildren(german?'Sprigs konnte nicht vollständig geladen werden. ':'Sprigs couldn’t load completely. ',again)
+  },true)
 })()

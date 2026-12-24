@@ -8,6 +8,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Looper
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.SavedStateHandle
@@ -48,10 +49,14 @@ class ProfileFlowTest {
     private val captures = File(app.cacheDir, "camera")
     private val stored = ConcurrentHashMap<String, ByteArray>()
     private val broken = ConcurrentHashMap.newKeySet<String>()
+    private val unreadable = ConcurrentHashMap.newKeySet<String>()
     private val models = mutableListOf<ClientModel>()
 
     private inner class MemoryVault(private val name: String) : ProfileVault {
-        override fun load() = stored[name]?.copyOf()
+        override fun load(): ByteArray? {
+            check(name !in unreadable)
+            return stored[name]?.copyOf()
+        }
 
         override fun save(bytes: ByteArray) {
             check(name !in broken)
@@ -561,6 +566,300 @@ class ProfileFlowTest {
             }
             eventually("the review") { model { it.page == Page.REVIEW } }
             assertEquals(listOf(CODE), held("account"))
+        }
+    }
+
+    // Looks and single codes
+
+    private fun picture(name: String, uri: Uri) {
+        val file = File(app.cacheDir, name)
+        val image = Bitmap.createBitmap(900, 500, Bitmap.Config.ARGB_8888)
+        image.eraseColor(0xFF22AA66.toInt())
+        file.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        shadowOf(app.contentResolver).registerInputStream(uri, file.inputStream())
+    }
+
+    @Test
+    fun aLookStaysBesideItsProfileAndGoesWithIt() {
+        profile("work", "Alex at work", lock = true)
+        profile("account", "Alex")
+        onWorker { Delivery.saveLook(app, "work", Look("Clinic")) }
+        val model = loaded()
+        val before = stored["account"]!!.toList()
+        val me = model.state!!.identity
+        assertTrue(me.isNotEmpty())
+        model.decorate("account", me) { it.with("Night shift", Accent.TEAL, Symbol.WORK) }
+        eventually("the look") { !model.busy && model.look.label == "Night shift" }
+        assertEquals("the profile itself is untouched", before, stored["account"]!!.toList())
+        model.loadProfiles()
+        eventually("the cards") { model.profiles.any { it.look.label == "Night shift" } }
+        // A locked profile shows nothing of itself.
+        val shut = model.profiles.first { it.id == "work" }
+        assertEquals(listOf("", "", true), listOf(shut.name, shut.look.label, shut.locked))
+        assertEquals(null to 0, shut.invites to shut.unread)
+        // Another process reads the same look. A damaged one falls back.
+        assertEquals(Symbol.WORK, loaded().look.symbol)
+        assertEquals("", Look.decode("{".encodeToByteArray()).label)
+        assertEquals(Accent.ORANGE, Look.decode("""{"accent":"RED","photo":"!"}""".encodeToByteArray()).accent)
+        // Erasing removes it. A late edit brings nothing back.
+        onWorker { Delivery.withdraw = { emptyList() } }
+        model.removeProfile(false)
+        eventually("the removal") { model.profile == "work" && !model.busy }
+        assertNull(stored["look.account"])
+        assertEquals("Clinic", model.look.label)
+        model.unlocked()
+        model.decorate("account", me) { it.with("Back again") }
+        eventually("the refusal") { !model.busy }
+        assertEquals(R.string.profile_changed, model.error)
+        assertNull(stored["look.account"])
+        assertNull(stored["account"])
+    }
+
+    @Test
+    fun aPhotoGoesToTheProfileThatAskedForIt() {
+        profile("work", "Alex at work")
+        profile("account", "Alex", lock = true)
+        val model = loaded()
+        model.unlocked()
+        model.startPhoto("account", model.state!!.identity)
+        model.stop()
+        eventually("the lock") { model.locked && !model.obscured }
+        model.incoming(Profiles.alert(app, "work"))
+        val uri = Uri.parse("content://pictures/me")
+        picture("me.jpg", uri)
+        model.portrait(uri)
+        eventually("the photo") { stored["look.account"] != null }
+        assertNull(stored["look.work"])
+        val photo = onWorker { Delivery.look(app, "account") }.photo!!
+        assertTrue(photo.size < Look.PHOTO)
+        val size = android.graphics.BitmapFactory.decodeByteArray(photo, 0, photo.size)
+        assertEquals(192 to 192, size.width to size.height)
+        assertNull(shrinkPhoto(byteArrayOf(1, 2, 3)))
+    }
+
+    @Test
+    fun aProfileThatCannotBeReadSaysNothing() {
+        profile("work", "Alex at work", lock = true)
+        profile("account", "Alex")
+        val identity = onWorker {
+            Delivery.saveLook(app, "work", Look("private-failed", photo = byteArrayOf(1)))
+            Delivery.get(app, "work").identity.also {
+                // Its look is a separate file that still opens. Its lock is unknown.
+                Delivery.reload("work")
+                unreadable.add("work")
+            }
+        }
+        val model = loaded()
+        model.loadProfiles()
+        eventually("the cards") { model.profiles.size == 2 }
+        val row = model.profiles.first { it.id == "work" }
+        assertTrue(row.unavailable)
+        assertFalse(row.locked)
+        assertEquals(listOf("", "", null, 0), listOf(row.name, row.look.label, row.invites, row.unread))
+        assertNull(row.look.photo)
+        val before = stored["look.work"]!!.toList()
+        for (seen in listOf(row.identity, identity)) {
+            model.decorate("work", seen) { it.with("Changed") }
+            eventually("the refusal") { !model.busy }
+            assertNotEquals(0, model.error)
+        }
+        assertEquals(before, stored["look.work"]!!.toList())
+        model.share("work", row.identity)
+        eventually("the refusal") { !model.busy }
+        assertEquals("account", model.profile)
+        assertFalse(model.failed)
+        // Readable again, and still locked.
+        unreadable.clear()
+        model.loadProfiles()
+        eventually("the lock") { model.profiles.first { it.id == "work" }.locked }
+        assertEquals("", model.profiles.first { it.id == "work" }.look.label)
+    }
+
+    @Test
+    fun cardsOfAnUnlockedProfileLeaveWithIt() {
+        val guarded = "0123456789abcdef"
+        profile("account", "Alex")
+        profile(guarded, "Sam", lock = true)
+        onWorker { Delivery.saveLook(app, guarded, Look("Clinic")) }
+        val model = loaded()
+        model.unlocked()
+        fun revealed() = model.profiles.any { it.name == "Sam" || it.look.label == "Clinic" }
+        model.loadProfiles()
+        eventually("its own card") { revealed() }
+        model.switchTo("account")
+        // Checked at every step, so also in the first frame of the other profile.
+        eventually("the switch") {
+            if (model.profile == "account") assertFalse(revealed())
+            model.profile == "account" && !model.busy
+        }
+        val release = block()
+        model.page(Page.PROFILES)
+        model.loadProfiles()
+        idle()
+        assertTrue(model.profiles.isEmpty())
+        assertFalse(model.canAdd)
+        release()
+        eventually("the cards") { model.profiles.size == 2 }
+        assertFalse(revealed())
+        assertTrue(model.profiles.first { it.id == guarded }.locked)
+        // An answer that was under way when the inbox locked comes too late.
+        model.switchTo(guarded)
+        eventually("the lock") { model.profile == guarded && !model.busy }
+        model.unlocked()
+        val late = block()
+        model.loadProfiles()
+        model.stop()
+        assertTrue(model.locked)
+        late()
+        quiet()
+        assertTrue(model.profiles.isEmpty())
+    }
+
+    @Test
+    fun aLabelNeverEndsInHalfACharacter() {
+        val family = "👨‍👩‍👧‍👦"
+        val flag = "🇳🇱"
+        assertEquals(family + flag, initials("$family $flag"))
+        assertEquals("E\u0301A", initials("e\u0301mile alba"))
+        assertEquals("", initials("  "))
+        val label = Look("x".repeat(20) + family).label
+        assertEquals("x".repeat(20), label)
+        assertEquals("x".repeat(20) + flag, Look("x".repeat(20) + flag + "y").label)
+    }
+
+    @Test
+    fun theLastPhotoChoiceWins() {
+        profile("account", "Alex")
+        val model = loaded()
+        val me = model.state!!.identity
+        val uri = Uri.parse("content://pictures/late")
+        picture("late.jpg", uri)
+        // Still being read when its owner removes it.
+        val release = block()
+        model.startPhoto("account", me)
+        model.portrait(uri)
+        model.removePhoto("account", me)
+        release()
+        eventually("the removal") { !model.busy && stored["look.account"] != null }
+        quiet()
+        assertNull(onWorker { Delivery.look(app, "account") }.photo)
+        // Words saved meanwhile stay, and so does the photo that was asked for.
+        picture("late.jpg", uri)
+        model.startPhoto("account", me)
+        model.portrait(uri)
+        model.decorate("account", me) { it.with("Night shift") }
+        eventually("both") {
+            onWorker { Delivery.look(app, "account") }.run { photo != null && label == "Night shift" }
+        }
+    }
+
+    @Test
+    fun anErasedProfilesPlaceIsNotItsIdentity() {
+        profile("work", "Alex at work")
+        profile("account", "Alex")
+        val model = loaded()
+        model.switchTo("work")
+        eventually("the other profile") { model.profile == "work" && !model.busy }
+        model.loadProfiles()
+        eventually("the cards") { model.profiles.size == 2 }
+        val row = model.profiles.first { it.id == "account" }
+        assertTrue(row.identity.isNotEmpty())
+        // Erased, and replaced by another person with the same name.
+        onWorker { Delivery.erase(app, "account") }
+        profile("account", "Alex")
+        Profiles.select(app, "work")
+        val uri = Uri.parse("content://pictures/old")
+        picture("old.jpg", uri)
+        model.startPhoto(row.id, row.identity)
+        model.portrait(uri)
+        eventually("the photo") { model.photoFailed == "account" }
+        val attempts =
+            listOf<() -> Unit>(
+                { model.decorate(row.id, row.identity) { it.with("LABEL_A") } },
+                { model.share(row.id, row.identity) },
+                { model.switchTo(row.id, Invitation(CODE, SERVICE), row.identity) },
+            )
+        for (attempt in attempts) {
+            attempt()
+            eventually("the refusal") { !model.busy }
+            assertEquals(R.string.profile_changed, model.error)
+            assertEquals("work", model.profile)
+            quiet()
+        }
+        assertNull(stored["look.account"])
+        assertEquals(emptyList<String>(), held("account"))
+        // The list was read again, so the same action now means the new one.
+        eventually("the new card") { model.profiles.first { it.id == "account" }.identity != row.identity }
+        model.share("account", model.profiles.first { it.id == "account" }.identity)
+        eventually("its invitations") { model.profile == "account" && model.page == Page.SHARE }
+        // Nor can an old code be presented here.
+        val item = Presented("account", row.identity, "x", CODE, "", 1, Long.MAX_VALUE)
+        assertFalse(model.valid(item))
+    }
+
+    @Test
+    fun aCodeIsPresentedForTheChosenProfileOnly() {
+        val guarded = "0123456789abcdef"
+        profile(guarded, "Sam", lock = true)
+        profile("work", "Alex at work")
+        profile("account", "Alex")
+        val model = loaded()
+        val seen = { id: String -> onWorker { Delivery.get(app, id).identity } }
+        model.share("work", seen("work"))
+        eventually("the chosen profile") { model.profile == "work" && model.page == Page.SHARE }
+        assertTrue("nothing is created by looking", model.state!!.requests.isEmpty())
+        // A locked profile asks first, and then shows its own invitations.
+        model.share(guarded, seen(guarded))
+        eventually("the lock") { model.profile == guarded && !model.busy }
+        assertTrue(model.locked)
+        assertEquals(Page.HOME, model.page)
+        model.unlocked()
+        assertEquals(Page.SHARE, model.page)
+        // Only an invitation this profile still has can be presented.
+        model.present("gone", "ABCD2345EFGH", SERVICE, 1, System.currentTimeMillis() + 60000)
+        assertNull(model.presented)
+        // The screen shows nothing else, so nothing behind it counts as read.
+        model.resume()
+        model.page = Page.CHAT
+        assertTrue(model.reading)
+        model.presented = Presented(guarded, "", "gone", CODE, inviteLink(SERVICE, CODE), 1, 0)
+        assertFalse(model.reading)
+        // It leaves with the lock.
+        model.stop()
+        assertNull(model.presented)
+    }
+
+    @Test
+    fun aPresentedCodeReplacesTheWholeInbox() {
+        profile("work", "Second person")
+        profile("account", "Alex")
+        onWorker { Delivery.saveLook(app, "account", Look("Night shift")) }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            fun model(block: (ClientModel) -> Unit) =
+                scenario.onActivity { block(ViewModelProvider(it)[ClientModel::class.java]) }
+            var ready = false
+            eventually("the inbox") {
+                model { ready = it.state != null }
+                ready
+            }
+            ui.waitForIdle()
+            ui.onNodeWithContentDescription("Profiles. Open now: Alex · Night shift").assertExists()
+            model { it.presented = Presented("account", "", "x", CODE, inviteLink(SERVICE, CODE), 1, 0) }
+            ui.waitForIdle()
+            val words = mutableListOf<String>()
+            fun read(node: androidx.compose.ui.semantics.SemanticsNode) {
+                for (key in listOf(androidx.compose.ui.semantics.SemanticsProperties.Text))
+                    node.config.getOrNull(key)?.forEach { words.add(it.text) }
+                node.config
+                    .getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)
+                    ?.let(words::addAll)
+                node.children.forEach(::read)
+            }
+            read(ui.onRoot(useUnmergedTree = true).fetchSemanticsNode())
+            assertEquals(listOf("Alex", "This invitation can’t be used anymore.", "Done"), words)
+            ui.onNodeWithText("Done").performClick()
+            ui.waitForIdle()
+            ui.onNodeWithContentDescription("Profiles. Open now: Alex · Night shift").assertExists()
         }
     }
 

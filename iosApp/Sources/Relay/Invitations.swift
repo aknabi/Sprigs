@@ -2,6 +2,8 @@ import Foundation
 
 enum InviteIssue: Error, Equatable {
   case invalid, service, otherService, ended, limited, unsupported, full
+  /// Another profile took the place of the one on the card, or it was removed.
+  case replaced
 }
 
 /// An opened, scanned or pasted invitation. Holding one has no effect on any service.

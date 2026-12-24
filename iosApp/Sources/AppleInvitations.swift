@@ -5,7 +5,7 @@ import PhotosUI
 import SwiftUI
 
 enum InvitePage: String, Identifiable {
-  case review, invites, scan, profiles
+  case review, invites, scan, profiles, share
   var id: String { rawValue }
 }
 
@@ -19,6 +19,7 @@ extension InviteIssue {
     case .limited: return "invites_limit"
     case .unsupported: return "invites_unsupported"
     case .full: return "invites_full"
+    case .replaced: return "profile_changed"
     }
   }
 }
@@ -74,6 +75,7 @@ struct InviteCode: View {
     case .invites: return "invites"
     case .scan: return "scan_code"
     case .profiles: return "profiles"
+    case .share: return "show_qr"
     }
   }
   var body: some View {
@@ -81,9 +83,12 @@ struct InviteCode: View {
       Group {
         switch page {
         case .review: ReviewForm(model: model, close: { dismiss() })
-        case .invites: InvitesForm(model: model)
+        case .invites: InvitesForm(model: model, close: { dismiss() })
         case .scan: ScanForm(model: model, found: { page = .review }, manual: { dismiss() })
-        case .profiles: ProfilesForm(model: model, close: { dismiss() })
+        case .profiles:
+          ProfilesForm(model: model, close: { dismiss() }, share: { page = .share })
+        case .share:
+          ShareForm(model: model, close: { dismiss() }, more: { page = .invites })
         }
       }
       .formStyle(.grouped)
@@ -104,6 +109,13 @@ struct InviteCode: View {
   @State private var others = [AppleDelivery.Listed]()
   @State private var room = false
 
+  private func move(_ item: Invitation, _ row: AppleDelivery.Listed) {
+    guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
+    model.action {
+      try AppleDelivery.shared.change(to: row, carrying: item, from: ticket)
+      close()
+    }
+  }
   private func move(_ item: Invitation, _ id: String) {
     guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
     model.action {
@@ -139,7 +151,7 @@ struct InviteCode: View {
               if item.origin.isEmpty || row.origin.isEmpty
                 || Invitation.sameService(row.origin, item.origin)
               {
-                Button { move(item, row.id) } label: { ProfileLabel(row: row) }
+                Button { move(item, row) } label: { ProfileFace(row: row) }.disabled(row.unavailable)
               }
             }
             if room {
@@ -171,6 +183,7 @@ struct InviteCode: View {
 
 @MainActor private struct InvitesForm: View {
   @ObservedObject var model: ConnectedModel
+  let close: () -> Void
   @State private var creating = false
   @State private var selected: String?
   @State private var label = ""
@@ -238,6 +251,10 @@ struct InviteCode: View {
           if item.open {
             InviteCode(origin: model.serviceOrigin, code: item.code, name: model.display)
               .frame(maxWidth: .infinity)
+            Button("show_code_only") {
+              close()
+              model.present(item.id)
+            }
           }
         }
         if item.active {
@@ -412,27 +429,15 @@ struct InviteCode: View {
 
 // MARK: - Profiles
 
-private struct ProfileLabel: View {
-  let row: AppleDelivery.Listed
-  var body: some View {
-    VStack(alignment: .leading) {
-      if row.name.isEmpty { Text("profile_unnamed") } else { Text(verbatim: row.name) }
-      if !row.origin.isEmpty {
-        Text(verbatim: row.origin).font(.footnote).foregroundStyle(.secondary)
-      }
-    }
-  }
-}
-
 /// Leaves a profile that was never finished. Its opened invitation goes along.
 @MainActor struct ProfileReturn: View {
   @ObservedObject var model: ConnectedModel
   @State private var others = [AppleDelivery.Listed]()
   @State private var confirming = false
-  private func leave(_ id: String) {
+  private func leave(_ row: AppleDelivery.Listed) {
     guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
     let item = model.held.first?.item
-    model.action { try AppleDelivery.shared.change(to: id, carrying: item, from: ticket) }
+    model.action { try AppleDelivery.shared.change(to: row, carrying: item, from: ticket) }
   }
   private func discard() {
     guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
@@ -443,13 +448,13 @@ private struct ProfileLabel: View {
     VStack(alignment: .leading, spacing: 12) {
       ForEach(others) { row in
         Button {
-          leave(row.id)
+          leave(row)
         } label: {
           HStack {
             Image(systemName: "arrow.uturn.backward")
-            ProfileLabel(row: row)
+            ProfileFace(row: row)
           }
-        }
+        }.disabled(row.unavailable)
       }
       if !others.isEmpty {
         Button("setup_discard", role: .destructive) { confirming = true }
@@ -471,6 +476,8 @@ private struct ProfileLabel: View {
 @MainActor private struct ProfilesForm: View {
   @ObservedObject var model: ConnectedModel
   let close: () -> Void
+  let share: () -> Void
+  @State private var editing: AppleDelivery.Listed?
   @State private var rows = [AppleDelivery.Listed]()
   @State private var removing = false
   @State private var typed = ""
@@ -484,6 +491,18 @@ private struct ProfileLabel: View {
       close()
     }
   }
+  private func change(_ row: AppleDelivery.Listed, sharing: Bool) {
+    guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
+    model.action {
+      do {
+        try AppleDelivery.shared.change(to: row, from: ticket, sharing: sharing)
+        close()
+      } catch InviteIssue.replaced {
+        rows = AppleDelivery.shared.listed
+        throw InviteIssue.replaced
+      }
+    }
+  }
   private func erase(anyway: Bool) {
     // The typed name belongs to this model. Bind the work to it before anything can suspend.
     guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
@@ -494,59 +513,64 @@ private struct ProfileLabel: View {
   }
   var body: some View {
     Form {
-      Section {
-        ForEach(rows) { row in
-          Button {
-            if row.id == AppleDelivery.shared.profile { close() } else { change(row.id) }
-          } label: {
-            HStack {
-              ProfileLabel(row: row)
-              Spacer()
-              if row.id == AppleDelivery.shared.profile {
-                Image(systemName: "checkmark").accessibilityLabel("profile_current")
-              }
-            }
-          }
+      if let row = editing {
+        LookForm(model: model, row: row) {
+          editing = nil
+          rows = AppleDelivery.shared.listed
         }
-        if room {
-          Button("profile_new") {
-            if let id = AppleDelivery.shared.blank { change(id) }
-          }
-        } else {
-          Text("profiles_full")
-        }
-      } footer: {
-        Text("profiles_intro")
+        IssueText(model: model)
+      } else {
+        list
       }
-      Section {
-        DisclosureGroup("profile_remove", isExpanded: $removing) {
-          Text("profile_remove_info").font(.callout)
-          TextField(text: $typed, prompt: Text(verbatim: model.display)) {
-            Text("Your name")
-          }
-          if let end = left.max() {
-            Text(
-              verbatim: String(
-                format: String(localized: "profile_unrevoked"), left.count,
-                end.formatted(date: .abbreviated, time: .shortened))
-            ).foregroundStyle(.red)
-            Button("profile_retry") { erase(anyway: false) }
-            Button("profile_erase_anyway", role: .destructive) { erase(anyway: true) }
-          } else {
-            Button("profile_erase", role: .destructive) { erase(anyway: false) }
-              .disabled(
-                model.busy
-                  || typed.trimmingCharacters(in: .whitespacesAndNewlines) != model.display)
-          }
-        }
-      }
-      IssueText(model: model)
-      if model.busy { ProgressView() }
     }
     .onAppear {
       rows = AppleDelivery.shared.listed
       room = AppleDelivery.shared.blank != nil
     }
+  }
+  @ViewBuilder private var list: some View {
+    Section {
+      ForEach(rows) { row in
+        let mine = row.id == AppleDelivery.shared.profile
+        ProfileCard(
+          row: row, open: { if mine { close() } else { change(row, sharing: false) } },
+          share: { if mine { share() } else { change(row, sharing: true) } },
+          edit: { editing = row })
+      }
+      if room {
+        Button("profile_new") {
+          if let id = AppleDelivery.shared.blank { change(id) }
+        }
+      } else {
+        Text("profiles_full")
+      }
+    } footer: {
+      Text("profiles_intro")
+    }
+    Section {
+      DisclosureGroup("profile_remove", isExpanded: $removing) {
+        Text("profile_remove_info").font(.callout)
+        TextField(text: $typed, prompt: Text(verbatim: model.display)) {
+          Text("Your name")
+        }
+        if let end = left.max() {
+          Text(
+            verbatim: String(
+              format: String(localized: "profile_unrevoked"), left.count,
+              end.formatted(date: .abbreviated, time: .shortened))
+          ).foregroundStyle(.red)
+          Button("profile_retry") { erase(anyway: false) }
+          Button("profile_erase_anyway", role: .destructive) { erase(anyway: true) }
+        } else {
+          Button("profile_erase", role: .destructive) { erase(anyway: false) }
+            .disabled(
+              model.busy
+                || typed.trimmingCharacters(in: .whitespacesAndNewlines) != model.display)
+        }
+      }
+    }
+    IssueText(model: model)
+    if model.busy { ProgressView() }
   }
 }
 

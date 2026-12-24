@@ -7,7 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -190,6 +190,23 @@ class InvitationScreensTest {
         ui.onNodeWithText("Gardeners").performClick()
         ui.onNodeWithText("They will see your name: Alex at work").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("Revoke invitation").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun aPresentedCodeEndsWhenItIsUsed() {
+        val until = System.currentTimeMillis() + 60000
+        val item = Presented("account", "", "id", "ABCD2345EFGH", inviteLink(active.origin, "ABCD2345EFGH"), 1, until)
+        var requests by
+            mutableStateOf(
+                listOf(Request("id", "", Phase.INVITED, null, "ABCD2345EFGH", until, route = active.origin))
+            )
+        show { PresentScreen(view(requests = requests), item) {} }
+        ui.onNodeWithContentDescription("QR code of an invitation from Alex at work").assertIsDisplayed()
+        ui.onNodeWithText("For one person", substring = true).assertIsDisplayed()
+        ui.runOnIdle { requests = listOf(Request("id", "Lea", Phase.VERIFY, "safety", null, until)) }
+        ui.onNodeWithContentDescription("QR code of an invitation from Alex at work").assertDoesNotExist()
+        ui.onNodeWithText("This invitation can’t be used anymore.").assertIsDisplayed()
+        ui.onNodeWithText("Lea").assertDoesNotExist()
     }
 
     @Test

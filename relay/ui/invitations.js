@@ -4,6 +4,14 @@ const quick=/^[A-HJ-NP-Z2-9]{12}$/,reusable=/^[A-HJ-NP-Z2-9]{20}$/
 export const isReusable=code=>reusable.test(code)
 export const validCode=code=>quick.test(code)||reusable.test(code)
 export const grouped=code=>code.match(/.{4}/g).join(' ')
+// End times of everything a code could still reach, one-time codes included. An
+// unconfirmed invitation counts, because the service may already have it.
+export function activeInvites(state,now=Date.now()){
+  const reusable=(state.invites||[]).filter(i=>['open','creating'].includes(i.state)).map(i=>i.until||i.created+i.seconds*1000)
+  const quick=state.peers.filter(p=>p.invitation&&!p.ended).map(p=>p.created+quickLife)
+  return [...reusable,...quick].filter(end=>end>now).sort((a,b)=>a-b)
+}
+export const quickLife=900000
 export const inviteLink=(origin,code)=>origin+'/ui/connect#'+code
 // The text as written. URL() would first resolve dots in the path, drop an empty
 // query, skip extra slashes, and rewrite hosts such as 0x7f.1 to 127.0.0.1.

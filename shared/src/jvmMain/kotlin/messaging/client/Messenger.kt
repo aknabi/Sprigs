@@ -329,7 +329,7 @@ class Messenger(
                                 it.label,
                                 it.used,
                                 it.uses,
-                                it.until,
+                                if (it.until > 0) it.until else it.created + it.seconds * 1000,
                                 it.state,
                                 it.origin,
                             )

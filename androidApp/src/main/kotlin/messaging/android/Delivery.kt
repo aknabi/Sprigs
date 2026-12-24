@@ -76,6 +76,7 @@ internal object Delivery {
         Push.forget(c, profile)
         vault(c, profile, "").erase()
         vault(c, profile, "windows.").erase()
+        vault(c, profile, "look.").erase()
         val mgr = c.getSystemService(NotificationManager::class.java)
         for (id in listOf(300, 301)) mgr.cancel(Profiles.tag(profile), id)
         Profiles.remove(c, profile)
