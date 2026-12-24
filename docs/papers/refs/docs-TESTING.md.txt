@@ -1,5 +1,15 @@
 # Verification record
 
+## Quiet time, shared names and photos · 25 December 2026
+
+- `protocol/fixtures/quiet-hours.json` has 19 weekly cases and 16 real moments around clock changes in Madrid, New York, Lord Howe and Kathmandu. `cards.json` has names and photos that every client must accept or refuse. JavaScript, Kotlin and Swift read the same files. The browser rules are also compared with asking minute by minute.
+- `node scripts/yours.cjs` runs six browser scenarios. One holds the relay’s answer, so that a newer offer arrives while a choice about the older one waits. It does the same for two competing saves, and for a contact who ends the connection while a new name is being sent. Another signs a changed name as earlier Android versions do. A late photo must not be saved after its editor was closed.
+- `node scripts/connected.cjs` delivers a push during quiet time to a real service worker.
+- `CardTest` and `QuietTest` cover the Kotlin rules, sealed offers in hidden chats, and queued messages, groups and rosters after a rename. `cardJourney` does the same in Swift, with storage that refuses, a restart and the count and time of the alert after quiet time.
+- The web client of `main` was run against the new event. It ignores the card and shows the next message. For released Android and Apple versions this was only read in their code.
+
+**Not tested:** phones, Safari’s push, the system’s photo pickers, delays of Android jobs in deep sleep, TalkBack and VoiceOver. The Apple screens are compiled in CI. Nobody has operated them.
+
 ## Pending and contact details · 24 December 2026
 
 - `node scripts/pending.cjs` runs four browser scenarios with six people. One person uses a code just before it ends while its creator is away. Another scenario lets an invitation end while its screen is open, and makes the browser refuse to store a nickname. It follows a saved invitation, two requests and an unused code through the Pending list, and checks the count at each step. It gives a contact a nickname and a note with long unique names, searches every request and both contacts’ stored profiles for them, starts a group, and finds the contact again by either name, note or invitation. A code whose guest has sent a key and no name must be spent on every screen.

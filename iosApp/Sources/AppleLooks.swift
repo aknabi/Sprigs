@@ -319,7 +319,7 @@ struct ProfileFace: View {
       loading = true
       bad = false
       let data = try? await picked.loadTransferable(type: Data.self)
-      let small = await Task.detached { data.flatMap(LookPhoto.shrink) }.value
+      let small = await Task.detached { data.flatMap { LookPhoto.shrink($0) } }.value
       guard !Task.isCancelled else { return }
       if let small { draft.photo = small } else { bad = true }
       loading = false

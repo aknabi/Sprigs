@@ -114,6 +114,25 @@ A service can still notice that profiles connect from the same device or network
 
 Open a contact’s details and choose **Add private note**. Only this profile on this device can read it. It is never sent to your contact or the service. Removing the contact deletes the note. On Android, the note of a hidden contact is locked with your hidden chats PIN.
 
+## Change your name or photo
+
+Open **Your name and photo** in the settings of a profile. Saving tells nobody. Choose **Send to contacts** and pick each person who should get it. They see it as an offer in **Pending** and decide whether to use it. Sprigs doesn’t tell you what they decided. You only see whether it was sent.
+
+- New contacts see your current name. So does someone you renew a connection with.
+- Everyone else keeps the name they know, also in messages and existing groups. When you make a group, Sprigs shows which name its members will see. MLS groups on Apple keep the name from when they were made.
+- You can’t take back what you sent. A contact with an older app keeps your earlier name.
+- The shared photo is separate from the private picture on your profile card. Sprigs shrinks it to 128 pixels and drops its location and other details.
+
+**When a contact changes theirs**, compare it with the old name first. Sprigs warns you if another contact goes by the same name. It can’t recognize letters that only look alike. The safety code stays the same. A name or photo never proves who someone is.
+
+**History of names and photos** keeps the last 100 changes on this device until you clear it.
+
+**On Android, a new name used to reach every contact as soon as you saved it.** Now you choose. Contacts who don’t get it keep the old one.
+
+## Privacy and storage
+
+This page lists what your contacts and the service can see, what stays on the device, and which chats take the most space. Choose a chat to delete its messages and drafts here. Other people keep their copies. If a message arrives while you decide, nothing is deleted. On Android, hidden chats aren’t counted or mentioned.
+
 ## Handles and message requests
 
 You can exchange invitation codes without ever choosing a handle. Use invented names on a single service or two services in a shared directory.
@@ -196,6 +215,22 @@ Files must be between 1 byte and 8 MiB. Downloads expire with the service’s re
 Moving an unread message between topics can change a badge when one topic is muted. The move itself stays quiet. A genuinely new message can still alert you if another message was recalled at the same time.
 
 **To end all temporary alerts now**, hold the Android app icon and choose **End temporary alerts** (some launchers shorten this to **End timers**). You can also tap your initials and choose **End temporary alerts**, or use that button on the app lock screen. No PIN, confirmation, network or list of active timers is required. The action always looks the same. It leaves regular notifications enabled. Other devices keep their own settings.
+
+### Quiet time
+
+Choose **Quiet time** in the settings of a profile. Start it for 1, 4 or 12 hours or until you turn it off, or add up to eight weekly times. It belongs to that profile only.
+
+While it lasts, nothing in that profile alerts you. It wins over chats and topics you haven’t muted, and over temporary alerts. Messages still arrive and count as unread. If something is still unread afterwards, you get one alert. Ending a weekly time early skips the rest of it once.
+
+Times follow the clock of the device. When clocks change, quiet time ends at the first minute outside your chosen time.
+
+| Where | The alert afterwards |
+| --- | --- |
+| Android | A system job. Android can delay it while the device sleeps. |
+| Apple | Scheduled when a message arrives during quiet time. Opening the profile removes it. |
+| Browser, tab open | At once. |
+| Browser, tab closed | With the next message, or when you open the tab. |
+| Safari, tab closed | None. Safari must show something for each message, so you see one notification without sound instead. |
 
 ### Android
 
