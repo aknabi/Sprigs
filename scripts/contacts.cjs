@@ -87,6 +87,10 @@ async function quick(a,b){
   await click(b,'Request connection')
   return approve(a,b)
 }
+async function pendingReview(p){
+  await p.locator('.directoryRow').filter({hasText:'Pending'}).click()
+  await p.locator('#content .choice').filter({hasText:'Review an invitation'}).first().click()
+}
 // The compact layout shows either the list or one chat.
 async function menu(p){if(await p.isVisible('#back'))await p.click('#back')}
 async function reusable(p,label,uses,span='1 day'){
@@ -182,7 +186,7 @@ async function openedLink(alex){
   assert.ok(await lea.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   // Closing the review keeps it. Nothing is redeemed by reopening the inbox.
   await lea.click('#close')
-  await button(lea,'Review an invitation').click()
+  await pendingReview(lea)
   assert.equal(claims(),before)
   await click(lea,'Request connection')
   await nav(alex,'Lea')
@@ -485,7 +489,8 @@ async function separateProfiles(alex,lea){
   assert.equal(claims(),before)
   await alex.click('#close')
   for(let i=0;i<2;i++){
-    await alex.locator('.directoryRow').filter({hasText:'Review'}).click()
+    await alex.locator('.directoryRow').filter({hasText:'Pending'}).click()
+    await alex.locator('#content .choice').filter({hasText:'Review'}).first().click()
     await click(alex,'Discard invitation')
     await alex.locator('#sheet').waitFor({state:'hidden'})
   }

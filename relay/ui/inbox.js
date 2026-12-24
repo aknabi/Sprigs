@@ -4,6 +4,7 @@ import {webPush,temporary,useProfile,workerFor} from './notifications.js'
 import * as profiles from './profiles.js'
 import {drawCode,scanCode} from './qr.js'
 import {parseInvitation,inviteLink,isReusable,validCode,grouped,activeInvites,quickLife} from './invitations.js'
+import {people,called,found,through,source} from './people.js'
 import {initials,portrait,cleanLook,editLook,present,presenting,recheck,stopPresenting} from './identity.js'
 import {attachmentMenu} from './capture.js'
 import {directory} from './names.js'
@@ -203,9 +204,10 @@ function rowPreview(c){
   return prefix+author+snippet(l)
 }
 function appendContact(c,query){
-  const name=c.name||invitation
+  const name=called(c)||invitation
   const entries=[...chat.topics(c).keys()].filter(k=>query||!c.archived?.[k])
-  const match=name.toLocaleLowerCase().includes(query)
+  // Say why someone was found if their name doesn't show it.
+  const match=c.group||c.linked?name.toLocaleLowerCase().includes(query)&&'name':found(c,query)||(!c.name&&name.toLocaleLowerCase().includes(query)&&'name')
   const shown=entries.filter(k=>match||title(c,k).toLocaleLowerCase().includes(query))
   if(!shown.length)return false
   const chosen=c===current
@@ -216,7 +218,7 @@ function appendContact(c,query){
   heading.append(el('strong',name,'clip'))
   const stamp=chat.activity(c)
   if(stamp)heading.append(el('time',day(stamp)===day(Date.now())?time(stamp):dateLabel(stamp)))
-  const preview=el('span',rowPreview(c),'clip preview')
+  const preview=el('span',query&&match==='via'?t('Through your invitation · ','Über deine Einladung · ')+c.via:query&&match==='note'?t('In your private note','In deiner privaten Notiz'):rowPreview(c),'clip preview')
   if(c.drafts.some(d=>d.body.trim()))preview.classList.add('editing')
   middle.append(heading,preview)
   row.append(avatar(name),middle)
@@ -296,8 +298,8 @@ function sidebar(){
   list.replaceChildren()
   for(const b of $('filters').children)b.setAttribute('aria-pressed',String(filter===b.dataset.filter))
   $('filters').hidden=$('searchBox').hidden=!items.length
-  const accepts=c=>filter==='all'||(filter==='groups'&&c.group)||
-    (filter==='unread'&&c.lines.some(l=>l.unread))||(filter==='drafts'&&c.drafts.some(d=>d.body.trim()))
+  const accepts=c=>(!viaFilter||!c.group&&!c.linked&&through(c,viaFilter))&&(filter==='all'||(filter==='groups'&&c.group)||
+    (filter==='unread'&&c.lines.some(l=>l.unread))||(filter==='drafts'&&c.drafts.some(d=>d.body.trim())))
   const section=(name,rows)=>{
     const label=el('h3',name)
     if(name)list.append(label)
@@ -306,11 +308,12 @@ function sidebar(){
       if(appendContact(c,query))added++
     if(!added)label.remove()
   }
-  if(!query&&filter==='all'){
-    handles.row(list)
-    const held=state.pendingInvites?.length
-    if(held)list.append(button(held===1?t('Review an invitation','Einladung prüfen'):t('Review invitations','Einladungen prüfen')+' · '+held,()=>reviewInvitation(),'directoryRow'))
-  }
+  if(viaFilter){
+    const name=viaFilter.label||t('Reusable invitation','Mehrfach nutzbare Einladung')
+    const clear=button(name+' ×',()=>{viaFilter=null;sidebar()},'directoryRow')
+    clear.setAttribute('aria-label',t('Showing only: ','Nur gezeigt: ')+name+t('. Show all','. Alle zeigen'))
+    list.append(clear)
+  }else if(!query&&filter==='all')contacts.row(list)
   section(t('Requests','Anfragen'),items.filter(c=>!c.ended&&!chat.available(c)))
   section('',items.filter(chat.available))
   section(t('Linked by phone','Über das Telefon verknüpft'),state.peers.map(p=>p.link).filter(Boolean))
@@ -343,7 +346,7 @@ function render(scroll=false,anchor){
   $('attach').hidden=!!c?.linked
   if(c?.linked)$('newTopic').hidden=true
   $('info').hidden=!c||(c.linked&&c.ended)
-  const name=c?.name||(c&&!c.ended?invitation:'')
+  const name=called(c)||(c&&!c.ended?invitation:'')
   $('heading').replaceChildren()
   $('heading').disabled=!c||(c.linked&&c.ended)
   $('heading').onclick=()=>chat.available(c)&&!c.linked?showTopics(c):info()
@@ -407,7 +410,7 @@ function render(scroll=false,anchor){
   }else if(c.group){
     $('heading').lastChild?.append(from)
     if(c.mls)box.append(el('p',t('You can chat while the owner is offline. Joining disables profile transfer, even if you leave.','Der Chat funktioniert auch ohne den Inhaber. Nach dem Beitritt bleibt die Profilübertragung auch bei Austritt gesperrt.')))
-    box.append(el('h2',c.name),el('p',chat.contact(state,c.host).name),button(t('Join group','Gruppe beitreten'),()=>act(()=>chat.join(state,c)),'primary'))
+    box.append(el('h2',c.name),el('p',called(chat.contact(state,c.host))),button(t('Join group','Gruppe beitreten'),()=>act(()=>chat.join(state,c)),'primary'))
   }else if(c.identity){
     $('heading').lastChild?.append(from)
     box.append(el('h2',c.name),el('p',t('Compare all eight groups in person or on a trusted call. Stop if any differ.','Vergleicht alle acht Gruppen über einen vertrauten Kanal. Bei Abweichung abbrechen.')),
@@ -416,6 +419,9 @@ function render(scroll=false,anchor){
     box.append(c.approved?el('p',wait):button(t('Codes match · Accept','Codes stimmen überein · Annehmen'),()=>act(()=>net.approve(c)),'primary'))
   }else if(c.invitation&&c.federated){
     box.append(el('h2',t('Invitation sent','Einladung gesendet')),el('p',t('Waiting for the other person. The invitation expires in 15 minutes.','Warten auf die andere Person. Die Einladung gilt 15 Minuten.')))
+  }else if(c.invitation&&c.created+quickLife<=Date.now()){
+    box.append(el('h2',t('This code has expired','Dieser Code ist abgelaufen')),el('p',t('Nobody used it. Create a new one if you still want to connect.','Niemand hat ihn genutzt. Erstelle bei Bedarf einen neuen.')),
+      button(t('Remove from this list','Aus dieser Liste entfernen'),()=>act(()=>{state.peers=state.peers.filter(p=>p!==c);back()}),'primary'))
   }else if(c.invitation){
     box.append(el('h2',invite),el('p',t('Let the other person scan this, or share the link or code privately. It works once and expires in 15 minutes.','Lass die andere Person den Code scannen oder teile Link oder Code privat. Er gilt einmal und 15 Minuten.')),
       ...shareCode(c.invitation),showCode({peer:c}))
@@ -530,6 +536,11 @@ function startPeer(peer){
   select(peer)
   actions=actions.then(refresh).catch(()=>notice(storageError))
 }
+let viaFilter=null
+const contacts=people({t,el,button,sheet,field,avatar,notice,close,chat,net,save,get:()=>state,quiet:fn=>act.quiet(fn),until:ms=>until(ms),usage:i=>usage(i),
+  select:c=>select(c),refresh:()=>render(),review:code=>reviewInvitation(code),showInvite:(item,back)=>showInvite(item,back),invitations:()=>invitations(),
+  filter:next=>{viaFilter=next;filter='all';$('search').value='';sidebar()},
+  requests:{count:()=>handles.count(),open:()=>handles.requests(),get label(){return handles.labels.requests}}})
 const handles=directory({get:()=>state,save,el,field,sheet,button,t,notice,close,select:startPeer,sidebar})
 const serviceOnly=t('This code is for joining a delivery service. It can’t add a contact.','Dieser Code gilt für den Beitritt zu einem Dienst. Er fügt keinen Kontakt hinzu.')
 const notInvitation=t('This isn’t a Sprigs invitation.','Das ist keine Sprigs-Einladung.')
@@ -621,8 +632,8 @@ async function redeem(code){
     throw Error('explained')
   }
 }
-function reviewInvitation(){
-  const code=state.pendingInvites?.[0]?.code
+function reviewInvitation(code){
+  if(!state.pendingInvites?.some(i=>i.code===code))code=state.pendingInvites?.[0]?.code
   if(!code)return close()
   const facts=el('dl')
   for(const [k,v] of [[t('Service','Dienst'),location.host],[t('Your profile','Dein Profil'),state.name+(look.label?' · '+look.label:'')]])facts.append(el('dt',k),el('dd',v))
@@ -649,7 +660,7 @@ async function chooseProfile(code){
       return b
     }),
     ...(known.length<profiles.limit?[button(t('Create a new profile','Neues Profil erstellen'),()=>send(profiles.newID()))]:[]),
-    button(t('Back','Zurück'),reviewInvitation))
+    button(t('Back','Zurück'),()=>reviewInvitation(code)))
 }
 const spans=[[900,t('15 minutes','15 Minuten')],[3600,t('1 hour','1 Stunde')],[86400,t('1 day','1 Tag')],[604800,t('7 days','7 Tage')],[2592000,t('30 days','30 Tage')]]
 const until=ms=>new Date(ms).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})
@@ -708,17 +719,19 @@ function newInvitation(){
       if(item)showInvite(item)
     },'primary'))
 }
-function showInvite(item){
+function showInvite(item,back=invitations){
   const name=item.label||t('Invitation','Einladung')
-  if(item.state!=='open')return sheet(name,el('p',item.state==='creating'?t('The service hasn’t confirmed this invitation yet. It will retry.','Der Dienst hat diese Einladung noch nicht bestätigt. Es wird erneut versucht.'):usage(item)),button(t('Back','Zurück'),invitations))
+  if(item.state!=='open')return sheet(name,el('p',item.state==='creating'?t('The service hasn’t confirmed this invitation yet. It will retry.','Der Dienst hat diese Einladung noch nicht bestätigt. Es wird erneut versucht.'):usage(item)),button(t('Back','Zurück'),back))
+  const guests=state.peers.filter(p=>!p.ended&&through(p,{id:item.id})).length
   sheet(name,el('p',usage(item)+' · '+t('until ','bis ')+until(item.until)),...shareCode(item.code),
-    showCode({item},()=>showInvite(item)),button(t('Revoke invitation','Einladung widerrufen'),()=>{
+    showCode({item},()=>showInvite(item,back)),
+    ...(guests?[button(t('Show who used it','Zeigen, wer sie genutzt hat')+' · '+guests,()=>{viaFilter={id:item.id,label:item.label};filter='all';$('search').value='';close();if(current)current=null;$('app').classList.remove('chat');render()})]:[]),button(t('Revoke invitation','Einladung widerrufen'),()=>{
       if(!confirm(t('Stop new requests with this code? People who already used it stay in your requests and chats.','Neue Anfragen mit diesem Code stoppen? Bisherige Anfragen und Chats bleiben.')))return
       act.quiet(async()=>{
         try{await net.revokeInvite(state,item);await save()}catch{notice(failed);return}
-        invitations()
+        back()
       })
-    }),button(t('Back','Zurück'),invitations))
+    }),button(t('Back','Zurück'),back))
 }
 
 // Keep the mode explicit. A rejected MLS invite must never retry as a forwarded group.
@@ -755,7 +768,7 @@ function makeGroup(){
       check.type='checkbox'
       check.checked=chosen.has(p)
       check.onchange=()=>{if(check.checked)chosen.add(p);else chosen.delete(p);validate()}
-      label.append(check,p.name)
+      label.append(check,called(p))
       members.append(label)
     }
     validate()
@@ -864,13 +877,14 @@ function topicOptions(c,k){
 }
 function info(){
   const c=current
-  sheet(c.name||details)
+  sheet(called(c)||details)
   if(c.linked){
     const parent=chat.contact(state,c.host)
-    $('content').append(el('p',t('Text only. Replies go through ','Nur Text. Antworten über ')+parent.name),
+    $('content').append(el('p',t('Text only. Replies go through ','Nur Text. Antworten über ')+called(parent)),
       button(t('Disconnect and erase this copy','Trennen und Kopie löschen'),()=>act(()=>{chat.unlink(state,c);back()})))
     return
   }
+  if(!c.group&&(net.ready(c)||c.identity))$('content').append(...contacts.details(c,()=>{if(current===c)info()}))
   if(chat.available(c))topicOptions(c,branch)
   function remove(block){
     if(!confirm(t('Remove this chat and its local history?','Chat und lokalen Verlauf löschen?')))return
@@ -896,7 +910,6 @@ function info(){
         if(confirm(t('Start a separate encrypted chat? Both people need an up-to-date app on this service. You won’t be able to transfer your profile after this.','Beide benötigen diese Testversion. Der Profilexport wird deaktiviert.')))
           act(()=>select(mls.create(state,c.name+' · MLS',[c],true)))
       }))
-    if(c.fingerprint)$('content').append(el('code',c.fingerprint))
     if(net.ready(c)&&(!c.link||c.link.ended)){
       if(c.offer&&c.offer.expires>Date.now()){
         $('content').append(el('p',t('On your own Android phone, open this contact’s details and choose Link a browser topic. Enter this code within five minutes.','Öffne auf deinem Android-Telefon die Kontaktdetails, wähle Browser mit Thema verknüpfen und gib diesen Code innerhalb von fünf Minuten ein.')),el('code',c.offer.code.match(/.{4}/g).join(' ')))
@@ -911,12 +924,13 @@ function info(){
   }else{
     for(const m of c.members){
       const row=el('div','','bar')
-      row.append(el('span',m.name))
+      const known=!c.host&&chat.contact(state,m.id)
+      row.append(el('span',known?.nick?known.nick+' · '+m.name:m.name))
       if(!c.host)row.append(button(t('Remove','Entfernen'),()=>act(()=>chat.expel(state,c,m))))
       $('content').append(row)
     }
     if(!c.host&&!c.mls?.direct)for(const p of state.peers.filter(p=>net.ready(p)&&(!c.mls||!p.federated)&&!c.members.some(m=>m.id===p.id))){
-      $('content').append(button(t('Invite ','Einladen ')+p.name,()=>act(()=>chat.invite(state,c,p))))
+      $('content').append(button(t('Invite ','Einladen ')+called(p),()=>act(()=>chat.invite(state,c,p))))
     }
   }
   $('content').append(button(c.group?(c.host?t('Leave group','Gruppe verlassen'):t('Close group','Gruppe schließen')):t('Remove','Entfernen'),()=>remove(false)))
@@ -929,7 +943,7 @@ function contactNote(c){
     const text=el('textarea')
     text.maxLength=2000;text.rows=5;text.value=c.note||''
     text.setAttribute('aria-label',t('Private note','Private Notiz'))
-    sheet(t('Private note','Private Notiz')+' · '+c.name,text,
+    sheet(t('Private note','Private Notiz')+' · '+called(c),text,
       el('p',t('Only in this profile on this device. Never sent to your contact or the service. It’s part of a profile export.','Nur in diesem Profil auf diesem Gerät. Wird weder an den Kontakt noch an den Dienst gesendet. Teil eines Profilexports.')),
       button(t('Save','Speichern'),()=>act(()=>{
         const value=text.value.trim()

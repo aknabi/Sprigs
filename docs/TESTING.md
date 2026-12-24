@@ -1,5 +1,9 @@
 # Verification record
 
+## Pending and contact details · 24 December 2026
+
+- `node scripts/pending.cjs` runs three browser scenarios with four people. It follows a saved invitation, two requests and an unused code through the Pending list, and checks the count at each step. It gives a contact a nickname and a note with long unique names, searches every request and both contacts’ stored profiles for them, starts a group, and finds the contact again by either name, note or invitation.
+
 ## Profile cards, looks and single codes · 24 December 2026
 
 - `node scripts/identity.cjs` runs eight browser scenarios. It looks for a private label, colour and photo in every request, in the stored profile and on the contact’s page. It reads Chromium’s accessibility tree while a code is presented, sends a message and a second invitation at that moment, and uses or expires the code. That message must stay unread until nothing covers its chat. It also covers a profile that is erased, or replaced by another one with the same name, while its card or editor is open. Slow pictures are finished out of order, also after the editor was left. The rest covers two guests of one invitation with long unique names, German screens at 320 pixels, and a page file that the relay refuses.
