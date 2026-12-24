@@ -164,6 +164,7 @@ struct TestStore: ProfileStorage {
   try await profileJourney(origin, root)
   try await lookJourney(origin, root)
   try await peopleJourney(origin, root)
+  try await cardJourney(origin, root)
   try pat.remove(member, block: true)
   guard pat.blocked.count == 1, pat.contacts.count == 1 else { throw DeviceError.invalid }
   print(

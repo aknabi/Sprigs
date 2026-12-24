@@ -53,6 +53,7 @@ private struct AccountIndex: Codable {
   var invites: [ContactInvite]?
   var closedRoutes: [String]?
   var quiet: Quiet?
+  var shared: SharedIdentity?
   struct Entry: Codable, Identifiable {
     var id = UUID().uuidString
     let route: String
@@ -161,6 +162,162 @@ private struct AccountIndex: Codable {
       }
     }
     return hush == nil ? expiry.map { .temporary($0, generation) } : nil
+  }
+
+  // MARK: The name and photo this profile shares
+
+  private var shared: SharedIdentity { index.shared ?? SharedIdentity() }
+  /// What the editor shows and what would be sent now.
+  var card: SharedCard { SharedCard(name: display, photo: shared.photo) }
+  var history: [NameChange] { shared.history }
+  func told(_ id: String) -> ToldCard? { shared.told[id] }
+  func cardWaits(_ id: String) -> Bool {
+    shared.waiting[id] != nil
+      || (views[id]?.sending != nil && views[id]?.sending == shared.told[id]?.event)
+  }
+  func sameName(_ id: String, _ name: String) -> String? {
+    contacts.first { other in
+      other != id
+        && [nick(other), views[other]?.name ?? ""].contains {
+          !$0.isEmpty && SharedCard.same($0, name)
+        }
+    }
+  }
+  /// Every message, roster and group card names its sender. It names them the way that chat knows
+  /// them, so a new name reaches nobody it wasn't sent to.
+  func nameFor(_ id: String) -> String {
+    if let group = group(id) { return group.shownAs ?? group.owner.map(nameFor) ?? display }
+    return shared.told[id]?.name ?? shared.shownAs[id] ?? display
+  }
+  /// In a new group: the name all of its members know, or the present one.
+  func nameFor(_ people: Set<String>) -> String {
+    let names = Set(people.map { nameFor($0) })
+    return names.count == 1 ? names.first ?? display : display
+  }
+  // Stores all of it, or takes it back.
+  private func revise(_ work: (inout AccountIndex) throws -> Void) throws {
+    let old = index
+    var next = index
+    try work(&next)
+    index = next
+    do { try persist() } catch {
+      index = old
+      throw error
+    }
+  }
+  /// Local only. Contacts keep what they know until `share`. False means that another choice was
+  /// saved since `was`, and that one stands.
+  func setIdentity(_ name: String, _ photo: Data?, was: SharedCard) throws -> Bool {
+    let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let profile = index.profile, let access, SharedCard.validName(name),
+      photo.map(SharedCard.validPhoto) != false
+    else { throw DeviceError.invalid }
+    guard card.matches(was) else { return false }
+    let next = try profile.named(name)
+    let now = clock()
+    try revise { index in
+      var shared = index.shared ?? SharedIdentity()
+      if name != profile.name {
+        for entry in index.contacts where views[entry.id]?.fingerprint != nil {
+          if shared.shownAs[entry.id] == nil { shared.shownAs[entry.id] = nameFor(entry.id) }
+        }
+        for id in (index.book?.groups ?? [:]).keys { index.book?.groups[id]?.shownAs = nameFor(id) }
+        shared.log(NameChange(at: now, kind: .name, from: profile.name, to: name))
+      }
+      if photo != shared.photo { shared.log(NameChange(at: now, kind: .photo, photo: photo != nil)) }
+      shared.photo = photo
+      index.shared = shared
+      index.profile = next
+    }
+    access.use(next)
+    display = name
+    return true
+  }
+  /// Exactly these contacts get exactly the `shown` name and photo. False means that one of them
+  /// changed since, and nobody gets anything.
+  func share(_ people: Set<String>, _ shown: SharedCard) throws -> Bool {
+    guard !people.isEmpty, people.isSubset(of: contacts), card.matches(shown) else { return false }
+    guard SharedCard.validName(shown.name) else { throw DeviceError.invalid }
+    let now = clock()
+    try revise { index in
+      var shared = index.shared ?? SharedIdentity()
+      for id in people {
+        // One that hasn't left yet is replaced, so only the newest choice goes out.
+        let card = SharedCard(id: UUID().uuidString.lowercased(), name: shown.name, photo: shown.photo)
+        shared.waiting[id] = card
+        shared.told[id] = ToldCard(
+          event: card.id, name: card.name, photo: card.photo != nil, at: now)
+      }
+      shared.log(
+        NameChange(
+          at: now, kind: .sent, to: shown.name, photo: shown.photo != nil, count: people.count))
+      index.shared = shared
+    }
+    return true
+  }
+  private func drainCards() async {
+    for (id, card) in shared.waiting {
+      guard !busy, !Task.isCancelled else { return }
+      guard let peer = peers[id], views[id]?.ready == true else { continue }
+      do {
+        try await peer.share(card)
+        views[id] = await peer.view()
+        // A newer choice may have taken its place meanwhile.
+        if index.shared?.waiting[id]?.id == card.id {
+          try revise { $0.shared?.waiting[id] = nil }
+        }
+      } catch { failed = true }
+    }
+  }
+  /// False if this very card no longer waits here. A newer one must be looked at first.
+  func answer(_ id: String, _ shown: SharedCard, use: Bool) async throws -> Bool {
+    guard let peer = peers[id], contacts.contains(id) else { return false }
+    guard let old = try await peer.answer(shown.id, use: use) else {
+      views[id] = await peer.view()
+      return false
+    }
+    let now = await peer.view()
+    guard peers[id] === peer else { return false }
+    views[id] = now
+    // The history only helps to remember. The choice stands even if it can't be written.
+    let time = clock()
+    try? revise { index in
+      var shared = index.shared ?? SharedIdentity()
+      if now.name != old.name {
+        shared.log(
+          NameChange(
+            at: time, kind: .contact, who: id, from: old.name ?? "", to: now.name ?? ""))
+      }
+      if now.photo != old.photo {
+        shared.log(NameChange(at: time, kind: .contactPhoto, who: id, photo: now.photo != nil))
+      }
+      index.shared = shared
+    }
+    return true
+  }
+  func clearHistory() throws { try revise { $0.shared?.history = [] } }
+
+  /// What this profile takes on this device. Files stay with the service.
+  struct Storage: Sendable {
+    var total = 0
+    var chats = [(id: String, bytes: Int, messages: Int)]()
+  }
+  func storage() -> Storage {
+    guard let files else { return Storage() }
+    func size(_ id: String) -> Int { ((try? files.read(id)) ?? nil)?.count ?? 0 }
+    var out = Storage()
+    out.total = ["index", "handles", "held", "look"].reduce(0) { $0 + size($1) }
+    for entry in index.contacts {
+      let bytes = size(entry.id)
+      out.total += bytes
+      out.chats.append((entry.id, bytes, lines(entry.id).count))
+    }
+    for group in (index.book?.groups ?? [:]).values {
+      let bytes = (try? JSONEncoder().encode(group.lines))?.count ?? 0
+      out.chats.append((group.id, bytes, lines(group.id).count))
+    }
+    out.chats.sort { $0.bytes > $1.bytes }
+    return out
   }
 
   private(set) var directory: HandleDirectory?
@@ -561,6 +718,7 @@ private struct AccountIndex: Codable {
     let live = Set(work.codes.map(\.id))
     for id in ids {
       let view = views[id]
+      if view?.ready == true, view?.offered != nil, group(id) == nil { work.cards.append(id) }
       if view?.ended == true || view?.ready == true { continue }
       if let group = group(id) {
         if group.closed { continue }
@@ -732,6 +890,7 @@ private struct AccountIndex: Codable {
       if busy || Task.isCancelled { return }
       do { try await drain(id) } catch { failed = true }
     }
+    await drainCards()
     guard let access, MLSDelivery.available else { return }
     for id in ids where group(id)?.mls != nil {
       if busy || Task.isCancelled { return }
@@ -753,7 +912,7 @@ private struct AccountIndex: Codable {
       if view.ready {
         var book = index.book ?? GroupBook()
         if book.needsUpdate(view, from: id) {
-          book.consume(view, from: id, display: display, local: localContact(id))
+          book.consume(view, from: id, display: nameFor(id), local: localContact(id))
           index.book = book
           rebuildGroups()
           try persist()
@@ -787,7 +946,7 @@ private struct AccountIndex: Codable {
   ) async throws {
     try await transmit(
       id,
-      ChatEvent(topic: topic, title: title, body: body, writer: display, replyTo: reply, file: file)
+      ChatEvent(topic: topic, title: title, body: body, writer: nameFor(id), replyTo: reply, file: file)
     )
   }
   func attach(
@@ -827,12 +986,12 @@ private struct AccountIndex: Codable {
       id,
       ChatEvent(
         type: topic == nil ? "recall" : "move", id: line.id, topic: topic ?? "main", title: title,
-        writer: display, revision: (line.revision ?? 0) + 1))
+        writer: nameFor(id), revision: (line.revision ?? 0) + 1))
   }
   private func transmit(_ id: String, _ event: ChatEvent) async throws {
     if group(id) != nil {
       try modify(id) {
-        try $0.send(event, display: display)
+        try $0.send(event, display: event.writer)
         if event.file != nil { $0.mls?.upload = nil }
       }
       return
@@ -917,12 +1076,13 @@ private struct AccountIndex: Codable {
     else { throw DeviceError.invalid }
     var g = AppleGroup(
       id: UUID().uuidString.lowercased(), name: title, owner: nil, me: "owner", joined: true)
+    g.shownAs = nameFor(participants)
     if secure {
       guard MLSDelivery.available, participants.allSatisfy(localContact) else {
         throw DeviceError.invalid
       }
       var book = index.book ?? GroupBook()
-      let identity = try book.identity(display)
+      let identity = try book.identity(nameFor(participants))
       g.mls = try MLSDelivery(
         profile: identity, ownerCard: identity.card, direct: direct)
       try g.mls?.begin(owner: true)
@@ -1013,6 +1173,9 @@ private struct AccountIndex: Codable {
   private func detach(_ id: String) throws {
     detachFromGroups(id)
     index.settings?[id] = nil
+    index.shared?.waiting[id] = nil
+    index.shared?.told[id] = nil
+    index.shared?.shownAs[id] = nil
     if let entry = index.contacts.first(where: { $0.id == id }), entry.reusable == true {
       index.closedRoutes = Array(((index.closedRoutes ?? []) + [entry.slot]).suffix(256))
     }

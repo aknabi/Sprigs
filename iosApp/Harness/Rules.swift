@@ -6,6 +6,7 @@ func checkRules(_ path: String) throws {
   try checkInvitations()
   try checkLinks(URL(fileURLWithPath: path).deletingLastPathComponent())
   try checkQuiet(URL(fileURLWithPath: path).deletingLastPathComponent())
+  try checkCards(URL(fileURLWithPath: path).deletingLastPathComponent())
   struct Example: Decodable { let input, expected: String }
   let examples = try JSONDecoder().decode(
     [Example].self, from: Data(contentsOf: URL(fileURLWithPath: path)))
@@ -152,6 +153,28 @@ private func checkAlertWindows() throws {
   let generation = timers.cancellation
   timers.stop()
   guard timers.cancellation != generation, !active(1, 1) else { throw DeviceError.invalid }
+}
+
+/// Every client accepts and refuses the same cards.
+private func checkCards(_ folder: URL) throws {
+  struct File: Decodable {
+    struct Case: Decodable {
+      let note, body: String
+      let ok: Bool
+    }
+    let cases: [Case]
+  }
+  struct Failed: Error { let why: String }
+  let data = try Data(contentsOf: folder.appendingPathComponent("cards.json"))
+  for c in try JSONDecoder().decode(File.self, from: data).cases {
+    if (SharedCard.read(c.body) != nil) != c.ok { throw Failed(why: c.note) }
+  }
+  let all = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+  for row in all?["same"] as? [[Any]] ?? [] {
+    guard let a = row[0] as? String, let b = row[1] as? String, let alike = row[2] as? Bool,
+      SharedCard.same(a, b) == alike
+    else { throw Failed(why: "\(row)") }
+  }
 }
 
 /// The same cases as in the browser and Kotlin tests.
