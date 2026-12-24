@@ -148,7 +148,7 @@ function iconButton(b,name,label){
   return b
 }
 const atEnd=()=>{const h=$('history');return h.scrollHeight-h.scrollTop-h.clientHeight<24}
-const viewing=()=>current&&chat.available(current)&&!document.hidden&&!$('sheet').open&&$('history').clientHeight>0
+const viewing=()=>current&&chat.available(current)&&!document.hidden&&!$('sheet').open&&!presenting()&&$('history').clientHeight>0
 function markVisible(){
   if(!viewing()||!atEnd())return
   const lines=current.lines.filter(l=>l.topic===branch&&l.unread)
@@ -488,7 +488,7 @@ function presentCode({peer,item},closed=()=>{}){
   notice('')
   present({t,el,button,name:state.name,link:inviteLink(location.origin,peer?peer.invitation:item.code),until:end,valid:live,
     limits:(peer||item.uses===1?t('For one person','Für eine Person'):t('For up to ','Für bis zu ')+item.uses+t(' people',' Personen'))+' · '+t('until ','bis ')+until(end),
-    closed:()=>{lastCount=undefined;updateBadge();closed()}})
+    closed:()=>{lastCount=undefined;updateBadge();closed();markVisible()}})
   updateBadge()
 }
 const showCode=(which,closed)=>button(t('Show QR code only','Nur QR-Code zeigen'),()=>presentCode(which,closed))
@@ -1144,8 +1144,8 @@ async function showProfiles(){
     }
     const tool=(text,fn)=>{const n=button(text,fn);n.setAttribute('aria-label',text+' · '+name);return n}
     if(p.name)tools.append(tool(t('Show QR','QR zeigen'),()=>mine?shareProfile():void openProfile(p,true)))
-    tools.append(tool(t('Edit look','Aussehen'),()=>editLook({t,el,button,sheet,name:p.name||'',look:cleanLook(p.look),back:showProfiles,save:async next=>{
-      try{await profiles.decorate(p.id,p.device,next)}
+    tools.append(tool(t('Edit look','Aussehen'),()=>editLook({t,el,button,sheet,name:p.name||'',look:cleanLook(p.look),back:showProfiles,styled:p.styled,save:async(next,at)=>{
+      try{if(!await profiles.decorate(p.id,p.device,next,at))return}
       catch{return notice(profileGone)}
       if(mine&&p.device===device){look=next;showSelf();render()}
     }})))
@@ -1204,6 +1204,9 @@ function inbox(){
     await profiles.remember(profile,state.name,id)
     summary=''
     summarize()
+    // The first count was refused, because it could not name its device yet.
+    lastCount=undefined
+    updateBadge()
     if(await loadLook()){showSelf();render()}
   }).catch(()=>{})
   $('first').hidden=true

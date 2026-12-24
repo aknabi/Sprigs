@@ -987,19 +987,19 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         page(Page.CHAT)
     }
 
-    fun readVisible(id: String, topic: String, through: String) {
-        if (
+    /** Whether the open chat is really on screen. A presented code covers all of it. */
+    val reading
+        get() =
             foreground &&
                 !locked &&
                 !obscured &&
+                presented == null &&
                 page == Page.CHAT &&
-                selection == id &&
-                branch == topic &&
                 popup == null &&
                 !searching
-        ) {
-            perform { read(id, topic, through) }
-        }
+
+    fun readVisible(id: String, topic: String, through: String) {
+        if (reading && selection == id && branch == topic) perform { read(id, topic, through) }
     }
 
     fun edit(value: String) {

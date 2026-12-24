@@ -40,6 +40,17 @@ async function join(p,name){
   await p.click('#create')
   await p.waitForSelector('#app:not([hidden])')
 }
+// Whether the newest copy of a message still counts as unread, as stored.
+const unread=(p,text)=>stored(p).then(value=>{
+  let found
+  const look=v=>{
+    if(!v||typeof v!=='object')return
+    if(v.body===text&&'unread' in v)found=!!v.unread
+    for(const x of Object.values(v))look(x)
+  }
+  look(value)
+  return found
+})
 const card=(p,name)=>p.locator('.profileCard').filter({has:p.locator('strong',{hasText:name})})
 async function profiles(p){
   await p.click('#self')
@@ -155,7 +166,13 @@ async function presents(alex,lea){
   // Late events: a message, and an invitation that arrives through another tab.
   await lea.fill('#message','Are you there?')
   await lea.click('#send')
-  await alex.locator('.line',{hasText:'Are you there?'}).waitFor({state:'attached'})
+  const question=alex.locator('.line',{hasText:'Are you there?'})
+  await question.waitFor({state:'attached'})
+  // Its chat is open behind the code, scrolled to the end. Nobody has seen it.
+  const atEnd=()=>alex.evaluate(()=>{const h=document.getElementById('history');return h.clientHeight>0&&h.scrollHeight-h.scrollTop-h.clientHeight<60})
+  assert.ok(await atEnd())
+  const waiting=async when=>{await delay(400);assert.equal(await unread(alex,'Are you there?'),true,'read '+when)}
+  await waiting('behind the code')
   await alex.evaluate(async()=>{
     const m=await import('/ui/profiles.js')
     await m.handOver('',{invite:'ABCDEFGHJKLM'})
@@ -172,8 +189,11 @@ async function presents(alex,lea){
   await click(lea,'Request connection')
   await alex.getByText('This invitation can’t be used anymore.').waitFor()
   assert.equal(await alex.locator('#present .qr').count(),0)
+  await alex.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+  await waiting('behind the ended code')
   await click(alex,'Done')
   await alex.getByRole('heading',{name:'Invite as Alex'}).waitFor()
+  await waiting('behind the invitations')
   // A reusable one shows its limits, never its private label.
   await click(alex,'New reusable invitation')
   await alex.getByLabel('Label, only for you').fill('Landlord')
@@ -183,6 +203,21 @@ async function presents(alex,lea){
   const reusable=await showing(alex)
   assert.match(reusable.text[1],/^For up to 5 people · until /)
   assert.ok(!reusable.page.includes('Landlord')&&!reusable.page.includes(secret))
+  await waiting('behind another code')
+  // Uncovered at last, and read.
+  await alex.keyboard.press('Escape')
+  await alex.getByRole('heading',{name:'Reusable invitation'}).or(alex.locator('#sheet[open]')).first().waitFor()
+  await waiting('behind the details')
+  await alex.click('#close')
+  await question.waitFor()
+  for(let i=0;i<40&&await unread(alex,'Are you there?');i++)await delay(50)
+  assert.equal(await unread(alex,'Are you there?'),false)
+  assert.equal(await alex.title(),'Sprigs')
+  await alex.click('#connect')
+  await click(alex,'Reusable invitations')
+  await alex.locator('#content .choice').filter({hasText:'Landlord'}).click()
+  await click(alex,'Show QR code only')
+  await alex.locator('#present .qr').waitFor()
   // It ends by itself, also when the page only notices later.
   await alex.evaluate(()=>{const now=Date.now;Date.now=()=>now()+90000000;document.dispatchEvent(new Event('visibilitychange'))})
   await alex.getByText('This invitation can’t be used anymore.').waitFor()
@@ -334,6 +369,37 @@ async function pictures(){
   await finish(1)
   await p.locator('.profileCard').waitFor()
   assert.equal(await color(),'')
+  await p.click('#close')
+  // Saved, then left while the picture is still being read. A later choice stays,
+  // and nothing opens by itself.
+  await edit()
+  await pick(red,1)
+  await p.getByLabel('Private label').fill('Older')
+  await click(p,'Save')
+  await p.click('#close')
+  await profiles(p)
+  await p.getByRole('button',{name:'Edit look · Mia'}).click()
+  await p.getByLabel('Private label').fill('Newer')
+  await click(p,'Save')
+  await card(p,'Newer').waitFor()
+  await p.click('#close')
+  await finish(0)
+  await delay(500)
+  assert.equal((await listed(p)).profiles[0].look.label,'Newer')
+  assert.equal(await color(),'')
+  assert.ok(!await p.locator('#sheet').isVisible())
+  assert.equal(await p.locator('#self strong').innerText(),'Newer')
+  // Without a later choice, it is saved quietly.
+  await profiles(p)
+  await p.getByRole('button',{name:'Edit look · Newer'}).click()
+  await p.evaluate(()=>{window.waiting.length=0})
+  await pick(blue,1)
+  await click(p,'Save')
+  await p.click('#close')
+  await finish(0)
+  await p.locator('#self img').waitFor()
+  assert.equal(await color(),'blue')
+  assert.ok(!await p.locator('#sheet').isVisible())
   console.log('PASS the last picture choice wins, whatever is read first')
 }
 async function small(){
@@ -371,6 +437,38 @@ async function refused(){
   await p.getByText('You opened a contact invitation.',{exact:false}).waitFor()
   console.log('PASS a refused file offers another try and keeps the invitation')
 }
+// The badge adds up all profiles. A count found before this profile knew its own
+// device must still arrive.
+async function counted(){
+  const ann=await person('Ann',{permissions:['notifications']}),ben=await person('Ben')
+  await ann.click('#connect')
+  await click(ann,'Invite someone')
+  const code=(await ann.locator('#history code').innerText()).replaceAll(' ','')
+  await ben.click('#connect')
+  await ben.fill('#content input',code)
+  await click(ben,'Request connection')
+  for(const p of [ann,ben])await click(p,'Codes match · Accept')
+  await ann.waitForSelector('#composer:not([hidden])')
+  await ann.click('#settings')
+  await click(ann,'Turn on alerts and badges')
+  await ann.waitForFunction(()=>!document.getElementById('sheet').open||document.getElementById('content').textContent.includes('Turn off'))
+  // Something covers the chat, so the message stays unread.
+  if(!await ann.locator('#sheet').isVisible())await ann.click('#info')
+  await ben.fill('#message','One for the badge')
+  await ben.click('#send')
+  await ann.waitForFunction(()=>document.title.startsWith('(1) '))
+  const [{device}]=(await listed(ann)).profiles
+  const count=async()=>(await listed(ann)).profiles[0].unread
+  // A count left from before must be replaced after opening, without a new message.
+  await ann.evaluate(async device=>(await import('/ui/profiles.js')).badge('',99,device),device)
+  assert.equal(await count(),99)
+  await ann.reload()
+  await ann.waitForSelector('#app:not([hidden])')
+  for(let i=0;i<50&&await count()!==1;i++)await delay(100)
+  assert.equal(await count(),1)
+  assert.match(await ann.title(),/^\(1\) /)
+  console.log('PASS the unread count reaches the shared badge again after opening')
+}
 async function run(){
   relay=spawn(process.env.TEST_RELAY||'build/interop/mobile-relay',['-managed','-registration','open','-data',path.join(dir,'data'),'-listen',address],
     {env:{...process.env,RELAY_ADMIN:randomBytes(32).toString('hex')},stdio:['ignore','ignore','inherit']})
@@ -383,6 +481,7 @@ async function run(){
   await pictures()
   await small()
   await refused()
+  await counted()
   assert.deepEqual(errors,[])
 }
 const timeout=setTimeout(()=>{relay?.kill();console.error('Timed out');process.exit(2)},180000)

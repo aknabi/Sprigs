@@ -123,7 +123,7 @@ export const remember=(id,name,device)=>change(value=>{
   let item=value.profiles.find(p=>p.id===id)
   if(!item)value.profiles.push(item={id})
   // Another identity inherits neither the look nor the facts of the last one.
-  if(item.device&&item.device!==device)for(const key of ['look','alerts','invites','unread'])delete item[key]
+  if(item.device&&item.device!==device)for(const key of ['look','styled','alerts','invites','unread'])delete item[key]
   Object.assign(item,{name,device})
   value.last=id
 })
@@ -131,7 +131,14 @@ export const remember=(id,name,device)=>change(value=>{
 // entry here, because the profile may have been erased a moment ago.
 const update=(id,device,fields)=>change(value=>{Object.assign(seen(value,id,device),fields)})
 export const summarize=(id,device,{alerts,invites})=>update(id,device,{alerts,invites})
-export const decorate=(id,device,look)=>update(id,device,{look})
+// Saving can wait for a picture. A look chosen later, in any tab, must not give
+// way to it, so the time of the choice decides and not the time of the write.
+export const decorate=(id,device,look,at)=>change(value=>{
+  const item=seen(value,id,device)
+  if(item.styled>=at)return false
+  Object.assign(item,{look,styled:at})
+  return true
+})
 export const remove=id=>change(value=>{
   value.profiles=value.profiles.filter(p=>p.id!==id)
   if(value.last===id)value.last=value.profiles[0]?.id??''

@@ -59,7 +59,7 @@ export async function shrink(file){
   }
   throw Error('size')
 }
-export function editLook({t,el,button,sheet,name,look,save,back}){
+export function editLook({t,el,button,sheet,name,look,styled=0,save,back}){
   const draft={...look}
   const label=el('input')
   label.maxLength=labelLimit;label.value=look.label;label.autocomplete='off'
@@ -107,6 +107,8 @@ export function editLook({t,el,button,sheet,name,look,save,back}){
   }
   const store=button(t('Save','Speichern'),async()=>{
     store.disabled=true
+    // Later than what this editor started from, even if the clock went back.
+    const at=Math.max(Date.now(),styled+1)
     while(reading){
       const mine=turn,bad=await reading
       if(mine!==turn)continue
@@ -114,9 +116,11 @@ export function editLook({t,el,button,sheet,name,look,save,back}){
       // Stay and say so. Saving the rest would look as if the picture was kept.
       if(bad){store.disabled=false;return}
     }
-    await save(cleanLook({...draft,label:label.value}))
-    if(store.isConnected)back()
+    await save(chosen(),at)
+    // Its reader may have closed this or gone on to something else.
+    if(store.isConnected&&store.closest('dialog').open)back()
   },'primary')
+  const chosen=()=>cleanLook({...draft,label:label.value})
   label.oninput=show
   show()
   sheet(t('Edit look','Aussehen bearbeiten'),preview,

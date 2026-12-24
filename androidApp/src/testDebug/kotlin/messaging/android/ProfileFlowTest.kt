@@ -723,8 +723,13 @@ class ProfileFlowTest {
         // Only an invitation this profile still has can be presented.
         model.present("gone", "ABCD2345EFGH", SERVICE, 1, System.currentTimeMillis() + 60000)
         assertNull(model.presented)
-        // The screen shows nothing else, and leaves with the lock.
+        // The screen shows nothing else, so nothing behind it counts as read.
+        model.resume()
+        model.page = Page.CHAT
+        assertTrue(model.reading)
         model.presented = Presented(guarded, "", "gone", CODE, inviteLink(SERVICE, CODE), 1, 0)
+        assertFalse(model.reading)
+        // It leaves with the lock.
         model.stop()
         assertNull(model.presented)
     }

@@ -136,7 +136,7 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
         remember(scroll) {
             derivedStateOf { scroll.layoutInfo.visibleItemsInfo.firstOrNull()?.key }
         }
-    val canRead = vm.foreground && vm.popup == null && !vm.searching && !vm.locked && !vm.obscured
+    val canRead = vm.reading
     // Keep an older message anchored while other people are writing. Only our own
     // sends and an explicit navigation change should pull us away from it.
     LaunchedEffect(history, vm.scrollRequest) {
