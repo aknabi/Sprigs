@@ -351,3 +351,105 @@ func TestContactInvitesKeepRollbackAndLegacyCodes(t *testing.T) {
 		t.Fatal(version)
 	}
 }
+
+// A guest who loses access between claiming and collection must not leave work
+// behind that blocks the next guest or repeats on every sync.
+func TestRevokedGuestEndsItsClaimOnly(t *testing.T) {
+	l := openContactLab(t, t.TempDir(), token())
+	l.join("Alex")
+	hans := l.join("Hans")
+	l.join("Lea")
+	claim := contactRequest{Action: "claim", Code: contactCode}
+	l.ask("Alex", newContact(3, 3600), 201)
+	l.setup("Hans", claim)
+	gone := l.s.contacts[contactID].Claims[0].ID
+	m := l.s.access.Devices[hans]
+	m.State = "revoked"
+	l.s.access.Devices[hans] = m
+	lea := l.setup("Lea", claim)
+	for range 3 {
+		var list struct{ Invites []contactReport }
+		if json.Unmarshal(l.raw("Alex", contactRequest{Action: "list"}).Body.Bytes(), &list) != nil || len(list.Invites) != 1 {
+			t.Fatal("no list")
+		}
+		claims := list.Invites[0].Claims
+		if len(claims) != 2 || claims[0].State != "lapsed" || claims[1].State != "waiting" || list.Invites[0].Used != 2 {
+			t.Fatal(claims)
+		}
+	}
+	l.ask("Alex", contactRequest{Action: "collect", ID: contactID, Claim: gone}, 410)
+	l.ask("Alex", contactRequest{Action: "settle", ID: contactID, Claim: gone}, 204)
+	mine := l.setup("Alex", contactRequest{Action: "collect", ID: contactID, Claim: l.s.contacts[contactID].Claims[1].ID})
+	if mine[1] != lea[3] || len(l.s.slots) != 2 {
+		t.Fatal("later guest lost its pairing")
+	}
+	l.ask("Alex", contactRequest{Action: "settle", ID: contactID, Claim: l.s.contacts[contactID].Claims[1].ID}, 204)
+	l.clock = l.clock.Add(inviteGrace + 2*time.Hour)
+	if err := l.s.maintenance(); err != nil || len(l.s.contacts) != 0 {
+		t.Fatal("revoked guest keeps the invitation alive", err)
+	}
+}
+
+func TestInviteHistoryNeverBlocksASmallRelay(t *testing.T) {
+	l := openContactLab(t, t.TempDir(), token())
+	l.s.access.Policy.Members = 2
+	l.join("Alex")
+	l.join("Hans")
+	make := func(name string, n int) contactRequest {
+		q := newContact(1, 3600)
+		q.ID = hash([]byte(name + string(rune(n))))[:32]
+		q.Digest = hash([]byte(q.ID))
+		return q
+	}
+	for n := range 60 {
+		if n%inviteCreates == 0 {
+			l.clock = l.clock.Add(time.Minute)
+		}
+		q := make("Alex", n)
+		l.ask("Alex", q, 201)
+		l.ask("Alex", contactRequest{Action: "revoke", ID: q.ID}, 200)
+	}
+	if len(l.s.contacts) > inviteHistory {
+		t.Fatal("unbounded history", len(l.s.contacts))
+	}
+	l.clock = l.clock.Add(time.Minute)
+	for _, name := range []string{"Alex", "Hans"} {
+		for n := range inviteActive {
+			l.ask(name, make(name+" open", n), 201)
+		}
+		l.ask(name, make(name+" open", inviteActive), 429)
+	}
+	l.clock = l.clock.Add(time.Minute)
+	for n := range inviteCreates + 1 {
+		want := 201
+		if n == inviteCreates {
+			want = 429
+		}
+		q := make("fast", n)
+		if n < inviteCreates {
+			l.ask("Hans", contactRequest{Action: "revoke", ID: make("Hans open", n%inviteActive).ID}, 200)
+			if n >= inviteActive {
+				l.ask("Hans", contactRequest{Action: "revoke", ID: make("fast", n-inviteActive).ID}, 200)
+			}
+		} else {
+			l.ask("Hans", contactRequest{Action: "revoke", ID: make("fast", n-1).ID}, 200)
+		}
+		l.ask("Hans", q, want)
+	}
+	// An unanswered claim survives any amount of later history.
+	l.clock = l.clock.Add(time.Minute)
+	l.ask("Alex", contactRequest{Action: "revoke", ID: make("Alex open", 0).ID}, 200)
+	l.ask("Alex", newContact(1, 3600), 201)
+	l.setup("Hans", contactRequest{Action: "claim", Code: contactCode})
+	for n := range 40 {
+		if n%inviteCreates == 0 {
+			l.clock = l.clock.Add(time.Minute)
+		}
+		q := make("later", n)
+		l.ask("Alex", q, 201)
+		l.ask("Alex", contactRequest{Action: "revoke", ID: q.ID}, 200)
+	}
+	if l.s.contacts[contactID] == nil || l.s.contacts[contactID].Claims[0].Lapsed {
+		t.Fatal("history displaced an unanswered claim")
+	}
+}

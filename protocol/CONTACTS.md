@@ -32,12 +32,13 @@ Each claim creates two new mailboxes. Their IDs and credentials depend on the in
 
 The use count, claim and both mailboxes are written in one SQLite transaction under the relay's lock. A repeated claim from the same device returns its first pairing, even after the invitation fills, expires or is revoked.
 
-The creator collects claims while its app syncs. A claim lapses after seven days without collection, along with its queued introduction. It still counts as a use.
+The creator collects claims while its app syncs. A claim lapses after seven days without collection, along with its queued introduction. It lapses at once if the guest's device is revoked. A lapsed claim still counts as a use and never holds up later guests.
 
 ## Limits
 
-- 8 open invitations per device and 64 including those that ended in the last seven days
-- 12 claims per device and minute, counting misses
+- 8 open invitations per device
+- 12 new invitations and 12 claims per device and minute, counting misses
+- Up to 16 ended invitations per device, kept for at most seven days to answer retries. The oldest go first. They never count toward anyone's open invitations.
 - The relay's normal contact limit applies to both people
 
 A person who holds a reusable code can pass it on. With open registration, one person can also use up all places with several devices. Keep the number of uses low, share codes privately and revoke a code that spreads.

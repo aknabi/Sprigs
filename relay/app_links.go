@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"regexp"
@@ -45,7 +46,7 @@ func openAppLinks(path string) (*appLinks, error) {
 	var c appLinkConfig
 	decoder := json.NewDecoder(strings.NewReader(string(data)))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&c) != nil || len(c.Apple)+len(c.Android) == 0 || len(c.Apple) > 8 || len(c.Android) > 8 {
+	if decoder.Decode(&c) != nil || decoder.Decode(&struct{}{}) != io.EOF || len(c.Apple)+len(c.Android) == 0 || len(c.Apple) > 8 || len(c.Android) > 8 {
 		return nil, invalid
 	}
 	for _, id := range c.Apple {

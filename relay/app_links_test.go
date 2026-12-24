@@ -42,7 +42,8 @@ func TestInvitationLinksAndAppAssociation(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{`{}`, `{"apple":["*"]}`, `{"android":[{"package":"org.example.app","fingerprints":[]}]}`,
-		`{"android":[{"package":"org.example.app","fingerprints":["AB"]}]}`, `{"apple":["ABCDE12345.org.example.app"],"extra":1}`} {
+		`{"android":[{"package":"org.example.app","fingerprints":["AB"]}]}`, `{"apple":["ABCDE12345.org.example.app"],"extra":1}`,
+		`{"apple":["ABCDE12345.org.example.app"]}{"apple":["ABCDE12345.org.example.other"]}`, `{"apple":["ABCDE12345.org.example.app"]} x`} {
 		write(bad)
 		if _, err := openAppLinks(path); err == nil {
 			t.Fatal("accepted", bad)

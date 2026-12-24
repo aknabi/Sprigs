@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/sha256"
 	"database/sql"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -25,8 +27,9 @@ const (
 	inviteMaximum  = 30 * 24 * time.Hour
 	inviteUses     = 20
 	inviteActive   = 8  // open invitations per device
-	inviteRecords  = 64 // open and recently ended, bounds create and revoke cycles
-	inviteAttempts = 12 // claims per device and minute, including misses
+	inviteHistory  = 16 // ended invitations kept per device for lost responses
+	inviteAttempts = 12 // claims, including misses, per device and minute
+	inviteCreates  = 12 // new invitations per device and minute
 	// An envelope queue outlives neither a claim nor its creator's absence.
 	inviteGrace = lifetime
 )
@@ -103,7 +106,8 @@ func saveContact(tx *sql.Tx, id string, next *contactInvite) error {
 }
 
 // Caller holds the spool lock. Unanswered claims lapse with their queued
-// introduction. A lapsed claim still counts, so waiting never refunds a use.
+// introduction, or at once when either mailbox is gone, such as after the guest
+// was revoked. A lapsed claim still counts, so waiting never refunds a use.
 func (s *spool) expireContacts(now int64, slots map[string]*slot) map[string]*contactInvite {
 	changes := map[string]*contactInvite{}
 	for id, item := range s.contacts {
@@ -117,7 +121,11 @@ func (s *spool) expireContacts(now int64, slots map[string]*slot) map[string]*co
 			if claim.Settled || claim.Lapsed {
 				continue
 			}
-			if claim.Until > now {
+			gone := func(key string) bool {
+				change, planned := slots[key]
+				return s.slots[key] == nil || planned && change == nil
+			}
+			if claim.Until > now && !gone(claim.Mine) && !gone(claim.Other) {
 				waiting = true
 				continue
 			}
@@ -140,6 +148,39 @@ func (s *spool) expireContacts(now int64, slots map[string]*slot) map[string]*co
 		}
 	}
 	return changes
+}
+
+// Ended records only answer retries. Keep a few per device and drop the oldest,
+// so nobody's history can use up room that another device needs. Never drop one
+// with an unanswered claim. Those hold mailboxes and fall under that limit.
+func (s *spool) trimContacts(owner string, now int64) map[string]*contactInvite {
+	type ended struct {
+		id   string
+		when int64
+	}
+	var old []ended
+	for id, item := range s.contacts {
+		if item.Owner == owner && !item.open(now) && !slices.ContainsFunc(item.Claims, func(c contactClaim) bool { return !c.Settled && !c.Lapsed }) {
+			old = append(old, ended{id, item.ended()})
+		}
+	}
+	slices.SortFunc(old, func(a, b ended) int { return cmp.Or(cmp.Compare(a.when, b.when), strings.Compare(a.id, b.id)) })
+	changes := map[string]*contactInvite{}
+	for len(old) >= inviteHistory {
+		changes[old[0].id] = nil
+		old = old[1:]
+	}
+	return changes
+}
+
+// Caller holds the spool lock.
+func (s *spool) contactBusy(kind, device string, limit int, now int64) bool {
+	if s.contactWindow != now/60 {
+		s.contactWindow, s.contactTries = now/60, map[string]int{}
+	}
+	key := kind + "/" + device
+	s.contactTries[key]++
+	return s.contactTries[key] > limit
 }
 
 type contactRequest struct {
@@ -235,13 +276,7 @@ func (s *spool) contactChange(actor string, q contactRequest) (int, any) {
 			}
 		}
 		slices.SortFunc(list, func(a, b contactReport) int {
-			if a.Created != b.Created {
-				return int(b.Created - a.Created)
-			}
-			if a.ID < b.ID {
-				return -1
-			}
-			return 1
+			return cmp.Or(cmp.Compare(b.Created, a.Created), strings.Compare(a.ID, b.ID))
 		})
 		return 200, map[string]any{"invites": list}
 	}
@@ -304,23 +339,25 @@ func (s *spool) createContact(actor string, q contactRequest, prior *contactInvi
 		}
 		return 409, nil
 	}
-	open, held := 0, 0
+	if s.contactBusy("create", actor, inviteCreates, now) {
+		return 429, nil
+	}
+	open := 0
 	for _, item := range s.contacts {
 		if item.Digest == q.Digest {
 			return 409, nil
 		}
-		if item.Owner == actor {
-			held++
-			if item.open(now) {
-				open++
-			}
+		if item.Owner == actor && item.open(now) {
+			open++
 		}
 	}
-	if open >= inviteActive || held >= inviteRecords || len(s.contacts) >= min(16384, s.access.Policy.Members*inviteActive) {
+	if open >= inviteActive {
 		return 429, nil
 	}
+	changes := s.trimContacts(actor, now)
 	item := &contactInvite{Digest: q.Digest, Owner: actor, Created: now, Until: now + q.Seconds, Uses: q.Uses}
-	if s.commitAll(nil, map[string]*contactInvite{q.ID: item}) != nil {
+	changes[q.ID] = item
+	if s.commitAll(nil, changes) != nil {
 		return 503, nil
 	}
 	return 201, item.report(q.ID, now)
@@ -330,11 +367,7 @@ func (s *spool) claimContact(actor string, q contactRequest, now int64) (int, an
 	if !contactCodePattern.MatchString(q.Code) {
 		return 400, nil
 	}
-	if s.contactWindow != now/60 {
-		s.contactWindow, s.contactTries = now/60, map[string]int{}
-	}
-	s.contactTries[actor]++
-	if s.contactTries[actor] > inviteAttempts {
+	if s.contactBusy("claim", actor, inviteAttempts, now) {
 		return 429, nil
 	}
 	digest := contactDigest(q.Code)
