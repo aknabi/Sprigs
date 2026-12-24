@@ -957,6 +957,8 @@ class ProfileFlowTest {
         eventually("the refusal") { model.card?.changed == true }
         assertEquals("Alexa", model.state!!.name)
         assertEquals("Alexa", model.card!!.name)
+        // Saving in the background locks this profile again.
+        model.unlocked()
         // Leaving drops what wasn't saved, and a photo still being read.
         model.card!!.name = "Dropped"
         model.startCardPhoto("account", model.state!!.identity)
