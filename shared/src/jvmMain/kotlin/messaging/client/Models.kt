@@ -201,6 +201,8 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
     /** This reader's own name for a contact. Sealed with the note of a hidden one. */
     var nick = ""
     internal var sealedNote: String? = null
+    /** This inbox is the chat's own, so notes and origins are shown and may be changed here. */
+    @Transient var local = true
     @Transient var source = Source.UNKNOWN
     @Transient var via: String? = null
     @Transient var inviteId: String? = null

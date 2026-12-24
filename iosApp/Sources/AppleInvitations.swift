@@ -1,11 +1,12 @@
 import AVFoundation
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import CoreTransferable
 import PhotosUI
 import SwiftUI
 
 enum InvitePage: String, Identifiable {
-  case review, invites, scan, profiles, share
+  case review, invites, scan, profiles, share, pending
   var id: String { rawValue }
 }
 
@@ -35,11 +36,24 @@ extension InviteIssue {
   }
 }
 
+/// Asked for its link only when something is really shared. A screen can be a moment behind.
+struct SharedInvitation: Transferable, Sendable {
+  let link: String
+  let until: Date
+  static var transferRepresentation: some TransferRepresentation {
+    ProxyRepresentation { (item: SharedInvitation) throws -> String in
+      guard item.until > Date() else { throw InviteIssue.ended }
+      return item.link
+    }
+  }
+}
+
 /// Drawn on this device. The name matters most here, where nothing else shows the profile.
 struct InviteCode: View {
   let origin: String
   let code: String
   let name: String
+  let until: Date
   private var link: String { Invitation.link(origin, code) }
 
   static func draw(_ text: String) -> CGImage? {
@@ -60,7 +74,9 @@ struct InviteCode: View {
         .textSelection(.enabled).multilineTextAlignment(.center)
       Text(verbatim: String(format: String(localized: "shared_name"), name)).fontWeight(.semibold)
       Text(verbatim: origin).font(.footnote).foregroundStyle(.secondary)
-      ShareLink(item: link).buttonStyle(.borderedProminent)
+      ShareLink(
+        item: SharedInvitation(link: link, until: until), preview: SharePreview(Text(verbatim: name))
+      ).buttonStyle(.borderedProminent)
     }.padding()
   }
 }
@@ -68,6 +84,9 @@ struct InviteCode: View {
 @MainActor struct InviteSheet: View {
   @ObservedObject var model: ConnectedModel
   @State var page: InvitePage
+  let requests: () -> Void
+  @State private var chosen: Invitation?
+  @State private var shown: String?
   @Environment(\.dismiss) private var dismiss
   private var title: LocalizedStringKey {
     switch page {
@@ -76,14 +95,30 @@ struct InviteCode: View {
     case .scan: return "scan_code"
     case .profiles: return "profiles"
     case .share: return "show_qr"
+    case .pending: return "pending_title"
     }
   }
   var body: some View {
     NavigationStack {
       Group {
         switch page {
-        case .review: ReviewForm(model: model, close: { dismiss() })
-        case .invites: InvitesForm(model: model, close: { dismiss() })
+        case .review: ReviewForm(model: model, chosen: chosen, close: { dismiss() })
+        case .pending:
+          PendingForm(
+            model: model, close: { dismiss() },
+            review: {
+              chosen = $0
+              page = .review
+            },
+            invite: {
+              shown = $0
+              page = .invites
+            },
+            requests: {
+              dismiss()
+              requests()
+            })
+        case .invites: InvitesForm(model: model, selected: $shown, close: { dismiss() })
         case .scan: ScanForm(model: model, found: { page = .review }, manual: { dismiss() })
         case .profiles:
           ProfilesForm(model: model, close: { dismiss() }, share: { page = .share })
@@ -104,6 +139,7 @@ struct InviteCode: View {
 
 @MainActor private struct ReviewForm: View {
   @ObservedObject var model: ConnectedModel
+  let chosen: Invitation?
   let close: () -> Void
   @State private var moving = false
   @State private var others = [AppleDelivery.Listed]()
@@ -125,7 +161,7 @@ struct InviteCode: View {
   }
   var body: some View {
     Form {
-      if let item = model.held.first?.item {
+      if let item = (model.held.first { $0.item == chosen } ?? model.held.first)?.item {
         let usable = model.usable(item)
         Section {
           Text("review_intro")
@@ -183,26 +219,14 @@ struct InviteCode: View {
 
 @MainActor private struct InvitesForm: View {
   @ObservedObject var model: ConnectedModel
+  @Binding var selected: String?
   let close: () -> Void
   @State private var creating = false
-  @State private var selected: String?
   @State private var label = ""
   @State private var uses = 5
   @State private var span = 86400
   @State private var confirming = false
 
-  private func status(_ item: ContactInvite) -> String {
-    switch item.state {
-    case "creating": return String(localized: "invite_unconfirmed")
-    case "open":
-      let count = String(format: String(localized: "invite_used"), item.used, item.uses)
-      let end = item.until.formatted(date: .abbreviated, time: .shortened)
-      return count + " · " + String(format: String(localized: "invite_until"), end)
-    case "used": return String(localized: "invite_full")
-    case "expired": return String(localized: "invite_expired")
-    default: return String(localized: "invite_revoked")
-    }
-  }
   private func spanLabel(_ seconds: Int) -> LocalizedStringKey {
     switch seconds {
     case 900: return "span_15m"
@@ -218,7 +242,7 @@ struct InviteCode: View {
     } label: {
       VStack(alignment: .leading) {
         if item.label.isEmpty { Text("invite_unlabelled") } else { Text(verbatim: item.label) }
-        Text(verbatim: status(item)).font(.footnote).foregroundStyle(.secondary)
+        Text(verbatim: item.summary).font(.footnote).foregroundStyle(.secondary)
       }
     }
   }
@@ -247,17 +271,33 @@ struct InviteCode: View {
       } else if let item = model.invites.first(where: { $0.id == selected }) {
         Section {
           if item.label.isEmpty { Text("invite_unlabelled") } else { Text(verbatim: item.label) }
-          Text(verbatim: status(item)).foregroundStyle(.secondary)
-          if item.open {
-            InviteCode(origin: model.serviceOrigin, code: item.code, name: model.display)
-              .frame(maxWidth: .infinity)
-            Button("show_code_only") {
+          WhileValid(until: item.until) {
+            Text(verbatim: item.summary).foregroundStyle(.secondary)
+            if item.open {
+              InviteCode(origin: model.serviceOrigin, code: item.code, name: model.display, until: item.until)
+                .frame(maxWidth: .infinity)
+              Button("show_code_only") {
+                close()
+                model.present(item.id)
+              }
+            }
+          } ended: {
+            Text(verbatim: item.summary).foregroundStyle(.secondary)
+          }
+          let filter = GuestFilter(id: item.id, label: item.label)
+          if model.guestCount(filter) > 0 {
+            Button {
+              model.guests = filter
+              model.selected = nil
               close()
-              model.present(item.id)
+            } label: {
+              Text(
+                verbatim: String(
+                  format: String(localized: "invite_guests"), model.guestCount(filter)))
             }
           }
         }
-        if item.active {
+        if item.active && item.until > Date() {
           Button("invite_revoke", role: .destructive) { confirming = true }.disabled(model.busy)
             .confirmationDialog("invite_revoke", isPresented: $confirming) {
               Button("invite_revoke", role: .destructive) {
@@ -275,11 +315,11 @@ struct InviteCode: View {
           Text("invites_intro")
         }
         Section("invites_active") {
-          let active = model.invites.filter(\.active)
+          let active = model.invites.filter { $0.active && $0.until > Date() }
           if active.isEmpty { Text("invites_none") }
           ForEach(active) { row($0) }
         }
-        let ended = model.invites.filter { !$0.active }
+        let ended = model.invites.filter { !($0.active && $0.until > Date()) }
         if !ended.isEmpty { Section("invites_ended") { ForEach(ended) { row($0) } } }
       }
       IssueText(model: model)
@@ -571,42 +611,5 @@ struct InviteCode: View {
     }
     IssueText(model: model)
     if model.busy { ProgressView() }
-  }
-}
-
-// MARK: - Notes
-
-@MainActor struct NoteSheet: View {
-  @ObservedObject var model: ConnectedModel
-  let id: String
-  let name: String
-  @State var text: String
-  @Environment(\.dismiss) private var dismiss
-  var body: some View {
-    NavigationStack {
-      Form {
-        Section {
-          TextField("note", text: $text, axis: .vertical).lineLimit(4...12)
-        } header: {
-          Text(verbatim: name)
-        } footer: {
-          Text("note_hint")
-        }
-        IssueText(model: model)
-      }
-      .formStyle(.grouped)
-      .navigationTitle("note")
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Save") {
-            do {
-              try model.setNote(id, text)
-              dismiss()
-            } catch { model.failed = true }
-          }.disabled(text.utf16.count > 2000)
-        }
-      }
-    }.frame(minWidth: 320, minHeight: 320)
   }
 }

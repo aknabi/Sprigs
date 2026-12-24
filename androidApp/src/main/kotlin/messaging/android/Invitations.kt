@@ -244,13 +244,17 @@ private fun InviteDetails(vm: ClientModel, state: InboxView, item: InviteView, d
         Small(item.origin)
         SharedName(state.name)
         Secondary(R.string.show_code_only) { vm.present(item) }
-        Primary(R.string.invite_link) { ctx.shareInvitation(link) }
+        Primary(R.string.invite_link) {
+            vm.whileOffered(item.id, item.code, item.origin, item.until, ctx::shareInvitation)
+        }
         Secondary(R.string.copy_code) {
-            ctx.copyLabel(item.code)
-            Toast.makeText(ctx, R.string.copied, Toast.LENGTH_SHORT).show()
+            vm.whileOffered(item.id, item.code, item.origin, item.until) {
+                ctx.copyLabel(item.code)
+                Toast.makeText(ctx, R.string.copied, Toast.LENGTH_SHORT).show()
+            }
         }
     }
-    val guests = state.chats.count { it.through(item.id, item.label) }
+    val guests = state.chats.count { it.through(item.id) }
     if (guests > 0)
         TextButton({ vm.showGuests(item.id, item.label) }) {
             Text(stringResource(R.string.invite_guests, guests))

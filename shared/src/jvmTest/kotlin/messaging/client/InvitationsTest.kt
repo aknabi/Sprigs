@@ -467,7 +467,13 @@ class InvitationJourneyTest {
         assertTrue(chat.added > 0 && chat.approvedAt >= chat.added)
         assertEquals(Source.CODE, alex.view().chats.single { it.id == other }.source)
         assertEquals(Source.JOINED, hans.view().chats.single().source)
-        assertEquals(listOf(id), alex.view().chats.filter { it.through(invite.id, "") }.map { it.id })
+        assertEquals(listOf(id), alex.view().chats.filter { it.through(invite.id) }.map { it.id })
+
+        // The same or no label proves nothing. An older contact has no ID at all.
+        val legacy = Chat("x", "Old").apply { via = "Gardeners"; source = Source.INVITE }
+        assertFalse(legacy.through(invite.id) || legacy.through(null) || chat.through("id2"))
+        assertFalse(Chat("y", "New").apply { inviteId = "id2"; via = "Gardeners" }.through(invite.id))
+        assertEquals(Found.INVITE, legacy.find("garden", "Main"))
 
         val nick = "Nickname-canary-91b7f3"
         alex.nickname(id, "  $nick ")
@@ -492,14 +498,29 @@ class InvitationJourneyTest {
         assertEquals(Found.INVITE, alex.view().chats.single { it.id == id }.find("garden", "Main"))
         assertNull(alex.view().chats.single { it.id == other }.find("garden", "Main"))
 
+        // A hidden topic shows its visible chat in the hidden inbox, with the name this reader
+        // knows and nothing else that belongs to the ordinary inbox.
+        alex.setPin("123456")
+        val topic = alex.send(id, MAIN, "About the party", "Party")
+        alex.hide(id, topic)
+        assertTrue(alex.unlock("123456"))
+        val mixed = alex.view().chats.single { it.id == id }
+        assertEquals(listOf(topic), mixed.topics.map { it.id })
+        assertEquals(nick, mixed.called)
+        assertFalse(mixed.local)
+        assertEquals(listOf(Source.UNKNOWN, null, null, 0L, 0L, ""),
+            listOf(mixed.source, mixed.via, mixed.inviteId, mixed.added, mixed.approvedAt, mixed.note))
+        assertNull(mixed.find("garden", "Main"))
+        assertFailsWith<IllegalStateException> { alex.nickname(id, "Changed there") }
+        alex.lock()
+
         // Hidden with the chat. Neither the store nor either inbox tells afterwards.
         alex.remove(other)
-        alex.setPin("123456")
         alex.note(id, "Note-canary-2f60ad")
         alex.view().chats.filter { it.group }.forEach { alex.leave(it.id) }
         alex.hide(id)
         assertFalse(store.text.contains(nick), "hidden nickname stored in readable form")
-        assertTrue(alex.view().chats.none { it.through(invite.id, "Gardeners") })
+        assertTrue(alex.view().chats.none { it.through(invite.id) })
         assertFailsWith<IllegalStateException> { alex.nickname(id, "guess") }
         assertTrue(alex.unlock("123456"))
         alex.addAlternate("654321")

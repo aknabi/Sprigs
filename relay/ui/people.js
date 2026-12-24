@@ -19,7 +19,9 @@ export function source(c){
   if(c.reusable)return 'joined'
   return c.invitation?'code':'unknown'
 }
-export const through=(c,{id,label})=>source(c)==='invite'&&(id?c.inviteId===id:!c.inviteId&&(c.via||'')===label)
+// A label can be used twice or left blank, so only the invitation's own ID proves
+// anything. Older contacts kept no ID. Searching finds them by its words.
+export const through=(c,id)=>!!id&&c.inviteId===id
 // Everything a search should find, best match first. Never the shared name only,
 // or someone with a nickname would be impossible to find by the name others use.
 export function found(c,query){
@@ -157,8 +159,8 @@ export function people(ui){
       nodes.push(code)
     }
     nodes.push(button(c.nick?t('Edit nickname','Spitznamen bearbeiten'):t('Add nickname','Spitznamen hinzufügen'),()=>nickname(c,back)))
-    if(source(c)==='invite'){
-      const same=state().peers.filter(p=>!p.ended&&through(p,{id:c.inviteId,label:c.via||''})).length
+    if(c.inviteId){
+      const same=state().peers.filter(p=>!p.ended&&through(p,c.inviteId)).length
       if(same>1)nodes.push(button(t('Show everyone from this invitation','Alle aus dieser Einladung zeigen')+' · '+same,()=>{ui.filter({id:c.inviteId,label:c.via||''});close()}))
     }
     return nodes

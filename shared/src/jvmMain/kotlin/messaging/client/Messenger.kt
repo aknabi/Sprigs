@@ -238,8 +238,14 @@ class Messenger(
                         it.isMls = c.mls != null
                         it.mlsDirect = c.mls?.direct == true
                         it.awaitingWelcome = !c.joined && c.mls?.checkpoint != null
-                        if (c.hidden == (access == Access.HIDDEN)) it.note = c.note
+                        // A hidden topic also shows its visible chat in the hidden inbox. What this
+                        // profile knows about the person stays in the inbox the chat belongs to.
+                        // Only the nickname comes along. Without it, two people of the same name
+                        // would look alike there, and a message could go to the wrong one.
+                        val home = c.hidden == (access == Access.HIDDEN)
+                        it.local = home
                         it.nick = c.nick
+                        if (home) it.note = c.note
                         if (c.hidden) it.alertUntil = alerts.until(c.id, null)
                         it.topics.forEach { topic ->
                             if (c.hidden || topic.hidden || topic.muted)
@@ -252,13 +258,15 @@ class Messenger(
                             val peer = contact(c.id)
                             it.federated = peer.setup.startsWith("sprf.")
                             it.safety = peer.state?.fingerprint.orEmpty()
-                            it.source =
-                                Source.entries.firstOrNull { s -> s.name == peer.source }
-                                    ?: if (peer.via != null) Source.INVITE else Source.UNKNOWN
-                            it.via = peer.via
-                            it.inviteId = peer.inviteId
-                            it.added = peer.created
-                            it.approvedAt = peer.approvedAt
+                            if (home) {
+                                it.source =
+                                    Source.entries.firstOrNull { s -> s.name == peer.source }
+                                        ?: if (peer.via != null) Source.INVITE else Source.UNKNOWN
+                                it.via = peer.via
+                                it.inviteId = peer.inviteId
+                                it.added = peer.created
+                                it.approvedAt = peer.approvedAt
+                            }
                             it.replacing = replacement(c.id) != null
                             it.renewalDue = (peer.state?.accepted?.size ?: 0) >= 15000
                             if (access == Access.NORMAL && !c.closed) {

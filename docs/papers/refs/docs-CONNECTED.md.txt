@@ -106,6 +106,12 @@ A service can still notice that profiles connect from the same device or network
 
 ## Keep a private note
 
+**See what waits.** Choose **Pending** at the top of the inbox. The number counts only what needs you: invitations to review, codes to compare, group invitations and message requests. Below are people you wait for, active invitations, and ones that ended. The list belongs to the open profile. A hidden inbox has none.
+
+**An expired code** disappears once the service confirms that nobody used it. Someone may have used it in time while your app was closed. In the browser you remove it yourself, after the same check.
+
+**Know who is who.** Open a contact’s details for how and when you were connected, when you accepted the safety code, and the code itself. Give them a nickname if two people share a name. Only this profile sees it. Your contact and your groups keep seeing the name they chose. Search finds people by nickname, their own name, your note, or the label of your invitation. An invitation can list who used it.
+
 Open a contact’s details and choose **Add private note**. Only this profile on this device can read it. It is never sent to your contact or the service. Removing the contact deletes the note. On Android, the note of a hidden contact is locked with your hidden chats PIN.
 
 ## Handles and message requests

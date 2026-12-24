@@ -2,7 +2,9 @@
 
 ## Pending and contact details · 24 December 2026
 
-- `node scripts/pending.cjs` runs four browser scenarios with six people. One person uses a code just before it ends while its creator is away. Another scenario lets an invitation end while its screen is open, and makes the browser refuse to store a nickname. It follows a saved invitation, two requests and an unused code through the Pending list, and checks the count at each step. It gives a contact a nickname and a note with long unique names, searches every request and both contacts’ stored profiles for them, starts a group, and finds the contact again by either name, note or invitation.
+- `node scripts/pending.cjs` runs four browser scenarios with six people. One person uses a code just before it ends while its creator is away. Another scenario lets an invitation end while its screen is open, and makes the browser refuse to store a nickname. It follows a saved invitation, two requests and an unused code through the Pending list, and checks the count at each step. It gives a contact a nickname and a note with long unique names, searches every request and both contacts’ stored profiles for them, starts a group, and finds the contact again by either name, note or invitation. A code whose guest has sent a key and no name must be spent on every screen.
+- `InvitationJourneyTest` covers the same rules in Kotlin, with chats and topics hidden behind a PIN and a decoy PIN. `InvitationScreensTest` covers the Android screens.
+- `PeopleJourney` runs the Apple rules in the Swift harness, including storage that refuses, and a code whose service gives no, a negative and a positive answer.
 
 ## Profile cards, looks and single codes · 24 December 2026
 

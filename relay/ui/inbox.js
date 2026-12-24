@@ -322,7 +322,7 @@ function sidebar(){
   list.replaceChildren()
   for(const b of $('filters').children)b.setAttribute('aria-pressed',String(filter===b.dataset.filter))
   $('filters').hidden=$('searchBox').hidden=!items.length
-  const accepts=c=>(!viaFilter||!c.group&&!c.linked&&through(c,viaFilter))&&(filter==='all'||(filter==='groups'&&c.group)||
+  const accepts=c=>(!viaFilter||!c.group&&!c.linked&&through(c,viaFilter.id))&&(filter==='all'||(filter==='groups'&&c.group)||
     (filter==='unread'&&c.lines.some(l=>l.unread))||(filter==='drafts'&&c.drafts.some(d=>d.body.trim())))
   const section=(name,rows)=>{
     const label=el('h3',name)
@@ -754,7 +754,7 @@ function newInvitation(){
 function showInvite(item,back=invitations){
   const name=item.label||t('Invitation','Einladung')
   // Its guests stay easy to find after it has ended. Sharing it does not.
-  const guests=state.peers.filter(p=>!p.ended&&through(p,{id:item.id})).length
+  const guests=state.peers.filter(p=>!p.ended&&through(p,item.id)).length
   const used=guests?[button(t('Show who used it','Zeigen, wer sie genutzt hat')+' · '+guests,()=>{viaFilter={id:item.id,label:item.label};filter='all';$('search').value='';close();if(current)current=null;$('app').classList.remove('chat');render()})]:[]
   if(!shareable(item))return sheet(name,el('p',item.state==='creating'?t('The service hasn’t confirmed this invitation yet. It will retry.','Der Dienst hat diese Einladung noch nicht bestätigt. Es wird erneut versucht.'):({used:t('All uses taken','Alle Nutzungen vergeben'),revoked:t('Revoked','Widerrufen')}[item.state]||t('Expired','Abgelaufen'))+' · '+usage(item)),...used,button(t('Back','Zurück'),back))
   const head=el('p',usage(item)+' · '+t('until ','bis ')+until(item.until))

@@ -111,9 +111,9 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     var inviteShown by mutableStateOf("")
 
     /** Shows only guests of one invitation, by its ID and label. */
-    var guests by mutableStateOf<Pair<String?, String>?>(null)
+    var guests by mutableStateOf<Pair<String, String>?>(null)
 
-    fun showGuests(id: String?, label: String) {
+    fun showGuests(id: String, label: String) {
         home()
         guests = id to label
     }
@@ -225,12 +225,24 @@ internal class ClientModel(application: Application, private val handle: SavedSt
 
     fun present(id: String, code: String, origin: String, uses: Int, until: Long) {
         val next = Presented(profile, state?.identity.orEmpty(), id, code, inviteLink(origin, code), uses, until)
-        if (!locked && !hidden && valid(next)) presented = next
+        if (!locked && !hidden && valid(next)) presented = next else error = R.string.invite_over
     }
 
     /** Asked again with every change, so a late answer can't keep or bring back a used code. */
     fun valid(item: Presented) =
         item.profile == profile && state?.let(item::stillOpen) == true
+
+    /** Runs only if this code still works. A screen can be a moment behind its end. */
+    fun whileOffered(
+        id: String,
+        code: String,
+        origin: String,
+        until: Long,
+        action: (String) -> Unit,
+    ) {
+        val offer = Presented(profile, state?.identity.orEmpty(), id, code, inviteLink(origin, code), 1, until)
+        if (!locked && !hidden && valid(offer)) action(offer.link) else error = R.string.invite_over
+    }
 
     fun inviteOnce() {
         if (state?.relays?.any { it.selected && it.paused } == true) {

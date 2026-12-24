@@ -194,10 +194,14 @@ internal fun RequestScreen(vm: ClientModel, state: InboxView) {
                 Secondary(R.string.show_code_only) {
                     vm.present(req.id, code, req.route, 1, req.expires)
                 }
-                Primary(R.string.invite_link) { ctx.shareInvitation(inviteLink(req.route, code)) }
+                Primary(R.string.invite_link) {
+                    vm.whileOffered(req.id, code, req.route, req.expires, ctx::shareInvitation)
+                }
                 Secondary(R.string.copy_code) {
-                    ctx.copyLabel(code)
-                    Toast.makeText(ctx, R.string.copied, Toast.LENGTH_SHORT).show()
+                    vm.whileOffered(req.id, code, req.route, req.expires) {
+                        ctx.copyLabel(code)
+                        Toast.makeText(ctx, R.string.copied, Toast.LENGTH_SHORT).show()
+                    }
                 }
                 Small(stringResource(R.string.waiting_invite))
             }

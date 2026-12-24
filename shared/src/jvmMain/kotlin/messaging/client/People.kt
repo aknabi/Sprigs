@@ -35,10 +35,11 @@ fun Chat.find(query: String, main: String): Found? {
     }
 }
 
-/** Came through this invitation. Contacts from earlier releases kept only its label. */
-fun Chat.through(id: String?, label: String) =
-    source == Source.INVITE &&
-        (if (id != null && inviteId != null) inviteId == id else via.orEmpty() == label)
+/**
+ * Came through this invitation. A label can be used twice or left blank, so only the ID proves
+ * anything. Older contacts kept no ID. Searching finds them by the words of the label.
+ */
+fun Chat.through(id: String?) = id != null && inviteId == id
 
 /** Everything of the open profile that isn't a chat yet. Only [todo] needs its reader. */
 class Pending(

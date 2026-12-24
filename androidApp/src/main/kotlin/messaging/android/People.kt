@@ -141,7 +141,8 @@ private fun Entry(title: String, detail: String, face: String = "", open: () -> 
 internal fun ContactFacts(vm: ClientModel, state: InboxView, c: Chat) {
     val ctx = LocalContext.current
     if (c.nick.isNotEmpty()) Small(stringResource(R.string.contact_calls, c.name))
-    if (vm.hidden == c.hidden) Nickname(vm, c)
+    if (!c.local) return
+    Nickname(vm, c)
     val unknown = stringResource(R.string.contact_unknown)
     Known(R.string.contact_added, if (c.added > 0) ctx.moment(c.added) else unknown)
     Known(
@@ -162,9 +163,9 @@ internal fun ContactFacts(vm: ClientModel, state: InboxView, c: Chat) {
         else stringResource(R.string.contact_accepted_once),
     )
     // Only chats of this same inbox count. A hidden one is never hinted at.
-    val same = state.chats.count { it.through(c.inviteId, c.via.orEmpty()) }
-    if (c.source == Source.INVITE && same > 1)
-        TextButton({ vm.showGuests(c.inviteId, c.via.orEmpty()) }) {
+    val same = state.chats.count { it.through(c.inviteId) }
+    if (same > 1)
+        TextButton({ vm.showGuests(c.inviteId!!, c.via.orEmpty()) }) {
             Text(stringResource(R.string.contact_same, same))
         }
 }

@@ -103,6 +103,7 @@ import SwiftUI
   @State private var code = ""
   @State private var page: InvitePage?
   @State private var pageAfterDismiss: InvitePage?
+  @State private var requestsAfter = false
   /// Something lies over the open chat, so nothing in it counts as read.
   private var covered: Bool {
     page != nil || add || handlePage != nil || showService || credits
@@ -211,38 +212,56 @@ import SwiftUI
         NavigationSplitView {
           List(selection: $model.selected) {
             OwnProfile(name: model.display) { page = .profiles }
-            if !model.held.isEmpty {
+            let work = model.pending
+            if !work.isEmpty {
               Button {
-                model.reviewing = true
+                page = .pending
               } label: {
-                Label("review_invite", systemImage: "envelope.badge")
-              }.badge(model.held.count)
+                Label("pending_title", systemImage: "tray.full")
+              }.badge(work.todo)
             }
-            if model.firstContacts > 0 {
+            if let filter = model.guests {
               Button {
-                handlePage = .requests
+                model.guests = nil
               } label: {
-                Label("first_contacts", systemImage: "tray")
-              }.badge(model.firstContacts)
+                Label {
+                  Text(
+                    verbatim: String(
+                      format: String(localized: "guests_only"),
+                      filter.label.isEmpty ? String(localized: "source_invite") : filter.label))
+                } icon: {
+                  Image(systemName: "line.3.horizontal.decrease.circle")
+                }
+              }
             }
             ForEach(
               model.ids.filter { id in
-                let view = model.views[id]
-                return query.isEmpty || (view?.name ?? "").localizedCaseInsensitiveContains(query)
-                  || model.lines(id).contains(where: {
-                    model.label(id, $0.topic, $0.title).localizedCaseInsensitiveContains(query)
-                  })
+                if let filter = model.guests, !model.through(id, filter) { return false }
+                return query.isEmpty
+                  || model.find(id, query, main: String(localized: "Main")) != nil
               }, id: \.self
             ) { id in
               let view = model.views[id]
               NavigationLink(value: id) {
                 HStack {
-                  Text(ProfileLook.initials(view?.name ?? "+")).font(
+                  Text(ProfileLook.initials(model.called(id) ?? "+")).font(
                     .system(.body, design: .default, weight: .semibold)
                   ).foregroundStyle(.black).frame(width: 38, height: 38).background(
                     .orange, in: Circle())
                   VStack(alignment: .leading) {
-                    Text(view?.name ?? String(localized: "Invitation"))
+                    Text(model.called(id) ?? String(localized: "Invitation"))
+                    // Say why someone was found if neither name shows it.
+                    let found =
+                      query.isEmpty
+                      ? nil : model.find(id, query, main: String(localized: "Main"))
+                    if found == .invite {
+                      Text(
+                        verbatim: String(
+                          format: String(localized: "source_label"), model.via(id) ?? "")
+                      ).font(.footnote).foregroundStyle(.secondary)
+                    } else if found == .note {
+                      Text("found_note").font(.footnote).foregroundStyle(.secondary)
+                    }
                     if let k = model.draftTopic(id) {
                       Text(String(localized: "Draft") + " · " + model.draft(id, k))
                         .font(.subheadline).foregroundStyle(Color.accentColor).lineLimit(1)
@@ -364,7 +383,7 @@ import SwiftUI
                   .font(.footnote).foregroundStyle(.secondary)
                 ForEach(model.contacts.filter { !secureGroup || model.localContact($0) }, id: \.self) { person in
                   Toggle(
-                    model.views[person]?.name ?? "",
+                    model.called(person) ?? "",
                     isOn: Binding(
                       get: { participants.contains(person) },
                       set: {
@@ -452,8 +471,16 @@ import SwiftUI
         }
       }
     }.tint(Color(red: 0.80, green: 0.31, blue: 0.04))
-      .sheet(item: $page) { page in
-        InviteSheet(model: model, page: page)
+      .sheet(
+        item: $page,
+        onDismiss: {
+          if requestsAfter {
+            requestsAfter = false
+            handlePage = .requests
+          }
+        }
+      ) { page in
+        InviteSheet(model: model, page: page, requests: { requestsAfter = true })
       }
       .onChange(of: model.reviewing, initial: true) { _, _ in review() }
       .onChange(of: model.presented) { old, now in

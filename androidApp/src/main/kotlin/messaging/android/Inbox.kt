@@ -135,7 +135,7 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
     val filtered =
         state.chats.filter { c ->
             vm.chatFilter.includes(c) &&
-                vm.guests?.let { (id, name) -> c.through(id, name) } != false &&
+                vm.guests?.let { (id, _) -> c.through(id) } != false &&
                 (query.isEmpty() || c.find(query, main) != null)
         }
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 32.dp)) {
