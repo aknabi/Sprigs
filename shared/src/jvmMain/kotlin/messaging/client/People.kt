@@ -21,6 +21,7 @@ enum class Found {
     TOPIC,
     INVITE,
     NOTE,
+    VOICE,
 }
 
 /** [main] is the localized name of the first topic. */
@@ -31,9 +32,19 @@ fun Chat.find(query: String, main: String): Found? {
         topics.any { (if (it.id == MAIN) main else it.title).has() } -> Found.TOPIC
         via.has() -> Found.INVITE
         note.has() -> Found.NOTE
+        spoken(query) != null -> Found.VOICE
         else -> null
     }
 }
+
+/** The newest voice message whose words were written out here, with its topic. */
+fun Chat.spoken(query: String): Pair<Topic, Post>? =
+    if (query.isBlank()) null
+    else
+        topics
+            .filter { !it.archived }
+            .flatMap { t -> t.posts.map { t to it } }
+            .lastOrNull { (_, p) -> p.voice?.words?.contains(query, true) == true }
 
 /**
  * Came through this invitation. A label can be used twice or left blank, so only the ID proves

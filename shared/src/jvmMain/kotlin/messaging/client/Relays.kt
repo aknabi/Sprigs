@@ -62,6 +62,9 @@ internal class Relay(val origin: String, val keys: SigningKey = SigningKey.gener
     var paused = false
     @Transient var session: String? = null
     @Transient var expires = 0L
+
+    /** How far this device's clock is from the service's, if it answered since the start. */
+    @Transient var skew: Long? = null
     @Transient private var retryAt = 0L
     @Transient private var failures = 0
 
@@ -120,6 +123,7 @@ internal class Relay(val origin: String, val keys: SigningKey = SigningKey.gener
             if (path == "sponsor") conn.setRequestProperty("X-Device", session!!)
             conn.outputStream.use { it.write(json.toJson(data).encodeToByteArray()) }
             if (conn.responseCode !in 200..202) throw IOException("Enrollment refused")
+            if (conn.date > 0) skew = conn.date - System.currentTimeMillis()
             val line = conn.inputStream.bufferedReader().use { it.readLine() }
             require(line.length < 4096)
             return json.fromJson(line, Enrollment::class.java)
