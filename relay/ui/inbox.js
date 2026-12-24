@@ -6,7 +6,7 @@ import {drawCode,scanCode} from './qr.js'
 import {parseInvitation,inviteLink,isReusable,validCode,grouped,activeInvites,quickLife,shareable,oneTime} from './invitations.js'
 import {you as yours} from './you.js'
 import {hush,quietUntil} from './quiet.js'
-import {acceptCard,sameName,photoURL} from './card.js'
+import {acceptCard,sameName,photoURL,nameFor} from './card.js'
 import {people,called,found,through,source} from './people.js'
 import {initials,portrait,cleanLook,editLook,present,presenting,recheck,stopPresenting} from './identity.js'
 import {attachmentMenu} from './capture.js'
@@ -830,12 +830,16 @@ function makeGroup(){
     mode.append(secure,t('Chat while the owner is offline','Chatten, wenn der Inhaber offline ist'))
     $('content').append(mode)
   }
-  const hint=el('p'),members=el('div')
+  const hint=el('p'),members=el('div'),seen=el('p','','sharedName')
   const submit=button(t('Invite','Einladen'),()=>act(()=>{
     const create=secure.checked?mls.create:chat.group
     select(create(state,input.value.trim(),[...chosen]))
   }),'primary')
-  const validate=()=>{submit.disabled=!input.value.trim()||!chosen.size||chosen.size>20}
+  const validate=()=>{
+    submit.disabled=!input.value.trim()||!chosen.size||chosen.size>20
+    // Contacts can know different names of this profile. A group has one.
+    seen.textContent=t('Members see your name: ','Mitglieder sehen deinen Namen: ')+nameFor(state,[...chosen])
+  }
   input.oninput=validate
   function renderMembers(){
     hint.textContent=secure.checked
@@ -856,7 +860,7 @@ function makeGroup(){
     validate()
   }
   secure.onchange=renderMembers
-  $('content').append(hint,members,submit)
+  $('content').append(hint,members,seen,submit)
   renderMembers()
 }
 function newTopic(){

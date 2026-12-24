@@ -743,6 +743,7 @@ class Messenger(
         if (label != db.name) db.history.log(NameChange(t, NameChange.NAME, db.name, label))
         if (photo != db.photo)
             db.history.log(NameChange(t, NameChange.PHOTO, photo = photo.isNotEmpty()))
+        if (label != db.name) db.keepNames()
         db.name = label
         db.photo = photo
         commit()
@@ -780,6 +781,9 @@ class Messenger(
         commit()
         return true
     }
+
+    /** The name members of a new group with these contacts would see. */
+    fun nameFor(ids: Set<String>) = db.nameFor(ids)
 
     fun clearNames() {
         requireNormal()
@@ -1191,6 +1195,7 @@ class Messenger(
         require(name.trim().length in 1..48 && recipients.size in 1..20)
         val g = Chat(id(), name.trim(), true)
         val people = recipients.map { contact(it) }
+        g.shownAs = db.nameFor(recipients)
         g.origin = people.map { it.origin }.distinct().single()
         route(g.origin).requireEnabled()
         check(
@@ -1383,7 +1388,7 @@ class Messenger(
                 name,
                 body.trim(),
                 c.me,
-                db.name,
+                db.nameIn(c),
                 file = attachment,
                 replyTo = if (newTitle == null) t.quoted(t.replying)?.id.orEmpty() else "",
             )
@@ -1393,7 +1398,7 @@ class Messenger(
                 json.toJson(event).encodeToByteArray().size <= 14000
         )
         if (c.mls != null) distribute(c, event)
-        check(messages.apply(c, event, c.me, db.name, true))
+        check(messages.apply(c, event, c.me, db.nameIn(c), true))
         if (newTitle == null && attachment == null && !body.startsWith("sprigs://relay/")) {
             t.draft = ""
             t.edited = 0
@@ -1427,10 +1432,10 @@ class Messenger(
                     dest.title,
                     revision = msg.revision + 1,
                     author = c.me,
-                    writer = db.name,
+                    writer = db.nameIn(c),
                 )
             if (c.mls != null) distribute(c, e)
-            check(messages.apply(c, e, c.me, db.name, true))
+            check(messages.apply(c, e, c.me, db.nameIn(c), true))
             if (c.mls == null) distribute(c, e)
             forward(c, e, true)
         }
@@ -1567,11 +1572,11 @@ class Messenger(
                 title = c.topic(g.topic).title,
                 body = e.body.trim(),
                 author = c.me,
-                writer = db.name,
+                writer = db.nameIn(c),
             )
         if (
             json.toJson(event).encodeToByteArray().size > 14000 ||
-                !messages.apply(c, event, c.me, db.name, true)
+                !messages.apply(c, event, c.me, db.nameIn(c), true)
         )
             return
         distribute(c, event)

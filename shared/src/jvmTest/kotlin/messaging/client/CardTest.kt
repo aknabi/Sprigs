@@ -166,4 +166,40 @@ class CardTest {
         assertEquals("Annika", chat().name)
         assertNull(chat().offered)
     }
+
+    @Test
+    fun aNewNameReachesNobodyItWasNotSentTo() = TestRelay().use { server ->
+        server.ready()
+        val store = Store()
+        val ann = Messenger(store, server.port).apply { profile("Ann") }
+        val ben = Messenger(Store(), server.port).apply { profile("Ben") }
+        val cy = Messenger(Store(), server.port).apply { profile("Cy") }
+        val (toBen, _) = pair(ann, ben)
+        val (toCy, _) = pair(ann, cy)
+        fun syncAll() = repeat(3) { ann.sync(); ben.sync(); cy.sync() }
+        val group = ann.createGroup("Old group", setOf(toBen, toCy), mls = false)
+        syncAll()
+        ben.join(group)
+        cy.join(group)
+        syncAll()
+        assertTrue(ann.setIdentity("Annika", "", Card("Ann")))
+        assertTrue(ann.shareCard(setOf(toBen), Card("Annika")))
+        assertTrue(ann.setIdentity("Secret-name", "", Card("Annika")))
+        ann.send(toBen, MAIN, "Hi")
+        ann.send(toCy, MAIN, "Hi")
+        ann.send(group, MAIN, "Hi all")
+        ann.expel(group, toBen)
+        val next = ann.createGroup("One", setOf(toCy), mls = false)
+        val saved = json.fromJson(store.value!!.decodeToString(), Account::class.java)
+        val queues = saved.contacts.associate { it.id to json.toJson(it.queue) }
+        assertTrue(queues.values.none { it.contains("Secret-name") })
+        assertTrue(queues[toBen]!!.contains("Annika") && !queues[toCy]!!.contains("Annika"))
+        assertEquals("Ann", saved.nameIn(saved.chats.single { it.id == next }))
+        assertEquals("Secret-name", ann.nameFor(setOf(toBen, toCy)))
+        syncAll()
+        assertTrue(cy.view().chats.none { json.toJson(it).contains("Secret-name") })
+        val late = Messenger(Store(), server.port).apply { profile("Dee") }
+        val (_, fromAnn) = pair(ann, late)
+        assertEquals("Secret-name", late.view().chats.single { it.id == fromAnn }.name)
+    }
 }

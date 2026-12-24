@@ -38,6 +38,20 @@ export function readCard(body){
     return validName(c?.name)&&(c.photo===''||validPhoto(c.photo))?{name:c.name,photo:c.photo}:null
   }catch{return null}
 }
+// Every message, roster and group card names its sender. It names them the way
+// that chat knows them, so a new name reaches nobody it wasn't sent to.
+export const shownAs=(state,c)=>c.told?.name||c.as||(c.group&&c.host&&state.peers.some(p=>p.id===c.host)?shownAs(state,state.peers.find(p=>p.id===c.host)):state.name)
+// A new group: the name all of its members know, or the present one.
+export const nameFor=(state,peers)=>{
+  const names=new Set(peers.map(p=>shownAs(state,p)))
+  return names.size===1?[...names][0]:state.name
+}
+// Before a rename. Answers how to take it back.
+export function keepNames(state){
+  const all=[...state.peers.filter(p=>p.fingerprint),...state.groups].filter(c=>!c.as&&!c.told),names=all.map(c=>shownAs(state,c))
+  all.forEach((c,i)=>{c.as=names[i]})
+  return ()=>all.forEach(c=>{delete c.as})
+}
 export const photoURL=p=>'data:image/jpeg;base64,'+p
 const historyLimit=100
 export function log(state,entry,at=Date.now()){

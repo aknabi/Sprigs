@@ -209,6 +209,9 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
     var offered: Card? = null
     internal var sealedCard: String? = null
     @Transient var told: Told? = null
+
+    /** This profile's name in a group, once its own has changed. */
+    internal var shownAs = ""
     internal var sealedNote: String? = null
     /** This inbox is the chat's own, so notes and origins are shown and may be changed here. */
     @Transient var local = true
@@ -359,6 +362,9 @@ internal class Contact {
     var approvedAt = 0L
     var told: Told? = null
 
+    /** How this contact knows this profile, once its name has changed. */
+    var shownAs = ""
+
     /** The signed name of this connection, as last received. */
     var introduced = ""
     var identityKey = ""
@@ -407,6 +413,27 @@ internal class Account {
     /** Chosen for sharing. It goes to nobody until it is sent. */
     var photo = ""
     val history = mutableListOf<NameChange>()
+
+    /**
+     * Every message, roster and group card names its sender. It names them the way that chat knows
+     * them, so a new name reaches nobody it wasn't sent to.
+     */
+    fun nameIn(c: Chat): String =
+        if (!c.group) nameFor(c.id)
+        else c.shownAs.ifEmpty { if (c.owner) name else nameFor(c.host) }
+
+    fun nameFor(id: String): String =
+        contacts.firstOrNull { it.id == id }?.let { it.told?.name ?: it.shownAs }.orEmpty()
+            .ifEmpty { name }
+
+    /** In a new group: the name all of its members know, or the present one. */
+    fun nameFor(ids: Collection<String>) = ids.map(::nameFor).distinct().singleOrNull() ?: name
+
+    fun keepNames() {
+        for (c in chats) if (c.group && c.shownAs.isEmpty()) c.shownAs = nameIn(c)
+        for (c in contacts)
+            if (c.shownAs.isEmpty() && c.state?.sentName != null) c.shownAs = name
+    }
     var protection: HiddenHistory? = null
     val pins = Pins()
     val contacts = mutableListOf<Contact>()

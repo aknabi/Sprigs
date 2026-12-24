@@ -1,6 +1,6 @@
 import * as mls from './foundation.js'
 import {check,ready} from './wire.js'
-import {offerCard,readCard} from './card.js'
+import {offerCard,readCard,shownAs,nameFor} from './card.js'
 const uuid=()=>crypto.randomUUID()
 const isID=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/i.test(id)
 const text=(s,n)=>typeof s==='string'&&s.length<=n
@@ -137,7 +137,7 @@ function circulate(state,c,e,except){
   }
 }
 function roster(state,g){
-  const members=[{id:'owner',name:state.name,active:true},...g.members.filter(m=>m.active)]
+  const members=[{id:'owner',name:shownAs(state,g),active:true},...g.members.filter(m=>m.active)]
   circulate(state,g,frame('roster',g.id,{members}))
 }
 export function invite(state,g,p){
@@ -162,6 +162,7 @@ export function group(state,name,peers){
   check(peers.length>0&&peers.length<=20&&name.trim()&&text(name,64))
   const g={id:uuid(),group:true,me:'owner',name,joined:true,created:Date.now(),members:[],lines:[],drafts:[]}
   for(const p of peers)invite(state,g,p)
+  g.as=nameFor(state,peers)
   state.groups.push(g)
   return g
 }
@@ -268,7 +269,7 @@ export function send(state,c,topic,body,file=null,action='text',id=uuid()){
     draft(c,'main','','')
     return
   }
-  const e=frame(action,c.group?c.id:'',{id,topic,title:topic==='main'?'':topics(c).get(topic),body,replyTo:action==='text'?replying(c,topic)?.id||'':'',author:c.me||'owner',writer:state.name,file})
+  const e=frame(action,c.group?c.id:'',{id,topic,title:topic==='main'?'':topics(c).get(topic),body,replyTo:action==='text'?replying(c,topic)?.id||'':'',author:c.me||'owner',writer:shownAs(state,c),file})
   if(action!=='text')e.revision=(c.lines.find(l=>l.id===id)?.revision??0)+1
   check(text(e.title,64)&&new TextEncoder().encode(body).length<=12000&&fits(e))
   if(c.mls){

@@ -5,7 +5,7 @@ import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
 import {runInNewContext} from 'node:vm'
 import {parseInvitation,activeInvites,oneTime} from '../relay/ui/invitations.js'
-import {readCard,same} from '../relay/ui/card.js'
+import {readCard,same,shownAs,nameFor,keepNames} from '../relay/ui/card.js'
 import {quietLeft,quietUntil,quietFor,endQuiet,validPlan,hush} from '../relay/ui/quiet.js'
 import {cleanLook,accents,initials} from '../relay/ui/identity.js'
 function examples(name){
@@ -313,6 +313,34 @@ test('quiet time ends at the first real minute that is not quiet, also when the 
       }
     }
   }finally{if(zone===undefined)delete process.env.TZ;else process.env.TZ=zone}
+})
+
+test('a new name reaches nobody it was not sent to, in messages, groups or rosters',()=>{
+  const state={...person('Ann'),registered:true}
+  const ben=endpoint(state,{name:'Ben'}),cy=endpoint(state,{name:'Cy'}),dee=endpoint(state,{name:'Dee'})
+  for(const p of [ben,cy,dee])Object.assign(p,{lines:[],drafts:[]})
+  for(const p of [ben,cy])p.fingerprint='f'
+  const old=chat.group(state,'Old group',[ben,cy])
+  for(const m of old.members)m.active=true
+  ben.out=[];cy.out=[]
+  const undo=keepNames(state)
+  undo()
+  assert.ok(!ben.as&&shownAs(state,ben)==='Ann')
+  keepNames(state)
+  state.name='Secret-name'
+  ben.told={name:'Annika'}
+  chat.send(state,ben,'main','Hi')
+  chat.send(state,cy,'main','Hi')
+  chat.send(state,old,'main','Hi all')
+  chat.expel(state,old,old.members.find(m=>m.id===ben.id))
+  assert.ok(!JSON.stringify([ben.out,cy.out]).includes('Secret-name'))
+  assert.equal(ben.out[0].writer,'Annika')
+  assert.equal(cy.out[0].writer,'Ann')
+  assert.deepEqual(cy.out.find(e=>e.type==='roster').members[0].name,'Ann')
+  // Dee connected after the change and saw the new name then.
+  assert.equal(shownAs(state,dee),'Secret-name')
+  assert.equal(chat.group(state,'One',[cy]).as,'Ann')
+  assert.equal(nameFor(state,[cy,dee]),'Secret-name')
 })
 
 test('only small, complete cards with a real photo header are read',()=>{

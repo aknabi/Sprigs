@@ -1,7 +1,7 @@
 // Settings about the open profile itself: quiet time, what is stored and who sees
 // what, and the name and photo it shares.
 import {quietUntil,quietFor,endQuiet,validPlan,planLimit,mustShow} from './quiet.js'
-import {validName,validPhoto,photoBytes,cardBody,log} from './card.js'
+import {validName,validPhoto,photoBytes,cardBody,log,keepNames,shownAs} from './card.js'
 import {activeInvites} from './invitations.js'
 import {called} from './people.js'
 import {shrink} from './identity.js'
@@ -191,13 +191,13 @@ export function you(ui){
       await change(()=>{
         // Another choice was saved since this page was drawn. That one stands.
         if(s.name!==was.name||(s.photo||'')!==was.photo)return false
-        const old={name:s.name,photo:s.photo,history:s.history}
+        const old={name:s.name,photo:s.photo,history:s.history},forget=next!==s.name?keepNames(s):()=>{}
         if(next!==s.name)log(s,{kind:'name',from:s.name,to:next})
         if(photo!==(s.photo||''))log(s,{kind:'photo',to:photo?s.photo?'changed':'set':'none'})
         s.name=next
         if(photo)s.photo=photo
         else delete s.photo
-        return ()=>{for(const [k,v] of Object.entries(old))if(v===undefined)delete s[k];else s[k]=v}
+        return ()=>{forget();for(const [k,v] of Object.entries(old))if(v===undefined)delete s[k];else s[k]=v}
       },()=>{ui.renamed();people()},hint,save,()=>identity(true))
       save.disabled=false
     },'primary')
@@ -213,7 +213,7 @@ export function you(ui){
     const s=get(),shown={name:s.name,photo:s.photo||''},list=s.peers.filter(net.ready),chosen=new Set,hint=status(),body=cardBody(s)
     if(changed===true)hint.textContent=t('Something changed meanwhile, so nothing was sent. Choose again.','Inzwischen hat sich etwas geändert. Nichts wurde gesendet. Bitte wähle neu.')
     // What was handed over. Whether someone uses it is never reported back.
-    const knows=p=>!p.told?t('Knows your name from when you connected','Kennt deinen Namen seit der Verbindung'):
+    const knows=p=>!p.told?t('Knows you as ','Kennt dich als ')+shownAs(s,p):
       (chat.cardWaits(p)?t('Waiting to be sent: ','Wartet auf Versand: '):t('Sent on ','Gesendet am ')+until(p.told.at)+': ')+p.told.name+(p.told.photo?t(' with a photo',' mit Foto'):'')
     const rows=list.map(p=>{
       const label=el('label','','check'),input=el('input'),text=el('span','','summary')
