@@ -225,6 +225,8 @@ private struct AccountIndex: Codable {
         failed = false
       } catch let problem as InviteIssue {
         issue = problem
+      } catch is ProfileChanged {
+        // Its reader opened another profile. This one stays as it was.
       } catch { failed = true }
     }
   }
@@ -242,6 +244,16 @@ private struct AccountIndex: Codable {
       let profile = (try? JSONDecoder().decode(AccountIndex.self, from: bytes))?.profile
     else { return nil }
     return (profile.name, profile.origin)
+  }
+
+  /// True if nothing was ever stored: no profile, no key of an unfinished registration and
+  /// no waiting invitation. Unreadable records count as something.
+  static func vacant(_ store: any ProfileStorage) -> Bool {
+    do {
+      guard try store.read("index") == nil, try store.read("setup") == nil else { return false }
+      guard let bytes = try store.read("held") else { return true }
+      return try !JSONDecoder().decode([HeldInvitation].self, from: bytes).contains(where: \.current)
+    } catch { return false }
   }
 
   /// Keep opened invitations until their reader decides, newest first. This works before the

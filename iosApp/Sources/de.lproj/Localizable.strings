@@ -201,7 +201,7 @@
 "mls_wait" = "Warten auf den Abschluss der Einrichtung";
 "profiles" = "Profile";
 "profiles_intro" = "Jedes Profil hat eigene Identität, Dienst, Kontakte, Notizen und Hinweise. Kontakte sehen keinen Zusammenhang. Ein Dienst kann bemerken, dass sie dasselbe Gerät oder Netz nutzen. Mit Mitteilungen teilen sich Profile die Apple-Push-Adresse dieser App.";
-"profiles_full" = "Das Limit von 8 Profilen ist erreicht.";
+"profiles_full" = "Das Limit von 8 Profilen ist erreicht. Öffne ein nicht eingerichtetes, um es zu verwerfen, oder entferne ein Profil.";
 "profile_new" = "Neues Profil erstellen";
 "profile_current" = "Aktuelles Profil";
 "profile_unnamed" = "Noch nicht eingerichtetes Profil";
@@ -263,3 +263,5 @@
 "service_code" = "Dieser Code gilt für den Beitritt zu einem Dienst. Er fügt keinen Kontakt hinzu.";
 "note" = "Private Notiz";
 "note_hint" = "Nur in diesem Profil auf diesem Gerät. Wird weder an den Kontakt noch an den Dienst gesendet.";
+"setup_discard" = "Diese Einrichtung verwerfen";
+"setup_discard_info" = "Löscht dieses unfertige Profil, seinen Schlüssel und hier wartende Einladungen von diesem Gerät. Der Dienst kann es danach nicht mehr freigeben. Andere Profile bleiben. Um die neueste Einladung zu behalten, wechsle stattdessen zu einem anderen Profil.";

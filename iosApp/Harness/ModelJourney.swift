@@ -1,7 +1,7 @@
 import Foundation
 
 // Only synthetic identities. The Apple platform uses AppleFiles and Keychain.
-private struct TestStore: ProfileStorage {
+struct TestStore: ProfileStorage {
   let path: URL
   init(_ url: URL) throws {
     path = url
@@ -161,6 +161,7 @@ private struct TestStore: ProfileStorage {
     print("PASS Swift MLS enrollment, offline owner, restart, chunked file, recall and removal")
   }
   try await invitationJourney(origin, root)
+  try await profileJourney(origin, root)
   try pat.remove(member, block: true)
   guard pat.blocked.count == 1, pat.contacts.count == 1 else { throw DeviceError.invalid }
   print(

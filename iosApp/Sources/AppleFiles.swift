@@ -25,16 +25,21 @@ struct AppleFiles: ProfileStorage {
     ]
   }
 
-  /// Destroy the key first. Any file left behind by a failure stays unreadable.
+  /// Erases this profile or keeps it whole. Its folder moves aside first, so a new profile
+  /// with the same name never meets files of an old key. Without the key they are unreadable.
   static func erase(_ profile: String) throws {
+    let fm = FileManager.default
+    let folder = try location(profile)
+    let aside = folder.deletingLastPathComponent()
+      .appendingPathComponent("Erased-" + UUID().uuidString, isDirectory: true)
+    let stored = fm.fileExists(atPath: folder.path)
+    if stored { try fm.moveItem(at: folder, to: aside) }
     let status = SecItemDelete(secret(profile) as CFDictionary)
     guard status == errSecSuccess || status == errSecItemNotFound else {
+      if stored { try fm.moveItem(at: aside, to: folder) }
       throw DeviceError.unavailable
     }
-    let folder = try location(profile)
-    if FileManager.default.fileExists(atPath: folder.path) {
-      try FileManager.default.removeItem(at: folder)
-    }
+    if stored { try? fm.removeItem(at: aside) }
   }
 
   init(profile: String = AppleProfiles.main) throws {

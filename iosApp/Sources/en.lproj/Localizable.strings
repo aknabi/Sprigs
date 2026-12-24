@@ -201,7 +201,7 @@
 "mls_wait" = "Waiting for the owner to finish setup";
 "profiles" = "Profiles";
 "profiles_intro" = "Each profile has its own identity, service, contacts, notes and alerts. Contacts can’t see that they belong together. A service may notice that they connect from the same device or network. With notifications on, profiles share this app’s Apple push address.";
-"profiles_full" = "You have reached the limit of 8 profiles.";
+"profiles_full" = "You have reached the limit of 8 profiles. Open an unfinished one to discard it, or remove a profile.";
 "profile_new" = "Create a new profile";
 "profile_current" = "Current profile";
 "profile_unnamed" = "Profile not set up yet";
@@ -263,3 +263,5 @@
 "service_code" = "This code is for joining a delivery service. It can’t add a contact.";
 "note" = "Private note";
 "note_hint" = "Only in this profile on this device. Never sent to your contact or the service.";
+"setup_discard" = "Discard this setup";
+"setup_discard_info" = "Deletes this unfinished profile, its key and any invitation waiting here from this device. The service can no longer approve it. Other profiles stay. To keep the newest invitation, go back to another profile instead.";

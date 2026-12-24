@@ -26,6 +26,6 @@ let package = Package(
             "Sources/AppleConversation.swift", "Sources/Connected.swift", "Sources/HandleScreens.swift",
             "Sources/NewTopic.swift", "Sources/RelayLab.swift", "Sources/Messenger.swift"
         ],
-        sources: ["Sources/Relay", "Harness"]
+        sources: ["Sources/Relay", "Sources/AppleProfiles.swift", "Harness"]
     )]
 )

@@ -102,10 +102,12 @@ struct InviteCode: View {
   let close: () -> Void
   @State private var moving = false
   @State private var others = [AppleDelivery.Listed]()
+  @State private var room = false
 
   private func move(_ item: Invitation, _ id: String) {
+    guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
     model.action {
-      try AppleDelivery.shared.change(to: id, carrying: item)
+      try AppleDelivery.shared.change(to: id, carrying: item, from: ticket)
       close()
     }
   }
@@ -140,8 +142,10 @@ struct InviteCode: View {
                 Button { move(item, row.id) } label: { ProfileLabel(row: row) }
               }
             }
-            if AppleProfiles.all.count < AppleProfiles.limit {
-              Button("profile_new") { move(item, AppleProfiles.newID()) }
+            if room {
+              Button("profile_new") {
+                if let id = AppleDelivery.shared.blank { move(item, id) }
+              }
             }
           } else {
             Button("review_move") { moving = true }
@@ -160,6 +164,7 @@ struct InviteCode: View {
     }
     .onAppear {
       others = AppleDelivery.shared.listed.filter { $0.id != AppleDelivery.shared.profile }
+      room = AppleDelivery.shared.blank != nil
     }
   }
 }
@@ -423,19 +428,40 @@ private struct ProfileLabel: View {
 @MainActor struct ProfileReturn: View {
   @ObservedObject var model: ConnectedModel
   @State private var others = [AppleDelivery.Listed]()
+  @State private var confirming = false
+  private func leave(_ id: String) {
+    guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
+    let item = model.held.first?.item
+    model.action { try AppleDelivery.shared.change(to: id, carrying: item, from: ticket) }
+  }
+  private func discard() {
+    guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
+    model.action { _ = try await AppleDelivery.shared.erase(ticket, anyway: false) }
+  }
   var body: some View {
-    ForEach(others) { row in
-      Button {
-        model.action {
-          try AppleDelivery.shared.change(to: row.id, carrying: model.held.first?.item)
+    // A group with a stable identity, so it can load the rows before there are any.
+    VStack(alignment: .leading, spacing: 12) {
+      ForEach(others) { row in
+        Button {
+          leave(row.id)
+        } label: {
+          HStack {
+            Image(systemName: "arrow.uturn.backward")
+            ProfileLabel(row: row)
+          }
         }
-      } label: {
-        HStack {
-          Image(systemName: "arrow.uturn.backward")
-          ProfileLabel(row: row)
+      }
+      if !others.isEmpty {
+        Button("setup_discard", role: .destructive) { confirming = true }
+          .confirmationDialog("setup_discard", isPresented: $confirming, titleVisibility: .visible)
+        {
+          Button("setup_discard", role: .destructive) { discard() }
+        } message: {
+          Text("setup_discard_info")
         }
       }
     }
+    .disabled(model.busy)
     .onAppear {
       others = AppleDelivery.shared.listed.filter { $0.id != AppleDelivery.shared.profile }
     }
@@ -449,21 +475,21 @@ private struct ProfileLabel: View {
   @State private var removing = false
   @State private var typed = ""
   @State private var left = [Date]()
+  @State private var room = true
 
   private func change(_ id: String) {
+    guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
     model.action {
-      try AppleDelivery.shared.change(to: id)
+      try AppleDelivery.shared.change(to: id, from: ticket)
       close()
     }
   }
   private func erase(anyway: Bool) {
+    // The typed name belongs to this model. Bind the work to it before anything can suspend.
+    guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
     model.action {
-      if !anyway {
-        left = try await model.withdrawInvites()
-        guard left.isEmpty else { return }
-      }
-      close()
-      try await AppleDelivery.shared.eraseCurrent()
+      left = try await AppleDelivery.shared.erase(ticket, anyway: anyway)
+      if left.isEmpty { close() }
     }
   }
   var body: some View {
@@ -482,8 +508,10 @@ private struct ProfileLabel: View {
             }
           }
         }
-        if rows.count < AppleProfiles.limit {
-          Button("profile_new") { change(AppleProfiles.newID()) }
+        if room {
+          Button("profile_new") {
+            if let id = AppleDelivery.shared.blank { change(id) }
+          }
         } else {
           Text("profiles_full")
         }
@@ -515,7 +543,10 @@ private struct ProfileLabel: View {
       IssueText(model: model)
       if model.busy { ProgressView() }
     }
-    .onAppear { rows = AppleDelivery.shared.listed }
+    .onAppear {
+      rows = AppleDelivery.shared.listed
+      room = AppleDelivery.shared.blank != nil
+    }
   }
 }
 
