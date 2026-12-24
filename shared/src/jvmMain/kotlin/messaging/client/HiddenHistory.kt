@@ -99,8 +99,9 @@ private constructor(
                 // A hidden contact's note is as revealing as its messages.
                 if (!chat.hidden || chat.sealedNote != null) continue
                 chat.sealedNote =
-                    record(account.uid + "/" + chat.id + "/note", Header(chat.note, "", "", ""))
+                    record(account.uid + "/" + chat.id + "/note", Header(chat.note, chat.nick, "", ""))
                 chat.note = ""
+                chat.nick = ""
             }
             for (chat in account.chats) for (topic in chat.topics) {
                 if (!chat.hidden && !topic.hidden) continue
@@ -164,8 +165,9 @@ private constructor(
         try {
             for (chat in account.chats) {
                 val note = chat.sealedNote ?: continue
-                chat.note =
-                    read(account.uid + "/" + chat.id + "/note", note, Header::class.java).title
+                val words = read(account.uid + "/" + chat.id + "/note", note, Header::class.java)
+                chat.note = words.title
+                chat.nick = words.alias
                 chat.sealedNote = null
             }
             for (chat in account.chats) for (topic in chat.topics) {

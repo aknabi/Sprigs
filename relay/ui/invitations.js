@@ -8,11 +8,19 @@ export const grouped=code=>code.match(/.{4}/g).join(' ')
 // unconfirmed invitation counts, because the service may already have it.
 export function activeInvites(state,now=Date.now()){
   const reusable=(state.invites||[]).filter(i=>['open','creating'].includes(i.state)).map(i=>i.until||i.created+i.seconds*1000)
-  const quick=state.peers.filter(p=>p.invitation&&!p.ended).map(p=>p.created+quickLife)
+  const quick=state.peers.filter(p=>oneTime(p,now)==='live').map(p=>p.created+quickLife)
   return [...reusable,...quick].filter(end=>end>now).sort((a,b)=>a-b)
 }
 export const quickLife=900000
 // "Open" is the service's last word, which can be old. The end time still counts.
+// A one-time code is spent as soon as someone's key arrives, before their name
+// does. One made as an answer to a message request belongs to that person.
+export function oneTime(p,now=Date.now()){
+  if(!p.invitation||p.ended||p.identity)return ''
+  if(p.remote)return 'claimed'
+  if(p.federated||p.source==='handle')return 'reserved'
+  return p.created+quickLife>now?'live':'expired'
+}
 export const shareable=(item,now=Date.now())=>item.state==='open'&&item.until>now
 export const inviteLink=(origin,code)=>origin+'/ui/connect#'+code
 // The text as written. URL() would first resolve dots in the path, drop an empty

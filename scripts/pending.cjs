@@ -116,6 +116,52 @@ require('./harness.cjs')(18874,async kit=>{
   await eva.waitForSelector('#composer:not([hidden])')
   console.log('PASS a code used just in time survives a late return, a missing answer and a removal queued behind its request')
 
+  // Someone's key arrives and their name doesn't. The code is spent on every
+  // screen, one being presented included, and stays spent after its end.
+  const fay=await person('Fay'),gus=await person('Gus')
+  await fay.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:kit.host})
+  const spent=await oneTime(fay)
+  let puts=0
+  await gus.context().route('**/v1/envelopes/*',r=>r.request().method()==='PUT'&&++puts>1?r.abort():r.fallback())
+  await click(fay,'Show QR code only')
+  await fay.locator('#present .qr').waitFor()
+  await request(gus,spent)
+  await fay.getByText('This invitation can’t be used anymore.').waitFor()
+  assert.equal(await fay.locator('#present .qr').count(),0)
+  await click(fay,'Done')
+  const mine=(await stored(fay)).peers[0]
+  assert.ok(mine.remote&&!mine.identity&&mine.invitation===spent)
+  const nothing=async when=>{
+    await fay.locator('#history').getByText('Someone used your code').waitFor()
+    assert.equal(await fay.locator('#history .qr').count(),0,when)
+    assert.equal(await button(fay,'Copy link').count(),0,when)
+    await fay.click('#self')
+    assert.match(await fay.locator('.profileCard .facts').innerText(),/no active invitations/,when)
+    await fay.getByRole('button',{name:'Show QR · Fay'}).click()
+    await fay.getByRole('heading',{name:'Invite as Fay'}).waitFor()
+    assert.equal(await fay.locator('#content .choice').count(),0,when)
+    await fay.click('#close')
+  }
+  await nothing('before its end')
+  await fay.evaluate(()=>{const now=Date.now;Date.now=()=>now()+16*60000;document.dispatchEvent(new Event('visibilitychange'))})
+  await nothing('after its end')
+  await fay.locator('.directoryRow').filter({hasText:'Pending'}).click()
+  assert.match(await fay.locator('#content .choice').innerText(),/Someone used your code\s+Waiting for their name/)
+  await fay.click('#close')
+  // The introduction was kept, so the name can still follow.
+  await gus.context().unroute('**/v1/envelopes/*')
+  await fay.locator('nav .contact').filter({hasText:'Gus'}).waitFor({timeout:30000})
+  // A timer can be late. The button asks again by itself.
+  const fresh=await oneTime(fay)
+  await click(fay,'Copy link')
+  assert.match(await fay.evaluate(()=>navigator.clipboard.readText()),new RegExp('#'+fresh+'$'))
+  await fay.evaluate(()=>{navigator.clipboard.writeText('untouched');const now=Date.now;Date.now=()=>now()+16*60000})
+  await click(fay,'Copy link')
+  await fay.locator('#notice').getByText('This invitation can’t be used anymore.').waitFor()
+  assert.equal(await fay.evaluate(()=>navigator.clipboard.readText()),'untouched')
+  await fay.locator('#history .qr').waitFor({state:'detached'})
+  console.log('PASS a code is spent on every screen once someone’s key has arrived, and is checked again at the tap')
+
   // Contact details. Nothing here may reach anyone else.
   const nick='Nickname-canary-91b7f3',note='Note-canary-2f60ad'
   const contact=name=>ann.locator('nav .contact').filter({hasText:name}).first()

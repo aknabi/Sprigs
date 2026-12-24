@@ -144,7 +144,8 @@ internal fun Connect(vm: ClientModel) {
 internal fun RequestScreen(vm: ClientModel, state: InboxView) {
     val req = state.requests.find { it.id == vm.selection }
     val ctx = LocalContext.current
-    val code = req?.invite
+    val open = req != null && clockUntil(req.expires) < req.expires
+    val code = if (open) req?.invite else null
     Header(vm, stringResource(if (code != null) R.string.invite_title else R.string.verify_contact))
     if (req == null) {
         Small(stringResource(R.string.closed))
@@ -201,6 +202,8 @@ internal fun RequestScreen(vm: ClientModel, state: InboxView) {
                 Small(stringResource(R.string.waiting_invite))
             }
             req.phase == Phase.CLOSED -> Small(stringResource(R.string.closed))
+            req.mine && !req.answered && req.name.isEmpty() ->
+                Small(stringResource(R.string.pending_expired))
             req.fingerprint != null && req.name.isNotEmpty() -> {
                 Small(stringResource(R.string.compare_code))
                 req.fingerprint?.let { SafetyCode(it) }

@@ -1,7 +1,7 @@
 // What waits in this profile, and what it knows about each contact. Nicknames,
 // notes, how someone was added and when a code was compared stay in this
 // profile's encrypted store. No event, name card or request reads them.
-import {quickLife,shareable} from './invitations.js'
+import {quickLife,shareable,oneTime} from './invitations.js'
 
 export const nickLimit=40
 // Only for this reader's eyes. Groups and name cards use c.name.
@@ -35,10 +35,9 @@ export function pending(state,{ready,available},now=Date.now()){
   for(const c of state.peers){
     if(c.ended||ready(c))continue
     if(c.identity)(c.approved?waiting:todo).push({kind:c.approved?'approved':'check',c})
-    else if(c.invitation&&!c.remote){
-      const until=c.created+quickLife
-      ;(until>now?open:ended).push({kind:'code',c,until})
-    }else waiting.push({kind:'requested',c})
+    else if(['live','expired'].includes(oneTime(c,now)))
+      (oneTime(c,now)==='live'?open:ended).push({kind:'code',c,until:c.created+quickLife})
+    else waiting.push({kind:'requested',c})
   }
   for(const c of state.groups){
     if(c.ended||available(c))continue
@@ -70,7 +69,7 @@ export function people(ui){
       case 'check':return row(called(c),called(c),t('Compare the code, then accept','Code vergleichen, dann annehmen')+(c.via?' · '+c.via:''),()=>ui.select(c))
       case 'join':return row(c.name,c.name,t('Group invitation from ','Gruppeneinladung von ')+called(chat.contact(state(),c.host)),()=>ui.select(c))
       case 'approved':return row(called(c),called(c),t('You accepted. Waiting for them.','Du hast angenommen. Warten auf die andere Person.'),()=>ui.select(c))
-      case 'requested':return row('',t('Request sent','Anfrage gesendet'),t('Waiting for an answer · ','Warten auf Antwort · ')+until(c.created),()=>ui.select(c))
+      case 'requested':return row('',c.remote?t('Someone used your code','Jemand hat deinen Code genutzt'):c.invitation?t('Invitation sent','Einladung gesendet'):t('Request sent','Anfrage gesendet'),(c.remote?t('Waiting for their name · ','Warten auf den Namen · '):t('Waiting for an answer · ','Warten auf Antwort · '))+until(c.created),()=>ui.select(c))
       case 'group':return row(c.name,c.name,t('Waiting for the owner to finish setup','Warten auf Abschluss der Einrichtung'),()=>ui.select(c))
       case 'code':return row('',t('One-time code','Einmalcode'),(x.until>Date.now()?t('For one person · until ','Für eine Person · bis '):t('Expired ','Abgelaufen '))+until(x.until),()=>x.until>Date.now()?ui.select(c):expired(c))
       case 'invite':return row('',x.item.label||t('No label','Ohne Bezeichnung'),x.item.state==='creating'?t('Not confirmed yet','Noch nicht bestätigt'):

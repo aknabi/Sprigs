@@ -49,7 +49,8 @@ module.exports=function suite(port,run,{seconds=180,args=[]}={}){
       if(await p.isVisible('#back'))await p.click('#back')
       await p.click('#connect')
       await kit.click(p,'Invite someone')
-      return (await p.locator('#history code').first().innerText()).replaceAll(' ','')
+      await p.locator('#history .qr').waitFor()
+      return (await p.locator('#history code').innerText()).replaceAll(' ','')
     },
     async pair(a,b){
       await kit.request(b,await kit.oneTime(a))

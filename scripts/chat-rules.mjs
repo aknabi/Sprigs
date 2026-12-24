@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
 import {runInNewContext} from 'node:vm'
-import {parseInvitation,activeInvites} from '../relay/ui/invitations.js'
+import {parseInvitation,activeInvites,oneTime} from '../relay/ui/invitations.js'
 import {cleanLook,accents,initials} from '../relay/ui/identity.js'
 function examples(name){
   return JSON.parse(readFileSync(new URL('../protocol/fixtures/'+name+'.json',import.meta.url)))
@@ -234,6 +234,13 @@ test('active invitations count every code that could still reach a profile',()=>
     peers:[{invitation:'A',created:now-min},{invitation:'A',created:now-16*min},{invitation:'A',ended:true,created:now},{invitation:'',created:now}]}
   assert.deepEqual(activeInvites(state,now),[now+5*min,now+14*min,now+14*min])
   assert.deepEqual(activeInvites({peers:[]},now),[])
+  // Spent with the first key, before a name is known. A reply's code is for one person.
+  const code={invitation:'A',created:now-min}
+  for(const [extra,want] of [[{},'live'],[{created:now-16*min},'expired'],[{remote:'k'},'claimed'],[{remote:'k',created:now-16*min},'claimed'],
+    [{source:'handle'},'reserved'],[{federated:true},'reserved'],[{identity:'i',remote:'k'},''],[{ended:true},''],[{invitation:''},'']]){
+    assert.equal(oneTime({...code,...extra},now),want,JSON.stringify(extra))
+    assert.equal(activeInvites({peers:[{...code,...extra}]},now).length,want==='live'?1:0)
+  }
 })
 
 test('labels and initials keep whole characters',()=>{

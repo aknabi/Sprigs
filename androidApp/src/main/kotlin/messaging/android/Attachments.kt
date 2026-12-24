@@ -320,7 +320,7 @@ internal fun Attach(vm: ClientModel, c: Chat, t: Topic) {
     draft?.let { file ->
         AlertDialog(
             onDismissRequest = { if (!vm.busy) draft = null },
-            title = { Text(c.name + " · " + t.label()) },
+            title = { Text(c.called + " · " + t.label()) },
             text = {
                 Column {
                     Preview(file)

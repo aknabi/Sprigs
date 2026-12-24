@@ -389,6 +389,16 @@ class InvitationJourneyTest {
         assertFalse(open().vacant)
     }
 
+    private fun approveRest(a: Messenger, b: Messenger): String {
+        val x = a.view().requests.single { it.phase == Phase.WAITING }
+        b.approve(b.view().requests.single { it.phase == Phase.VERIFY }.id)
+        repeat(3) {
+            b.sync()
+            a.sync()
+        }
+        return x.id
+    }
+
     @Test
     fun privateNotes(): Unit = TestRelay().use { relay ->
         relay.ready()
@@ -426,5 +436,114 @@ class InvitationJourneyTest {
         again.hide(id)
         again.lock()
         assertEquals("Changed while hidden", again.view().chats.single().note)
+    }
+
+    @Test
+    fun nicknamesAndOrigins(): Unit = TestRelay().use { relay ->
+        relay.ready()
+        val store = Store()
+        var alex = person(relay, "Alex", store)
+        val hans = person(relay, "Hans")
+        val lea = person(relay, "Lea")
+        alex.createInvitation("Gardeners", 5, 3600)
+        val invite = alex.view().invites.single()
+        hans.connect(invite.code)
+        repeat(3) {
+            hans.sync()
+            alex.refreshInvitations()
+            alex.sync()
+        }
+        // One check for Alex. The invitation is still open, and nothing waits for others.
+        var list = alex.view().pending()
+        assertEquals(listOf("Hans"), list.checks.map { it.name })
+        assertEquals(listOf(1, 1, 0), listOf(list.todo, list.invites.size, list.waiting.size))
+        alex.approve(list.checks.single().id)
+        assertEquals(0 to 1, alex.view().pending().let { it.todo to it.waiting.size })
+        val id = approveRest(alex, hans)
+        val (other, _) = pair(alex, lea)
+        val chat = alex.view().chats.single { it.id == id }
+        assertEquals(Source.INVITE to "Gardeners", chat.source to chat.via)
+        assertEquals(invite.id, chat.inviteId)
+        assertTrue(chat.added > 0 && chat.approvedAt >= chat.added)
+        assertEquals(Source.CODE, alex.view().chats.single { it.id == other }.source)
+        assertEquals(Source.JOINED, hans.view().chats.single().source)
+        assertEquals(listOf(id), alex.view().chats.filter { it.through(invite.id, "") }.map { it.id })
+
+        val nick = "Nickname-canary-91b7f3"
+        alex.nickname(id, "  $nick ")
+        assertFailsWith<IllegalArgumentException> { alex.nickname(id, "x".repeat(41)) }
+        assertFailsWith<IllegalArgumentException> { alex.nickname(id, "a\nb") }
+        assertEquals(nick, alex.view().chats.single { it.id == id }.called)
+        // Groups carry the name the person chose, and queued events never the other one.
+        val group = alex.createGroup("Weekend", setOf(id, other))
+        alex.send(id, MAIN, "Hello")
+        val queues = JsonParser.parseString(store.text).asJsonObject.getAsJsonArray("contacts")
+            .joinToString { it.asJsonObject.get("queue").toString() }
+        assertTrue(queues.contains("Hello") && !queues.contains(nick) && !queues.contains("Gardeners"))
+        assertEquals(setOf("Hans", "Lea"), alex.view().chats.single { it.id == group }.members.map { it.name }.toSet())
+        repeat(2) {
+            alex.sync()
+            lea.sync()
+        }
+        assertEquals(1, lea.view().pending().groups.size)
+        assertFalse(json.toJson(lea.view().chats).contains(nick))
+        assertEquals(Found.NAME, alex.view().chats.single { it.id == id }.find("canary", "Main"))
+        assertEquals(Found.NAME, alex.view().chats.single { it.id == id }.find("hans", "Main"))
+        assertEquals(Found.INVITE, alex.view().chats.single { it.id == id }.find("garden", "Main"))
+        assertNull(alex.view().chats.single { it.id == other }.find("garden", "Main"))
+
+        // Hidden with the chat. Neither the store nor either inbox tells afterwards.
+        alex.remove(other)
+        alex.setPin("123456")
+        alex.note(id, "Note-canary-2f60ad")
+        alex.view().chats.filter { it.group }.forEach { alex.leave(it.id) }
+        alex.hide(id)
+        assertFalse(store.text.contains(nick), "hidden nickname stored in readable form")
+        assertTrue(alex.view().chats.none { it.through(invite.id, "Gardeners") })
+        assertFailsWith<IllegalStateException> { alex.nickname(id, "guess") }
+        assertTrue(alex.unlock("123456"))
+        alex.addAlternate("654321")
+        alex.lock()
+        assertTrue(alex.unlock("654321"))
+        assertTrue(alex.view().chats.isEmpty() && alex.view().pending().empty)
+        assertFailsWith<IllegalStateException> { alex.nickname(id, "decoy") }
+        alex.lock()
+        alex = Messenger(store, relay.port, relay.origin)
+        assertTrue(alex.unlock("123456"))
+        assertTrue(alex.view().pending().empty, "no pending work is shown there")
+        assertEquals(nick, alex.view().chats.single().called)
+        alex.nickname(id, "Changed while hidden")
+        assertFalse(store.text.contains("Changed while hidden"))
+        alex.hide(id)
+        alex.lock()
+        assertEquals("Changed while hidden", alex.view().chats.single { it.id == id }.nick)
+        alex.nickname(id, "Hans")
+        assertEquals("", alex.view().chats.single { it.id == id }.nick)
+    }
+
+    @Test
+    fun expiryIsTheServicesToConfirm() {
+        val now = 1_000_000L
+        val code = { id: String, until: Long, answered: Boolean ->
+            Request(id, "", Phase.INVITED, null, "ABCDEFGHJKLM", until, mine = true, answered = answered)
+        }
+        val invite = { id: String, state: String, until: Long ->
+            InviteView(id, "X", "", 0, 5, until, state, "https://chat.example.org")
+        }
+        val view =
+            InboxView(
+                "Alex", emptyList(),
+                listOf(code("live", now + 1, false), code("late", now - 1, false), code("used", now - 1, true)),
+                false, false, Access.NORMAL, true, 1,
+                invites = listOf(invite("open", "open", now + 1), invite("stale", "open", now - 1), invite("done", "used", now + 1)),
+            )
+        val list = view.pending(now)
+        assertEquals(listOf("live"), list.codes.map { it.id })
+        assertEquals(listOf("late"), list.expired.map { it.id })
+        // Someone answered in time. It is a request now, however late this device looks.
+        assertEquals(listOf("used"), list.waiting.map { it.id })
+        assertEquals(listOf("open"), list.invites.map { it.id })
+        assertEquals(listOf("stale", "done"), list.ended.map { it.id })
+        assertEquals(0, list.todo)
     }
 }

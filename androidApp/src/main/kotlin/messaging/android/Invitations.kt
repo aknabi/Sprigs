@@ -94,7 +94,10 @@ internal fun ScanOption(vm: ClientModel) {
 @Composable
 internal fun ReviewScreen(vm: ClientModel, state: InboxView) {
     Header(vm, stringResource(R.string.review_invite))
-    val item = state.pendingInvites.firstOrNull()
+    val item =
+        state.pendingInvites.firstOrNull {
+            it.code == vm.reviewing?.code && it.origin == vm.reviewing?.origin
+        } ?: state.pendingInvites.firstOrNull()
     if (item == null) {
         Small(stringResource(R.string.no_reviews))
         return
@@ -172,28 +175,28 @@ private val spanLabels =
 internal fun InvitesScreen(vm: ClientModel, state: InboxView) {
     val ctx = LocalContext.current
     var creating by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { vm.runAction({ refreshInvitations() }) }
     Header(vm, stringResource(R.string.invites))
-    val item = state.invites.firstOrNull { it.id == selected }
+    val item = state.invites.firstOrNull { it.id == vm.inviteShown }
     ScrollForm {
         when {
             creating ->
                 NewInvite(vm, state) { id ->
                     creating = false
-                    if (id != null) selected = id
+                    if (id != null) vm.inviteShown = id
                 }
-            item != null -> InviteDetails(vm, state, item) { selected = "" }
+            item != null -> InviteDetails(vm, state, item) { vm.inviteShown = "" }
             else -> {
                 Small(stringResource(R.string.invites_intro))
                 Primary(R.string.invite_create, !vm.busy) { creating = true }
-                val (active, ended) = state.invites.partition { it.active }
+                val clock = System.currentTimeMillis()
+                val (active, ended) = state.invites.partition { it.active && it.until > clock }
                 Section(R.string.invites_active)
                 if (active.isEmpty()) Small(stringResource(R.string.invites_none))
-                for (i in active) InviteRow(ctx, i) { selected = i.id }
+                for (i in active) InviteRow(ctx, i) { vm.inviteShown = i.id }
                 if (ended.isNotEmpty()) {
                     Section(R.string.invites_ended)
-                    for (i in ended) InviteRow(ctx, i) { selected = i.id }
+                    for (i in ended) InviteRow(ctx, i) { vm.inviteShown = i.id }
                 }
             }
         }
@@ -205,6 +208,7 @@ internal fun InvitesScreen(vm: ClientModel, state: InboxView) {
 internal fun InviteView.status(ctx: Context): String =
     when (state) {
         "creating" -> stringResource(R.string.invite_unconfirmed)
+        "open" if until <= System.currentTimeMillis() -> stringResource(R.string.invite_expired)
         "open" ->
             pluralStringResource(R.plurals.invite_used, uses, used, uses) +
                 " · " +
@@ -231,7 +235,7 @@ private fun InviteDetails(vm: ClientModel, state: InboxView, item: InviteView, d
     var confirm by remember(item.id) { mutableStateOf(false) }
     Title(item.label.ifEmpty { stringResource(R.string.invite_unlabelled) })
     Small(item.status(ctx))
-    if (item.open) {
+    if (item.open && clockUntil(item.until) < item.until) {
         val link = inviteLink(item.origin, item.code)
         CodeImage(link, true)
         SelectionContainer {
@@ -246,7 +250,13 @@ private fun InviteDetails(vm: ClientModel, state: InboxView, item: InviteView, d
             Toast.makeText(ctx, R.string.copied, Toast.LENGTH_SHORT).show()
         }
     }
-    if (item.active) Option(R.string.invite_revoke, true) { confirm = true }
+    val guests = state.chats.count { it.through(item.id, item.label) }
+    if (guests > 0)
+        TextButton({ vm.showGuests(item.id, item.label) }) {
+            Text(stringResource(R.string.invite_guests, guests))
+        }
+    if (item.active && item.until > System.currentTimeMillis())
+        Option(R.string.invite_revoke, true) { confirm = true }
     TextButton(done) { Text(stringResource(R.string.invites)) }
     if (confirm)
         AlertDialog(

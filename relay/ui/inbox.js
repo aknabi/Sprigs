@@ -3,7 +3,7 @@ import {initialized,receiveMail} from './mail.js'
 import {webPush,temporary,useProfile,workerFor} from './notifications.js'
 import * as profiles from './profiles.js'
 import {drawCode,scanCode} from './qr.js'
-import {parseInvitation,inviteLink,isReusable,validCode,grouped,activeInvites,quickLife,shareable} from './invitations.js'
+import {parseInvitation,inviteLink,isReusable,validCode,grouped,activeInvites,quickLife,shareable,oneTime} from './invitations.js'
 import {people,called,found,through,source} from './people.js'
 import {initials,portrait,cleanLook,editLook,present,presenting,recheck,stopPresenting} from './identity.js'
 import {attachmentMenu} from './capture.js'
@@ -77,10 +77,10 @@ const keep=apply=>act.quiet(async()=>{
   const undo=apply()
   try{await save()}catch(e){undo();throw e}
 })
-// Draw again when an end time passes, also after the computer slept.
+// Draw again when a code ends or is used, also after the computer slept.
 const endings=new Set
-function atEndOf(node,until,redraw){
-  const item={node,until,redraw}
+function whileValid(node,until,valid,redraw){
+  const item={node,valid,redraw}
   endings.add(item)
   const wait=()=>setTimeout(()=>{checkEndings();if(endings.has(item))wait()},Math.min(Math.max(until-Date.now(),0)+50,60000))
   wait()
@@ -88,7 +88,7 @@ function atEndOf(node,until,redraw){
 function checkEndings(){
   for(const item of [...endings]){
     if(!item.node.isConnected){endings.delete(item);continue}
-    if(Date.now()<item.until)continue
+    if(item.valid())continue
     endings.delete(item)
     item.redraw()
   }
@@ -441,15 +441,18 @@ function render(scroll=false,anchor){
       el('code',c.fingerprint))
     if(c.via)box.append(el('small',t('Through your invitation · ','Über deine Einladung · ')+c.via))
     box.append(c.approved?el('p',wait):button(t('Codes match · Accept','Codes stimmen überein · Annehmen'),()=>act(()=>net.approve(c)),'primary'))
-  }else if(c.invitation&&c.federated){
+  }else if(oneTime(c)==='claimed'){
+    $('heading').lastChild?.append(from)
+    box.append(el('h2',t('Someone used your code','Jemand hat deinen Code genutzt')),el('p',t('Waiting for their name. Then you both compare the safety code.','Warten auf den Namen. Danach vergleicht ihr beide den Sicherheitscode.')))
+  }else if(oneTime(c)==='reserved'){
     box.append(el('h2',t('Invitation sent','Einladung gesendet')),el('p',t('Waiting for the other person. The invitation expires in 15 minutes.','Warten auf die andere Person. Die Einladung gilt 15 Minuten.')))
-  }else if(c.invitation&&!c.remote&&c.created+quickLife<=Date.now()){
+  }else if(oneTime(c)==='expired'){
     box.append(el('h2',t('This code has expired','Dieser Code ist abgelaufen')),el('p',t('No request has arrived. Create a new code if you still want to connect.','Es kam keine Anfrage an. Erstelle bei Bedarf einen neuen Code.')),
       button(t('Remove from this list','Aus dieser Liste entfernen'),()=>void contacts.drop(c).then(()=>{if(current===c&&!state.peers.includes(c))back()}),'primary'))
   }else if(c.invitation){
-    atEndOf(box,c.created+quickLife,()=>{if(current===c)render()})
+    whileValid(box,c.created+quickLife,()=>oneTime(c)==='live',()=>{if(current===c)render()})
     box.append(el('h2',invite),el('p',t('Let the other person scan this, or share the link or code privately. It works once and expires in 15 minutes.','Lass die andere Person den Code scannen oder teile Link oder Code privat. Er gilt einmal und 15 Minuten.')),
-      ...shareCode(c.invitation),showCode({peer:c}))
+      ...shareCode(c.invitation,()=>oneTime(c)==='live'),showCode({peer:c}))
   }else box.append(el('p',t('Waiting for the other device…','Warte auf das andere Gerät …')))
   jumpState()
   recheck()
@@ -458,6 +461,7 @@ async function refresh(){
   const before=state.alerts&&document.hidden?chat.messageIDs(state):null
   const {offline,changed}=await receiveMail(state,save)
   if(changed){
+    checkEndings()
     if($('sheet').open&&current?.link&&!current.offer)close()
     if(current?.linked&&current.ended){
       close()
@@ -498,20 +502,23 @@ act.quiet=fn=>{
   actions=task.catch(()=>{})
   return task
 }
-function shareCode(code){
+const codeOver=t('This invitation can’t be used anymore.','Diese Einladung ist nicht mehr nutzbar.')
+// `valid` is asked again at the tap. A drawing can be older than the code's end.
+function shareCode(code,valid){
   const link=inviteLink(location.origin,code)
   return [drawCode(link,t('QR code for this invitation. The code is also shown as text below.','QR-Code dieser Einladung. Der Code steht auch als Text darunter.')),
     el('code',grouped(code)),
     el('p',t('They will see your name: ','Die Person sieht deinen Namen: ')+state.name,'sharedName'),button(t('Copy link','Link kopieren'),async()=>{
+      if(!valid()){notice(codeOver);return checkEndings()}
       try{await navigator.clipboard.writeText(link);notice(t('Copied','Kopiert'))}catch{notice(failed)}
     },'primary')]
 }
 // Present one invitation, full screen, for someone else to scan. Ask the state
 // again each time. It may have been used, revoked or replaced meanwhile.
 function presentCode({peer,item},closed=()=>{}){
-  const live=()=>peer?state.peers.includes(peer)&&!peer.ended&&!!peer.invitation:state.invites?.includes(item)&&shareable(item)
+  const live=()=>peer?state.peers.includes(peer)&&oneTime(peer)==='live':state.invites?.includes(item)&&shareable(item)
   const end=peer?peer.created+quickLife:item.until
-  if(!live()||end<=Date.now())return notice(t('This invitation can’t be used anymore.','Diese Einladung ist nicht mehr nutzbar.'))
+  if(!live()||end<=Date.now()){notice(codeOver);return checkEndings()}
   close()
   notice('')
   present({t,el,button,name:state.name,link:inviteLink(location.origin,peer?peer.invitation:item.code),until:end,valid:live,
@@ -522,7 +529,7 @@ function presentCode({peer,item},closed=()=>{}){
 const showCode=(which,closed)=>button(t('Show QR code only','Nur QR-Code zeigen'),()=>presentCode(which,closed))
 // The invitations of the open profile. Nothing is created before a tap here.
 function shareProfile(){
-  const live=state.peers.filter(p=>p.invitation&&!p.ended&&!p.federated&&p.created+quickLife>Date.now())
+  const live=state.peers.filter(p=>oneTime(p)==='live')
   const items=(state.invites||[]).filter(i=>i.state==='open'&&i.until>Date.now()).sort((a,b)=>b.created-a.created)
   const row=(name,detail,which)=>{
     const b=button('',()=>presentCode(which,shareProfile),'choice'),text=el('span','','summary')
@@ -751,8 +758,8 @@ function showInvite(item,back=invitations){
   const used=guests?[button(t('Show who used it','Zeigen, wer sie genutzt hat')+' · '+guests,()=>{viaFilter={id:item.id,label:item.label};filter='all';$('search').value='';close();if(current)current=null;$('app').classList.remove('chat');render()})]:[]
   if(!shareable(item))return sheet(name,el('p',item.state==='creating'?t('The service hasn’t confirmed this invitation yet. It will retry.','Der Dienst hat diese Einladung noch nicht bestätigt. Es wird erneut versucht.'):({used:t('All uses taken','Alle Nutzungen vergeben'),revoked:t('Revoked','Widerrufen')}[item.state]||t('Expired','Abgelaufen'))+' · '+usage(item)),...used,button(t('Back','Zurück'),back))
   const head=el('p',usage(item)+' · '+t('until ','bis ')+until(item.until))
-  atEndOf(head,item.until,()=>showInvite(item,back))
-  sheet(name,head,...shareCode(item.code),
+  whileValid(head,item.until,()=>shareable(item),()=>showInvite(item,back))
+  sheet(name,head,...shareCode(item.code,()=>shareable(item)),
     showCode({item},()=>showInvite(item,back)),...used,
     button(t('Revoke invitation','Einladung widerrufen'),()=>{
       if(!confirm(t('Stop new requests with this code? People who already used it stay in your requests and chats.','Neue Anfragen mit diesem Code stoppen? Bisherige Anfragen und Chats bleiben.')))return
