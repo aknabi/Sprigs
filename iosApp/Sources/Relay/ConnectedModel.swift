@@ -1126,18 +1126,19 @@ private struct AccountIndex: Codable {
     }
     views[id] = await peer.view()
   }
-  func send(
+  @discardableResult func send(
     _ id: String, _ topic: String, _ title: String, _ body: String, reply: String = "",
     file: MediaDescriptor? = nil
-  ) async throws {
-    try await transmit(
-      id,
-      ChatEvent(topic: topic, title: title, body: body, writer: nameFor(id), replyTo: reply, file: file)
-    )
+  ) async throws -> String {
+    let event = ChatEvent(
+      topic: topic, title: title, body: body, writer: nameFor(id), replyTo: reply, file: file)
+    try await transmit(id, event)
+    return event.id
   }
-  func attach(
+  /// Returns the ID of the new message.
+  @discardableResult func attach(
     _ id: String, _ topic: String, _ title: String, _ name: String, _ type: String, _ data: Data
-  ) async throws {
+  ) async throws -> String {
     guard let access, views[id]?.ready == true else { throw DeviceError.invalid }
     let descriptor: MediaDescriptor
     if group(id)?.mls != nil {
@@ -1159,7 +1160,7 @@ private struct AccountIndex: Codable {
     } else {
       descriptor = try await access.upload(data, type: type)
     }
-    try await send(id, topic, title, name, file: descriptor)
+    return try await send(id, topic, title, name, file: descriptor)
   }
   func download(_ file: MediaDescriptor) async throws -> Data {
     guard let access else { throw DeviceError.invalid }

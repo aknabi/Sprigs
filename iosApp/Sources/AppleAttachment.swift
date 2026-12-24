@@ -16,10 +16,7 @@ import UniformTypeIdentifiers
   @State private var label = ""
   @State private var mime = ""
   @State private var review = false
-  @State private var recorder: AVAudioRecorder?
   @State private var playback: AVAudioPlayer?
-  @State private var deadline: Task<Void, Never>?
-  @State private var permission: Task<Void, Never>?
   private func stage(_ data: Data?, name: String, type: String) {
     guard let data, (1...MediaDescriptor.limit).contains(data.count) else {
       model.failed = true
@@ -30,59 +27,7 @@ import UniformTypeIdentifiers
     mime = type
     review = true
   }
-  private func stop(_ keep: Bool) {
-    deadline?.cancel()
-    deadline = nil
-    guard let audio = recorder else { return }
-    audio.stop()
-    recorder = nil
-    defer { try? FileManager.default.removeItem(at: audio.url) }
-    #if os(iOS)
-      try? AVAudioSession.sharedInstance().setActive(false)
-    #endif
-    if keep { stage(try? Data(contentsOf: audio.url), name: "Voice.m4a", type: "audio/mp4") }
-  }
-  private func begin() {
-    permission?.cancel()
-    permission = Task {
-      let allowed = await AVCaptureDevice.requestAccess(for: .audio)
-      guard !Task.isCancelled else { return }
-      guard allowed, phase != .background else {
-        model.failed = true
-        return
-      }
-      let url = FileManager.default.temporaryDirectory.appendingPathComponent(
-        UUID().uuidString + ".m4a")
-      do {
-        #if os(iOS)
-          try AVAudioSession.sharedInstance().setCategory(
-            .playAndRecord, mode: .default, options: .defaultToSpeaker)
-          try AVAudioSession.sharedInstance().setActive(true)
-        #endif
-        let audio = try AVAudioRecorder(
-          url: url,
-          settings: [
-            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1,
-            AVEncoderBitRateKey: 64000,
-          ])
-        recorder = audio
-        guard audio.record(forDuration: 120) else { throw DeviceError.unavailable }
-        deadline = Task {
-          do {
-            try await Task.sleep(for: .seconds(120))
-            stop(true)
-          } catch {}
-        }
-      } catch {
-        stop(false)
-        try? FileManager.default.removeItem(at: url)
-        model.failed = true
-      }
-    }
-  }
   private func cancel() {
-    permission?.cancel()
-    stop(false)
     playback?.stop()
     playback = nil
     staged = nil
@@ -90,10 +35,6 @@ import UniformTypeIdentifiers
   }
   var body: some View {
     Group {
-      if recorder != nil {
-        Button("Stop") { stop(true) }
-        Button("Discard") { stop(false) }
-      } else {
         Menu {
           PhotosPicker(selection: $photo, matching: .images) {
             Label("Photos", systemImage: "photo")
@@ -104,11 +45,9 @@ import UniformTypeIdentifiers
             }
           #endif
           Button("Choose file") { importing = true }
-          Button("Voice message") { begin() }
         } label: {
           Label("Attach", systemImage: "plus.circle").labelStyle(.iconOnly)
         }
-      }
     }
     .onChange(of: photo) { _, item in
       guard let item else { return }
