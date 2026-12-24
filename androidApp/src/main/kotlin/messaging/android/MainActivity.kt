@@ -44,6 +44,7 @@ internal enum class Page {
     REQUEST,
     REVIEW,
     INVITES,
+    PENDING,
     PROFILES,
     SHARE,
     GROUP,
@@ -104,6 +105,23 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     /** How the open profile looks to its owner. Only this device has it. */
     var look by mutableStateOf(Look())
         private set
+
+    /** The invitation to review and the one to show, if one was chosen from a list. */
+    var reviewing by mutableStateOf<Invitation?>(null)
+    var inviteShown by mutableStateOf("")
+
+    /** Shows only guests of one invitation, by its ID and label. */
+    var guests by mutableStateOf<Pair<String, String>?>(null)
+
+    fun showGuests(id: String, label: String) {
+        home()
+        guests = id to label
+    }
+
+    fun request(id: String) {
+        page(Page.REQUEST)
+        selection = id
+    }
 
     /** The profile whose look is being edited. */
     var styling by mutableStateOf("")
@@ -207,12 +225,24 @@ internal class ClientModel(application: Application, private val handle: SavedSt
 
     fun present(id: String, code: String, origin: String, uses: Int, until: Long) {
         val next = Presented(profile, state?.identity.orEmpty(), id, code, inviteLink(origin, code), uses, until)
-        if (!locked && !hidden && valid(next)) presented = next
+        if (!locked && !hidden && valid(next)) presented = next else error = R.string.invite_over
     }
 
     /** Asked again with every change, so a late answer can't keep or bring back a used code. */
     fun valid(item: Presented) =
         item.profile == profile && state?.let(item::stillOpen) == true
+
+    /** Runs only if this code still works. A screen can be a moment behind its end. */
+    fun whileOffered(
+        id: String,
+        code: String,
+        origin: String,
+        until: Long,
+        action: (String) -> Unit,
+    ) {
+        val offer = Presented(profile, state?.identity.orEmpty(), id, code, inviteLink(origin, code), 1, until)
+        if (!locked && !hidden && valid(offer)) action(offer.link) else error = R.string.invite_over
+    }
 
     fun inviteOnce() {
         if (state?.relays?.any { it.selected && it.paused } == true) {
@@ -936,6 +966,8 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         popup = null
         if (p != Page.ENTER) problem = null
         if (p != Page.PROFILES) styling = ""
+        if (p != Page.INVITES) inviteShown = ""
+        if (p != Page.REVIEW) reviewing = null
         refusal = null
         if (p != Page.CHAT) {
             searching = false
@@ -947,6 +979,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     fun home() {
         page(Page.HOME)
         chatFilter = ChatFilter.ALL
+        guests = null
         selection = ""
         branch = MAIN
         draft = ""
@@ -986,7 +1019,8 @@ internal class ClientModel(application: Application, private val handle: SavedSt
             Page.PROFILES,
             Page.TRANSFER -> page(Page.SETTINGS)
             Page.SHARE -> page(Page.PROFILES)
-            Page.INVITES -> page(Page.ADD)
+            Page.INVITES ->
+                if (inviteShown.isNotEmpty()) inviteShown = "" else page(Page.ADD)
             Page.RELAYS -> if (sponsorID.isNotBlank()) page(Page.DETAILS) else page(Page.SETTINGS)
             Page.PIN -> {
                 if (pinMode == PinMode.OPEN) page(Page.SETTINGS) else home()
@@ -1287,6 +1321,7 @@ private fun Root(vm: ClientModel, auth: (() -> Unit) -> Unit) {
                                     Page.REQUEST -> RequestScreen(vm, state)
                                     Page.REVIEW -> ReviewScreen(vm, state)
                                     Page.INVITES -> InvitesScreen(vm, state)
+                                    Page.PENDING -> PendingScreen(vm, state)
                                     Page.PROFILES -> ProfilesScreen(vm, state)
                                     Page.SHARE -> ShareScreen(vm, state)
                                     Page.GROUP,

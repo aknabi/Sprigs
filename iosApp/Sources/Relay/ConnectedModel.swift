@@ -36,6 +36,8 @@ private struct ChatSettings: Codable {
   var archived = [String: String]()
   /// This profile's own words about a contact. Read only by the details screen.
   var note: String?
+  /// This reader's own name for a contact. Groups and cards use the one the person chose.
+  var nick: String?
 
   func isUnread(_ line: Line) -> Bool {
     !line.outgoing && !line.body.isEmpty && !removed.contains(line.id) && !seen.contains(line.id)
@@ -61,6 +63,10 @@ private struct AccountIndex: Codable {
     var reusable: Bool?
     /// When a one-time code was made. Missing in entries of earlier releases.
     var created: Date?
+    /// Missing in entries of earlier releases, like the two after it.
+    var source: String?
+    var inviteId: String?
+    var approvedAt: Date?
     var slot: String { route.components(separatedBy: ".").dropFirst().first ?? "" }
   }
 }
@@ -255,9 +261,7 @@ private struct AccountIndex: Codable {
     let index = try JSONDecoder().decode(AccountIndex.self, from: bytes)
     guard let profile = index.profile else { throw DeviceError.invalid }
     let now = Date()
-    let quick = index.contacts.filter {
-      $0.invitation != nil && !$0.route.hasPrefix("sprf.") && quickEnd($0) > now
-    }
+    let quick = index.contacts.filter { own($0) && quickEnd($0) > now }
     let reusable = (index.invites ?? []).filter { $0.active && $0.until > now }
     return Glance(
       name: profile.name, origin: profile.origin,
@@ -270,18 +274,28 @@ private struct AccountIndex: Codable {
     (entry.created ?? launched).addingTimeInterval(900)
   }
 
+  // A code to hand to anyone. One made as an answer to a message request is for that person.
+  private static func own(_ entry: AccountIndex.Entry) -> Bool {
+    entry.invitation != nil && !entry.route.hasPrefix("sprf.")
+      && entry.source != ContactSource.handle.rawValue
+  }
+  /// Spent as soon as someone's key has arrived, before their name does.
+  private func unused(_ entry: AccountIndex.Entry) -> Bool {
+    Self.own(entry) && views[entry.id]?.fingerprint == nil && views[entry.id]?.ended != true
+  }
+
   // MARK: Showing one invitation
 
   /// Replaces the whole inbox while someone else scans it.
   @Published private(set) var presented: PresentedCode?
 
+  /// This device's time. Tests move it.
+  var clock: () -> Date = { Date() }
   /// Every code of this profile that works right now, one-time codes first.
   var offers: [PresentedCode] {
-    let now = Date()
+    let now = clock()
     let quick = index.contacts.reversed().compactMap { entry -> PresentedCode? in
-      guard let code = invitation(entry.id), views[entry.id]?.fingerprint == nil,
-        views[entry.id]?.ended != true
-      else { return nil }
+      guard unused(entry), let code = entry.invitation else { return nil }
       return PresentedCode(id: entry.id, code: code, uses: 1, until: Self.quickEnd(entry))
     }
     let reusable = invites.filter(\.open).map {
@@ -291,7 +305,7 @@ private struct AccountIndex: Codable {
   }
   /// Includes codes the service has not confirmed yet, because it may already have them.
   var activeInvites: Int {
-    offers.count + invites.filter { $0.state == "creating" && $0.until > Date() }.count
+    offers.count + invites.filter { $0.state == "creating" && $0.until > clock() }.count
   }
   /// Asked again with every change, so a late answer can't keep or bring back a used code.
   func offers(_ item: PresentedCode) -> Bool { offers.contains { $0.id == item.id && $0.code == item.code } }
@@ -311,7 +325,7 @@ private struct AccountIndex: Codable {
   func createOffer() async throws -> String {
     guard let access else { throw DeviceError.invalid }
     let code = DeviceAccess.code()
-    return try add(await makeCode(access, code), invitation: code).id
+    return try add(await makeCode(access, code), invitation: code, source: .code).id
   }
   /// Creates a code and shows it, unless its reader left meanwhile. It then waits in the inbox.
   func presentNew(while wanted: @MainActor () -> Bool, then ready: @MainActor () -> Void) async throws {
@@ -375,7 +389,7 @@ private struct AccountIndex: Codable {
     } else {
       setup = try await access.pair(item.code, create: false)
     }
-    try await install(setup, invitation: nil, reusable: item.reusable)
+    try await install(setup, invitation: nil, reusable: item.reusable, source: .joined)
     try release(item)
   }
 
@@ -449,6 +463,9 @@ private struct AccountIndex: Codable {
         do {
           var entry = AccountIndex.Entry(route: try await access.collect(item.id, claim.id))
           entry.via = item.label
+          entry.inviteId = item.id
+          entry.source = ContactSource.invite.rawValue
+          entry.created = Date()
           entry.reusable = true
           if !index.contacts.contains(where: { $0.route == entry.route }),
             index.closedRoutes?.contains(entry.slot) != true
@@ -501,15 +518,99 @@ private struct AccountIndex: Codable {
     try persist()
     return left
   }
+  /// Asks the service about one code. Tests answer for it.
+  var askExpired: @MainActor (DeviceAccess, String) async throws -> Bool = {
+    try await $0.invitationExpired($1)
+  }
+  private var nextExpiry = Date.distantPast
+  // This device's clock only hides a code. Someone may have used it in time while the app was
+  // closed, so it goes only when the service says that nobody did.
+  private func retireExpired(_ access: DeviceAccess) async {
+    nextExpiry = clock().addingTimeInterval(30)
+    for id in pending.expired {
+      guard !busy, !Task.isCancelled, let code = index.contacts.first(where: { $0.id == id })?.invitation,
+        (try? await askExpired(access, code)) == true,
+        // Its request may have arrived while the service was answering.
+        !busy, pending.expired.contains(id)
+      else { continue }
+      do { try detach(id) } catch { failed = true }
+    }
+  }
+
+  // MARK: What waits, and who is who
+
+  var pending: PendingWork {
+    var work = PendingWork()
+    work.review = held.map(\.item)
+    work.messages = firstContacts
+    work.codes = offers.filter { $0.uses == 1 && index.contacts.map(\.id).contains($0.id) }
+    let live = Set(work.codes.map(\.id))
+    for id in ids {
+      let view = views[id]
+      if view?.ended == true || view?.ready == true { continue }
+      if let group = group(id) {
+        if group.closed { continue }
+        if group.mls?.checkpoint != nil { work.waiting.append(id) } else { work.groups.append(id) }
+      } else if view?.name != nil {
+        if view?.approved == true { work.waiting.append(id) } else { work.checks.append(id) }
+      } else if let entry = index.contacts.first(where: { $0.id == id }), unused(entry) {
+        if !live.contains(id) { work.expired.append(id) }
+      } else {
+        work.waiting.append(id)
+      }
+    }
+    let now = clock()
+    work.invites = invites.filter { $0.active && $0.until > now }
+    work.ended = invites.filter { !($0.active && $0.until > now) }
+    return work
+  }
+
+  @Published var guests: GuestFilter?
+  func through(_ id: String, _ filter: GuestFilter) -> Bool {
+    inviteID(id) == filter.id
+  }
+  func guestCount(_ filter: GuestFilter) -> Int {
+    ids.filter { views[$0]?.ended != true && through($0, filter) }.count
+  }
+  func source(_ id: String) -> ContactSource? {
+    guard let entry = index.contacts.first(where: { $0.id == id }) else { return nil }
+    if let known = entry.source.flatMap(ContactSource.init(rawValue:)) { return known }
+    if entry.via != nil { return .invite }
+    return entry.reusable == true ? .joined : nil
+  }
+  func inviteID(_ id: String) -> String? { index.contacts.first { $0.id == id }?.inviteId }
+  func added(_ id: String) -> Date? { index.contacts.first { $0.id == id }?.created }
+  func approvedAt(_ id: String) -> Date? { index.contacts.first { $0.id == id }?.approvedAt }
+
+  static let nickLimit = 40
+  func nick(_ id: String) -> String { preferences(id).nick ?? "" }
+  /// For this reader's eyes. Nil until the other person's name is known.
+  func called(_ id: String) -> String? { preferences(id).nick ?? views[id]?.name }
+  func find(_ id: String, _ query: String, main: String) -> Found? {
+    func has(_ text: String?) -> Bool { text?.localizedCaseInsensitiveContains(query) == true }
+    let settings = preferences(id)
+    if has(settings.nick) || has(views[id]?.name) { return .name }
+    if lines(id).contains(where: { has(label(id, $0.topic, $0.topic == "main" ? main : $0.title)) }) {
+      return .topic
+    }
+    if has(via(id)) { return .invite }
+    return has(settings.note) ? .note : nil
+  }
   func via(_ id: String) -> String? { index.contacts.first { $0.id == id }?.via }
 
   func note(_ id: String) -> String { preferences(id).note ?? "" }
-  func setNote(_ id: String, _ text: String) throws {
+  func setNote(_ id: String, _ text: String) throws { try describe(id, nick: nick(id), note: text) }
+  /// Saves both together, or neither.
+  func describe(_ id: String, nick: String, note text: String) throws {
     let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard group(id) == nil, value.utf16.count <= 2000 else { throw DeviceError.invalid }
+    let name = nick.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard group(id) == nil, value.utf16.count <= 2000, name.utf16.count <= Self.nickLimit,
+      name.rangeOfCharacter(from: .controlCharacters) == nil
+    else { throw DeviceError.invalid }
     let old = index.settings
     var settings = preferences(id)
     settings.note = value.isEmpty ? nil : value
+    settings.nick = name.isEmpty || name == views[id]?.name ? nil : name
     index.settings = (old ?? [:]).merging([id: settings]) { $1 }
     // The editor stays open unless this was stored.
     do { try persist() } catch {
@@ -553,28 +654,30 @@ private struct AccountIndex: Codable {
       return
     }
     let code = DeviceAccess.code()
-    try await install(await access.pair(code, create: true), invitation: code)
+    try await install(await access.pair(code, create: true), invitation: code, source: .code)
   }
   func acceptInvitation(_ item: HandleRequest) async throws {
     guard let directory else { throw DeviceError.invalid }
     let setup = try await directory.claimInvitation(item)
-    try await install(setup, invitation: nil)
+    try await install(setup, invitation: nil, source: .handle)
     try await directory.dismiss(item)
   }
   func answer(_ request: HandleRequest, _ choice: HandleAnswer) async throws {
     guard let directory else { throw DeviceError.invalid }
     try await directory.answer(request, choice) { setup, code in
-      try await self.install(setup, invitation: code)
+      try await self.install(setup, invitation: code, source: .handle)
     }
   }
-  private func install(_ setup: String, invitation: String?, reusable: Bool = false) async throws {
+  private func install(
+    _ setup: String, invitation: String?, reusable: Bool = false, source: ContactSource
+  ) async throws {
     let known = index.contacts.contains { $0.route == setup }
-    let item = try add(setup, invitation: invitation, reusable: reusable)
+    let item = try add(setup, invitation: invitation, reusable: reusable, source: source)
     selected = item.id
     if !known { try await refresh(item.id) }
   }
   private func add(
-    _ setup: String, invitation: String?, reusable: Bool = false
+    _ setup: String, invitation: String?, reusable: Bool = false, source: ContactSource
   ) throws -> AccountIndex.Entry {
     if let existing = index.contacts.first(where: { $0.route == setup }) {
       try persist()
@@ -583,7 +686,8 @@ private struct AccountIndex: Codable {
     }
     var item = AccountIndex.Entry(route: setup, invitation: invitation)
     if reusable { item.reusable = true }
-    if invitation != nil { item.created = Date() }
+    item.created = Date()
+    item.source = source.rawValue
     index.contacts.append(item)
     try persist()
     try load(item)
@@ -607,6 +711,7 @@ private struct AccountIndex: Codable {
         try await refresh(id)
       } catch { failed = true }
     }
+    if let access, clock() >= nextExpiry { await retireExpired(access) }
     // Finish processing enrollment first. A late offer may enqueue signed
     // credentials for contacts visited earlier in this poll.
     for id in ids where peers[id] != nil {
@@ -656,6 +761,10 @@ private struct AccountIndex: Codable {
       throw DeviceError.invalid
     }
     try await peer.approve()
+    if let i = index.contacts.firstIndex(where: { $0.id == id }) {
+      index.contacts[i].approvedAt = Date()
+      try persist()
+    }
     views[id] = await peer.view()
   }
   func send(
@@ -898,7 +1007,7 @@ private struct AccountIndex: Codable {
     peers.removeValue(forKey: id)
     views.removeValue(forKey: id)
     ids.removeAll { $0 == id }
-    selected = nil
+    if selected == id { selected = nil }
     try files?.remove(id)
   }
 }

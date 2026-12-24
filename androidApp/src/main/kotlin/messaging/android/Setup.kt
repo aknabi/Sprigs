@@ -144,7 +144,8 @@ internal fun Connect(vm: ClientModel) {
 internal fun RequestScreen(vm: ClientModel, state: InboxView) {
     val req = state.requests.find { it.id == vm.selection }
     val ctx = LocalContext.current
-    val code = req?.invite
+    val open = req != null && clockUntil(req.expires) < req.expires
+    val code = if (open) req?.invite else null
     Header(vm, stringResource(if (code != null) R.string.invite_title else R.string.verify_contact))
     if (req == null) {
         Small(stringResource(R.string.closed))
@@ -193,14 +194,20 @@ internal fun RequestScreen(vm: ClientModel, state: InboxView) {
                 Secondary(R.string.show_code_only) {
                     vm.present(req.id, code, req.route, 1, req.expires)
                 }
-                Primary(R.string.invite_link) { ctx.shareInvitation(inviteLink(req.route, code)) }
+                Primary(R.string.invite_link) {
+                    vm.whileOffered(req.id, code, req.route, req.expires, ctx::shareInvitation)
+                }
                 Secondary(R.string.copy_code) {
-                    ctx.copyLabel(code)
-                    Toast.makeText(ctx, R.string.copied, Toast.LENGTH_SHORT).show()
+                    vm.whileOffered(req.id, code, req.route, req.expires) {
+                        ctx.copyLabel(code)
+                        Toast.makeText(ctx, R.string.copied, Toast.LENGTH_SHORT).show()
+                    }
                 }
                 Small(stringResource(R.string.waiting_invite))
             }
             req.phase == Phase.CLOSED -> Small(stringResource(R.string.closed))
+            req.mine && !req.answered && req.name.isEmpty() ->
+                Small(stringResource(R.string.pending_expired))
             req.fingerprint != null && req.name.isNotEmpty() -> {
                 Small(stringResource(R.string.compare_code))
                 req.fingerprint?.let { SafetyCode(it) }

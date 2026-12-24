@@ -24,9 +24,10 @@ internal fun Details(vm: ClientModel, state: InboxView) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Avatar(c.name, 56)
-            Title(c.name)
+            Avatar(c.called, 56)
+            Title(c.called)
         }
+        if (!c.group) ContactFacts(vm, state, c)
         Option(R.string.search_text) {
             vm.page(Page.CHAT)
             vm.searching = true
@@ -58,8 +59,14 @@ internal fun Details(vm: ClientModel, state: InboxView) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Avatar(member.name, 36)
-                    Text(member.name, Modifier.weight(1f))
+                    // The name the group sees, with this reader's own beside it.
+                    val nick =
+                        if (c.owner) state.chats.find { it.id == member.id }?.nick.orEmpty() else ""
+                    Avatar(nick.ifEmpty { member.name }, 36)
+                    Text(
+                        if (nick.isEmpty()) member.name else nick + " · " + member.name,
+                        Modifier.weight(1f),
+                    )
                     if (!member.active) Small(stringResource(R.string.invited))
                     if (c.owner && !c.deliveryPaused)
                         TextButton({
@@ -154,8 +161,8 @@ internal fun GroupEditor(vm: ClientModel, state: InboxView) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Avatar(person.name)
-                Text(person.name, Modifier.weight(1f))
+                Avatar(person.called)
+                Text(person.called, Modifier.weight(1f))
                 if (group == null) Checkbox(checked, null)
             }
         }

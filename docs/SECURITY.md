@@ -10,6 +10,16 @@ The test harness uses invented data. Require an external review, device-backed k
 
 **Release decision — sample data only.** No production use, confidential conversations, public relay deployment or claims of production security. The current work is an engineering prototype. The separate design describes intended protections.
 
+## Pending and contact details · 24 December 2026
+
+Internal review of the `feature/pending-details` changes. It is no independent audit.
+
+- **Local words.** Nicknames, notes, invitation labels, and how and when someone was added stay in the encrypted profile. Events, name cards, groups and requests never read them. They are part of a browser export or Android transfer.
+- **Hidden chats on Android.** A nickname is sealed together with the note. In the hidden inbox, a visible chat with one hidden topic shows the nickname, so that two people of the same name can’t be confused. Its note, origin and dates stay in the ordinary inbox. Pending work never shows in a hidden inbox, whichever PIN opened it.
+- **Codes that end.** The device’s clock only stops sharing. Android and Apple drop an expired one-time code when the relay answers that nobody used it. The browser asks the same question before a manual removal. A one-time code counts as used from the first key that arrives, before a name is known. The system’s share sheet and the clipboard can keep a link that was valid when it was shared.
+- **Who came through an invitation.** Only the invitation’s own ID connects a contact to it. The same label proves nothing. Contacts from earlier releases have no ID and are found by searching for the label.
+- **What “accepted” means.** The date says when this reader accepted the code. It doesn’t prove who the other person is.
+
 ## Profile looks and single codes · 24 December 2026
 
 Internal review of the `feature/identity-ux` changes. It is no independent audit.

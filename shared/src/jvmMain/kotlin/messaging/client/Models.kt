@@ -197,7 +197,18 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
 
     /** Written by and for this profile only. No event or card is ever built from it. */
     var note = ""
+
+    /** This reader's own name for a contact. Sealed with the note of a hidden one. */
+    var nick = ""
     internal var sealedNote: String? = null
+    /** This inbox is the chat's own, so notes and origins are shown and may be changed here. */
+    @Transient var local = true
+    @Transient var source = Source.UNKNOWN
+    @Transient var via: String? = null
+    @Transient var inviteId: String? = null
+    /** When the contact was added and when this reader accepted its code. 0 if not recorded. */
+    @Transient var added = 0L
+    @Transient var approvedAt = 0L
     @Transient var alertUntil = 0L
     @Transient var deliveryPaused = false
     @Transient var deliveryOffline = false
@@ -260,6 +271,11 @@ class Request(
     val replaces: String? = null,
     val route: String = "",
     val via: String? = null,
+    /** Its one-time code is this profile's own, also after it expired. */
+    val mine: Boolean = invite != null,
+    val added: Long = 0,
+    /** The other person's key has arrived. Their name follows. */
+    val answered: Boolean = false,
 )
 
 class InboxView(
@@ -324,6 +340,10 @@ internal class Contact {
     var invite = ""
     var expires = 0L
     var via: String? = null
+    var inviteId: String? = null
+    var source = ""
+    var created = 0L
+    var approvedAt = 0L
     var identityKey = ""
     var person = ""
     var name = ""

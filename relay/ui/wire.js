@@ -253,7 +253,7 @@ async function preparePeer(state,invitation,create,intro){
     check(intro&&!create&&prior.federated&&!prior.ended&&prior.theirs===theirs&&prior.reader===reader&&prior.writer===writer)
     return prior
   }
-  return newPeer({mine,theirs,reader,writer,federated:!!intro,invitation:create?invitation:''})
+  return newPeer({mine,theirs,reader,writer,federated:!!intro,invitation:create?invitation:'',source:intro?'handle':create?'code':'joined'})
 }
 function mailboxes(text,version){
   const [v,mine,reader,theirs,writer,...rest]=text.trim().split('.')
@@ -331,6 +331,12 @@ export async function withdrawInvites(state,save){
   await save()
   return left
 }
+// Local time only hides a code. Someone may have used it before it ended, while
+// this inbox was closed. Only the relay's own answer lets it go.
+export async function unused(state,p){
+  if(p.remote||p.identity||p.created+900000>Date.now())return false
+  return await (await rendezvous(state,p.invitation,'invitation-status')).text()==='expired'
+}
 export async function claimInvite(state,code){
   check(/^[A-HJ-NP-Z2-9]{20}$/.test(code))
   const route=mailboxes((await contacts(state,{action:'claim',code})).setup,'spr1')
@@ -338,7 +344,7 @@ export async function claimInvite(state,code){
   if(prior)return prior
   // The relay repeats an old pairing for this device. Its keys are gone here.
   if(state.closedRoutes?.includes(route.mine))throw Error('410')
-  const peer=await newPeer({...route,federated:false,invitation:'',reusable:true})
+  const peer=await newPeer({...route,federated:false,invitation:'',reusable:true,source:'joined'})
   state.peers.push(peer)
   return peer
 }
@@ -375,7 +381,7 @@ export async function syncInvites(state,save){
       try{route=mailboxes((await contacts(state,{action:'collect',id:item.id,claim:claim.id})).setup,'spr1')}
       catch(e){if(e.message!=='410')throw e}
       if(route&&!state.peers.some(p=>p.mine===route.mine)&&!state.closedRoutes?.includes(route.mine)){
-        state.peers.push(await newPeer({...route,federated:false,invitation:'',reusable:true,via:item.label}))
+        state.peers.push(await newPeer({...route,federated:false,invitation:'',reusable:true,source:'invite',via:item.label,inviteId:item.id}))
         changed=true
       }
       await save()
@@ -427,6 +433,7 @@ export async function approve(p){
   check(p.identity&&!p.approved&&!p.ended)
   await queue(p,bytes([1]))
   p.approved=true
+  p.approvedAt=Date.now()
 }
 async function process(state,p,id,data,onEvent){
   if(data[0]===1)return introduce(state,p,data.slice(1))
@@ -711,6 +718,7 @@ export async function answerIntro(state,info,item,save,{text='',invite=false,ret
       }
       if(!saved.peer){
         saved.peer=await preparePeer(state,saved.invitation,true,original.from===info.home?undefined:original.id)
+        saved.peer.source='handle'
         await save()
       }
     }

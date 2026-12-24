@@ -210,6 +210,10 @@ class Messenger(
             else c.owner || contact(c.host).phase == Phase.CONNECTED) &&
             (c.group || replacement(c.id) == null)
 
+    // A code to hand to anyone. One made as an answer to a message request is for that person.
+    private fun own(c: Contact) =
+        c.invite.isNotEmpty() && !c.setup.startsWith("sprf.") && c.source != Source.HANDLE.name
+
     private fun requireNormal() = check(access == Access.NORMAL)
 
     fun view(): InboxView {
@@ -234,7 +238,14 @@ class Messenger(
                         it.isMls = c.mls != null
                         it.mlsDirect = c.mls?.direct == true
                         it.awaitingWelcome = !c.joined && c.mls?.checkpoint != null
-                        if (c.hidden == (access == Access.HIDDEN)) it.note = c.note
+                        // A hidden topic also shows its visible chat in the hidden inbox. What this
+                        // profile knows about the person stays in the inbox the chat belongs to.
+                        // Only the nickname comes along. Without it, two people of the same name
+                        // would look alike there, and a message could go to the wrong one.
+                        val home = c.hidden == (access == Access.HIDDEN)
+                        it.local = home
+                        it.nick = c.nick
+                        if (home) it.note = c.note
                         if (c.hidden) it.alertUntil = alerts.until(c.id, null)
                         it.topics.forEach { topic ->
                             if (c.hidden || topic.hidden || topic.muted)
@@ -247,6 +258,15 @@ class Messenger(
                             val peer = contact(c.id)
                             it.federated = peer.setup.startsWith("sprf.")
                             it.safety = peer.state?.fingerprint.orEmpty()
+                            if (home) {
+                                it.source =
+                                    Source.entries.firstOrNull { s -> s.name == peer.source }
+                                        ?: if (peer.via != null) Source.INVITE else Source.UNKNOWN
+                                it.via = peer.via
+                                it.inviteId = peer.inviteId
+                                it.added = peer.created
+                                it.approvedAt = peer.approvedAt
+                            }
                             it.replacing = replacement(c.id) != null
                             it.renewalDue = (peer.state?.accepted?.size ?: 0) >= 15000
                             if (access == Access.NORMAL && !c.closed) {
@@ -282,7 +302,7 @@ class Messenger(
                             c.phase,
                             c.state?.fingerprint,
                             c.invite.takeIf {
-                                it.isNotEmpty() && !c.setup.startsWith("sprf.") && now() < c.expires
+                                own(c) && c.state?.secret == null && now() < c.expires
                             },
                             c.expires,
                             route(c.origin).paused,
@@ -290,6 +310,9 @@ class Messenger(
                             c.replaces,
                             c.origin,
                             c.via,
+                            own(c),
+                            c.created,
+                            c.state?.secret != null,
                         )
                     }
         return InboxView(
@@ -371,7 +394,7 @@ class Messenger(
         val setup = service.join(item)
         val id =
             db.contacts.firstOrNull { it.setup == setup && !it.removed }?.id
-                ?: install(setup, "", 0)
+                ?: install(setup, "", 0, source = Source.HANDLE)
         commit()
         service.dismiss(item, false)
         requestProcessed()
@@ -383,7 +406,7 @@ class Messenger(
     private fun answer(item: FirstContact, choice: Answer): String? {
         val id =
             directory().respond(item, choice) { reply ->
-                install(reply.setup, reply.code, reply.expires * 1000)
+                install(reply.setup, reply.code, reply.expires * 1000, source = Source.HANDLE)
             }
         requestProcessed()
         return id
@@ -487,7 +510,7 @@ class Messenger(
             if (it.removed) throw InvalidInvitation()
             return it.id
         }
-        val id = install(setup, "", 0, relay.origin)
+        val id = install(setup, "", 0, relay.origin, Source.JOINED)
         commit()
         return id
     }
@@ -644,9 +667,12 @@ class Messenger(
             relay.lastInvitePoll = clock
             try {
                 val changed =
-                    InviteClient(relay, db).sync(db.invites) { setup, label ->
+                    InviteClient(relay, db).sync(db.invites) { setup, item ->
                         if (db.contacts.none { it.setup == setup }) {
-                            contact(install(setup, "", 0, relay.origin)).via = label
+                            contact(install(setup, "", 0, relay.origin, Source.INVITE)).run {
+                                via = item.label
+                                inviteId = item.id
+                            }
                             commit()
                         }
                     }
@@ -667,6 +693,17 @@ class Messenger(
         require(value.length <= 2000)
         if (c.note == value) return
         c.note = value
+        commit()
+    }
+
+    /** Local only, like [note]. Blank brings the person's own name back. */
+    fun nickname(chat: String, text: String) {
+        val c = chat(chat)
+        val value = text.trim().let { if (it == c.name) "" else it }
+        check(!c.group && access != Access.EMPTY && c.hidden == (access == Access.HIDDEN))
+        require(value.length <= MAX_NICKNAME && value.none { it.isISOControl() })
+        if (c.nick == value) return
+        c.nick = value
         commit()
     }
 
@@ -720,6 +757,11 @@ class Messenger(
         val stagedId = fresh.id
         fresh.id = old.id
         fresh.replaces = null
+        // The person was added when the first connection was made.
+        fresh.source = old.source
+        fresh.via = old.via
+        fresh.inviteId = old.inviteId
+        fresh.created = old.created
         old.id = stagedId
         old.removed = true
         forget(old)
@@ -737,7 +779,14 @@ class Messenger(
         requireNormal()
         check(db.name.isNotBlank())
         val setup = relay.pair(db, code, if (creating) "invite" else "join")
-        val id = install(setup, if (creating) code else "", now() + 15 * 60 * 1000, relay.origin)
+        val id =
+            install(
+                setup,
+                if (creating) code else "",
+                now() + 15 * 60 * 1000,
+                relay.origin,
+                if (creating) Source.CODE else Source.JOINED,
+            )
         contact(id).replaces = replaces
         commit()
         return id
@@ -748,11 +797,14 @@ class Messenger(
         code: String,
         expires: Long,
         origin: String = db.primaryRelay,
+        source: Source,
     ): String {
         if (db.contacts.any { it.setup == setup }) throw InvalidInvitation()
         val c = Contact()
         c.setup = setup
         c.origin = origin
+        c.source = source.name
+        c.created = now()
         c.state = RelayPeer(setup, port).snapshot()
         if (code.isNotEmpty()) {
             c.invite = code
@@ -772,6 +824,7 @@ class Messenger(
             check(canReplace(old) && old.identityKey == c.identityKey)
         }
         c.approving = true
+        c.approvedAt = now()
         commit()
     }
 

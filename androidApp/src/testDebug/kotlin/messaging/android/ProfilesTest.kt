@@ -210,6 +210,52 @@ class InvitationScreensTest {
     }
 
     @Test
+    fun pendingShowsWhatNeedsItsReaderFirst() {
+        val soon = System.currentTimeMillis() + 60000
+        val state =
+            view(
+                listOf(Invitation(CODE, "")),
+                listOf(InviteView("one", CODE, "Gardeners", 1, 5, soon - 120000, "open", active.origin)),
+                listOf(
+                    Request("a", "Lea", Phase.VERIFY, "safety", null, soon, via = "Gardeners"),
+                    Request("b", "", Phase.INVITED, null, null, soon - 120000, mine = true),
+                ),
+            )
+        show { PendingScreen(it, state) }
+        ui.onNodeWithText("Review invitation").assertIsDisplayed()
+        ui.onNodeWithText("Compare the code, then accept · Gardeners").assertIsDisplayed()
+        ui.onNodeWithText("once the service confirms", substring = true).assertExists()
+        // The service last said "open", and its time is over.
+        ui.onNodeWithText("Expired").performScrollTo().assertExists()
+        show { InvitesScreen(it, state) }
+        ui.runOnIdle { ViewModelProvider(ui.activity)[ClientModel::class.java].inviteShown = "one" }
+        ui.onNodeWithText("Gardeners").assertExists()
+        ui.onNodeWithText("They will see your name", substring = true).assertDoesNotExist()
+        ui.onNodeWithText("Show QR code only").assertDoesNotExist()
+        ui.onNodeWithText("Revoke invitation").assertDoesNotExist()
+        // The same page of a hidden inbox has nothing to tell.
+        val hidden = InboxView("Alex", emptyList(), state.requests, true, false, Access.HIDDEN, false, 1,
+            invites = state.invites, pendingInvites = state.pendingInvites)
+        assertTrue(hidden.pending().empty)
+    }
+
+    @Test
+    fun contactDetailsKeepBothNames() {
+        val chat = Chat("id", "Lea").apply {
+            nick = "Lea from the lake"
+            source = Source.INVITE
+            via = "Gardeners"
+        }
+        show { ContactFacts(it, view(), chat) }
+        ui.onNodeWithText("Calls themselves Lea").assertIsDisplayed()
+        ui.onNodeWithText("Your invitation · Gardeners").assertIsDisplayed()
+        ui.onNodeWithText("Not recorded").assertIsDisplayed()
+        ui.onNodeWithText("The date wasn’t recorded.", substring = true).assertIsDisplayed()
+        ui.onNodeWithText("Edit nickname").performClick()
+        ui.onNodeWithText("so do groups", substring = true).assertExists()
+    }
+
+    @Test
     fun hiddenInboxesNeverShowHeldInvitations() {
         show {
             Inbox(

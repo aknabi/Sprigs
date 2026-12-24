@@ -119,6 +119,14 @@ Jedes Profil hat eigenen Namen, Schlüssel, Kontakte, Notizen, Dienste und Hinwe
 
 Eine unberührte Einrichtung wird beim nächsten neuen Profil wieder angeboten. Enthält sie eine Einladung oder einen Schlüssel, bleibt sie, bis du sie öffnest und **Diese Einrichtung verwerfen** wählst.
 
+## Ausstehendes und Kontaktdetails
+
+**Ausstehend** oben im Postfach sammelt alles, was noch kein Chat ist. Die Zahl zählt nur, was dich braucht: Einladungen zum Prüfen, Codes zum Vergleichen, Gruppeneinladungen und Nachrichtenanfragen. Darunter stehen wartende Personen sowie aktive und beendete Einladungen. Die Liste gehört zum offenen Profil. Ein verborgenes Postfach zeigt keine.
+
+Ein abgelaufener Code verschwindet, sobald der Dienst bestätigt, dass ihn niemand rechtzeitig genutzt hat. Im Browser entfernst du ihn selbst, nach derselben Prüfung.
+
+In den **Kontaktdetails** siehst du, wie und wann der Kontakt entstand, wann du den Sicherheitscode angenommen hast und den Code selbst. Ein Spitzname hilft bei gleichen Namen. Nur dieses Profil sieht ihn. Die Suche findet Personen über Spitznamen, eigenen Namen, Notiz oder die Bezeichnung deiner Einladung.
+
 ## Private Notizen
 
 Öffne die Details eines Kontakts und wähle **Private Notiz hinzufügen**. Nur dieses Profil auf diesem Gerät kann sie lesen. Sie wird nie gesendet. Auf Android schützt die PIN auch die Notizen verborgener Kontakte.

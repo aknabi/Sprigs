@@ -442,7 +442,7 @@ internal fun BrowserLink(vm: ClientModel, state: InboxView, peer: Chat) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected == pair, { selected = pair })
-                        Text(c.name + " · " + t.label())
+                        Text(c.called + " · " + t.label())
                     }
                 }
             }

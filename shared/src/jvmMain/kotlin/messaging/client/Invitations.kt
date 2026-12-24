@@ -186,7 +186,7 @@ internal class InviteClient(private val relay: Relay, private val db: Account) {
      * Turns every new claim into its own request. [accept] must save fresh keys before this
      * settles the claim, so an interruption repeats the same mailbox and never loses a guest.
      */
-    fun sync(items: MutableList<ContactInvite>, accept: (String, String) -> Unit): Boolean {
+    fun sync(items: MutableList<ContactInvite>, accept: (String, ContactInvite) -> Unit): Boolean {
         var changed = false
         val mine = items.filter { it.origin == relay.origin }
         for (item in mine.filter { it.state == "creating" }) {
@@ -226,7 +226,7 @@ internal class InviteClient(private val relay: Relay, private val db: Account) {
                     } catch (_: InvalidInvitation) {
                         null // The guest left. Settle so later guests are not held up.
                     }
-                if (setup != null) accept(setup, item.label)
+                if (setup != null) accept(setup, item)
                 call("action" to "settle", "id" to item.id, "claim" to key)
                 changed = true
             }

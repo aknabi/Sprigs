@@ -245,7 +245,7 @@ import UniformTypeIdentifiers
             },
             id: \.self
           ) { person in
-            Button(model.views[person]?.name ?? "") {
+            Button(model.called(person) ?? "") {
               model.action {
                 try model.modify(id) {
                   try $0.invite(person, name: model.views[person]?.name ?? "")
@@ -294,15 +294,23 @@ import UniformTypeIdentifiers
           Button("Codes match · Accept") { model.action { try await model.approve(id) } }
             .buttonStyle(.borderedProminent)
         }
-      } else if let code = model.invitation(id) {
-        ScrollView {
-          InviteCode(origin: model.serviceOrigin, code: code, name: model.display)
-          Button("show_code_only") { model.present(id) }
+      } else if let offer = model.offers.first(where: { $0.id == id }) {
+        WhileValid(until: offer.until) {
+          ScrollView {
+            InviteCode(
+              origin: model.serviceOrigin, code: offer.code, name: model.display, until: offer.until)
+            Button("show_code_only") { model.present(id) }
+          }
+        } ended: {
+          Text("pending_expired")
         }
+      } else if model.pending.expired.contains(id) {
+        Text("pending_expired")
       } else {
         ProgressView()
+        Text("pending_answer")
       }
-    }.padding().navigationTitle(view.name ?? String(localized: "Invitation"))
+    }.padding().navigationTitle(model.called(id) ?? String(localized: "Invitation"))
       .onChange(of: view.ready, initial: true) { _, ready in
         if ready {
           if let k = model.draftTopic(id) {
@@ -318,7 +326,7 @@ import UniformTypeIdentifiers
           Button {
             noting = true
           } label: {
-            Label("note", systemImage: model.note(id).isEmpty ? "note.text.badge.plus" : "note.text")
+            Label("contact_details", systemImage: "person.text.rectangle")
           }
         }
         if group?.closed != true {
@@ -330,7 +338,7 @@ import UniformTypeIdentifiers
         }
       }
       .sheet(isPresented: $noting) {
-        NoteSheet(model: model, id: id, name: view.name ?? "", text: model.note(id))
+        ContactSheet(model: model, id: id)
       }
       .confirmationDialog("Remove", isPresented: $remove) {
         if let group {

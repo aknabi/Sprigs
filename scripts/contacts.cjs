@@ -87,6 +87,10 @@ async function quick(a,b){
   await click(b,'Request connection')
   return approve(a,b)
 }
+async function pendingReview(p){
+  await p.locator('.directoryRow').filter({hasText:'Pending'}).click()
+  await p.locator('#content .choice').filter({hasText:'Review an invitation'}).first().click()
+}
 // The compact layout shows either the list or one chat.
 async function menu(p){if(await p.isVisible('#back'))await p.click('#back')}
 async function reusable(p,label,uses,span='1 day'){
@@ -182,7 +186,7 @@ async function openedLink(alex){
   assert.ok(await lea.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   // Closing the review keeps it. Nothing is redeemed by reopening the inbox.
   await lea.click('#close')
-  await button(lea,'Review an invitation').click()
+  await pendingReview(lea)
   assert.equal(claims(),before)
   await click(lea,'Request connection')
   await nav(alex,'Lea')
@@ -376,6 +380,7 @@ async function notes(alex,lea){
   const note='Allergic to surprises, met at the lake'
   await alex.getByLabel('Private note').fill(note)
   await click(alex,'Save')
+  await alex.locator('#sheet').waitFor({state:'hidden'})
   await send(alex,'After the note')
   await line(lea,'After the note').waitFor()
   await alex.reload()
@@ -485,7 +490,8 @@ async function separateProfiles(alex,lea){
   assert.equal(claims(),before)
   await alex.click('#close')
   for(let i=0;i<2;i++){
-    await alex.locator('.directoryRow').filter({hasText:'Review'}).click()
+    await alex.locator('.directoryRow').filter({hasText:'Pending'}).click()
+    await alex.locator('#content .choice').filter({hasText:'Review'}).first().click()
     await click(alex,'Discard invitation')
     await alex.locator('#sheet').waitFor({state:'hidden'})
   }
@@ -646,9 +652,10 @@ async function run(){
     await alex.click('#close')
   }
   const {id,personal}=await separateProfiles(alex,lea)
-  await alerts(alex,id,personal,lea)
   // The relay allows one address 600 page files a minute, and all these people
   // share one. A new process starts counting again.
+  await serve(current)
+  await alerts(alex,id,personal,lea)
   await serve(current)
   await german()
   assert.deepEqual(errors,[])

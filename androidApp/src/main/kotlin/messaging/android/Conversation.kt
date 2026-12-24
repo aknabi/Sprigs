@@ -39,9 +39,9 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Avatar(chat.name, 38)
+            Avatar(chat.called, 38)
             Text(
-                chat.name,
+                chat.called,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -117,7 +117,7 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                 color = MaterialTheme.colorScheme.secondaryContainer,
             ) {
                 Text(
-                    stringResource(R.string.new_message, sender.name, destination.label()),
+                    stringResource(R.string.new_message, sender.called, destination.label()),
                     Modifier.padding(12.dp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -56,6 +56,7 @@ async function run(){
     await click(page,'Add private note')
     await page.getByLabel('Private note').fill('Never leaves the browser')
     await click(page,'Save')
+    await page.locator('#sheet').waitFor({state:'hidden'})
     await page.fill('#message','From the browser')
     await page.click('#send')
   }
