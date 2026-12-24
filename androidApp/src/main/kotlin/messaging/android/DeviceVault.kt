@@ -18,6 +18,28 @@ internal interface ProfileVault : Vault {
     fun erase()
 }
 
+/** Ends every use of a profile that was erased. A later save would otherwise recreate its file. */
+internal class ClosableVault(private val vault: Vault) : Vault {
+    private var closed = false
+
+    @Synchronized
+    fun close() {
+        closed = true
+    }
+
+    @Synchronized
+    override fun load(): ByteArray? {
+        check(!closed)
+        return vault.load()
+    }
+
+    @Synchronized
+    override fun save(bytes: ByteArray) {
+        check(!closed)
+        vault.save(bytes)
+    }
+}
+
 /** Installation-local encrypted storage, excluded from Android backup and device transfer. */
 internal class DeviceVault(
     context: Context,
@@ -74,11 +96,14 @@ internal class DeviceVault(
         }
     }
 
-    /** Destroy the key first. Any page left behind by a failure stays unreadable. */
+    /**
+     * A file that can't be deleted keeps its key, so the profile still opens. Once the key is gone,
+     * whatever the storage retains of the file is unreadable.
+     */
     override fun erase() {
-        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
         SQLiteDatabase.deleteDatabase(file)
         check(!file.exists())
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
     }
 }
 

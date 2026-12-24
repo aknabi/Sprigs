@@ -342,12 +342,9 @@ internal fun ProfileReturn(vm: ClientModel) {
 @Composable
 internal fun ProfilesScreen(vm: ClientModel, state: InboxView) {
     val ctx = LocalContext.current
-    LaunchedEffect(vm.profile) {
-        vm.unrevoked = emptyList()
-        vm.loadProfiles()
-    }
-    var removing by remember { mutableStateOf(false) }
-    var typed by remember { mutableStateOf("") }
+    LaunchedEffect(vm.profile) { vm.loadProfiles() }
+    var removing by remember(vm.profile) { mutableStateOf(false) }
+    var typed by remember(vm.profile) { mutableStateOf("") }
     Header(vm, stringResource(R.string.profiles))
     ScrollForm {
         for (row in vm.profiles)

@@ -83,8 +83,12 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     var profiles by mutableStateOf(listOf<ProfileRow>())
         private set
 
-    // End times of invitations a service did not confirm as withdrawn.
-    var unrevoked by mutableStateOf(listOf<Long>())
+    // The profile that asked for its removal, with the end times of invitations its service did not
+    // confirm as withdrawn. Only that profile can go on without them, and only until it is left.
+    private var refusal by mutableStateOf<Pair<String, List<Long>>?>(null)
+    val unrevoked
+        get() = refusal?.takeIf { it.first == profile }?.second.orEmpty()
+
     var relayAddress by mutableStateOf("")
     var sponsorID by mutableStateOf("")
 
@@ -120,12 +124,15 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         if (!locked) change(next, carry)
     }
 
+    // While this is set the profile on screen is about to be replaced.
+    private var moving = false
+
     private fun change(next: String?, carry: Invitation?) {
-        if (busy || hidden || failed || !::engine.isInitialized || next == profile) return
+        if (busy || hidden || failed || !::session.isInitialized || next == profile) return
         busy = true
         error = 0
         val app = getApplication<Application>()
-        val source = engine
+        val source = session
         val from = profile
         viewModelScope.launch {
             var ready = false
@@ -151,17 +158,19 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                         id to target
                     }
                 ready = true
+                moving = true
                 polling?.cancel()
                 generation++
                 home()
                 obscured = true
                 state =
                     withContext(worker) {
-                        if (carry != null) source.dropInvitation(carry.code, carry.origin)
-                        source.lock()
+                        if (carry != null)
+                            source.engine.dropInvitation(carry.code, carry.origin)
+                        source.engine.lock()
                         val fresh = id !in Profiles.list(app)
                         Profiles.select(app, id)
-                        engine = target
+                        session = Session(id, target)
                         if (fresh) Push.added(app, id)
                         target.view()
                     }
@@ -182,6 +191,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                 if (ready) failed = true else error = R.string.profile_closed
             } finally {
                 busy = false
+                moving = false
                 obscured = false
             }
             settle()
@@ -197,13 +207,17 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     // A profile named by one of our own alerts, until it can be opened.
     private var wanted: String? = null
 
+    private var wantedUntil = 0L
+
     /** Continue what had to wait for a lock, a hidden inbox or another action. */
     private fun settle() {
         hold()
         val target = wanted ?: return
         if (state == null || busy || hidden || obscured || failed) return
         val app = getApplication<Application>()
-        if (target == profile || target !in Profiles.list(app)) {
+        // Unlocking much later is no longer an answer to that alert.
+        val late = android.os.SystemClock.elapsedRealtime() > wantedUntil
+        if (late || target == profile || target !in Profiles.list(app)) {
             wanted = null
             return
         }
@@ -225,42 +239,55 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         }
     }
 
-    /** Stops before erasing if a code could still reach a profile that no longer exists. */
+    /**
+     * Stops before erasing if a code could still reach a profile that no longer exists. [anyway]
+     * answers exactly that refusal, for this profile, and nothing else.
+     */
     fun removeProfile(anyway: Boolean) {
-        if (busy || hidden || locked) return
+        if (busy || hidden || locked || failed || !::session.isInitialized) return
+        if (anyway && unrevoked.isEmpty()) return
         busy = true
         error = 0
+        refusal = null
         val app = getApplication<Application>()
+        val source = session
         val gone = profile
         viewModelScope.launch {
             try {
                 val left =
-                    if (anyway) emptyList() else withContext(worker) { engine.withdrawInvitations() }
-                unrevoked = left
-                if (left.isNotEmpty()) return@launch
-                polling?.cancel()
-                generation++
-                obscured = true
-                val next =
-                    withContext(worker) {
-                        runCatching { engine.registerPush(null) }
-                        Delivery.erase(app, gone)
-                        val id = Profiles.current(app)
-                        engine = Delivery.get(app, id)
-                        engine.lock()
-                        id to engine.view()
-                    }
-                arrived.removeAll { it.profile == gone }
-                home()
-                profile = next.first
-                state = next.second
-                locked = next.second.deviceLock
-                expanded = emptySet()
-                if (foreground) resume()
+                    if (anyway) emptyList()
+                    else withContext(worker) { Delivery.withdraw(source.engine) }
+                if (left.isNotEmpty()) refusal = gone to left
+                else {
+                    moving = true
+                    polling?.cancel()
+                    generation++
+                    obscured = true
+                    val view =
+                        withContext(worker) {
+                            check(session === source && source.id == gone)
+                            runCatching { source.engine.registerPush(null) }
+                            Delivery.erase(app, gone)
+                            val id = Profiles.current(app)
+                            session = Session(id, Delivery.get(app, id))
+                            session.engine.lock()
+                            session.engine.view()
+                        }
+                    arrived.removeAll { it.profile == gone }
+                    home()
+                    profile = session.id
+                    state = view
+                    locked = view.deviceLock
+                    expanded = emptySet()
+                    if (foreground) resume()
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 failed = true
             } finally {
                 busy = false
+                moving = false
                 obscured = false
             }
             settle()
@@ -269,48 +296,69 @@ internal class ClientModel(application: Application, private val handle: SavedSt
 
     // Opened links and scanned codes. Memory only, until an unlocked profile has stored them.
     // A scan belongs to the profile that started it. A link has none.
-    private class Arrival(val item: Invitation, val profile: String?)
+    private class Arrival(val item: Invitation, val profile: String?) {
+        fun fits(id: String) = profile == null || profile == id
+    }
 
     private val arrived = mutableListOf<Arrival>()
     private var announce = false
 
     private fun arrive(item: Invitation, owner: String?) {
         if (owner != null && owner !in Profiles.list(getApplication())) return
-        arrived.removeAll { it.item == item && it.profile == owner }
+        arrived.removeAll {
+            it.item.code == item.code && it.item.origin == item.origin && it.profile == owner
+        }
         arrived.add(Arrival(item, owner))
         if (arrived.size > 8) arrived.removeAt(0)
         hold()
     }
 
+    // Nothing arrives while a profile is being switched, erased or covered. [settle] comes back
+    // for it. The worker checks again before writing, because a change can start meanwhile.
     private fun hold() {
-        if (!::engine.isInitialized || state == null || locked || hidden || failed) return
-        val ready = arrived.filter { it.profile == null || it.profile == profile }
+        if (!::session.isInitialized || state == null || busy || obscured) return
+        if (locked || hidden || failed) return
+        val ready = arrived.filter { it.fits(profile) }
         if (ready.isEmpty()) return
         arrived.removeAll(ready)
-        val source = engine
+        val source = session
         viewModelScope.launch {
-            for (entry in ready) {
-                try {
-                    val next =
-                        withContext(worker) {
-                            source.holdInvitation(entry.item.code, entry.item.origin)
-                            source.view()
+            // Each entry leaves this list once it is stored or refused.
+            val left = ready.toMutableList()
+            var full = false
+            try {
+                val next =
+                    withContext(worker) {
+                        while (left.isNotEmpty()) {
+                            val entry = left.first()
+                            if (session !== source || !entry.fits(source.id)) break
+                            if (source.engine.view().access != Access.NORMAL) break
+                            try {
+                                source.engine.holdInvitation(entry.item.code, entry.item.origin)
+                            } catch (_: InviteLimit) {
+                                full = true
+                            }
+                            left.removeAt(0)
                         }
-                    // Another profile may be open by now. This one shows it when it returns.
-                    if (engine !== source) continue
+                        source.engine.view()
+                    }
+                arrived.addAll(0, left)
+                // Another profile may be open by now. This one shows it when it returns.
+                if (session === source && left.size < ready.size) {
                     publish(next)
-                    announce = true
-                    showHeld()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: InviteLimit) {
-                    error = R.string.invites_full
-                } catch (_: IllegalStateException) {
-                    // A hidden inbox opened first. Wait until it closes.
-                    arrived.add(entry)
-                } catch (_: Exception) {
-                    if (engine === source) failed = true
+                    if (full) error = R.string.invites_full
+                    else {
+                        announce = true
+                        showHeld()
+                    }
                 }
+                // That change may have looked for waiting entries before these came back.
+                if (left.isNotEmpty() && session !== source) hold()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                arrived.addAll(0, left)
+                if (session === source) failed = true
             }
         }
     }
@@ -409,7 +457,10 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         }
     }
 
-    private lateinit var engine: Messenger
+    /** A profile with its client. Only the worker replaces it, so the two never disagree there. */
+    private class Session(val id: String, val engine: Messenger)
+
+    @Volatile private lateinit var session: Session
     private var polling: Job? = null
     val syncing
         get() = polling?.isActive == true
@@ -466,8 +517,8 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                             .listFiles()
                             ?.filter { it.name.startsWith("voice-") && it.name.endsWith(".m4a") }
                             ?.forEach { it.delete() }
-                        engine = Delivery.get(application, profile)
-                        engine.view()
+                        session = Session(profile, Delivery.get(application, profile))
+                        session.engine.view()
                     }
                 locked = state!!.deviceLock
                 settle()
@@ -484,7 +535,9 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         val target = Profiles.ofAlert(intent)
         if (target != null) {
             wanted = target
-            settle()
+            wantedUntil = android.os.SystemClock.elapsedRealtime() + 120000
+            // Opening an alert leaves a hidden inbox, as putting the app away does.
+            if (state != null && hidden && !busy) runAction({ lock() }) { home() } else settle()
             return
         }
         val uri = intent.data ?: return
@@ -505,8 +558,9 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                             val before = state?.revision
                             val next =
                                 withContext(worker) {
+                                    val (id, engine) = session.run { id to engine }
                                     engine.sync()
-                                    Push.refresh(getApplication<Application>(), engine, profile)
+                                    Push.refresh(getApplication<Application>(), engine, id)
                                     engine.pollIntroductions()
                                     if (engine.revisionNumber != before) engine.view() else null
                                 }
@@ -528,7 +582,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         polling?.cancel()
         if (state?.deviceLock == true) locked = true
         notice = null
-        if (::engine.isInitialized && (hidden || locked || page == Page.PIN)) {
+        if (::session.isInitialized && (hidden || locked || page == Page.PIN)) {
             // Cover the last frame until every pending PIN operation and the lock
             // have finished, even when the user immediately reopens the app.
             obscured = true
@@ -536,11 +590,12 @@ internal class ClientModel(application: Application, private val handle: SavedSt
             viewModelScope.launch {
                 val next =
                     withContext(worker) {
-                        engine.lock()
-                        engine.view()
+                        session.engine.lock()
+                        session.engine.view()
                     }
                 publish(next)
-                obscured = false
+                // A switch or removal under way uncovers the inbox itself.
+                if (!moving) obscured = false
                 settle()
             }
         }
@@ -597,7 +652,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     // Only the worker touches private keys, disk or the network.
     suspend fun report(origin: String, provider: String): RelayReport? =
         withContext(worker) {
-            runCatching { engine.relayReport(origin, provider) }.getOrNull()
+            runCatching { session.engine.relayReport(origin, provider) }.getOrNull()
         }
 
     fun runAction(block: Messenger.() -> Unit, done: () -> Unit = {}) {
@@ -609,20 +664,24 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     fun perform(block: Messenger.() -> Unit) = perform(false, {}, block)
 
     private fun perform(interactive: Boolean, done: () -> Unit, block: Messenger.() -> Unit) {
-        if (failed || !::engine.isInitialized) {
+        if (failed || !::session.isInitialized) {
             busy = false
             return
         }
         if (interactive) error = 0
         val epoch = generation
         val origin = page
+        val source = session
         viewModelScope.launch {
             try {
                 val next =
                     withContext(worker) {
-                        engine.block()
-                        engine.view()
+                        // An edit belongs to the profile it was made in, or to none.
+                        if (session !== source) return@withContext null
+                        source.engine.block()
+                        source.engine.view()
                     }
+                if (next == null || session !== source) return@launch
                 publish(next)
                 if (epoch == generation && (origin == page || origin == Page.PIN)) done()
             } catch (e: CancellationException) {
@@ -672,6 +731,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         notice = null
         popup = null
         if (p != Page.ENTER) problem = null
+        refusal = null
         if (p != Page.CHAT) {
             searching = false
             query = ""

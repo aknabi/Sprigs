@@ -21,23 +21,31 @@ internal object Delivery {
     val worker = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     @Volatile var foreground = false
     private val managers = mutableMapOf<String, Messenger>()
+    private val stores = mutableMapOf<String, List<ClosableVault>>()
 
     /** Encrypted storage by profile and purpose. Tests replace it and forget open profiles. */
     var vault: (Context, String, String) -> ProfileVault = ::DeviceVault
         set(value) {
             field = value
             managers.clear()
+            stores.clear()
         }
+
+    /** Revokes open codes before a removal. Tests replace it. */
+    var withdraw: (Messenger) -> List<Long> = Messenger::withdrawInvitations
 
     fun get(source: Context, profile: String): Messenger {
         val context = source.applicationContext
         return managers.getOrPut(profile) {
+            val main = ClosableVault(vault(context, profile, ""))
+            val windows = ClosableVault(vault(context, profile, "windows."))
+            stores[profile] = listOf(main, windows)
             Messenger(
-                vault(context, profile, ""),
+                main,
                 defaultRelay = BuildConfig.DEFAULT_RELAY,
                 alerts =
                     AlertWindows(
-                        vault(context, profile, "windows."),
+                        windows,
                         epoch = { prefs(context).getLong("alertEpoch", 0) },
                         elapsed = android.os.SystemClock::elapsedRealtime,
                         boot = {
@@ -57,12 +65,14 @@ internal object Delivery {
     /** Read a profile again after a failed save, so memory is never ahead of its storage. */
     fun reload(profile: String) {
         managers.remove(profile)
+        stores.remove(profile)?.forEach { it.close() }
     }
 
     /** Erase one profile. Runs on [worker], after its relay registration was withdrawn. */
     fun erase(source: Context, profile: String) {
         val c = source.applicationContext
-        managers.remove(profile)
+        // Whoever still has this client can no longer bring its files back.
+        reload(profile)
         Push.forget(c, profile)
         vault(c, profile, "").erase()
         vault(c, profile, "windows.").erase()
