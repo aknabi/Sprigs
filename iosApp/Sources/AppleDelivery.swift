@@ -11,7 +11,14 @@ import UserNotifications
 @MainActor final class AppleDelivery: ObservableObject {
   static let shared = AppleDelivery()
   private let center = UNUserNotificationCenter.current()
-  private var engine: ConnectedModel?
+  // One writer per profile, shared by the open inbox and background wakes.
+  private var engines = [String: ConnectedModel]()
+  private var engine: ConnectedModel? { engines[profile] }
+  @Published private(set) var profile = AppleProfiles.current
+  /// Changes with every switch, also when a fresh first profile reuses its ID.
+  @Published private(set) var revision = 0
+  /// An opened link. Memory only until an unlocked profile has stored it.
+  private var opened: Invitation?
   private var token: String?
   private var renewal = Date.distantPast
   private var sending = false
@@ -27,10 +34,75 @@ import UserNotifications
   }
 
   func model() -> ConnectedModel {
-    if let engine, !engine.unavailable { return engine }
-    let current = ConnectedModel { try AppleFiles() }
-    if !current.unavailable { engine = current }
+    let current = model(for: profile)
+    if let item = opened, !current.unavailable {
+      opened = nil
+      do { try current.hold(item) } catch {
+        current.issue = error as? InviteIssue
+        if current.issue == nil { opened = item }
+      }
+    }
     return current
+  }
+  private func model(for id: String) -> ConnectedModel {
+    if let known = engines[id], !known.unavailable { return known }
+    let current = ConnectedModel { try AppleFiles(profile: id) }
+    if !current.unavailable { engines[id] = current }
+    return current
+  }
+
+  struct Listed: Identifiable {
+    let id: String
+    let name: String
+    let origin: String
+  }
+  /// Read names on the device only. Call this from an unlocked inbox.
+  var listed: [Listed] {
+    AppleProfiles.all.map { id in
+      let saved = (try? AppleFiles(profile: id)).flatMap { ConnectedModel.peek($0) }
+      return Listed(id: id, name: saved?.name ?? "", origin: saved?.origin ?? "")
+    }
+  }
+  /// The invitation is stored by the other profile before this one lets go of it.
+  func change(to id: String, carrying item: Invitation? = nil) throws {
+    guard id != profile else { return }
+    let known = AppleProfiles.all
+    guard known.contains(id) || known.count < AppleProfiles.limit else { throw DeviceError.invalid }
+    let target = model(for: id)
+    guard !target.unavailable else { throw DeviceError.unavailable }
+    if let item {
+      try target.hold(item)
+      try engine?.release(item)
+    }
+    engine?.selected = nil
+    engine?.reviewing = false
+    try AppleProfiles.select(id)
+    profile = id
+    revision += 1
+    renewal = .distantPast
+    clearPosted()
+    renew()
+  }
+  /// The caller has withdrawn invitations, or its reader chose to go on without that.
+  func eraseCurrent() async throws {
+    let gone = profile
+    if enabled { try? await engine?.registerPush(nil) }
+    engines[gone] = nil
+    try AppleFiles.erase(gone)
+    let tags = ["inbox", "temporary"].map { AppleProfiles.tag($0, gone) }
+    center.removeDeliveredNotifications(withIdentifiers: tags)
+    AppleProfiles.remove(gone)
+    profile = AppleProfiles.current
+    revision += 1
+    generation += 1
+    renewal = .distantPast
+  }
+  /// Strict parsing decides. Opening a link never contacts any service.
+  func open(_ url: URL) {
+    guard let item = try? Invitation.parse(url.absoluteString) else { return }
+    opened = item
+    // A locked inbox takes it after authentication, when it asks for its model.
+    if engine != nil { _ = model() }
   }
 
   func activate() {
@@ -83,18 +155,22 @@ import UserNotifications
     }
   }
 
+  // Opening one profile clears its own alerts and leaves the others in place.
   private func clearPosted() {
-    center.removeDeliveredNotifications(withIdentifiers: ["inbox", "temporary"])
-    center.removePendingNotificationRequests(withIdentifiers: ["inbox", "temporary"])
-    Task { try? await center.setBadgeCount(0) }
+    let tags = ["inbox", "temporary"].map { AppleProfiles.tag($0, profile) }
+    center.removeDeliveredNotifications(withIdentifiers: tags)
+    center.removePendingNotificationRequests(withIdentifiers: tags)
+    let others = engines.filter { $0.key != profile }.values.reduce(0) { $0 + $1.badge }
+    Task { try? await center.setBadgeCount(others) }
   }
   func stop() {
-    engine?.stopTimers()
+    engines.values.forEach { $0.stopTimers() }
     clearTemporary()
   }
   func clearTemporary() {
-    center.removePendingNotificationRequests(withIdentifiers: ["temporary"])
-    center.removeDeliveredNotifications(withIdentifiers: ["temporary"])
+    let tags = AppleProfiles.all.map { AppleProfiles.tag("temporary", $0) }
+    center.removePendingNotificationRequests(withIdentifiers: tags)
+    center.removeDeliveredNotifications(withIdentifiers: tags)
   }
 
   func registered(_ value: Data) {
@@ -124,6 +200,11 @@ import UserNotifications
       }
       do {
         try await engine.registerPush(target)
+        // Apple gives the app one address, so every profile registers the same one.
+        for id in AppleProfiles.all where id != profile {
+          let other = model(for: id)
+          if !other.unavailable, !other.display.isEmpty { try await other.registerPush(target) }
+        }
         guard generation == version else { return }
         prefs.set(false, forKey: "pushWithdrawal")
         failed = false
@@ -143,23 +224,36 @@ import UserNotifications
       guard UIApplication.shared.isProtectedDataAvailable else { return false }
     #endif
     if engine == nil && UserDefaults.standard.bool(forKey: "appLock") { return false }
-    let client = model()
+    var posted = false
+    for id in AppleProfiles.all {
+      if Task.isCancelled { break }
+      if await wake(id) { posted = true }
+    }
+    return posted
+  }
+  // The wake names no profile. Each one checks its own service and alerts separately.
+  private func wake(_ id: String) async -> Bool {
+    let client = model(for: id)
+    guard !client.unavailable, !client.display.isEmpty else { return false }
     let version = generation
     guard let decision = await client.checkAlerts(), enabled, version == generation, !foreground
     else { return false }
     let content = UNMutableNotificationContent()
     content.body = String(localized: "New message")
     content.sound = .default
-    var tag = "inbox"
+    content.userInfo = ["profile": id]
+    var tag = AppleProfiles.tag("inbox", id)
     var expiry: Date?
     var timerVersion: UInt64?
     switch decision {
-    case .ordinary(let count): content.badge = NSNumber(value: count)
+    case .ordinary(let count):
+      let others = engines.filter { $0.key != id }.values.reduce(0) { $0 + $1.badge }
+      content.badge = NSNumber(value: count + others)
     case .temporary(let until, let value):
       guard until > Date(), value == client.cancellation else { return false }
       expiry = until
       timerVersion = value
-      tag = "temporary"
+      tag = AppleProfiles.tag("temporary", id)
     }
     do {
       try await center.add(UNNotificationRequest(identifier: tag, content: content, trigger: nil))
@@ -174,8 +268,29 @@ import UserNotifications
   }
 }
 
+/// Opening an alert shows the profile it belongs to. The alert itself never names one.
+final class AlertOpener: NSObject, UNUserNotificationCenterDelegate {
+  static let shared = AlertOpener()
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+  ) async {
+    let target = response.notification.request.content.userInfo["profile"] as? String
+    await MainActor.run {
+      guard let target, AppleProfiles.all.contains(target) else { return }
+      try? AppleDelivery.shared.change(to: target)
+    }
+  }
+}
+
 #if os(iOS)
   @MainActor final class WakeDelegate: NSObject, UIApplicationDelegate {
+    func application(
+      _ application: UIApplication,
+      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+      UNUserNotificationCenter.current().delegate = AlertOpener.shared
+      return true
+    }
     func application(
       _ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data
     ) { AppleDelivery.shared.registered(token) }
@@ -229,6 +344,9 @@ import UserNotifications
   }
 #else
   @MainActor final class WakeDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+      UNUserNotificationCenter.current().delegate = AlertOpener.shared
+    }
     func application(
       _ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data
     ) { AppleDelivery.shared.registered(token) }

@@ -200,6 +200,75 @@ class InvitationJourneyTest {
         assertFailsWith<InvalidInvitation> { hans.connect(link) }
     }
 
+    /** Two Kotlin people meet one other client. Each side creates one invitation and uses one. */
+    private fun across(program: List<String>) = TestRelay().use { relay ->
+        relay.ready()
+        val alex = person(relay, "Alex")
+        val lea = person(relay, "Lea")
+        val people = listOf(alex, lea)
+        val process =
+            ProcessBuilder(program + relay.origin)
+                .redirectError(ProcessBuilder.Redirect.INHERIT)
+                .start()
+        try {
+            val read = process.inputStream.bufferedReader()
+            val write = process.outputStream.bufferedWriter()
+            fun say(line: String) {
+                write.write(line)
+                write.newLine()
+                write.flush()
+            }
+            fun until(step: String, done: () -> Boolean) {
+                repeat(150) {
+                    if (done()) return
+                    alex.refreshInvitations()
+                    people.forEach { it.sync() }
+                    Thread.sleep(100)
+                }
+                error("Timed out: $step")
+            }
+            val theirs = read.peerLine("invitation")
+            assertTrue(assertNotNull(parseInvitation(theirs)).reusable)
+            lea.connect(theirs)
+            alex.createInvitation("Never leaves Kotlin", 2, 3600)
+            say(alex.view().invites.single().let { inviteLink(it.origin, it.code) })
+            assertEquals("asked", read.peerLine("request"))
+            until("codes") { people.all { p -> p.view().requests.any { it.phase == Phase.VERIFY } } }
+            val requests = people.map { it.view().requests.single() }
+            assertEquals(setOf("Hans"), requests.map { it.name }.toSet())
+            assertEquals(
+                requests.map { it.fingerprint!! }.sorted().joinToString("|"),
+                read.peerLine("codes"),
+            )
+            say("accept")
+            for (p in people) p.approve(p.view().requests.single().id)
+            until("ready") { people.all { it.view().chats.size == 1 } }
+            assertEquals("sent", read.peerLine("sent"))
+            for (p in people) {
+                val id = p.view().chats.single().id
+                p.note(id, "Never leaves Kotlin")
+                p.send(id, MAIN, "From Kotlin")
+            }
+            until("messages") {
+                people.all { p -> p.view().chats.single().topics.single().posts.any { !it.mine } }
+            }
+            assertEquals("complete", read.peerLine("complete"))
+            assertFalse(relay.spool().contains("Never leaves"))
+        } finally {
+            process.stopPeer()
+        }
+    }
+
+    @Test
+    fun invitationsWithApple() =
+        across(listOf(checkNotNull(System.getenv("SPRIGS_SWIFT_PEER")), "contacts"))
+
+    @Test
+    fun invitationsWithBrowser() {
+        val scripts = java.io.File(checkNotNull(System.getenv("SPRIGS_HANDLE_BROWSER"))).parentFile
+        across(listOf("node", scripts.resolve("native-invites.cjs").path))
+    }
+
     /** The last path segment of a refused link must never reach the default service. */
     @Test
     fun onlyStrictInvitationsConnect(): Unit = TestRelay().use { relay ->

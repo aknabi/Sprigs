@@ -13,6 +13,7 @@ import SwiftUI
   @State private var model: ConnectedModel?
   @State private var prompt: LAContext?
   @State private var denied = false
+  @ObservedObject private var delivery = AppleDelivery.shared
   private func authenticate(change: Bool = false) {
     guard prompt == nil else { return }
     let context = LAContext()
@@ -28,7 +29,7 @@ import SwiftUI
       if success {
         if change { enabled.toggle() }
         authorized = true
-        if model == nil { model = AppleDelivery.shared.model() }
+        model = AppleDelivery.shared.model()
       }
     }
   }
@@ -38,6 +39,7 @@ import SwiftUI
         ConnectedInbox(
           lockEnabled: enabled, changeLock: { authenticate(change: true) }, model: model
         )
+        .id(delivery.revision)
         .privacySensitive()
       } else {
         VStack {
@@ -50,6 +52,14 @@ import SwiftUI
       if phase != .active {
         Rectangle().fill(.background).ignoresSafeArea().overlay(Image(systemName: "lock.fill"))
       }
+    }
+    .onOpenURL { delivery.open($0) }
+    .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+      if let url = activity.webpageURL { delivery.open(url) }
+    }
+    .onChange(of: delivery.revision) { _, _ in
+      // Each profile is a separate model. Never show one before unlocking.
+      model = !enabled || authorized ? delivery.model() : nil
     }
     .onChange(of: phase, initial: true) { _, value in
       if value == .background {
@@ -90,6 +100,8 @@ import SwiftUI
   @State private var credits = false
   @State private var showService = false
   @State private var code = ""
+  @State private var page: InvitePage?
+  @State private var pageAfterDismiss: InvitePage?
   var body: some View {
     Group {
       if model.unavailable {
@@ -101,6 +113,10 @@ import SwiftUI
               Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Sprigs"
             ).font(.system(.largeTitle, design: .serif))
             Text("One chat for each person. A topic for each conversation.").font(.title2)
+            if let item = model.held.first?.item {
+              Text("invite_after_setup").font(.callout.weight(.medium))
+              if !item.origin.isEmpty { Text(verbatim: item.origin).font(.callout) }
+            }
             TextField("Your name", text: $name).textFieldStyle(.roundedBorder)
             DisclosureGroup("Delivery service") {
               TextField("Address", text: $relay).textFieldStyle(.roundedBorder)
@@ -153,11 +169,15 @@ import SwiftUI
             }
             Text("Sample data only").font(.footnote)
             if model.failed { Text("Check the service and try again.") }
+            ProfileReturn(model: model)
           }.padding(28).frame(maxWidth: 510)
         }.onAppear {
           if let profile = model.incomplete {
             name = profile.name
             relay = profile.origin
+          } else if let origin = model.held.first?.item.origin, !origin.isEmpty {
+            // Shown above and editable. Joining still takes the button below.
+            relay = origin
           }
         }
         .onChange(of: relay) { _, _ in
@@ -176,6 +196,13 @@ import SwiftUI
       } else {
         NavigationSplitView {
           List(selection: $model.selected) {
+            if !model.held.isEmpty {
+              Button {
+                model.reviewing = true
+              } label: {
+                Label("review_invite", systemImage: "envelope.badge")
+              }.badge(model.held.count)
+            }
             if model.firstContacts > 0 {
               Button {
                 handlePage = .requests
@@ -231,6 +258,8 @@ import SwiftUI
                 Button("Delivery service") { showService = true }
                 Button("my_handle") { handlePage = .manage }
                 Button("first_contacts") { handlePage = .requests }
+                Button("invites") { page = .invites }
+                Button("profiles") { page = .profiles }
                 if lockEnabled {
                   Button("Turn off app lock", action: changeLock)
                 } else {
@@ -299,6 +328,10 @@ import SwiftUI
               findAfterDismiss = false
               handlePage = .find
             }
+            if let next = pageAfterDismiss {
+              pageAfterDismiss = nil
+              page = next
+            }
           }
         ) {
           ScrollView {
@@ -360,14 +393,31 @@ import SwiftUI
                     add = false
                   }
                 }.buttonStyle(.borderedProminent)
+                Button("invites") {
+                  pageAfterDismiss = .invites
+                  add = false
+                }
                 TextField("Invitation code or link", text: $code).textFieldStyle(.roundedBorder)
                 Button("Request connection") {
                   model.action {
-                    try await model.pair(code)
+                    // A typed code is an explicit request. A link names a service to review.
+                    let item = try Invitation.parse(code)
+                    if item.origin.isEmpty {
+                      try await model.accept(item)
+                    } else {
+                      try model.hold(item)
+                      model.reviewing = false
+                      pageAfterDismiss = .review
+                    }
                     code = ""
                     add = false
                   }
                 }.disabled(code.isEmpty)
+                Button("scan_code") {
+                  pageAfterDismiss = .scan
+                  add = false
+                }
+                IssueText(model: model)
               }
               if model.failed { Text("Check the service and try again.") }
               Button("Cancel") {
@@ -387,6 +437,15 @@ import SwiftUI
         }
       }
     }.tint(Color(red: 0.80, green: 0.31, blue: 0.04))
+      .sheet(item: $page) { page in
+        InviteSheet(model: model, page: page)
+      }
+      .onChange(of: model.reviewing, initial: true) { _, show in
+        guard show, !model.display.isEmpty else { return }
+        model.reviewing = false
+        // Never cover something the reader is in the middle of.
+        if add { pageAfterDismiss = .review } else { page = .review }
+      }
       .sheet(isPresented: $showService) {
         ServiceSheet(model: model, origin: model.display.isEmpty ? relay : model.serviceOrigin)
       }

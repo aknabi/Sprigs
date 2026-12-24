@@ -3,6 +3,7 @@ import Foundation
 func checkRules(_ path: String) throws {
   try checkGroups()
   try checkAlertWindows()
+  try checkInvitations()
   struct Example: Decodable { let input, expected: String }
   let examples = try JSONDecoder().decode(
     [Example].self, from: Data(contentsOf: URL(fileURLWithPath: path)))
@@ -78,6 +79,41 @@ func checkGroups() throws {
   guard group.members.last?.active == false else { throw DeviceError.invalid }
   receive(ChatEvent(type: "join", group: group.id, generation: 1), alex)
   guard group.members.last?.active == true else { throw DeviceError.invalid }
+}
+
+private func checkInvitations() throws {
+  let quick = "ABCD2345EFGH"
+  let long = "ABCDEFGHJKLMNPQRSTUV"
+  func refused(_ text: String, _ issue: InviteIssue = .invalid) throws {
+    do { _ = try Invitation.parse(text) } catch let problem as InviteIssue where problem == issue {
+      return
+    }
+    throw DeviceError.invalid
+  }
+  for code in [quick, long] {
+    let link = try Invitation.parse(Invitation.link("https://chat.example.org", code))
+    guard link.code == code, link.origin == "https://chat.example.org",
+      try Invitation.parse(Invitation.grouped(code).lowercased())
+        == Invitation(code: code, origin: "")
+    else { throw DeviceError.invalid }
+    for text in [
+      "https://chat.example.org/ui/connect/\(code)", "https://chat.example.org/ui/connect?a=1#\(code)",
+      "https://chat.example.org/ui/#\(code)", "https://evil.example/\(code)",
+      "https://user@chat.example.org/ui/connect#\(code)", "http://chat.example.org/ui/connect#\(code)",
+      "https://chat.example.org/ui/connect#\(code)/extra", "sprigs://other/\(code)", "/\(code)",
+      "sprigs://connect/extra/\(code)", "javascript:\(code)",
+    ] { try refused(text) }
+    try refused("sprigs://relay/" + code, .service)
+  }
+  try refused("")
+  try refused("sprigs://connect/" + long)
+  try refused(String(repeating: "x", count: 401))
+  guard try Invitation.parse("sprigs://connect/" + quick).code == quick,
+    try Invitation.parse("https://Chat.Example.org:8443/ui/connect#" + long).origin
+      == "https://chat.example.org:8443",
+    Invitation.sameService("https://chat.example.org", "https://CHAT.example.org:443"),
+    !Invitation.sameService("https://chat.example.org", "https://chat.example.org:8443")
+  else { throw DeviceError.invalid }
 }
 
 #if !canImport(Combine)

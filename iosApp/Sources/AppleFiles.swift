@@ -8,22 +8,44 @@ struct AppleFiles: ProfileStorage {
   private let folder: URL
   private let key: SymmetricKey
 
-  init() throws {
-    let fm = FileManager.default
-    folder = try fm.url(
+  private static func location(_ profile: String) throws -> URL {
+    guard AppleProfiles.valid(profile) else { throw DeviceError.invalid }
+    return try FileManager.default.url(
       for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-    ).appendingPathComponent("Sprigs4", isDirectory: true)
+    ).appendingPathComponent(
+      profile == AppleProfiles.main ? "Sprigs4" : "Sprigs4-" + profile, isDirectory: true)
+  }
+  private static func secret(_ profile: String) -> [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: Bundle.main.bundleIdentifier ?? "Messaging",
+      kSecAttrAccount as String: profile == AppleProfiles.main
+        ? "local-vault-v4" : "local-vault-v4-" + profile,
+      kSecUseDataProtectionKeychain as String: true,
+    ]
+  }
+
+  /// Destroy the key first. Any file left behind by a failure stays unreadable.
+  static func erase(_ profile: String) throws {
+    let status = SecItemDelete(secret(profile) as CFDictionary)
+    guard status == errSecSuccess || status == errSecItemNotFound else {
+      throw DeviceError.unavailable
+    }
+    let folder = try location(profile)
+    if FileManager.default.fileExists(atPath: folder.path) {
+      try FileManager.default.removeItem(at: folder)
+    }
+  }
+
+  init(profile: String = AppleProfiles.main) throws {
+    let fm = FileManager.default
+    folder = try Self.location(profile)
     try fm.createDirectory(at: folder, withIntermediateDirectories: true)
     var location = folder
     var flags = URLResourceValues()
     flags.isExcludedFromBackup = true
     try location.setResourceValues(flags)
-    let query: [String: Any] = [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: Bundle.main.bundleIdentifier ?? "Messaging",
-      kSecAttrAccount as String: "local-vault-v4",
-      kSecUseDataProtectionKeychain as String: true,
-    ]
+    let query = Self.secret(profile)
     var search = query
     search[kSecReturnData as String] = true
     var result: CFTypeRef?
