@@ -23,9 +23,10 @@ internal fun random(n: Int) = ByteArray(n).also { rng.nextBytes(it) }
 internal fun encode(bytes: ByteArray) =
     Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
-private const val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+internal const val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
-internal fun inviteCode() = (1..12).map { alphabet[rng.nextInt(alphabet.length)] }.joinToString("")
+internal fun inviteCode(length: Int = 12) =
+    (1..length).map { alphabet[rng.nextInt(alphabet.length)] }.joinToString("")
 
 fun cleanCode(input: String) =
     input.trim().substringAfterLast('/').filterNot { it.isWhitespace() || it == '-' }.uppercase()
@@ -192,6 +193,10 @@ class Member(val id: String = "", val name: String = "", var active: Boolean = f
 
 class Chat(val id: String = "", var name: String = "", val group: Boolean = false) {
     var hidden = false
+
+    /** Written by and for this profile only. No event or card is ever built from it. */
+    var note = ""
+    internal var sealedNote: String? = null
     @Transient var alertUntil = 0L
     @Transient var deliveryPaused = false
     @Transient var deliveryOffline = false
@@ -253,6 +258,7 @@ class Request(
     val deliveryOffline: Boolean = false,
     val replaces: String? = null,
     val route: String = "",
+    val via: String? = null,
 )
 
 class InboxView(
@@ -268,6 +274,8 @@ class InboxView(
     val identity: String = "",
     val firstContacts: Int = 0,
     val canTransfer: Boolean = true,
+    val invites: List<InviteView> = emptyList(),
+    val pendingInvite: Invitation? = null,
 )
 
 internal data class Event(
@@ -306,6 +314,7 @@ internal class Contact {
     var state: Checkpoint? = null
     var invite = ""
     var expires = 0L
+    var via: String? = null
     var identityKey = ""
     var person = ""
     var name = ""
@@ -329,7 +338,11 @@ internal class Contact {
 
 internal class Membership(val host: String, val generation: Long)
 
+internal class PendingInvite(val code: String = "", val origin: String = "", val since: Long = 0)
+
 internal class Account {
+    val invites = mutableListOf<ContactInvite>()
+    var pendingInvite: PendingInvite? = null
     var mls: MlsIdentity? = null
     val departed = mutableMapOf<String, Membership>()
     val version = 1

@@ -95,6 +95,13 @@ private constructor(
         fun record(path: String, item: Any) =
             wrapped + "." + encrypt(key, path, json.toJson(item).encodeToByteArray())
         try {
+            for (chat in account.chats) {
+                // A hidden contact's note is as revealing as its messages.
+                if (!chat.hidden || chat.sealedNote != null) continue
+                chat.sealedNote =
+                    record(account.uid + "/" + chat.id + "/note", Header(chat.note, "", "", ""))
+                chat.note = ""
+            }
             for (chat in account.chats) for (topic in chat.topics) {
                 if (!chat.hidden && !topic.hidden) continue
                 val prefix = account.uid + "/" + chat.id
@@ -155,6 +162,12 @@ private constructor(
             }
         }
         try {
+            for (chat in account.chats) {
+                val note = chat.sealedNote ?: continue
+                chat.note =
+                    read(account.uid + "/" + chat.id + "/note", note, Header::class.java).title
+                chat.sealedNote = null
+            }
             for (chat in account.chats) for (topic in chat.topics) {
                 if (!chat.hidden && !topic.hidden) continue
                 val prefix = account.uid + "/" + chat.id

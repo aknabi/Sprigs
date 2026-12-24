@@ -19,11 +19,12 @@ internal constructor(
     val push: Set<String>,
     val federated: Boolean,
     val registered: String? = null,
+    val contacts: Boolean = false,
 ) {
     fun lists(origin: String) = peers.any { endpoint(it) == endpoint(origin) }
 
     internal fun withRegistration(provider: String?) =
-        RelayReport(directory, peers, push, federated, provider?.takeIf { it in push })
+        RelayReport(directory, peers, push, federated, provider?.takeIf { it in push }, contacts)
 
     internal companion object {
         fun read(origin: String): RelayReport? {
@@ -39,6 +40,7 @@ internal constructor(
                 peers,
                 obj.getAsJsonArray("push").map { it.asString }.toSet(),
                 chat == "federated",
+                contacts = obj.get("contacts")?.asBoolean == true,
             )
         }
     }

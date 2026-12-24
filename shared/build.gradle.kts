@@ -15,7 +15,7 @@ kotlin {
 }
 
 val relayTests = listOf(
-    "JourneyTest", "MessengerTest.threeInstallations", "MessengerTest.managedSwift", "MessengerTest.appleConnectedModel",
+    "JourneyTest", "InvitationJourneyTest", "MessengerTest.threeInstallations", "MessengerTest.managedSwift", "MessengerTest.appleConnectedModel",
     "IndependenceTest.communitySurvivesShutdown", "IndependenceTest.nativeHandles", "IndependenceTest.federatedSwift",
     "IndependenceTest.radioPayloadEstimate"
 ).map { "messaging.client.$it" }

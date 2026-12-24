@@ -234,6 +234,7 @@ class Messenger(
                         it.isMls = c.mls != null
                         it.mlsDirect = c.mls?.direct == true
                         it.awaitingWelcome = !c.joined && c.mls?.checkpoint != null
+                        if (c.hidden == (access == Access.HIDDEN)) it.note = c.note
                         if (c.hidden) it.alertUntil = alerts.until(c.id, null)
                         it.topics.forEach { topic ->
                             if (c.hidden || topic.hidden || topic.muted)
@@ -288,6 +289,7 @@ class Messenger(
                             c.origin in unavailable,
                             c.replaces,
                             c.origin,
+                            c.via,
                         )
                     }
         return InboxView(
@@ -315,6 +317,27 @@ class Messenger(
             identity,
             if (access == Access.NORMAL) route(db.primaryRelay).introCount else 0,
             canTransfer = db.mls == null,
+            invites =
+                if (access != Access.NORMAL) emptyList()
+                else
+                    db.invites
+                        .sortedByDescending { it.created }
+                        .map {
+                            InviteView(
+                                it.id,
+                                it.code,
+                                it.label,
+                                it.used,
+                                it.uses,
+                                it.until,
+                                it.state,
+                                it.origin,
+                            )
+                        },
+            pendingInvite =
+                db.pendingInvite
+                    ?.takeIf { access == Access.NORMAL && now() - it.since < 2592000000L }
+                    ?.let { Invitation(it.code, it.origin) },
         )
     }
 
@@ -425,7 +448,155 @@ class Messenger(
 
     fun invite(): String = add(inviteCode(), true)
 
-    fun connect(code: String): String = add(cleanCode(code), false)
+    /** A link names its service. Use exactly that one, without changing the default. */
+    fun connect(code: String, origin: String = ""): String {
+        val found = parseInvitation(code)
+        val value = found?.code ?: cleanCode(code)
+        val service = origin.ifEmpty { found?.origin.orEmpty() }
+        val relay =
+            if (service.isEmpty()) route(db.primaryRelay)
+            else registered(service) ?: throw InvalidInvitation()
+        val id = if (value.length == REUSABLE_CODE) claim(relay, value) else add(value, false, relay = relay)
+        if (db.pendingInvite?.code == value) {
+            db.pendingInvite = null
+            commit()
+        }
+        return id
+    }
+
+    private fun registered(origin: String): Relay? {
+        val address = endpoint(origin)
+        return db.relays.firstOrNull { it.status == "active" && endpoint(it.origin) == address }
+    }
+
+    private fun claim(relay: Relay, code: String): String {
+        requireNormal()
+        check(db.name.isNotBlank())
+        relay.requireEnabled()
+        val setup = InviteClient(relay, db).claim(code)
+        // The relay repeats a claim for the same device. Never revive a removed contact.
+        db.contacts.firstOrNull { it.setup == setup }?.let {
+            if (it.removed) throw InvalidInvitation()
+            return it.id
+        }
+        val id = install(setup, "", 0, relay.origin)
+        commit()
+        return id
+    }
+
+    /** Hold an opened invitation in this profile until its owner reviews it. */
+    fun holdInvitation(code: String, origin: String) {
+        requireNormal()
+        require(validInvitation(code))
+        db.pendingInvite =
+            PendingInvite(code, if (origin.isEmpty()) "" else relayOrigin(origin), now())
+        commit()
+    }
+
+    fun dropInvitation() {
+        requireNormal()
+        if (db.pendingInvite == null) return
+        db.pendingInvite = null
+        commit()
+    }
+
+    /** Which already registered service an invitation would use. Local only. */
+    fun invitationService(item: Invitation): String? {
+        requireNormal()
+        if (item.origin.isEmpty()) return db.primaryRelay
+        return registered(item.origin)?.origin
+    }
+
+    fun createInvitation(label: String, uses: Int, seconds: Long): String {
+        requireNormal()
+        check(db.name.isNotBlank())
+        val text = label.trim()
+        require(
+            text.length <= 40 &&
+                text.none { it.isISOControl() } &&
+                uses in 1..MAX_INVITE_USES &&
+                seconds in inviteSeconds.first()..inviteSeconds.last()
+        )
+        val relay = route(db.primaryRelay)
+        relay.requireEnabled()
+        if (RelayReport.read(relay.origin)?.contacts != true) throw InvitesUnsupported()
+        val item =
+            ContactInvite(
+                java.util.UUID.randomUUID().toString().replace("-", ""),
+                inviteCode(REUSABLE_CODE),
+                text,
+                uses,
+                seconds,
+                relay.origin,
+                now(),
+            )
+        // Save first. A lost response is repeated with the same ID and code.
+        db.invites.add(item)
+        commit()
+        try {
+            InviteClient(relay, db).register(item)
+        } catch (e: InvalidInvitation) {
+            db.invites.remove(item)
+            commit()
+            throw e
+        } catch (e: InviteLimit) {
+            db.invites.remove(item)
+            commit()
+            throw e
+        }
+        commit()
+        return item.id
+    }
+
+    fun revokeInvitation(id: String) {
+        requireNormal()
+        val item = db.invites.first { it.id == id }
+        InviteClient(route(item.origin), db).revoke(item)
+        commit()
+    }
+
+    fun refreshInvitations() {
+        requireNormal()
+        for (relay in db.relays) relay.lastInvitePoll = 0
+        syncInvitations()
+    }
+
+    // Runs beside mailbox sync. A failure here never delays a private chat.
+    private fun syncInvitations() {
+        val clock = System.nanoTime()
+        for (relay in db.relays) {
+            if (db.invites.none { it.origin == relay.origin } || relay.paused || relay.deferred())
+                continue
+            if (relay.lastInvitePoll != 0L && clock - relay.lastInvitePoll < 8_000_000_000L)
+                continue
+            relay.lastInvitePoll = clock
+            try {
+                val changed =
+                    InviteClient(relay, db).sync(db.invites) { setup, label ->
+                        if (db.contacts.none { it.setup == setup }) {
+                            contact(install(setup, "", 0, relay.origin)).via = label
+                            commit()
+                        }
+                    }
+                if (changed) commit()
+            } catch (e: VaultFailure) {
+                throw e
+            } catch (_: Exception) {
+                /* The next poll repeats the same requests. */
+            }
+        }
+    }
+
+    /** Local only. Never read by messages, cards, linked browsers or the relay client. */
+    fun note(chat: String, text: String) {
+        val c = chat(chat)
+        val value = text.trim()
+        check(!c.group && access != Access.EMPTY && c.hidden == (access == Access.HIDDEN))
+        require(value.length <= 2000)
+        if (c.note == value) return
+        c.note = value
+        commit()
+    }
 
     private fun replacement(id: String) =
         db.contacts.firstOrNull { !it.removed && it.replaces == id && it.phase != Phase.CLOSED }
@@ -473,22 +644,31 @@ class Messenger(
         old.identityKey = ""
     }
 
-    private fun add(code: String, creating: Boolean, replaces: String? = null): String {
+    private fun add(
+        code: String,
+        creating: Boolean,
+        replaces: String? = null,
+        relay: Relay = route(db.primaryRelay),
+    ): String {
         requireNormal()
         check(db.name.isNotBlank())
-        val relay = route(db.primaryRelay)
         val setup = relay.pair(db, code, if (creating) "invite" else "join")
-        val id = install(setup, if (creating) code else "", now() + 15 * 60 * 1000)
+        val id = install(setup, if (creating) code else "", now() + 15 * 60 * 1000, relay.origin)
         contact(id).replaces = replaces
         commit()
         return id
     }
 
-    private fun install(setup: String, code: String, expires: Long): String {
+    private fun install(
+        setup: String,
+        code: String,
+        expires: Long,
+        origin: String = db.primaryRelay,
+    ): String {
         if (db.contacts.any { it.setup == setup }) throw InvalidInvitation()
         val c = Contact()
         c.setup = setup
-        c.origin = db.primaryRelay
+        c.origin = origin
         c.state = RelayPeer(setup, port).snapshot()
         if (code.isNotEmpty()) {
             c.invite = code
@@ -616,6 +796,7 @@ class Messenger(
                 commit()
             }
         }
+        syncInvitations()
         val failed = mutableSetOf<String>()
         // Give working services a turn before retrying previously unreachable ones.
         for (c in db.contacts.sortedBy { it.origin in unavailable }) {

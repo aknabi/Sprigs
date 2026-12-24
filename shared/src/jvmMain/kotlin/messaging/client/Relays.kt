@@ -55,6 +55,7 @@ internal class Relay(val origin: String, val keys: SigningKey = SigningKey.gener
     var directory: DirectoryKeys? = null
     @Transient var introCount = 0
     @Transient var lastIntroPoll = 0L
+    @Transient var lastInvitePoll = 0L
     var paused = false
     @Transient var session: String? = null
     @Transient var expires = 0L
