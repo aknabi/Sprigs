@@ -449,6 +449,10 @@ import SwiftUI
       .sheet(isPresented: $showService) {
         ServiceSheet(model: model, origin: model.display.isEmpty ? relay : model.serviceOrigin)
       }
+      .onChange(of: model.display) { _, name in
+        // A finished setup gets its alerts at once.
+        if !name.isEmpty { AppleDelivery.shared.renew() }
+      }
       .task(id: phase) {
         guard phase == .active else { return }
         AppleDelivery.shared.activate()

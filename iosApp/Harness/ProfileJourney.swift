@@ -4,11 +4,13 @@ import Foundation
 @MainActor private final class TestDevice {
   let root: URL
   var refuseErasure = false
+  var unreadable = Set<String>()
   private(set) var erased = [String]()
   init(_ root: URL) { self.root = root }
   private func key(_ id: String) -> URL { root.appendingPathComponent("key-" + id) }
   private func folder(_ id: String) -> URL { root.appendingPathComponent("files-" + id) }
   func open(_ id: String) throws -> any ProfileStorage {
+    if unreadable.contains(id) { throw DeviceError.unavailable }
     let store = try TestStore(folder(id))
     if !FileManager.default.fileExists(atPath: key(id).path) {
       try Data(UUID().uuidString.utf8).write(to: key(id))
@@ -82,12 +84,48 @@ private struct Failed: Error { let step: String }
 
   let one = AppleProfiles.main
   try await keeper.model(for: one).create("One", origin, "")
-  let two = try await add("Two")
-  let three = try await add("Three")
   keeper.setPush(true)
   keeper.setToken("t")
   await keeper.settled()
-  try require("one address each", Set(calls) == ["t One", "t Two", "t Three"])
+  try require("first address", calls == ["t One"])
+  // A setup finishes after the pass that found it without a name.
+  guard let two = keeper.blank else { throw Failed(step: "room for Two") }
+  try keeper.change(to: two)
+  await keeper.settled()
+  calls = []
+  keeper.renew()
+  await keeper.settled()
+  try require("nothing to register yet", calls.isEmpty)
+  try await keeper.model(for: two).create("Two", origin, "")
+  keeper.renew()
+  await keeper.settled()
+  try require("prompt registration", calls == ["t Two"])
+  keeper.renew()
+  await keeper.settled()
+  try require("registered once", calls == ["t Two"])
+  // Another one finishes while a pass that already went by it is still under way.
+  guard let three = keeper.blank else { throw Failed(step: "room for Three") }
+  calls = []
+  let spy = keeper.register
+  var resume: CheckedContinuation<Void, Never>?
+  keeper.register = { model, token in
+    if resume == nil { await withCheckedContinuation { resume = $0 } }
+    try await spy(model, token)
+  }
+  try keeper.change(to: three)
+  for _ in 0..<1000 where resume == nil { await Task.yield() }
+  try require("pass under way", resume != nil && calls.isEmpty)
+  // The keeper visits the profile on screen first, and found it blank.
+  keeper.model(for: three).display = "Three"
+  keeper.renew()
+  try require("one pass at a time", calls.isEmpty)
+  resume?.resume()
+  await keeper.settled()
+  try require(
+    "registered after that pass", calls.last == "t Three" && calls.filter { $0 == "t Three" }.count == 1)
+  keeper.register = spy
+  keeper.model(for: three).display = ""
+  try await keeper.model(for: three).create("Three", origin, "")
 
   // The first service in line is offline. The others register now, and only this one again.
   calls = []
@@ -114,9 +152,29 @@ private struct Failed: Error { let step: String }
   await keeper.settled()
   try require("withdrawn", Set(calls) == ["none One", "none Two", "none Three"])
   try require("withdrawal pending", defaults.bool(forKey: "pushWithdrawal"))
+  // A profile that can't be read for now may still be registered. That isn't a success.
   offline = []
-  keeper.renew(now: Date().addingTimeInterval(61))
+  device.unreadable = [two]
+  let unread = keeper.model(for: two)
+  unread.unavailable = true
+  keeper.setPush(true)
+  keeper.setToken("w")
   await keeper.settled()
+  calls = []
+  keeper.setPush(false)
+  await keeper.settled()
+  try require("unread profile is known", keeper.failures == [two])
+  try require("others withdrawn", Set(calls) == ["none One", "none Three"])
+  for minute in 1...3 {
+    keeper.renew(now: Date().addingTimeInterval(Double(minute) * 61))
+    await keeper.settled()
+    try require("still pending", defaults.bool(forKey: "pushWithdrawal"))
+  }
+  try require("others left alone", calls.count == 2)
+  device.unreadable = []
+  keeper.renew(now: Date().addingTimeInterval(300))
+  await keeper.settled()
+  try require("withdrawn once readable", calls.last == "none Two" && calls.count == 3)
   try require("withdrawal done", !defaults.bool(forKey: "pushWithdrawal"))
   keeper.setPush(true)
   keeper.setToken("v")

@@ -161,6 +161,8 @@ struct ProfileChanged: Error {}
   private(set) var token: String?
   /// Profiles whose service has not confirmed the last registration.
   private(set) var failures = Set<String>()
+  /// Setups the last pass found without a name, and so without anything to register.
+  private var unnamed = Set<String>()
   private var renewing: Task<Void, Never>?
   private var version = 0
   private var nextPass = Date.distantPast
@@ -192,35 +194,49 @@ struct ProfileChanged: Error {}
 
   /// Apple gives the app one address, so every profile registers the same one. Their services
   /// are independent. One that is offline is tried again without holding up the others.
+  /// Cheap when nothing is due, so the open inbox calls it with every poll.
   func renew(now: Date = Date()) {
     let full = now >= nextPass
-    guard renewing == nil, !removing, full || (!failures.isEmpty && now >= nextRetry),
+    let retry = !failures.isEmpty && now >= nextRetry
+    // A setup that has finished since the last pass must not wait for the next one.
+    let ready = unnamed.filter { engines[$0]?.display.isEmpty == false }
+    guard renewing == nil, !removing, full || retry || !ready.isEmpty,
       engine != nil, enabled ? token != nil : withdrawing
     else { return }
     let target = enabled ? token : nil
     let current = version
     let order = [profile] + AppleProfiles.all.filter { $0 != profile }
-    let chosen = full ? order : order.filter(failures.contains)
+    let chosen =
+      full ? order : order.filter { ready.contains($0) || (retry && failures.contains($0)) }
     renewing = Task {
       var failed = Set<String>()
+      var blank = Set<String>()
       for id in chosen {
         guard !Task.isCancelled, current == version else { break }
         let client = model(for: id)
-        if client.unavailable || client.display.isEmpty { continue }
-        do { try await register(client, target) } catch { failed.insert(id) }
+        if client.unavailable {
+          // Its service may still hold the address. Only a readable profile can tell.
+          failed.insert(id)
+        } else if client.display.isEmpty {
+          blank.insert(id)
+        } else {
+          do { try await register(client, target) } catch { failed.insert(id) }
+        }
       }
       renewing = nil
-      guard !Task.isCancelled, current == version else {
-        renew()
-        return
+      if !Task.isCancelled, current == version {
+        let open = failures.subtracting(chosen).union(failed)
+        if failures != open {
+          willChange()
+          failures = open
+        }
+        unnamed = unnamed.subtracting(chosen).union(blank)
+        if full || retry || !failed.isEmpty { nextRetry = now.addingTimeInterval(60) }
+        if full { nextPass = now.addingTimeInterval(3600) }
+        if open.isEmpty { AppleProfiles.defaults.set(false, forKey: "pushWithdrawal") }
       }
-      if failures != failed {
-        willChange()
-        failures = failed
-      }
-      nextRetry = now.addingTimeInterval(60)
-      if full { nextPass = now.addingTimeInterval(3600) }
-      if failed.isEmpty { AppleProfiles.defaults.set(false, forKey: "pushWithdrawal") }
+      // For whatever changed or finished its setup meanwhile.
+      renew(now: now)
     }
   }
   /// Lets tests wait for the pass that is under way.
