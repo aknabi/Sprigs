@@ -162,3 +162,4 @@ video{width:100%;max-height:48vh;object-fit:cover;border-radius:12px;background:
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px}
 dt{color:var(--soft)}
 dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.sharedName{color:var(--ink);font-weight:600;overflow-wrap:anywhere}

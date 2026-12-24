@@ -26,29 +26,27 @@ fun inviteLink(origin: String, code: String) = relayOrigin(origin) + invitePath 
 fun validInvitation(code: String) =
     validCode(code) || code.length == REUSABLE_CODE && code.all { it in alphabet }
 
-private fun loose(value: String) = value.filterNot { it.isWhitespace() || it == '-' }.uppercase()
-
 /** One strict parser for every source. Anything but the exact shape is refused. */
 fun parseInvitation(raw: String): Invitation? {
     val value = raw.trim()
     if (value.isEmpty() || value.length > 400) return null
     if (value.startsWith("sprigs://", true)) {
         if (!value.startsWith("sprigs://connect/", true)) return null
-        val code = loose(value.substring(17))
+        val code = cleanCode(value.substring(17))
         return if (validCode(code)) Invitation(code, "") else null
     }
     if (value.startsWith("https://", true) || value.startsWith("http://", true)) {
         return runCatching {
                 val uri = URI(value)
                 require(uri.rawPath == invitePath && uri.rawQuery == null && uri.userInfo == null)
-                val code = loose(checkNotNull(uri.rawFragment))
+                val code = cleanCode(checkNotNull(uri.rawFragment))
                 require(validInvitation(code))
                 val port = if (uri.port == -1) "" else ":" + uri.port
                 Invitation(code, relayOrigin(uri.scheme.lowercase() + "://" + uri.host.lowercase() + port))
             }
             .getOrNull()
     }
-    val code = loose(value)
+    val code = cleanCode(value)
     return if (validInvitation(code)) Invitation(code, "") else null
 }
 
@@ -118,6 +116,10 @@ internal class InviteClient(private val relay: Relay, private val db: Account) {
                 404,
                 409,
                 410 -> throw InvalidInvitation()
+                401 -> {
+                    relay.expires = 0
+                    throw IOException("Session ended")
+                }
                 429 -> throw InviteLimit()
                 else -> throw IOException("Invitation service unavailable")
             }

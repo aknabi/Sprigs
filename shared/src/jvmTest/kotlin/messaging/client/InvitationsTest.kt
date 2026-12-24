@@ -54,12 +54,12 @@ class InvitationsTest {
         val store = Store()
         Messenger(store).profile("Alex")
         val raw = JsonParser.parseString(store.text).asJsonObject
-        for (field in listOf("invites", "pendingInvite")) raw.remove(field)
+        for (field in listOf("invites", "pendingInvites")) raw.remove(field)
         val signing = raw.get("signing").toString()
         store.data = raw.toString().encodeToByteArray()
         val opened = Messenger(store)
         assertEquals("Alex", opened.view().name)
-        assertTrue(opened.view().invites.isEmpty() && opened.view().pendingInvite == null)
+        assertTrue(opened.view().invites.isEmpty() && opened.view().pendingInvites.isEmpty())
         opened.setDeviceLock(true)
         assertEquals(signing, JsonParser.parseString(store.text).asJsonObject.get("signing").toString())
     }
@@ -71,17 +71,29 @@ class InvitationsTest {
         alex.profile("Alex")
         val code = "ABCDEFGHJKLMNPQRSTUV"
         alex.holdInvitation(code, "https://other.example.org")
+        alex.holdInvitation("ABCD2345EFGH", "")
+        alex.holdInvitation(code, "https://other.example.org")
         val again = Messenger(store)
-        val item = assertNotNull(again.view().pendingInvite)
+        assertEquals(listOf(code, "ABCD2345EFGH"), again.view().pendingInvites.map { it.code })
+        val item = again.view().pendingInvites.first()
         assertEquals(code to "https://other.example.org", item.code to item.origin)
         assertNull(again.invitationService(item))
         assertTrue(again.view().relays.none { it.origin == "https://other.example.org" })
         // Not registered there. Refuse without contacting or adding the service.
         assertFailsWith<InvalidInvitation> { again.connect(item.code, item.origin) }
         assertTrue(again.view().relays.none { it.origin == "https://other.example.org" })
-        assertNotNull(again.view().pendingInvite)
-        again.dropInvitation()
-        assertNull(Messenger(store).view().pendingInvite)
+        assertEquals(2, again.view().pendingInvites.size)
+        again.dropInvitation(code, item.origin)
+        assertEquals("ABCD2345EFGH", Messenger(store).view().pendingInvites.single().code)
+        for (n in 2..8) again.holdInvitation("ABCD2345EFG$n", "")
+        assertFailsWith<InviteLimit> { again.holdInvitation("ABCD2345EFGZ", "") }
+        assertEquals(8, again.view().pendingInvites.size)
+        // An opened link can arrive before the profile has a name.
+        val fresh = Store()
+        Messenger(fresh).holdInvitation(code, "")
+        val named = Messenger(fresh)
+        named.profile("Lea")
+        assertEquals(code, named.view().pendingInvites.single().code)
     }
 }
 
@@ -188,6 +200,54 @@ class InvitationJourneyTest {
         assertFailsWith<InvalidInvitation> { hans.connect(link) }
     }
 
+    /** The last path segment of a refused link must never reach the default service. */
+    @Test
+    fun onlyStrictInvitationsConnect(): Unit = TestRelay().use { relay ->
+        relay.ready()
+        val store = Store()
+        val alex = person(relay, "Alex")
+        val hans = person(relay, "Hans", store)
+        alex.createInvitation("", 5, 900)
+        val long = alex.view().invites.single().code
+        val quick = alex.invite().let { x -> alex.view().requests.single { it.id == x }.invite!! }
+        val other = "https://other.example.org"
+        for (code in listOf(quick, long)) {
+            for (bad in
+                listOf(
+                    "$other/ui/connect#$code",
+                    "$other/ui/connect/$code",
+                    "${relay.origin}/ui/connect/$code",
+                    "${relay.origin}/ui/connect?next=/$code",
+                    "${relay.origin}/ui/#$code",
+                    "https://evil.example/$code",
+                    "sprigs://relay/$code",
+                    "sprigs://relay/${encode(relay.origin.encodeToByteArray())}/$code",
+                    "sprigs://other/$code",
+                    "sprigs://connect/extra/$code",
+                    "/$code",
+                )) assertFailsWith<InvalidInvitation>(bad) { hans.connect(bad) }
+            assertFailsWith<InvalidInvitation> {
+                hans.connect(inviteLink(relay.origin, code), other)
+            }
+            assertFailsWith<InvalidInvitation> { hans.connect(code, other) }
+        }
+        // An enrollment ticket is 43 characters and belongs to another step.
+        assertFailsWith<InvalidInvitation> { hans.connect(encode(random(32))) }
+        assertTrue(hans.view().requests.isEmpty() && hans.view().relays.size == 1)
+        assertEquals(0, alex.apply { refreshInvitations() }.view().invites.single().used)
+        // The same characters may be waiting for two services.
+        hans.holdInvitation(long, other)
+        hans.holdInvitation(long, relay.origin)
+        assertEquals(2, hans.view().pendingInvites.size)
+        hans.connect(inviteLink(relay.origin, long))
+        assertEquals(listOf(other), hans.view().pendingInvites.map { it.origin })
+        val pending = hans.view().requests.single().id
+        hans.remove(pending)
+        hans.connect("sprigs://connect/${prettyCode(quick)}")
+        assertEquals(1, hans.view().requests.size)
+        assertEquals(other, Messenger(store, relay.port, relay.origin).view().pendingInvites.single().origin)
+    }
+
     @Test
     fun revokedInvitation(): Unit = TestRelay().use { relay ->
         relay.ready()
@@ -205,6 +265,15 @@ class InvitationJourneyTest {
         assertEquals(8, alex.view().invites.count { it.active })
         // Quick invitations still work beside them.
         pair(alex, person(relay, "Mina"))
+        // Erasing a profile first withdraws both kinds, or says what is left.
+        val quick = alex.invite().let { x -> alex.view().requests.single { it.id == x }.invite!! }
+        val open = alex.view().invites.first { it.open }.code
+        relay.stop()
+        assertEquals(9, alex.withdrawInvitations().size)
+        relay.restart()
+        assertTrue(alex.withdrawInvitations().isEmpty())
+        val guest = person(relay, "Guest")
+        for (used in listOf(quick, open)) assertFailsWith<InvalidInvitation> { guest.connect(used) }
         Unit
     }
 

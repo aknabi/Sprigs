@@ -334,10 +334,9 @@ class Messenger(
                                 it.origin,
                             )
                         },
-            pendingInvite =
-                db.pendingInvite
-                    ?.takeIf { access == Access.NORMAL && now() - it.since < 2592000000L }
-                    ?.let { Invitation(it.code, it.origin) },
+            pendingInvites =
+                if (access != Access.NORMAL) emptyList()
+                else waiting().map { Invitation(it.code, it.origin) },
         )
     }
 
@@ -448,21 +447,30 @@ class Messenger(
 
     fun invite(): String = add(inviteCode(), true)
 
-    /** A link names its service. Use exactly that one, without changing the default. */
+    /**
+     * Accepts exactly what [parseInvitation] accepts. A link names its service, so use that one
+     * without changing the default, and refuse an [origin] that says otherwise.
+     */
     fun connect(code: String, origin: String = ""): String {
-        val found = parseInvitation(code)
-        val value = found?.code ?: cleanCode(code)
-        val service = origin.ifEmpty { found?.origin.orEmpty() }
+        val item = parseInvitation(code) ?: throw InvalidInvitation()
+        val named = item.origin.ifEmpty { origin }
+        if (origin.isNotEmpty() && endpoint(origin) != endpoint(named)) throw InvalidInvitation()
         val relay =
-            if (service.isEmpty()) route(db.primaryRelay)
-            else registered(service) ?: throw InvalidInvitation()
-        val id = if (value.length == REUSABLE_CODE) claim(relay, value) else add(value, false, relay = relay)
-        if (db.pendingInvite?.code == value) {
-            db.pendingInvite = null
+            if (named.isEmpty()) route(db.primaryRelay)
+            else registered(named) ?: throw InvalidInvitation()
+        val id =
+            if (item.reusable) claim(relay, item.code) else add(item.code, false, relay = relay)
+        // The same characters on another service are a different invitation.
+        if (db.pendingInvites.removeAll { it.code == item.code && service(it) == endpoint(relay.origin) })
             commit()
-        }
         return id
     }
+
+    private fun service(item: PendingInvite) = endpoint(item.origin.ifEmpty { db.primaryRelay })
+
+    private fun same(item: PendingInvite, code: String, origin: String) =
+        item.code == code &&
+            service(item) == endpoint(origin.ifEmpty { db.primaryRelay })
 
     private fun registered(origin: String): Relay? {
         val address = endpoint(origin)
@@ -484,20 +492,65 @@ class Messenger(
         return id
     }
 
-    /** Hold an opened invitation in this profile until its owner reviews it. */
+    private fun waiting() = db.pendingInvites.filter { now() - it.since < 2592000000L }
+
+    /**
+     * Hold opened invitations in this profile until its owner reviews them, newest first. This also
+     * works before the profile has a name. A new one never pushes out another.
+     */
     fun holdInvitation(code: String, origin: String) {
         requireNormal()
         require(validInvitation(code))
-        db.pendingInvite =
-            PendingInvite(code, if (origin.isEmpty()) "" else relayOrigin(origin), now())
+        val service = if (origin.isEmpty()) "" else relayOrigin(origin)
+        val others = waiting().filterNot { same(it, code, service) }
+        if (others.size >= 8) throw InviteLimit()
+        db.pendingInvites.clear()
+        db.pendingInvites.add(PendingInvite(code, service, now()))
+        db.pendingInvites.addAll(others)
         commit()
     }
 
-    fun dropInvitation() {
+    fun dropInvitation(code: String, origin: String) {
         requireNormal()
-        if (db.pendingInvite == null) return
-        db.pendingInvite = null
+        if (db.pendingInvites.removeAll { same(it, code, origin) }) commit()
+    }
+
+    /**
+     * Withdraw every code that could still reach this profile. Returns when each one the service
+     * did not confirm will end by itself. A code that was just used is a request, not an
+     * invitation.
+     */
+    fun withdrawInvitations(): List<Long> {
+        requireNormal()
+        val left = mutableListOf<Long>()
+        for (item in db.invites.filter { it.state == "open" || it.state == "creating" }) {
+            try {
+                InviteClient(route(item.origin), db).revoke(item)
+            } catch (e: VaultFailure) {
+                throw e
+            } catch (_: InvalidInvitation) {
+                /* The service no longer has it. */
+            } catch (_: Exception) {
+                route(item.origin).expires = 0
+                left.add(if (item.until > 0) item.until else item.created + item.seconds * 1000)
+            }
+        }
+        for (c in db.contacts) {
+            if (c.invite.isEmpty() || c.state?.secret != null || c.closing || now() >= c.expires)
+                continue
+            try {
+                route(c.origin).pair(db, c.invite, "cancel")
+                c.removed = true
+                forget(c)
+            } catch (e: VaultFailure) {
+                throw e
+            } catch (_: Exception) {
+                route(c.origin).expires = 0
+                left.add(c.expires)
+            }
+        }
         commit()
+        return left
     }
 
     /** Which already registered service an invitation would use. Local only. */
@@ -621,8 +674,20 @@ class Messenger(
     fun reconnect(id: String, code: String? = null): String {
         requireNormal()
         check(canReplace(contact(id)) && replacement(id) == null)
-        val invitation = if (code == null) inviteCode() else cleanCode(code)
+        val invitation = if (code == null) inviteCode() else quickCode(code)
         return add(invitation, code == null, id)
+    }
+
+    // A replacement always runs on the default service with a one-time code.
+    private fun quickCode(raw: String): String {
+        val item = parseInvitation(raw)
+        if (
+            item == null ||
+                item.reusable ||
+                item.origin.isNotEmpty() && endpoint(item.origin) != endpoint(db.primaryRelay)
+        )
+            throw InvalidInvitation()
+        return item.code
     }
 
     private fun activateReplacement(fresh: Contact, old: Contact) {

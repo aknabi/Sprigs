@@ -99,6 +99,7 @@ async function reusable(p,label,uses,span='1 day'){
   await p.getByLabel('Expires after').selectOption({label:span})
   await click(p,'Create')
   await p.locator('#content .qr').waitFor()
+  assert.equal(await p.locator('#content .sharedName').innerText(),'They will see your name: '+await p.locator('#self').textContent())
   const code=(await p.locator('#content code').innerText()).replaceAll(' ','')
   assert.match(code,/^[A-HJ-NP-Z2-9]{20}$/)
   return code
@@ -290,6 +291,7 @@ async function scanning(alex,late){
   await alex.click('#connect')
   await click(alex,'Invite someone')
   await alex.locator('#history .qr').waitFor()
+  assert.equal(await alex.locator('#history .sharedName').innerText(),'They will see your name: Alex')
   const picture=await alex.locator('#history .qr').screenshot()
   const code=(await alex.locator('#history code').innerText()).replaceAll(' ','')
   assert.equal(code.length,12)

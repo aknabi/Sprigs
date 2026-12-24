@@ -28,8 +28,9 @@ internal const val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 internal fun inviteCode(length: Int = 12) =
     (1..length).map { alphabet[rng.nextInt(alphabet.length)] }.joinToString("")
 
+/** Undo grouping only. Links go through [parseInvitation], which checks their whole shape. */
 fun cleanCode(input: String) =
-    input.trim().substringAfterLast('/').filterNot { it.isWhitespace() || it == '-' }.uppercase()
+    input.trim().filterNot { it.isWhitespace() || it == '-' }.uppercase()
 
 fun validCode(code: String) = code.length == 12 && code.all { it in alphabet }
 
@@ -275,7 +276,7 @@ class InboxView(
     val firstContacts: Int = 0,
     val canTransfer: Boolean = true,
     val invites: List<InviteView> = emptyList(),
-    val pendingInvite: Invitation? = null,
+    val pendingInvites: List<Invitation> = emptyList(),
 )
 
 internal data class Event(
@@ -342,7 +343,7 @@ internal class PendingInvite(val code: String = "", val origin: String = "", val
 
 internal class Account {
     val invites = mutableListOf<ContactInvite>()
-    var pendingInvite: PendingInvite? = null
+    val pendingInvites = mutableListOf<PendingInvite>()
     var mls: MlsIdentity? = null
     val departed = mutableMapOf<String, Membership>()
     val version = 1

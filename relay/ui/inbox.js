@@ -425,7 +425,8 @@ act.quiet=fn=>{
 function shareCode(code){
   const link=inviteLink(location.origin,code)
   return [drawCode(link,t('QR code for this invitation. The code is also shown as text below.','QR-Code dieser Einladung. Der Code steht auch als Text darunter.')),
-    el('code',grouped(code)),button(t('Copy link','Link kopieren'),async()=>{
+    el('code',grouped(code)),
+    el('p',t('They will see your name: ','Die Person sieht deinen Namen: ')+state.name,'sharedName'),button(t('Copy link','Link kopieren'),async()=>{
       try{await navigator.clipboard.writeText(link);notice(t('Copied','Kopiert'))}catch{notice(failed)}
     },'primary')]
 }
