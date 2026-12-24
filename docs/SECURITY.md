@@ -16,6 +16,7 @@ Internal review of the `feature/identity-ux` changes. It is no independent audit
 
 - **Looks stay local.** The label, colour, symbol and photo sit in the device’s encrypted profile list, outside the profile. Messages, name cards, exports and requests have no access to them. A chosen photo is drawn again at 192 pixels, which drops its place and camera data. The stored photo still shows whatever is in the picture.
 - **A closed profile’s facts.** The list keeps the alert mode and the end times of open invitations. Someone who can open one profile on this device can see these for all of them, as they could already see the names.
+- **Replaced profiles.** A place in the list can be used again after an erasure. Every change, switch and saved wish names the profile’s own key as well as its place, checks both together, and does nothing if they differ.
 - **Presenting.** Only the code, shared name and limits are on screen or offered to a screen reader. Someone who scans the code learns the service address and the name. System alerts, the browser’s own bars and screen recording are outside the app’s control.
 
 ## Profiles and contact invitations · 24 December 2026

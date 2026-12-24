@@ -189,13 +189,34 @@ test('invitation links are read as written, like in the apps',()=>{
 test('an opened link is scrubbed at once and handed over only if exact',()=>{
   const source=readFileSync(new URL('../relay/ui/invite-link.js',import.meta.url),'utf8')
   const code='ABCDEFGHJKLM',site='https://chat.example.test'
+  let again
   const open=address=>{
     let at=new URL(address)
-    const window={}
-    runInNewContext(source,{window,decodeURIComponent,get location(){return at},history:{replaceState:(a,b,to)=>{at=new URL(to,at)}}})
-    return [at.href,window.takeInvitation(),window.takeInvitation()]
+    const window={},went=[],status={nodes:[],replaceChildren(...n){this.nodes=n}}
+    let failed
+    class HTMLScriptElement{}
+    runInNewContext(source,{window,decodeURIComponent,HTMLScriptElement,navigator:{language:'en-GB'},
+      get location(){return {href:at.href,hash:at.hash,pathname:at.pathname,replace:to=>went.push(new URL(to,at).href),reload:()=>went.push('reload')}},
+      history:{replaceState:(a,b,to)=>{at=new URL(to,at)}},
+      document:{getElementById:id=>id==='status'?status:null,createElement:()=>({})},
+      addEventListener:(name,fn,capture)=>{assert.deepEqual([name,capture],['error',true]);failed=fn}})
+    // Only a script that didn't load leaves the page empty.
+    failed({target:{}})
+    assert.deepEqual(status.nodes,[])
+    const retry=()=>{
+      failed({target:new HTMLScriptElement})
+      assert.match(status.nodes[0],/couldn’t load/)
+      status.nodes[1].onclick()
+      return went.pop()
+    }
+    again=[retry(),retry()]
+    const taken=[window.takeInvitation(),window.takeInvitation()]
+    again.push(retry())
+    return [at.href,...taken]
   }
   assert.deepEqual(open(site+'/ui/connect#'+code),[site+'/ui/',code,''])
+  // Trying again opens exactly the same link, until the inbox has taken it once.
+  assert.deepEqual(again,[site+'/ui/connect#'+code,site+'/ui/connect#'+code,'reload'])
   assert.deepEqual(open(site+'/ui/connect#abcd-efgh-jklm'),[site+'/ui/','abcd-efgh-jklm',''])
   assert.deepEqual(open(site+'/ui/#'+code),[site+'/ui/',code,''])
   assert.deepEqual(open(site+'/ui/connect'),[site+'/ui/','',''])
@@ -204,6 +225,7 @@ test('an opened link is scrubbed at once and handed over only if exact',()=>{
     assert.deepEqual(open(site+'/ui/'+bad+code),[site+'/ui/','invalid',''],bad)
   }
   assert.deepEqual(open(site+'/ui/connect#'+code.repeat(6)),[site+'/ui/','invalid',''])
+  assert.deepEqual(again,['reload','reload','reload'])
 })
 
 test('active invitations count every code that could still reach a profile',()=>{

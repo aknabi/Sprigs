@@ -86,23 +86,44 @@ export function editLook({t,el,button,sheet,name,look,save,back}){
   }
   const pick=el('input')
   pick.type='file';pick.accept='image/*';pick.hidden=true
-  const remove=button(t('Remove photo','Foto entfernen'),()=>{draft.photo='';remove.hidden=true;show()})
+  // Reading a picture takes a moment. Only the last choice counts, whether that
+  // is another picture or none, and saving waits for it.
+  let turn=0,reading=null
+  const remove=button(t('Remove photo','Foto entfernen'),()=>{turn++;reading=null;hint.textContent='';draft.photo='';remove.hidden=true;show()})
   remove.hidden=!draft.photo
-  pick.onchange=async()=>{
-    const file=pick.files[0]
+  pick.onchange=()=>{
+    const file=pick.files[0],mine=++turn
     pick.value=''
     if(!file)return
     hint.textContent=''
-    try{draft.photo=await shrink(file);remove.hidden=false;show()}
-    catch{hint.textContent=t('This picture can’t be used. Try another one.','Dieses Bild lässt sich nicht nutzen. Versuche ein anderes.')}
+    reading=shrink(file).then(photo=>{
+      if(mine===turn){draft.photo=photo;remove.hidden=false;show()}
+    },()=>{
+      if(mine!==turn)return
+      reading=null
+      hint.textContent=t('This picture can’t be used. Try another one.','Dieses Bild lässt sich nicht nutzen. Versuche ein anderes.')
+      return 'bad'
+    })
   }
+  const store=button(t('Save','Speichern'),async()=>{
+    store.disabled=true
+    while(reading){
+      const mine=turn,bad=await reading
+      if(mine!==turn)continue
+      reading=null
+      // Stay and say so. Saving the rest would look as if the picture was kept.
+      if(bad){store.disabled=false;return}
+    }
+    await save(cleanLook({...draft,label:label.value}))
+    if(store.isConnected)back()
+  },'primary')
   label.oninput=show
   show()
   sheet(t('Edit look','Aussehen bearbeiten'),preview,
     el('p',t('Only on this device. Contacts still see “','Nur auf diesem Gerät. Kontakte sehen weiterhin „')+name+t('” and never this label, colour, symbol or photo.','“ und nie Bezeichnung, Farbe, Symbol oder Foto.')),
     labelRow,options(t('Colour','Farbe'),'accent',accents),options(t('Symbol','Symbol'),'symbol',['',...Object.keys(symbols)]),
     button(t('Choose a photo','Foto auswählen'),()=>pick.click()),remove,pick,hint,
-    button(t('Save','Speichern'),()=>save(cleanLook({...draft,label:label.value})),'primary'),button(t('Back','Zurück'),back))
+    store,button(t('Back','Zurück'),back))
 }
 
 // One invitation for another person to scan. A modal dialog makes everything

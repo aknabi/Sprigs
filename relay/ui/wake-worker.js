@@ -1,5 +1,5 @@
 import {product} from './brand.js'
-import {storage,pushTarget} from './wire.js'
+import {storage,pushTarget,deviceID} from './wire.js'
 import {receiveMail} from './mail.js'
 import './notification-click.js'
 import {badge,lockName,profileOfScope} from './profiles.js'
@@ -25,7 +25,7 @@ async function collect(vault){
   const before=messageIDs(state)
   await receiveMail(state,()=>vault.save(state))
   const {count,ordinary}=deliveryAlerts(state,before)
-  await badge(profile,count)
+  await badge(profile,count,await deviceID(state))
   if(ordinary){
     const data=rememberAlert(state,ordinary)
     await vault.save(state)

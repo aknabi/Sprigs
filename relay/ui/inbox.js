@@ -24,7 +24,7 @@ const storageError=t('Cannot open encrypted storage. Keep your browser data and 
 const failed=t('Could not complete that. Check your connection and try again.','Vorgang fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.')
 const again=t('Delivery interrupted. Retrying…','Zustellung unterbrochen. Neuer Versuch …')
 const welcome=t('Start a conversation','Gespräch beginnen')
-let profile='',opened='',openedAlert='',shareWanted=false
+let profile='',opened='',openedAlert='',shareWanted=''
 let state,vault,current,branch='main',writing=Promise.resolve(),timer
 function el(tag,text='',cls=''){
   const n=document.createElement(tag)
@@ -68,18 +68,21 @@ function save(){
   writing=writing.then(()=>vault.save(state)).then(summarize)
   return writing
 }
+// This profile's own device. Its place in the list may belong to another identity
+// after an erasure, so changes there name both.
+let device=''
 // Keep the card that other profiles show of this one honest.
 let summary=''
 function summarize(){
   const next={alerts:!state.alerts?'off':state.webPush?'closed':'open',invites:activeInvites(state)}
-  if(!state.registered||JSON.stringify(next)===summary)return
+  if(!device||!state.registered||JSON.stringify(next)===summary)return
   summary=JSON.stringify(next)
-  void profiles.summarize(profile,next).catch(()=>{summary=''})
+  void profiles.summarize(profile,device,next).catch(()=>{summary=''})
 }
 // This profile's look, only for its owner. It is not part of the stored state.
 let look=cleanLook()
 async function loadLook(){
-  const item=(await profiles.list().catch(()=>({profiles:[]}))).profiles.find(p=>p.id===profile)
+  const item=(await profiles.list().catch(()=>({profiles:[]}))).profiles.find(p=>p.id===profile&&p.device===device)
   const next=cleanLook(item?.look)
   if(JSON.stringify(next)===JSON.stringify(look))return false
   look=next
@@ -255,7 +258,7 @@ function updateBadge(){
   if(presenting()){document.title=product;lastCount=undefined;return}
   if(count===lastCount)return
   document.title=count?'('+count+') '+product:product
-  void profiles.badge(profile,count)
+  void profiles.badge(profile,count,device)
   if(!count)desktopAlert?.close()
   lastCount=count
 }
@@ -635,16 +638,16 @@ function reviewInvitation(){
 }
 async function chooseProfile(code){
   const {profiles:known}=await profiles.list()
-  const send=async id=>{
+  const send=async(id,to)=>{
     // The other profile's tray holds it safely before this one lets go.
-    try{await profiles.handOver(id,{invite:code})}
-    catch{notice(t('That profile already has 8 invitations to review.','Dieses Profil hat schon 8 Einladungen zu prüfen.'));return}
+    try{await profiles.handOver(id,{invite:code},to)}
+    catch(e){notice(e.message==='gone'?profileGone:t('That profile already has 8 invitations to review.','Dieses Profil hat schon 8 Einladungen zu prüfen.'));return}
     release(code)
     await save()
     profiles.switchTo(id)
   }
   sheet(t('Use another profile','Anderes Profil nutzen'),...known.filter(p=>p.id!==profile).map(p=>{
-      const b=button('',()=>send(p.id),'choice')
+      const b=button('',()=>send(p.id,p.device),'choice')
       b.append(...cardFace(p))
       return b
     }),
@@ -1111,19 +1114,28 @@ function cardFace(p){
 // Another profile's codes may have been used since it was open, but none can
 // have been added. So its number is a limit, and only the open one is exact.
 function facts(p){
-  const mine=p.id===profile,count=(mine?activeInvites(state):(p.invites||[]).filter(end=>end>Date.now())).length
+  const mine=p.id===profile
+  // It has not been open since this list keeps facts. Don't guess.
+  if(!mine&&!p.invites)return [t('Alerts and invitations unknown until you open it','Hinweise und Einladungen unbekannt, bis du es öffnest'),
+    ...(p.unread?[p.unread+t(' unread',' ungelesen')]:[])].join(' · ')
+  const count=(mine?activeInvites(state):p.invites.filter(end=>end>Date.now())).length
   const alerts=mine?!state.alerts?'off':state.webPush?'closed':'open':p.alerts
   return [{off:t('Alerts off','Hinweise aus'),open:t('Alerts while its tab is open','Hinweise bei offenem Tab'),closed:t('Alerts on','Hinweise an')}[alerts],
     count?(mine?'':t('up to ','bis zu '))+count+(count===1?t(' active invitation',' aktive Einladung'):t(' active invitations',' aktive Einladungen')):t('no active invitations','keine aktiven Einladungen'),
     ...(p.unread&&!mine?[p.unread+t(' unread',' ungelesen')]:[])].filter(Boolean).join(' · ')
 }
+const profileGone=t('This profile has changed or was removed. Nothing was done.','Dieses Profil hat sich geändert oder wurde entfernt. Es ist nichts passiert.')
+const openProfile=(p,share)=>profiles.choose(p,share).catch(()=>{
+  notice(profileGone)
+  if($('sheet').open)void showProfiles()
+})
 async function showProfiles(){
   const label=t('Profiles','Profile'),{profiles:known}=await profiles.list()
   const rows=known.map(p=>{
     const mine=p.id===profile,name=cleanLook(p.look).label||p.name||t('Unnamed profile','Profil ohne Namen')
     const card=el('section','','profileCard'),tools=el('div','','tools')
     card.setAttribute('aria-label',name)
-    const b=button('',()=>{if(mine)close();else profiles.switchTo(p.id)},'choice')
+    const b=button('',()=>{if(mine)close();else void openProfile(p)},'choice')
     b.append(...cardFace(p))
     b.lastChild.append(el('small',facts(p),'facts'))
     if(mine){
@@ -1131,12 +1143,11 @@ async function showProfiles(){
       b.lastChild.append(el('small',t('✓ Open now','✓ Gerade offen'),'openNow'))
     }
     const tool=(text,fn)=>{const n=button(text,fn);n.setAttribute('aria-label',text+' · '+name);return n}
-    if(p.name)tools.append(tool(t('Show QR','QR zeigen'),()=>mine?shareProfile():profiles.switchTo(p.id,true)))
+    if(p.name)tools.append(tool(t('Show QR','QR zeigen'),()=>mine?shareProfile():void openProfile(p,true)))
     tools.append(tool(t('Edit look','Aussehen'),()=>editLook({t,el,button,sheet,name:p.name||'',look:cleanLook(p.look),back:showProfiles,save:async next=>{
-      try{await profiles.decorate(p.id,next)}
-      catch{notice(t('Not saved. This profile may have been removed.','Nicht gespeichert. Das Profil wurde vielleicht entfernt.'));return}
-      if(mine){look=next;showSelf();render()}
-      if($('sheet').open)void showProfiles()
+      try{await profiles.decorate(p.id,p.device,next)}
+      catch{return notice(profileGone)}
+      if(mine&&p.device===device){look=next;showSelf();render()}
     }})))
     card.append(b,tools)
     return card
@@ -1185,11 +1196,19 @@ function removeProfile(){
 }
 function inbox(){
   document.querySelectorAll('.profileChoice').forEach(n=>n.remove())
-  void net.deviceID(state).then(device=>profiles.remember(profile,state.name,device)).then(()=>{summary='';summarize()}).catch(()=>{})
+  const wish=shareWanted
+  shareWanted=''
+  void net.deviceID(state).then(async id=>{
+    device=id
+    if(wish&&wish===id&&!$('sheet').open&&!presenting())shareProfile()
+    await profiles.remember(profile,state.name,id)
+    summary=''
+    summarize()
+    if(await loadLook()){showSelf();render()}
+  }).catch(()=>{})
   $('first').hidden=true
   $('app').hidden=false
   showSelf()
-  void loadLook().then(changed=>{if(changed){showSelf();render()}})
   $('self').onclick=showProfiles
   $('settings').onclick=settings
   $('searchBox').prepend(glyph('search'))
@@ -1334,7 +1353,6 @@ function inbox(){
     opened=''
     void stageInvitation({code,origin:''}).catch(()=>{})
   }else if(state.pendingInvites?.length)reviewInvitation()
-  else if(shareWanted)shareProfile()
 }
 function waitingForAccess(){
   const id=state.pendingRequest
@@ -1393,7 +1411,7 @@ async function otherProfiles(){
   const box=el('div','','profileChoice')
   if(opened||state?.pendingInvites)box.append(el('p',t('You opened a contact invitation. Set up this profile first. You’ll review the invitation afterwards. It isn’t a registration code for this service.','Du hast eine Kontakteinladung geöffnet. Richte zuerst dieses Profil ein. Danach prüfst du die Einladung. Sie ist kein Zugangscode für diesen Dienst.'),'opened'))
   for(const p of known)if(p.id!==profile)box.append(button(t('Back to ','Zurück zu ')+(cleanLook(p.look).label||p.name||t('Unnamed profile','Profil ohne Namen')),async()=>{
-    for(const code of new Set([opened,...(state?.pendingInvites||[]).map(i=>i.code)]))if(code)await profiles.handOver(p.id,{invite:code})
+    for(const code of new Set([opened,...(state?.pendingInvites||[]).map(i=>i.code)]))if(code)await profiles.handOver(p.id,{invite:code},p.device)
     if(state?.pendingInvites){delete state.pendingInvites;await save()}
     if(!state&&profile){
       // Nothing was created yet. Leave no empty profile behind.
@@ -1525,7 +1543,7 @@ async function alreadyOpen(){
   for(const p of known)if(p.id!==profile)status.append(button(t('Open ','Öffnen: ')+(p.name||t('Unnamed profile','Profil ohne Namen')),async()=>{
     // An undelivered invitation follows the reader. Otherwise it stays put.
     if(opened){
-      await profiles.handOver(p.id,{invite:opened})
+      await profiles.handOver(p.id,{invite:opened},p.device)
       await profiles.settle(profile,{invites:[{code:opened}]})
     }
     profiles.switchTo(p.id)

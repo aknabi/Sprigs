@@ -206,11 +206,135 @@ async function cards(alex,id){
   if(process.env.SCREEN_DIR)await alex.screenshot({path:process.env.SCREEN_DIR+'/cards.png'})
   // Erased elsewhere while its editor is open. Saving must not bring it back.
   await alex.getByRole('button',{name:'Edit look · '+secret}).click()
+  const old=(await listed(alex)).profiles.find(p=>p.id==='')
   await alex.evaluate(async()=>(await import('/ui/profiles.js')).remove(''))
   await click(alex,'Save')
-  await alex.getByText('Not saved.',{exact:false}).waitFor()
+  await alex.getByText('Nothing was done.',{exact:false}).waitFor()
   assert.deepEqual((await listed(alex)).profiles.map(p=>p.id),[id])
-  console.log('PASS honest facts for closed profiles, and no look for an erased one')
+  await alex.click('#close')
+  // Another identity with the same name takes the same place, while this page
+  // still shows the first one. No action meant for that one may reach it.
+  const again=device=>alex.evaluate(async device=>{const m=await import('/ui/profiles.js');await m.remember('','Alex',device)},device)
+  await again(old.device)
+  for(const act of ['Edit look · Alex','Show QR · Alex','open']){
+    await alex.evaluate(()=>{document.getElementById('notice').textContent=''})
+    await profiles(alex)
+    const target=card(alex,'Alex')
+    if(act==='open'){
+      await alex.evaluate(async()=>(await import('/ui/profiles.js')).remove(''))
+      await again('three')
+      await target.locator('.choice').click()
+    }else if(act.startsWith('Edit')){
+      await alex.getByRole('button',{name:act}).click()
+      await alex.getByLabel('Private label').fill('LABEL_A')
+      await alex.evaluate(async()=>(await import('/ui/profiles.js')).remove(''))
+      await again('three')
+      await click(alex,'Save')
+    }else{
+      await alex.evaluate(async()=>(await import('/ui/profiles.js')).remove(''))
+      await again('three')
+      await alex.getByRole('button',{name:act}).click()
+    }
+    await alex.getByText('Nothing was done.',{exact:false}).waitFor()
+    assert.deepEqual((await listed(alex)).profiles.find(p=>p.id===''),{id:'',name:'Alex',device:'three'})
+    assert.equal(await alex.evaluate(()=>sessionStorage.getItem('sprigs-profile')),id)
+    assert.equal(await alex.evaluate(()=>sessionStorage.getItem('sprigs-share')),null)
+    await alex.waitForFunction(()=>document.querySelectorAll('.profileCard').length===2)
+    await alex.click('#close')
+    await again(old.device)
+  }
+  // Direct calls, also without an erasure in between.
+  const refused=await alex.evaluate(async old=>{
+    const m=await import('/ui/profiles.js'),out=[]
+    await m.decorate('',old.device,{label:'Old look'})
+    await m.summarize('',old.device,{alerts:'open',invites:[Date.now()+60000]})
+    await m.remember('','Alex','three')
+    for(const act of [()=>m.decorate('',old.device,{label:'LABEL_A'}),()=>m.summarize('',old.device,{alerts:'open',invites:[]}),
+      ()=>m.handOver('',{invite:'ABCDEFGHJKLM'},old.device),()=>m.choose(old,true)])out.push(await act().then(()=>'done',e=>e.message))
+    await m.badge('',7,old.device)
+    sessionStorage.setItem('sprigs-share','default/'+old.device)
+    out.push(m.wantsToShare('')===old.device&&'three'!==old.device,sessionStorage.getItem('sprigs-share'))
+    return out
+  },old)
+  assert.deepEqual(refused,['gone','gone','gone','gone',true,null])
+  const after=await listed(alex)
+  assert.deepEqual(after.profiles.find(p=>p.id===''),{id:'',name:'Alex',device:'three'})
+  assert.ok(!after.trays?.[''])
+  // Listed by the release before, so nobody knows its invitations yet.
+  await profiles(alex)
+  assert.equal(await card(alex,'Alex').locator('.facts').innerText(),'Alerts and invitations unknown until you open it')
+  await alex.click('#close')
+  console.log('PASS honest facts for closed profiles, and nothing done to an erased or replaced one')
+}
+// Reading a picture can take longer than the next tap.
+async function pictures(){
+  const p=await person('Mia')
+  await p.evaluate(()=>{
+    const real=window.createImageBitmap.bind(window)
+    window.waiting=[]
+    window.createImageBitmap=async file=>{
+      await new Promise(resolve=>window.waiting.push(resolve))
+      return real(file)
+    }
+  })
+  const draw=color=>p.evaluate(color=>{
+    const c=document.createElement('canvas');c.width=c.height=64
+    const g=c.getContext('2d');g.fillStyle=color;g.fillRect(0,0,64,64)
+    return c.toDataURL('image/png').split(',')[1]
+  },color).then(s=>({name:'p.png',mimeType:'image/png',buffer:Buffer.from(s,'base64')}))
+  const [red,blue]=[await draw('#f00'),await draw('#00f')]
+  const input=p.locator('#content input[type=file]')
+  const pick=async(file,n)=>{await input.setInputFiles(file);await p.waitForFunction(n=>window.waiting.length===n,n)}
+  const finish=n=>p.evaluate(n=>window.waiting[n](),n)
+  const edit=async()=>{await profiles(p);await p.getByRole('button',{name:'Edit look · Mia'}).click();await p.evaluate(()=>{window.waiting.length=0})}
+  const color=()=>p.evaluate(async()=>{
+    const {profiles}=await (await import('/ui/profiles.js')).list(),src=profiles[0].look?.photo
+    if(!src)return ''
+    const img=new Image();img.src=src;await img.decode()
+    const c=document.createElement('canvas');c.width=c.height=1
+    const g=c.getContext('2d');g.drawImage(img,0,0,1,1)
+    const [r,,b]=g.getImageData(0,0,1,1).data
+    return r>200?'red':b>200?'blue':'other'
+  })
+  // Saving at once waits for the picture.
+  await edit()
+  await pick(red,1)
+  await click(p,'Save')
+  assert.equal(await color(),'')
+  await finish(0)
+  await p.locator('.profileCard').waitFor()
+  assert.equal(await color(),'red')
+  await p.click('#close')
+  // The newer of two pictures counts, whichever is read first.
+  await edit()
+  await pick(red,1);await pick(blue,2)
+  await finish(1)
+  await p.waitForFunction(()=>true)
+  await finish(0)
+  await click(p,'Save')
+  await p.locator('.profileCard').waitFor()
+  assert.equal(await color(),'blue')
+  await p.click('#close')
+  // So does removing it after choosing another one.
+  await edit()
+  await pick(red,1)
+  await click(p,'Remove photo')
+  await finish(0)
+  await click(p,'Save')
+  await p.locator('.profileCard').waitFor()
+  assert.equal(await color(),'')
+  await p.click('#close')
+  // And removing it while saving already waits.
+  await edit()
+  await pick(red,1);await finish(0)
+  await p.locator('.lookPreview img').waitFor()
+  await pick(blue,2)
+  await click(p,'Save')
+  await click(p,'Remove photo')
+  await finish(1)
+  await p.locator('.profileCard').waitFor()
+  assert.equal(await color(),'')
+  console.log('PASS the last picture choice wins, whatever is read first')
 }
 async function small(){
   const p=await person('Jürgen Müller-Lüdenscheidt',{locale:'de-DE',viewport:{width:320,height:640},colorScheme:'dark'})
@@ -256,6 +380,7 @@ async function run(){
   await looks(alex,lea)
   const id=await presents(alex,lea)
   await cards(alex,id)
+  await pictures()
   await small()
   await refused()
   assert.deepEqual(errors,[])
