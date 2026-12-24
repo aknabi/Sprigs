@@ -1,0 +1,265 @@
+<section class="hero" aria-labelledby="headline">
+  <div class="wrap">
+    <div class="intro">
+      <h1 id="headline">Private messaging,<br><em>organized by topic.</em></h1>
+      <p>Sprigs is an open-source messenger for private and group chats with end-to-end encryption. On an open relay, you can <a href="#registration">join without an email address or phone number</a>.</p>
+      <div class="actions">
+        <a class="button primary" href="manuals/getting-started/">
+          <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 4 5 4 2 4.7v14c3-.8 7-.6 10 1.3 3-1.9 7-2.1 10-1.3v-14C19 4 15 4 12 6Zm0 0v14"/></svg>
+          Get started
+        </a>
+        <a class="button" href="#manuals">User manuals</a>
+      </div>
+      <p class="notice">
+        <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.4"/></svg>
+        <span>Sprigs is in <a href="#alpha">alpha</a>. Use test data only.</span>
+      </p>
+    </div>
+  </div>
+  <img class="valley" src="valley.webp" width="1536" height="1024" fetchpriority="high" alt="">
+</section>
+
+<section class="features wrap" aria-label="How Sprigs works">
+  <div class="topic-demo" id="topics">
+    <div>
+      <img class="spot" alt="" src="topics.svg" width="94" height="76">
+      <h2>One chat, many topics</h2>
+      <p>Maya swaps books and plans hikes with Nora. With Leo, she plans rehearsals and picks songs. Each topic keeps its own messages, drafts and unread count.</p>
+      <div class="topic-switch" hidden>
+        <strong>Tap a name to open a chat. Tap the arrow beside it on the phone to show or hide topics.</strong>
+        <div class="people" role="group" aria-label="Maya’s contacts"></div>
+      </div>
+      <p class="example-detail" aria-live="polite">In Weekend hike, they agree to meet at the footbridge at nine on Saturday.</p>
+    </div>
+    <figure>
+      <div class="device landscape">
+        <div class="chat-screen">
+          <a href="examples/weekend-hike.png" aria-label="Enlarge Maya’s conversation">
+            <img width="1936" height="1100" src="examples/weekend-hike.png" alt="Maya’s contact list on the left shows Main, Book swap and Weekend hike under Nora Patel. Weekend hike is selected and the messages appear on the right.">
+          </a>
+          <div class="demo-contacts" hidden>
+            <div data-person="Leo">
+              <div class="contact">
+                <button type="button" data-contact="Leo" aria-label="Leo Garcia">
+                  <span class="avatar">LG</span>
+                  <span class="summary"><time>16:42</time><b>Leo Garcia</b><span>Set list · You: Yes! See you at rehearsal.</span></span>
+                </button>
+                <button type="button" aria-label="Topics for Leo Garcia" aria-expanded="false"></button>
+              </div>
+              <div class="topic-rows" role="group" aria-label="Topics under Leo Garcia" hidden>
+                <button type="button" data-topic="leo-main">Main</button>
+                <button type="button" data-topic="rehearsal">Rehearsal</button>
+                <button type="button" data-topic="set-list">Set list</button>
+              </div>
+            </div>
+            <div data-person="Nora">
+              <div class="contact">
+                <button type="button" data-contact="Nora" aria-label="Nora Patel">
+                  <span class="avatar">NP</span>
+                  <span class="summary"><time>16:39</time><b>Nora Patel</b><span>Weekend hike · You: See you at nine! I’ll bring coffee.</span></span>
+                </button>
+                <button type="button" aria-label="Topics for Nora Patel" aria-expanded="true"></button>
+              </div>
+              <div class="topic-rows" role="group" aria-label="Topics under Nora Patel">
+                <button type="button" data-topic="main">Main</button>
+                <button type="button" data-topic="book-swap">Book swap</button>
+                <button type="button" data-topic="weekend-hike">Weekend hike</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption>Maya’s web inbox in landscape
+        <button type="button" class="enlarge" hidden>
+          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6m-3-3v6"/></svg>
+          Enlarge
+        </button>
+      </figcaption>
+    </figure>
+  </div>
+  <div class="more-examples" id="privacy">
+    <section id="registration">
+      <img class="spot" alt="" src="key.svg" width="100" height="80">
+      <h2>Sign up with a nickname</h2>
+      <p>Maya signs up as Fern on an open relay. Her device creates a key that identifies her profile. She can invite Nora with a one-time code. No email, phone number or real name required.</p>
+      <a class="text-link" href="manuals/using-sprigs/#handles-and-message-requests">How optional handles work</a>
+      <div class="sample-switch" role="group" aria-label="Profile examples" hidden>
+        <button type="button" aria-controls="nickname" aria-pressed="true">Display name</button>
+        <button type="button" aria-controls="handle" aria-pressed="false">Optional @handle</button>
+      </div>
+      <div class="samples" aria-live="polite">
+        <figure id="nickname">
+          <div class="devices">
+            <a class="device" href="examples/signup.png" aria-label="Enlarge profile setup">
+              <img loading="lazy" src="examples/signup.png" width="780" height="1296" alt="The Sprigs web app asks for a name. Maya has entered Fern.">
+            </a>
+          </div>
+          <figcaption>Fern is the name Nora sees. Other people can use the same name. Maya can skip the public directory entirely.</figcaption>
+        </figure>
+        <figure id="handle" hidden>
+          <div class="devices">
+            <a class="device" href="examples/handle.png" aria-label="Enlarge handle settings">
+              <img loading="lazy" src="examples/handle.png" width="780" height="1296" alt="My handle shows @fern_reads with Connection requests only selected on this relay.">
+            </a>
+          </div>
+          <figcaption>With <b>@fern_reads</b>, people on this relay can find Maya and ask to connect. She still decides who can chat with her.</figcaption>
+        </figure>
+      </div>
+      <p class="limit">Some relays require sign-in. Even with a nickname, delivery times and routing details can link activity to a device. <a href="#anonymity">Who can identify me?</a></p>
+    </section>
+    <section id="hidden-chats">
+      <img class="spot" alt="" src="hidden.svg" width="100" height="80">
+      <h2>Hide a contact or a topic</h2>
+      <p>Android, iPhone and the web app each have a separate hidden inbox. Try hiding Nora in the Android demo, then compare what the primary and decoy PINs show. The iPhone version still needs device testing.</p>
+      <div class="text-link"><a href="manuals/using-sprigs/#privacy-on-android">Android instructions</a> · <a href="manuals/using-sprigs/#section-on-iphone-ipad-and-mac">iPhone instructions</a> · <a href="manuals/using-sprigs/#section-hidden-chats-in-the-browser">Web instructions</a></div>
+      <div class="samples" id="inbox-demo" hidden>
+        <div class="demo-tools">
+          <b>Android demo</b>
+          <button type="button" data-action="reset">Reset demo</button>
+        </div>
+        <figure>
+          <div class="devices">
+            <div class="device">
+              <div class="android" role="group" aria-label="Maya’s Android phone">
+                <div class="app-name">
+                  <img src="white-papers/papers/assets/mark.svg" alt="" width="32" height="32">
+                  <button type="button" data-action="back" aria-label="Back" hidden>←</button>
+                  <span class="screen-title" tabindex="-1">Sprigs</span>
+                  <button type="button" data-action="settings" aria-label="MC, Maya’s settings"><i>MC</i></button>
+                </div>
+                <div data-panel="list">
+                  <div class="search">Search chats and topics</div>
+                  <div class="filters"><b>All</b><span>Unread</span><span>Groups</span><span>Drafts</span></div>
+                  <button type="button" class="person"><i>NP</i><span><b>Nora Patel</b><small>Weekend hike · See you at nine!</small></span></button>
+                  <button type="button" class="person"><i>LG</i><span><b>Leo Garcia</b><small>Set list · See you at rehearsal.</small></span></button>
+                  <button type="button" class="person"><i>BC</i><span><b>Book club</b><small>Sam · Chapter four</small></span></button>
+                  <div class="empty" hidden></div>
+                  <button type="button" data-action="pin" hidden>Try another PIN</button>
+                </div>
+                <div data-panel="details" hidden>
+                  <div class="profile"><i></i><b></b><small></small></div>
+                  <button type="button" class="confirm" data-action="move"></button>
+                </div>
+                <div data-panel="settings" hidden>
+                  <div class="profile"><i>MC</i><b>Maya Chen</b></div>
+                  <button type="button" class="confirm" data-action="pin">Hidden chats</button>
+                </div>
+                <div data-panel="pin" hidden>
+                  <b>Use sample PINs only</b>
+                  <div class="codes">
+                    <span>Primary <b>246810</b></span>
+                    <span>Decoy <b>135790</b></span>
+                  </div>
+                  <div class="dots" aria-hidden="true"></div>
+                  <div class="pin-status" role="status"></div>
+                  <div class="keypad" role="group" aria-label="Sample PIN keypad">
+                    <button type="button">1</button><button type="button">2</button><button type="button">3</button>
+                    <button type="button">4</button><button type="button">5</button><button type="button">6</button>
+                    <button type="button">7</button><button type="button">8</button><button type="button">9</button>
+                    <button type="button" data-action="clear">Clear</button><button type="button">0</button>
+                    <button type="button" data-action="erase" aria-label="Delete last digit">⌫</button>
+                  </div>
+                  <button type="button" class="confirm" data-action="unlock" disabled>Unlock</button>
+                </div>
+                <div class="phone-hint"></div>
+              </div>
+            </div>
+          </div>
+          <figcaption aria-live="polite"></figcaption>
+        </figure>
+      </div>
+      <noscript>Enable JavaScript to try the sample PINs. The primary PIN opens hidden chats. A decoy PIN opens an empty inbox.</noscript>
+      <p class="limit">A decoy PIN can’t guarantee secrecy under pressure. <a href="#app-lock">Compare phone locks</a> or <a href="#web-privacy">see what appears on the web</a>.</p>
+    </section>
+  </div>
+  <div class="more-examples">
+    <section>
+      <img class="spot" alt="" src="privacy.svg" width="94" height="76">
+      <h2>End-to-end encrypted</h2>
+      <p>Maya and Nora compare all eight groups of their safety code on a trusted call. If any group differs, they stop. When Maya sends the meeting time, her phone encrypts the message and Nora’s phone decrypts it.</p>
+      <a class="text-link" href="manuals/getting-started/#invite-a-friend">How to verify a contact</a>
+      <div class="devices pair">
+        <a class="device" href="examples/maya.png" aria-label="Enlarge Maya’s safety code screen">
+          <img loading="lazy" src="examples/maya.png" width="780" height="1470" alt="Maya’s screen shows Nora Patel and the eight groups of their sample safety code.">
+        </a>
+        <a class="device" href="examples/nora.png" aria-label="Enlarge Nora’s safety code screen">
+          <img loading="lazy" src="examples/nora.png" width="780" height="1470" alt="Nora’s screen shows Maya Chen with the same code. Only accept if all eight groups match.">
+        </a>
+      </div>
+    </section>
+    <section>
+      <img class="spot" alt="" src="relay.svg" width="94" height="76">
+      <h2>Choose your server</h2>
+      <p>Maya’s hiking club runs its own relay, so no central company has to manage members’ accounts or deliver their messages. Maya selects the club’s relay, Friends, for new chats. Existing chats stay on their original relay.</p>
+      <a class="text-link" href="manuals/using-sprigs/#check-a-relay-before-joining">How to check a relay</a>
+      <div class="devices service">
+        <a class="device" href="screens/independent-services.png" aria-label="Enlarge Android delivery settings">
+          <img loading="lazy" src="screens/independent-services.png" width="390" height="844" alt="Android delivery services shows Friends as the default for new chats and delivery paused on the previous service.">
+        </a>
+      </div>
+    </section>
+  </div>
+  <dialog class="viewer" aria-labelledby="viewer-title">
+    <form method="dialog"><strong id="viewer-title" aria-live="polite"></strong><button class="button" autofocus>Close</button></form>
+    <span class="pan-hint">Tap a name or topic, then scroll sideways to read the messages.</span>
+    <div tabindex="0" role="region" aria-label="Enlarged screenshot"></div>
+  </dialog>
+</section>
+<!-- overview video -->
+<section class="library" id="manuals" aria-labelledby="guide-title">
+  <div class="wrap split">
+    <div>
+      <h2 id="guide-title">User manuals</h2>
+      <p>Start with a friend, set up your phone or run a relay for a group.</p>
+      <div class="manual-languages">
+        <a class="text-link" hreflang="en" href="manuals/using-sprigs/">English user manual</a>
+        <a class="text-link" hreflang="de" href="manuals/deutsch/">German user manual</a>
+      </div>
+    </div>
+    <div class="guides">
+      <!-- manuals -->
+    </div>
+  </div>
+</section>
+
+<section class="wrap split faq" id="faq" aria-labelledby="questions">
+  <div>
+    <h2 id="questions">Common questions</h2>
+    <p>For a closer look at how Sprigs works, explore the <a href="white-papers/">illustrated white papers</a>.</p>
+  </div>
+  <div>
+    <details id="alpha">
+      <summary>Is Sprigs ready for everyday use?</summary>
+      <p>Sprigs is in alpha and still needs independent security review. Use invented names, messages and files. Ordinary direct chats lack forward secrecy, so a compromised long-term key could expose earlier messages. Relays can see delivery metadata, including timing and size. Read the <a href="https://github.com/aknabi/Sprigs/blob/main/docs/SECURITY.md">security review</a> for current limits.</p>
+    </details>
+    <details>
+      <summary>Where can I try Sprigs?</summary>
+      <p>Open the <a href="https://relay.sprigs.net/ui/">pilot web app</a> in your browser. You can also <a href="manuals/notifications/#2-set-up-the-chat-app-on-your-phone">add it to your Home Screen</a>. Android and Apple test builds are available from <a href="https://github.com/aknabi/Sprigs#build-the-apps">source</a>. App Store and Google Play releases are pending.</p>
+    </details>
+    <details id="anonymity">
+      <summary>Is registration anonymous?</summary>
+      <p>On an open relay you can register without a phone number, email address or central Sprigs account. Your device creates a signing key for your profile and a separate device key for each relay. A relay that requires email or company sign-in may know who you are.</p>
+      <p>A nickname gives you a pseudonym. It doesn’t guarantee anonymity. End-to-end encryption protects the words you send. The relay can still see device identifiers, routing, timing and message sizes. A contact may recognize you, and a familiar handle can identify you. Shared directories publish handles and public keys, even when requests are closed.</p>
+    </details>
+    <details id="app-lock">
+      <summary>How do I lock Sprigs on my phone?</summary>
+      <p>On Android, tap your initials and turn on <b>Lock when I leave</b> to use biometrics or your device screen lock. Separately, <b>Hidden chats</b> uses a 6–12 digit PIN. You can set multiple alternate PINs, each of which opens an empty view. There’s no PIN reset. Hiding a chat leaves the other person’s copy intact.</p>
+      <p>In the <a href="manuals/using-sprigs/#section-on-iphone-ipad-and-mac">iPhone app</a>, choose <b>Turn on app lock</b> under your profile to use Face ID, Touch ID or your device passcode. To hide a conversation or a named topic, open the topic menu. Use <b>Hidden chats</b> under your profile to unlock it or set an alternate PIN. The iPhone build still needs device testing. The web app has its own hidden inbox. Use the device screen lock to protect the whole browser.</p>
+    </details>
+    <details id="web-privacy">
+      <summary>Do my phone’s hidden chats show up on the web?</summary>
+      <p>Your phone and browser have their own keys and PINs. You can <a href="manuals/using-sprigs/#sync-hidden-chats-across-devices">link your own devices</a> in the test builds. If you hide Nora on your iPhone, the browser hides its chat with the same verified contact when it receives the change. Restore it separately on each device.</p>
+      <p>Connect your two profiles with an invitation. Compare the safety codes on your own screens. In <b>Hidden chats → Sync hidden chats</b>, choose the other device on both screens, then scan the QR code or enter the five-minute code. By default only hides sync. Turn on <b>Sync messages</b> on both screens before pairing to share history, files and new messages, including hidden chats. From your laptop, open <b>Nora · Phone</b> to reply through your phone when it’s online.</p>
+      <p>In the <a href="manuals/using-sprigs/#section-hidden-chats-in-the-browser">web app</a>, open <b>Details → Hide conversation</b> or <b>Hide topic</b>. Go to <b>Settings → Hidden chats</b> to enter your PIN. Choose <b>Set an alternate PIN</b> to create a decoy that opens an empty inbox. Choose <b>Done</b> or switch tabs to lock it again.</p>
+      <p>On Android you can <a href="manuals/using-sprigs/#section-link-one-topic-to-your-browser">link one visible topic to a browser</a> for 24 hours. Only new text from that direct chat goes through. Hiding the topic, the contact or the linked browser contact stops forwarding. The browser clears its linked view when it processes the disconnect or expiry. An offline browser may still show earlier messages, and saved copies or messages already in transit can remain.</p>
+    </details>
+    <details>
+      <summary>Can I chat with someone on another relay?</summary>
+      <p>Yes, if both operators have enabled federation together. The Sprigs pilot currently has no federation partners. <a href="manuals/using-sprigs/#check-a-relay-before-joining">Check a relay’s capabilities</a> before you join.</p>
+    </details>
+    <details>
+      <summary>Where is the source code?</summary>
+      <p>The <a href="https://github.com/aknabi/Sprigs">Sprigs repository</a> contains the apps, server, messaging engine, protocol and documentation. The software is available under the Apache 2.0 license.</p>
+    </details>
+  </div>
+</section>

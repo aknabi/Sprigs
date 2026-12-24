@@ -7,7 +7,7 @@
 - **iPhone oder iPad ab 16.4** · In Safari auf **Teilen → Zum Home-Bildschirm** tippen und gegebenenfalls **Als Web-App öffnen** wählen. Über das neue Symbol starten.
 - **Android** · Im Browsermenü **App installieren** oder **Zum Startbildschirm hinzufügen** wählen und die App öffnen.
 
-In den Einstellungen **Hinweise bei geschlossenem Tab erlauben** wählen und Mitteilungen zulassen. Den Posteingang mindestens einmal pro Woche öffnen. Prüfe bei Problemen die Berechtigungen und den Fokusmodus. Die verborgene Ansicht mit separaten PINs gibt es nur in der Android-App.
+In den Einstellungen **Hinweise bei geschlossenem Tab erlauben** wählen und Mitteilungen zulassen. Den Posteingang mindestens einmal pro Woche öffnen. Prüfe bei Problemen die Berechtigungen und den Fokusmodus. Android, iOS und das Browserprofil haben jeweils eigene verborgene Chats und PINs. Der Test auf einem iPhone steht noch aus.
 
 Als Inhaber des Dienstes unter **Hinweise verwalten → Browser-Mitteilungen aktivieren** eine Kontaktadresse eintragen. Mit **Testmitteilung senden** prüfst du nur den Verwaltungsbrowser. Bestätige bei Bedarf mit deinem Passkey. Das Ergebnis erscheint unter der Schaltfläche. Jede Person aktiviert Hinweise separat.
 
@@ -83,7 +83,13 @@ Verborgene Chats bleiben standardmäßig stumm. Öffne sie mit der echten PIN un
 
 **Temporäre Hinweise beenden** ist immer im Menü und auf dem Sperrbildschirm der App verfügbar. Halte alternativ das App-Symbol gedrückt und wähle **Timer beenden**. Du brauchst keine PIN. Eine alternative PIN oder ein Neustart beendet ebenfalls alle Android-Timer auf diesem Gerät. Reguläre Hinweise bleiben aktiv.
 
-Im Browser sind Timer auf den geöffneten Tab beschränkt. Web Push für geschlossene Tabs ist optional. Apple unterstützt Timer für stummgeschaltete Themen im laufenden Prozess. Die verborgene Ansicht gibt es derzeit nur auf Android.
+Im Browser sind Timer auf den geöffneten Tab beschränkt. Web Push für geschlossene Tabs ist optional. Apple unterstützt Timer für stummgeschaltete Themen im laufenden Prozess. Öffne im Browser **Details → Unterhaltung verbergen** oder in einem benannten Thema **Thema verbergen**. Lege eine separate PIN mit 6–12 Ziffern fest. Sie lässt sich nicht zurücksetzen.
+
+Öffne **Einstellungen → Verborgene Chats** mit dieser PIN. Unter **Alternative PIN festlegen** kannst du weitere PINs einrichten. Jede öffnet eine leere Ansicht und beendet temporäre Hinweise. Nach fünf Fehlversuchen musst du 30 Sekunden warten. Mit **Fertig** oder beim Wechsel des Tabs schließt sich die verborgene Ansicht. Wähle dort unter **Details** die Option **Im Posteingang anzeigen** oder **Thema wieder anzeigen**. Einzeln verborgene Themen bleiben beim Einblenden der Unterhaltung verborgen. Jedes Profil behält seine eigenen PINs und Nachrichten.
+
+**Verborgene Chats synchronisieren** verbindet zwei eigene Geräte. Verbinde die Profile zuerst per Einladung. Vergleiche alle acht Gruppen des Sicherheitscodes auf deinen beiden Bildschirmen. Öffne auf beiden Geräten **Verborgene Chats** mit der jeweiligen echten PIN. Wähle **Verborgene Chats synchronisieren**, dann das andere Gerät. Für den gesamten Verlauf aktiviere auf beiden Geräten **Nachrichten synchronisieren**. Beide Geräte erhalten dann auch Dateien und verborgene Nachrichten. Sie können über das jeweils andere Gerät in deinem Namen antworten, sobald es online ist. Ohne diese Auswahl werden nur Aktionen zum Verbergen übertragen. Wähle **Gerätecode anzeigen** und scanne den QR-Code auf dem anderen Gerät oder gib den Code innerhalb von fünf Minuten ein. Bestätige die Eingabe. Prüfe auf beiden Geräten, ob die Synchronisierung aktiv ist.
+
+Sprigs verbirgt passende Kontakte anhand ihres bestätigten Schlüssels. Bei direkten Themen zählt auch der ursprüngliche Titel. Offline-Geräte können den Chat bis zur Zustellung weiterhin anzeigen. Blende ihn auf jedem Gerät einzeln wieder ein. **Synchronisierung beenden** lässt bereits verborgene Chats verborgen.
 
 ## Unterbrochene Anfragen und neue Einladungen
 

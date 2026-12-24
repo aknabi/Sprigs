@@ -125,7 +125,13 @@ In a compatibility group the owner’s device forwards group messages. It needs 
 
 ### On iPhone, iPad and Mac
 
-These controls are in the SwiftUI source and still require an Xcode build and device checks. Choose your delivery address and create a profile. If your service offers multiple registration options, select one. Use an invitation code or an offered sign-in method. Return from sign-in with the verification code. For manual enrollment, [share your request code](APPROVAL.md) privately with the person managing the service and choose **Check approval** once approved. Under your profile choose **Turn on app lock**. Authenticate with Face ID, Touch ID or your system credential. When the app returns from the background, choose **Unlock your inbox**. App lock covers this installation. The Android hidden inbox and alternate PIN feature are unavailable here.
+These controls are in the SwiftUI source and still require an Xcode build and device checks. Choose your delivery address and create a profile. If your service offers multiple registration options, select one. Use an invitation code or an offered sign-in method. Return from sign-in with the verification code. For manual enrollment, [share your request code](APPROVAL.md) privately with the person managing the service and choose **Check approval** once approved. Under your profile choose **Turn on app lock**. Authenticate with Face ID, Touch ID or your system credential. When the app returns from the background, choose **Unlock your inbox**. App lock covers this installation. App lock and the hidden inbox have separate controls.
+
+**Hide a conversation or topic.** Open a chat and tap the current topic name. Choose **Hide conversation** to hide the person or group, or **Hide topic** to hide just that named topic. Main stays visible unless you hide the entire chat. On first use, enter and confirm a separate 6–12 digit PIN. Keep it safe. There is no PIN reset.
+
+**Read or restore.** Open the profile menu → **Hidden chats** and enter the primary PIN. Use the topic menu → **Show in inbox** to restore a conversation or **Unhide topic** for a single topic. Restoring a conversation keeps separately hidden topics private. Choose **Done** or switch away from the app to close the hidden inbox.
+
+**Decoy PINs.** In Hidden chats choose **Set an alternate PIN**. Use a different PIN each time. Each alternate opens an empty hidden inbox and ends temporary alerts. The primary PIN still opens your hidden conversations. After five failed attempts, wait 30 seconds. Hiding stays local unless you link your devices for privacy sync. Other participants keep their copies. A PIN cannot guarantee safety under pressure or conceal all evidence on a device.
 
 Use **+ → New group** to choose existing contacts. Each invited person chooses **Join group** for themselves. Open **Members** to invite or remove someone as owner. You can leave a group without adding any of its members as direct contacts. The owner needs to sync to deliver messages.
 
@@ -156,7 +162,7 @@ An exception applies when a new message reaches the device during the window. An
 
 ### Apple
 
-In the profile menu choose **Turn on notifications** and grant permission. In a muted topic menu, **Temporary alerts** offers the four durations. **End temporary alerts** is in the profile menu and on the app lock screen. On iPhone the app icon also has a quick action after activation. Apple timers end if the process exits. Signed Apple builds and real provider delivery still require testing. Apple devices do not yet have the Android hidden inbox. Background delivery can be deferred while the phone is locked or the application has been force-closed.
+In the profile menu choose **Turn on notifications** and grant permission. In a muted topic menu, **Temporary alerts** offers the four durations. **End temporary alerts** is in the profile menu and on the app lock screen. On iPhone the app icon also has a quick action after activation. Apple timers end if the process exits. Signed Apple builds and real provider delivery still require testing. Hidden chats stay silent by default and do not add to the app badge. To allow a temporary generic alert, unlock Hidden chats with the primary PIN and choose **Temporary alerts** in that topic’s menu. Background delivery can be deferred while the phone is locked or the application has been force-closed.
 
 ### Browser
 
@@ -164,7 +170,26 @@ In **Settings** choose **Turn on alerts and badges**. Ordinary unmuted messages 
 
 **When you tap a web notification**, Sprigs opens the person or group, selects the topic and highlights the unread message. Your other drafts stay in place. If several messages arrive together, the newest eligible one gets the alert. If someone moved the message, Sprigs follows it to its current topic if it is still unread and unmuted. A stale alert and a temporary alert for a muted topic can bring the inbox forward without selecting a conversation.
 
-For background delivery, use **Settings → Get alerts with this tab closed** and allow notifications. This also turns on alerts and badges. Check Settings again for registration. **Only alert me with this tab open** withdraws the browser subscription. Reopen at least weekly to renew. Some browsers show a general activity notice even without a chat alert. Linked phone topics and connection requests stay out of app notification counts. The browser has no hidden inbox. See the [phone guide](WEB-PUSH.md) and [provider limitations](PUSH.md).
+For background delivery, use **Settings → Get alerts with this tab closed** and allow notifications. This also turns on alerts and badges. Check Settings again for registration. **Only alert me with this tab open** withdraws the browser subscription. Reopen at least weekly to renew. Some browsers show a general activity notice even without a chat alert. Linked phone topics and connection requests stay out of app notification counts. Hidden chats stay silent unless you set **Temporary alerts** in a hidden topic’s details. This exception lasts only in the open tab and never adds a badge. See the [phone guide](WEB-PUSH.md) and [provider limitations](PUSH.md).
+
+## Sync hidden chats across devices
+
+Suppose you chat with Nora from both your iPhone and your laptop. Each has a separate Sprigs profile. You can link the profiles so that hiding Nora on either device hides her on the other one when the change arrives. Each device keeps its own private keys, PINs and drafts. The default link only syncs hides. You can also authorize message history and replies.
+
+1. Use updated test builds on both devices. Connect the two profiles with a normal Sprigs invitation. Approve only after comparing all eight groups of the safety code on your own two screens. An ordinary connection alone never enables privacy sync.
+2. Open **Hidden chats** under your profile on Android or iPhone, or in **Settings** on the web. Set up a PIN on each if needed. Open the hidden inbox with each device’s primary PIN.
+3. Choose **Sync hidden chats** on both devices. On the iPhone choose your laptop. On the laptop choose your iPhone. Check the safety codes again. Stop if anything differs.
+4. For a full message link, turn on **Sync messages** on both devices. This shares existing and future messages, files and hidden conversations in both directions. Each device can send as you through the other. Only grant this to a device you control. Leave it off on both screens for hides alone. To change modes, stop the old link and pair again.
+5. Choose **Show device code** on one screen. On the other screen choose **Scan device QR code** or enter the 12 characters within five minutes. Choose **Enter device code**. If your browser cannot scan, display the QR code there and scan with the phone. Confirm the connection yourself. Never send anyone the code or scan a code someone else sends you.
+6. Keep both apps connected. Reopen the device entry and check the active mode on both screens. Open each primary hidden inbox again if earlier protected history has not appeared. If the code was incorrect, stop the pending link and try a fresh code. Link each pair separately.
+
+**How do I reply from the laptop?** Open **Nora · Phone** to see messages from your phone’s conversation with Nora. Choose Main or a named topic. Your reply waits for the phone to come online and send it as you. If you also know Nora directly on the laptop, that conversation stays separate. Groups work the same way. Keep both devices online during the initial copy. Files can expire or be unavailable on another relay. Local deletions, drafts and read status stay on that device.
+
+**What matches?** Sprigs checks the contact’s verified public key. Two contacts named Nora with different keys remain separate. A direct topic matches by its topic ID or the exact original title under the same contact. Two independently created “Travel” topics can both be hidden. A local rename has no effect. Groups must have the same owner key and group ID. Group topics require a shared topic ID.
+
+**What changes?** Pairing sends existing hides and future hide actions in both directions. The receiving device can apply a hide while its hidden inbox is locked. A rule can wait for a matching contact or topic to arrive later. Restoring a chat or topic requires the primary PIN on each device. A linked device cannot remotely reveal your chats. Decoy PINs cannot authorize links.
+
+**Offline devices.** A disconnected device can still display a conversation or an earlier notification until it processes the change. Relay retention limits also apply. Check each screen before relying on a hide. Choose **Stop sync** in the device entry to stop locally and notify the peer. Check both screens if a device was offline. Existing hides stay in place. Stopping removes the linked views on each device when it processes the stop. It cannot erase saved files or copies someone has already kept. The separate Android browser-topic feature below can forward new text.
 
 ## Privacy on Android
 
@@ -196,11 +221,22 @@ On Android tap your initials and scroll to **Licenses and credits**. In the brow
 
 ## Browser
 
-**Phone setup.** Install before joining when possible. On iPhone or iPad, use Safari → Share → Add to Home Screen and select Open as Web App if offered. Launch from the icon for Web Push on iOS or iPadOS 16.4 and later. On Android use Install app or Add to Home screen in a supported browser. The installed app can have separate storage and require new approval. Keep the original browser data. The web app needs connectivity to load and has no Android app lock, hidden inbox or alternate PINs.
+**Phone setup.** Install before joining when possible. On iPhone or iPad, use Safari → Share → Add to Home Screen and select Open as Web App if offered. Launch from the icon for Web Push on iOS or iPadOS 16.4 and later. On Android use Install app or Add to Home screen in a supported browser. The installed app can have separate storage and require new approval. Keep the original browser data. The web app needs connectivity to load. Use your device’s screen lock to protect the whole browser.
 
 Open the connected browser inbox from the private preview or the relay’s `/ui/` path. Create a test profile and use **Connect**. It has its own encryption keys. Keep a single inbox tab open. Clearing site data or closing a private browsing session can lose that identity and its history.
 
 ![The connected inbox with people, topics and a group](screens/connected.png){width=5.8in}
+
+### Hidden chats in the browser
+
+1. Open a person or group and choose **Details → Hide conversation**. To keep Main and the other topics visible, select a named topic and choose **Details → Hide topic**. The first time, choose and confirm a separate 6–12 digit PIN. Use a long, unique PIN. There is no reset.
+2. Open **Settings → Hidden chats**. Enter the primary PIN to read and reply. Hidden chats and topics stay out of ordinary previews, search, unread counts and badges. Choose **Done** or switch tabs to lock the hidden inbox. On a narrow screen, go back to the list to find **Done**.
+3. Choose **Set an alternate PIN** inside Hidden chats. Each alternate PIN opens an empty hidden inbox and stops temporary alerts. You can set more than one. After five failed attempts, wait 30 seconds before trying again.
+4. To restore a chat, open it with your primary PIN and choose **Details → Show in inbox**. Separately hidden topics stay hidden. To restore one of those, choose **Details → Unhide topic**.
+
+Each browser profile has its own keys and privacy settings. To hide matching chats automatically, [link your devices](#sync-hidden-chats-across-devices). Other people keep their messages. Shared groups can still show a person’s name. Hiding the Android contact that supplies a linked view disconnects and erases that view in this browser.
+
+The browser trusts the site to deliver safe code. A PIN cannot hide every trace of activity from someone inspecting the device, a backup or downloaded files. Use test data and a trusted site.
 
 ### Link one topic to your browser
 
@@ -233,4 +269,4 @@ Use **Settings → Protect against automatic cleanup** to request persistent sto
 2. Close the original browser profile. Use only one active copy. Restoring an old file can lose newer messages or repeat previous actions.
 3. In an empty browser profile, open the exact same trusted site. Select **Restore browser profile**, choose the file and enter the recovery code. The service must still approve the device. Check your contacts and send a test message before removing the old copy.
 
-The export includes the browser identity, contacts, conversations, drafts and saved file keys. It does not extend file retention or recover a revoked device. It cannot move your identity to a different website.
+The export includes the browser identity, contacts, conversations, drafts and saved file keys. Hidden history stays encrypted under your original hidden chats PIN. Keep it when moving profiles. Earlier exports may contain copies from before you hid a chat. It does not extend file retention or recover a revoked device. It cannot move your identity to a different website.

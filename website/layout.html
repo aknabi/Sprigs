@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}}</title>
+  <meta name="description" content="{{description}}">
+  <meta name="theme-color" content="#fcf8f0">
+  <link rel="icon" href="{{root}}white-papers/papers/assets/mark.svg">
+  <link rel="stylesheet" href="{{root}}style.css">
+  <script defer src="{{root}}site.js"></script>
+</head>
+<body id="overview">
+  <a class="skip" href="#main" lang="en">Skip to content</a>
+  <header lang="en">
+    <div class="wrap bar">
+      <a class="brand" href="{{root}}">
+        <img src="{{root}}white-papers/papers/assets/mark.svg" alt="" width="42" height="42">
+        <span>Sprigs</span>
+      </a>
+      <nav id="navigation" aria-label="Main">
+        <a href="{{home}}#overview" {{overview}}>Overview</a>
+        <a href="{{home}}#manuals" {{manuals}}>User manuals</a>
+        <a href="{{root}}white-papers/">White papers</a>
+        <a href="{{home}}#faq">FAQ</a>
+      </nav>
+      <div class="utilities">
+        {{donate}}
+        <a class="button github" href="https://github.com/aknabi/Sprigs">
+          <svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+            <path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38l-.01-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.22.83 1.22.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.96 0-.88.31-1.59.82-2.15-.08-.2-.35-1.02.08-2.12 0 0 .67-.21 2.2.82A7.66 7.66 0 0 1 8 3.85c.68 0 1.36.09 2 .27 1.53-1.03 2.2-.82 2.2-.82.43 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.08-1.87 3.75-3.65 3.95.29.25.54.74.54 1.5l-.01 2.19c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button class="menu" hidden aria-controls="navigation" aria-expanded="false" aria-label="Menu">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+  <main id="main">{{content}}</main>
+  <footer lang="en">
+    <div class="wrap">
+      <div class="source">
+        <a class="brand" href="{{root}}"><img src="{{root}}white-papers/papers/assets/mark.svg" alt="" width="35" height="35"><span>Sprigs</span></a>
+        <nav aria-label="GitHub source">
+          <a href="https://github.com/aknabi/Sprigs">Source on GitHub</a>
+          <a href="https://github.com/aknabi/Sprigs/tree/main/relay/ui">Web</a>
+          <a href="https://github.com/aknabi/Sprigs/tree/main/androidApp">Android</a>
+          <a href="https://github.com/aknabi/Sprigs/tree/main/iosApp">iOS &amp; macOS</a>
+          <a href="https://github.com/aknabi/Sprigs/tree/main/relay">Relay</a>
+        </nav>
+      </div>
+      <div class="credits">
+        <span>© 2026 Sprigs contributors · Documentation adapted for the web under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
+        <a href="{{root}}white-papers/papers/assets/credits.txt">Licenses and credits</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
