@@ -227,9 +227,9 @@ actor DeviceAccess {
     }
   }
   func invalidate() { expires = .distantPast }
-  static func code() -> String {
-    let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-    return String((0..<12).map { _ in alphabet.randomElement()! })
+  static func code(length: Int = 12) -> String {
+    let alphabet = Array(Invitation.alphabet)
+    return String((0..<length).map { _ in alphabet.randomElement()! })
   }
   private func invitationRequest(_ code: String, action: String, introduction: String? = nil)
     async throws -> (Data, Int)
@@ -262,6 +262,11 @@ actor DeviceAccess {
     let (data, status) = try await invitationRequest(code, action: "invitation-status")
     guard status == 200 else { throw HandleIssue.pending }
     return String(decoding: data, as: UTF8.self) == "expired"
+  }
+  /// Returns once the code can bring no new request. A code used a moment ago already did.
+  func withdraw(_ code: String) async throws {
+    let (_, status) = try await invitationRequest(code, action: "cancel")
+    guard [204, 404, 409].contains(status) else { throw DeviceError.unavailable }
   }
   func cancelInvitation(_ code: String) async throws {
     let (_, status) = try await invitationRequest(code, action: "cancel")
@@ -381,6 +386,30 @@ extension DeviceAccess {
     return try AES.GCM.open(
       AES.GCM.SealedBox(combined: data), using: SymmetricKey(data: secret),
       authenticating: Data(descriptor.type.utf8))
+  }
+}
+
+extension DeviceAccess {
+  func contacts(_ command: ContactCommand) async throws -> Data {
+    guard let url = URL(string: profile.origin + "/v4/contacts") else { throw DeviceError.invalid }
+    var request = URLRequest(url: url, timeoutInterval: 10)
+    request.httpMethod = "POST"
+    request.setValue(try await session(), forHTTPHeaderField: "X-Device")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONEncoder().encode(command)
+    let (data, reply) = try await network.data(for: request)
+    guard let http = reply as? HTTPURLResponse, data.count <= 1_048_576 else {
+      throw DeviceError.invalid
+    }
+    switch http.statusCode {
+    case 200, 201, 204: return data
+    case 400, 404, 409, 410: throw InviteIssue.ended
+    case 429: throw InviteIssue.limited
+    case 401:
+      invalidate()
+      throw DeviceError.unavailable
+    default: throw DeviceError.unavailable
+    }
   }
 }
 

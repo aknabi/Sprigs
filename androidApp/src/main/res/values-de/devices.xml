@@ -10,8 +10,6 @@
     <string name="recovery_hint">Bewahre diesen Schlüssel jetzt sicher auf. Er wird nur einmal angezeigt.</string>
     <string name="choose_backup">Übertragungsdatei öffnen</string>
     <string name="export_device">Verschlüsselte Datei speichern</string>
-    <string name="switch_personal">Zum privaten Profil wechseln</string>
-    <string name="switch_work">Zum Arbeitsprofil wechseln</string>
     <string name="relays">Nachrichtendienste</string>
     <string name="sponsor">Zu einem Dienst einladen</string>
     <string name="sponsor_hint">Wähle einen Dienst. Nur dieser Kontakt kann die Einladung im Hauptchat nutzen.</string>

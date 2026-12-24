@@ -21,7 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import messaging.client.*
@@ -40,6 +42,9 @@ internal enum class Page {
     ADD,
     ENTER,
     REQUEST,
+    REVIEW,
+    INVITES,
+    PROFILES,
     GROUP,
     MEMBER,
     PIN,
@@ -62,45 +67,404 @@ internal enum class Popup {
     EXPEL,
 }
 
-internal class ClientModel(application: Application) : AndroidViewModel(application) {
+internal class ProfileRow(
+    val id: String,
+    val name: String,
+    val locked: Boolean,
+    val vacant: Boolean = false,
+)
+
+internal class ClientModel(application: Application, private val handle: SavedStateHandle) :
+    AndroidViewModel(application) {
     private val worker = Delivery.worker
-    var work by mutableStateOf(Delivery.prefs(application).getBoolean("work", false))
+    var profile by mutableStateOf(Profiles.current(application))
+        private set
+
+    var profiles by mutableStateOf(listOf<ProfileRow>())
+        private set
+
+    // The profile that asked for its removal, with the end times of invitations its service did not
+    // confirm as withdrawn. Only that profile can go on without them, and only until it is left.
+    private var refusal by mutableStateOf<Pair<String, List<Long>>?>(null)
+    val unrevoked
+        get() = refusal?.takeIf { it.first == profile }?.second.orEmpty()
+
+    var relayAddress by mutableStateOf("")
     var sponsorID by mutableStateOf("")
 
-    fun switchAccount() {
-        if (busy || hidden || locked) return
-        busy = true
-        polling?.cancel()
-        generation++
-        home()
-        obscured = true
-        val next = !work
+    // Read names on the device only. A profile with a device lock stays unnamed.
+    fun loadProfiles() {
         val app = getApplication<Application>()
         viewModelScope.launch {
+            profiles =
+                withContext(worker) {
+                    Profiles.list(app).map { id ->
+                        val view = runCatching { Delivery.get(app, id).view() }.getOrNull()
+                        ProfileRow(
+                            id,
+                            view?.name.orEmpty(),
+                            view?.deviceLock == true,
+                            vacant(app, id),
+                        )
+                    }
+                }
+        }
+    }
+
+    val canAdd
+        get() =
+            profiles.isNotEmpty() &&
+                (profiles.size < Profiles.LIMIT || profiles.any { it.vacant && it.id != profile })
+
+    /**
+     * Opens another profile, or a new one for null. [carry] is saved there before this one lets go
+     * of it. Until then nothing changes here, so a refusal leaves this profile open and in sync.
+     */
+    fun switchTo(next: String?, carry: Invitation? = null) {
+        if (!locked) change(next, carry)
+    }
+
+    // While this is set the profile on screen is about to be replaced.
+    private var moving = false
+
+    private fun change(next: String?, carry: Invitation?) {
+        if (busy || hidden || failed || !::session.isInitialized || next == profile) return
+        busy = true
+        error = 0
+        val app = getApplication<Application>()
+        val source = session
+        val from = profile
+        viewModelScope.launch {
+            var ready = false
             try {
+                val (id, target) =
+                    withContext(worker) {
+                        val known = Profiles.list(app)
+                        // An abandoned setup is used again before another one is added.
+                        val id =
+                            next
+                                ?: known.firstOrNull { it != from && vacant(app, it) }
+                                ?: Profiles.newID()
+                        if (id !in known && known.size >= Profiles.LIMIT) throw ProfilesFull()
+                        val target = Delivery.get(app, id)
+                        target.lock()
+                        if (carry != null)
+                            try {
+                                target.holdInvitation(carry.code, carry.origin)
+                            } catch (e: VaultFailure) {
+                                Delivery.reload(id)
+                                throw e
+                            }
+                        id to target
+                    }
+                ready = true
+                moving = true
+                polling?.cancel()
+                generation++
+                home()
+                obscured = true
                 state =
                     withContext(worker) {
-                        engine.lock()
-                        engine = Delivery.get(app, next)
-                        engine.lock()
-                        engine.view()
+                        if (carry != null)
+                            source.engine.dropInvitation(carry.code, carry.origin)
+                        source.engine.lock()
+                        val fresh = id !in Profiles.list(app)
+                        Profiles.select(app, id)
+                        session = Session(id, target)
+                        if (fresh) Push.added(app, id)
+                        target.view()
                     }
-                work = next
-                Delivery.prefs(app).edit().putBoolean("work", next).apply()
+                profile = id
                 locked = state!!.deviceLock
                 expanded = emptySet()
+                announce = carry != null
                 if (foreground) resume()
+                showHeld()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: InviteLimit) {
+                error = R.string.invites_full_there
+            } catch (_: ProfilesFull) {
+                error = R.string.profiles_full
             } catch (_: Exception) {
-                failed = true
+                // Before that point only the other profile was touched. This one still works.
+                if (ready) failed = true else error = R.string.profile_closed
             } finally {
                 busy = false
+                moving = false
                 obscured = false
+            }
+            settle()
+        }
+    }
+
+    private class ProfilesFull : Exception()
+
+    // Called on the worker only.
+    private fun vacant(app: Application, id: String) =
+        runCatching { Delivery.get(app, id).vacant }.getOrDefault(false)
+
+    // A profile named by one of our own alerts, until it can be opened.
+    private var wanted: String? = null
+
+    private var wantedUntil = 0L
+
+    /** Continue what had to wait for a lock, a hidden inbox or another action. */
+    private fun settle() {
+        hold()
+        val target = wanted ?: return
+        if (state == null || busy || hidden || obscured || failed) return
+        val app = getApplication<Application>()
+        // Unlocking much later is no longer an answer to that alert.
+        val late = android.os.SystemClock.elapsedRealtime() > wantedUntil
+        if (late || target == profile || target !in Profiles.list(app)) {
+            wanted = null
+            return
+        }
+        if (!locked) {
+            wanted = null
+            change(target, null)
+            return
+        }
+        // Leave a locked profile only for one with its own lock. Anything else waits here.
+        viewModelScope.launch {
+            val guarded =
+                withContext(worker) {
+                    runCatching { Delivery.get(app, target).view().deviceLock }.getOrDefault(false)
+                }
+            if (guarded && locked && !busy && wanted == target) {
+                wanted = null
+                change(target, null)
             }
         }
     }
 
-    private lateinit var engine: Messenger
+    /**
+     * Stops before erasing if a code could still reach a profile that no longer exists. [anyway]
+     * answers exactly that refusal, for this profile, and nothing else.
+     */
+    fun removeProfile(anyway: Boolean) {
+        if (busy || hidden || locked || failed || !::session.isInitialized) return
+        if (anyway && unrevoked.isEmpty()) return
+        busy = true
+        error = 0
+        refusal = null
+        val app = getApplication<Application>()
+        val source = session
+        val gone = profile
+        viewModelScope.launch {
+            try {
+                val left =
+                    if (anyway) emptyList()
+                    else withContext(worker) { Delivery.withdraw(source.engine) }
+                if (left.isNotEmpty()) refusal = gone to left
+                else {
+                    moving = true
+                    polling?.cancel()
+                    generation++
+                    obscured = true
+                    val view =
+                        withContext(worker) {
+                            check(session === source && source.id == gone)
+                            runCatching { source.engine.registerPush(null) }
+                            Delivery.erase(app, gone)
+                            val id = Profiles.current(app)
+                            session = Session(id, Delivery.get(app, id))
+                            session.engine.lock()
+                            session.engine.view()
+                        }
+                    arrived.removeAll { it.profile == gone }
+                    home()
+                    profile = session.id
+                    state = view
+                    locked = view.deviceLock
+                    expanded = emptySet()
+                    if (foreground) resume()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed = true
+            } finally {
+                busy = false
+                moving = false
+                obscured = false
+            }
+            settle()
+        }
+    }
+
+    // Opened links and scanned codes. Memory only, until an unlocked profile has stored them.
+    // A scan belongs to the profile that started it. A link has none.
+    private class Arrival(val item: Invitation, val profile: String?) {
+        fun fits(id: String) = profile == null || profile == id
+    }
+
+    private val arrived = mutableListOf<Arrival>()
+    private var announce = false
+
+    private fun arrive(item: Invitation, owner: String?) {
+        if (owner != null && owner !in Profiles.list(getApplication())) return
+        arrived.removeAll {
+            it.item.code == item.code && it.item.origin == item.origin && it.profile == owner
+        }
+        arrived.add(Arrival(item, owner))
+        if (arrived.size > 8) arrived.removeAt(0)
+        hold()
+    }
+
+    // Nothing arrives while a profile is being switched, erased or covered. [settle] comes back
+    // for it. The worker checks again before writing, because a change can start meanwhile.
+    private fun hold() {
+        if (!::session.isInitialized || state == null || busy || obscured) return
+        if (locked || hidden || failed) return
+        val ready = arrived.filter { it.fits(profile) }
+        if (ready.isEmpty()) return
+        arrived.removeAll(ready)
+        val source = session
+        viewModelScope.launch {
+            // Each entry leaves this list once it is stored or refused.
+            val left = ready.toMutableList()
+            var full = false
+            try {
+                val next =
+                    withContext(worker) {
+                        while (left.isNotEmpty()) {
+                            val entry = left.first()
+                            if (session !== source || !entry.fits(source.id)) break
+                            if (source.engine.view().access != Access.NORMAL) break
+                            try {
+                                source.engine.holdInvitation(entry.item.code, entry.item.origin)
+                            } catch (_: InviteLimit) {
+                                full = true
+                            }
+                            left.removeAt(0)
+                        }
+                        source.engine.view()
+                    }
+                arrived.addAll(0, left)
+                // Another profile may be open by now. This one shows it when it returns.
+                if (session === source && left.size < ready.size) {
+                    publish(next)
+                    if (full) error = R.string.invites_full
+                    else {
+                        announce = true
+                        showHeld()
+                    }
+                }
+                // That change may have looked for waiting entries before these came back.
+                if (left.isNotEmpty() && session !== source) hold()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                arrived.addAll(0, left)
+                if (session === source) failed = true
+            }
+        }
+    }
+
+    /** Scanned codes and pasted links wait for the same review as opened ones. */
+    fun review(item: Invitation) = arrive(item, profile)
+
+    // A scan leaves the app for the camera or the picture chooser. The inbox can lock, rotate or
+    // lose its process meanwhile, so only the saved state knows what is under way.
+    private val captures = java.io.File(application.cacheDir, "camera")
+    private var problem by mutableStateOf<Pair<String, Int>?>(null)
+    val scanProblem
+        get() = problem?.takeIf { it.first == profile }?.second ?: 0
+
+    /** Remembers which profile scans. Returns the file for the camera, if it is the source. */
+    fun startScan(camera: Boolean): java.io.File? {
+        endScan()
+        problem = null
+        handle["scanProfile"] = profile
+        if (!camera) return null
+        captures.mkdirs()
+        return java.io.File.createTempFile("code-", ".jpg", captures).also {
+            handle["scanFile"] = it.name
+        }
+    }
+
+    /** Without a result. Also deletes a picture nobody read. */
+    fun endScan(issue: Int = 0) {
+        handle.remove<String>("scanFile")?.let { java.io.File(captures, it).delete() }
+        val owner = handle.remove<String>("scanProfile")
+        if (issue != 0) problem = (owner ?: profile) to issue
+    }
+
+    fun photographed(success: Boolean) {
+        val name = handle.get<String>("scanFile")
+        if (!success || name == null) return endScan()
+        handle.remove<String>("scanFile")
+        val file = java.io.File(captures, name)
+        read({ file.inputStream() }) { file.delete() }
+    }
+
+    fun picked(uri: android.net.Uri?) {
+        if (uri == null) return endScan()
+        val reader = getApplication<Application>().contentResolver
+        read({ reader.openInputStream(uri)!! }) {}
+    }
+
+    /** Decodes in memory even while locked. The result waits for its own, unlocked profile. */
+    private fun read(open: () -> java.io.InputStream, done: () -> Unit) {
+        val owner = handle.remove<String>("scanProfile")
+        if (owner == null) {
+            done()
+            return
+        }
+        viewModelScope.launch {
+            val text =
+                try {
+                    withContext(Dispatchers.Default) {
+                        runCatching { readCode(open().use { it.bounded(32 * 1024 * 1024) }) }
+                            .getOrNull()
+                    }
+                } finally {
+                    done()
+                }
+            val item = text?.let(::parseInvitation)
+            when {
+                item != null -> arrive(item, owner)
+                text == null -> problem = owner to R.string.no_code
+                text.startsWith("sprigs://relay/") -> problem = owner to R.string.service_code
+                else -> problem = owner to R.string.not_invite
+            }
+            if (item == null && !locked) showProblem()
+        }
+    }
+
+    // Locking left the scan page. Return there if the scan has something to say.
+    private fun showProblem() {
+        if (scanProblem != 0 && page == Page.HOME && !hidden && state?.name?.isNotEmpty() == true)
+            page(Page.ENTER)
+    }
+
+    // Show the review once. Leaving it keeps the invitation in the inbox.
+    private fun showHeld() {
+        val view = state ?: return
+        if (!announce || locked || hidden || view.name.isEmpty() || view.pendingInvites.isEmpty())
+            return
+        announce = false
+        page(Page.REVIEW)
+    }
+
+    fun accept(item: Invitation, service: String) {
+        var connection = ""
+        runAction({ connection = connect(item.code, service) }) {
+            selection = connection
+            page(Page.REQUEST)
+        }
+    }
+
+    /** A profile with its client. Only the worker replaces it, so the two never disagree there. */
+    private class Session(val id: String, val engine: Messenger)
+
+    @Volatile private lateinit var session: Session
     private var polling: Job? = null
+    val syncing
+        get() = polling?.isActive == true
+
     var foreground by mutableStateOf(false)
         private set
 
@@ -140,47 +504,47 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
         get() = current?.topics?.find { it.id == branch }
 
     init {
+        // Read this now. A result can arrive and take it over before the cleanup below runs.
+        val expected = handle.get<String>("scanFile")
         viewModelScope.launch {
             try {
                 state =
                     withContext(worker) {
                         // Remove temporary captures left by a process death.
-                        java.io.File(application.cacheDir, "camera").listFiles()?.forEach {
-                            it.delete()
-                        }
+                        // One may still belong to a scan whose result is on its way.
+                        captures.listFiles()?.forEach { if (it.name != expected) it.delete() }
                         application.cacheDir
                             .listFiles()
                             ?.filter { it.name.startsWith("voice-") && it.name.endsWith(".m4a") }
                             ?.forEach { it.delete() }
-                        engine = Delivery.get(application, work)
-                        engine.view()
+                        session = Session(profile, Delivery.get(application, profile))
+                        session.engine.view()
                     }
                 locked = state!!.deviceLock
-                checkLink()
+                settle()
             } catch (_: Exception) {
                 failed = true
             }
         }
     }
 
-    private fun checkLink() {
-        if (inputCode.isNotEmpty() && !locked && !hidden && !state?.name.isNullOrEmpty())
-            page(Page.ENTER)
-    }
-
     fun incoming(intent: Intent?) {
-        val uri = intent?.data ?: return
-        intent.data = null
-        if (
-            intent.action == Intent.ACTION_VIEW &&
-                uri.scheme == "sprigs" &&
-                uri.host == "connect" &&
-                uri.pathSegments.size == 1
-        ) {
-            if (hidden && state != null) return
-            inputCode = uri.lastPathSegment.orEmpty().take(256)
-            checkLink()
+        if (intent == null) return
+        // Reopened from the list of recent apps. Its alert or link was handled then.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val target = Profiles.ofAlert(intent)
+        if (target != null) {
+            wanted = target
+            wantedUntil = android.os.SystemClock.elapsedRealtime() + 120000
+            // Opening an alert leaves a hidden inbox, as putting the app away does.
+            if (state != null && hidden && !busy) runAction({ lock() }) { home() } else settle()
+            return
         }
+        val uri = intent.data ?: return
+        intent.data = null
+        if (intent.action != Intent.ACTION_VIEW) return
+        // The strict parser decides. Opening a link never contacts any service.
+        arrive(parseInvitation(uri.toString()) ?: return, null)
     }
 
     fun resume() {
@@ -194,8 +558,9 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
                             val before = state?.revision
                             val next =
                                 withContext(worker) {
+                                    val (id, engine) = session.run { id to engine }
                                     engine.sync()
-                                    Push.refresh(getApplication<Application>(), engine, work)
+                                    Push.refresh(getApplication<Application>(), engine, id)
                                     engine.pollIntroductions()
                                     if (engine.revisionNumber != before) engine.view() else null
                                 }
@@ -217,7 +582,7 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
         polling?.cancel()
         if (state?.deviceLock == true) locked = true
         notice = null
-        if (::engine.isInitialized && (hidden || locked || page == Page.PIN)) {
+        if (::session.isInitialized && (hidden || locked || page == Page.PIN)) {
             // Cover the last frame until every pending PIN operation and the lock
             // have finished, even when the user immediately reopens the app.
             obscured = true
@@ -225,24 +590,35 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
             viewModelScope.launch {
                 val next =
                     withContext(worker) {
-                        engine.lock()
-                        engine.view()
+                        session.engine.lock()
+                        session.engine.view()
                     }
                 publish(next)
-                obscured = false
+                // A switch or removal under way uncovers the inbox itself.
+                if (!moving) obscured = false
+                settle()
             }
         }
     }
 
     fun unlocked() {
         locked = false
-        checkLink()
+        showHeld()
+        showProblem()
+        settle()
     }
 
     private fun publish(next: InboxView, incoming: Boolean = false) {
         if ((state?.revision ?: -1) > next.revision) return
         val previous = state
         state = next
+        if (previous?.access != Access.NORMAL || previous?.name.isNullOrEmpty()) {
+            hold()
+            if (next.name.isNotEmpty() && previous?.name?.isEmpty() == true) {
+                announce = announce || next.pendingInvites.isNotEmpty()
+                showHeld()
+            }
+        }
         if (!foreground && next.deviceLock) locked = true
         if (locked || obscured || !foreground) {
             notice = null
@@ -276,7 +652,7 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
     // Only the worker touches private keys, disk or the network.
     suspend fun report(origin: String, provider: String): RelayReport? =
         withContext(worker) {
-            runCatching { engine.relayReport(origin, provider) }.getOrNull()
+            runCatching { session.engine.relayReport(origin, provider) }.getOrNull()
         }
 
     fun runAction(block: Messenger.() -> Unit, done: () -> Unit = {}) {
@@ -288,20 +664,24 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
     fun perform(block: Messenger.() -> Unit) = perform(false, {}, block)
 
     private fun perform(interactive: Boolean, done: () -> Unit, block: Messenger.() -> Unit) {
-        if (failed || !::engine.isInitialized) {
+        if (failed || !::session.isInitialized) {
             busy = false
             return
         }
         if (interactive) error = 0
         val epoch = generation
         val origin = page
+        val source = session
         viewModelScope.launch {
             try {
                 val next =
                     withContext(worker) {
-                        engine.block()
-                        engine.view()
+                        // An edit belongs to the profile it was made in, or to none.
+                        if (session !== source) return@withContext null
+                        source.engine.block()
+                        source.engine.view()
                     }
+                if (next == null || session !== source) return@launch
                 publish(next)
                 if (epoch == generation && (origin == page || origin == Page.PIN)) done()
             } catch (e: CancellationException) {
@@ -310,6 +690,10 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
                 failed = true
             } catch (_: InvalidInvitation) {
                 error = R.string.expired
+            } catch (_: InviteLimit) {
+                error = R.string.invites_limit
+            } catch (_: InvitesUnsupported) {
+                error = R.string.invites_unsupported
             } catch (_: RelayPaused) {
                 error = R.string.service_paused
             } catch (_: DownloadLimited) {
@@ -334,7 +718,10 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
             } catch (_: Exception) {
                 error = R.string.bad_input
             } finally {
-                if (interactive) busy = false
+                if (interactive) {
+                    busy = false
+                    settle()
+                }
             }
         }
     }
@@ -343,6 +730,8 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
         error = 0
         notice = null
         popup = null
+        if (p != Page.ENTER) problem = null
+        refusal = null
         if (p != Page.CHAT) {
             searching = false
             query = ""
@@ -381,7 +770,9 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
             Page.MEMBER -> page(Page.DETAILS)
             Page.MY_HANDLE,
             Page.BLOCKED,
+            Page.PROFILES,
             Page.TRANSFER -> page(Page.SETTINGS)
+            Page.INVITES -> page(Page.ADD)
             Page.RELAYS -> if (sponsorID.isNotBlank()) page(Page.DETAILS) else page(Page.SETTINGS)
             Page.PIN -> {
                 if (pinMode == PinMode.OPEN) page(Page.SETTINGS) else home()
@@ -496,6 +887,7 @@ internal class ClientModel(application: Application) : AndroidViewModel(applicat
 
     override fun onCleared() {
         polling?.cancel()
+        endScan()
     }
 }
 
@@ -507,6 +899,34 @@ class MainActivity : ComponentActivity() {
             val success = pendingUnlock
             pendingUnlock = null
             if (it.resultCode == RESULT_OK) success?.invoke()
+        }
+
+    // Registered with the activity, not with a screen. Locking removes every screen, and rotation
+    // or a new process must still find the receiver of a result.
+    private val photograph =
+        registerForActivityResult(ActivityResultContracts.TakePicture()) { model.photographed(it) }
+    private val choose =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { model.picked(it) }
+    private val scanner =
+        object : Scanner {
+            override fun camera() {
+                try {
+                    val file = checkNotNull(model.startScan(true))
+                    val owner = "$packageName.camera"
+                    photograph.launch(FileProvider.getUriForFile(this@MainActivity, owner, file))
+                } catch (_: Exception) {
+                    model.endScan(R.string.no_camera)
+                }
+            }
+
+            override fun picture() {
+                try {
+                    model.startScan(false)
+                    choose.launch(arrayOf("image/*"))
+                } catch (_: Exception) {
+                    model.endScan(R.string.no_code)
+                }
+            }
         }
 
     @Suppress("DEPRECATION")
@@ -542,10 +962,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        model.incoming(intent)
+        // A recreated activity can carry an old intent. Its link was handled already.
+        if (savedInstanceState == null) model.incoming(intent)
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) nightColors else paperColors) {
-                Root(model, ::authenticate)
+                CompositionLocalProvider(LocalScanner provides scanner) {
+                    Root(model, ::authenticate)
+                }
             }
         }
     }
@@ -559,7 +982,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         Delivery.foreground = true
         Push.start(applicationContext)
-        getSystemService(android.app.NotificationManager::class.java).cancel(300)
+        getSystemService(android.app.NotificationManager::class.java)
+            .cancel(Profiles.tag(Profiles.current(this)), 300)
         Delivery.clearTemporary(this)
         model.resume()
     }
@@ -634,6 +1058,9 @@ private fun Root(vm: ClientModel, auth: (() -> Unit) -> Unit) {
                                     Page.ADD,
                                     Page.ENTER -> Connect(vm)
                                     Page.REQUEST -> RequestScreen(vm, state)
+                                    Page.REVIEW -> ReviewScreen(vm, state)
+                                    Page.INVITES -> InvitesScreen(vm, state)
+                                    Page.PROFILES -> ProfilesScreen(vm, state)
                                     Page.GROUP,
                                     Page.MEMBER -> GroupEditor(vm, state)
                                     Page.PIN -> PinScreen(vm)

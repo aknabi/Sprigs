@@ -1,0 +1,588 @@
+import AVFoundation
+import CoreImage
+import CoreImage.CIFilterBuiltins
+import PhotosUI
+import SwiftUI
+
+enum InvitePage: String, Identifiable {
+  case review, invites, scan, profiles
+  var id: String { rawValue }
+}
+
+extension InviteIssue {
+  var text: LocalizedStringKey {
+    switch self {
+    case .invalid: return "not_invite"
+    case .service: return "service_code"
+    case .otherService: return "review_other"
+    case .ended: return "invite_ended"
+    case .limited: return "invites_limit"
+    case .unsupported: return "invites_unsupported"
+    case .full: return "invites_full"
+    }
+  }
+}
+
+@MainActor struct IssueText: View {
+  @ObservedObject var model: ConnectedModel
+  var body: some View {
+    if let issue = model.issue {
+      Text(issue.text).font(.callout).foregroundStyle(.red)
+    } else if model.failed {
+      Text("Check the service and try again.").font(.callout).foregroundStyle(.red)
+    }
+  }
+}
+
+/// Drawn on this device. The name matters most here, where nothing else shows the profile.
+struct InviteCode: View {
+  let origin: String
+  let code: String
+  let name: String
+  private var link: String { Invitation.link(origin, code) }
+
+  static func draw(_ text: String) -> CGImage? {
+    let filter = CIFilter.qrCodeGenerator()
+    filter.message = Data(text.utf8)
+    filter.correctionLevel = "M"
+    guard let image = filter.outputImage else { return nil }
+    return CIContext().createCGImage(image, from: image.extent)
+  }
+  var body: some View {
+    VStack(spacing: 16) {
+      if let image = Self.draw(link) {
+        Image(decorative: image, scale: 1).interpolation(.none).resizable().scaledToFit()
+          .frame(maxWidth: 240).padding(18).background(.white, in: RoundedRectangle(cornerRadius: 14))
+          .accessibilityElement().accessibilityLabel("qr_label")
+      }
+      Text(verbatim: Invitation.grouped(code)).font(.system(.title3, design: .monospaced))
+        .textSelection(.enabled).multilineTextAlignment(.center)
+      Text(verbatim: String(format: String(localized: "shared_name"), name)).fontWeight(.semibold)
+      Text(verbatim: origin).font(.footnote).foregroundStyle(.secondary)
+      ShareLink(item: link).buttonStyle(.borderedProminent)
+    }.padding()
+  }
+}
+
+@MainActor struct InviteSheet: View {
+  @ObservedObject var model: ConnectedModel
+  @State var page: InvitePage
+  @Environment(\.dismiss) private var dismiss
+  private var title: LocalizedStringKey {
+    switch page {
+    case .review: return "review_invite"
+    case .invites: return "invites"
+    case .scan: return "scan_code"
+    case .profiles: return "profiles"
+    }
+  }
+  var body: some View {
+    NavigationStack {
+      Group {
+        switch page {
+        case .review: ReviewForm(model: model, close: { dismiss() })
+        case .invites: InvitesForm(model: model)
+        case .scan: ScanForm(model: model, found: { page = .review }, manual: { dismiss() })
+        case .profiles: ProfilesForm(model: model, close: { dismiss() })
+        }
+      }
+      .formStyle(.grouped)
+      .navigationTitle(title)
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+      }
+    }
+    .frame(minWidth: 320, minHeight: 440)
+    .onAppear { model.issue = nil }
+  }
+}
+
+@MainActor private struct ReviewForm: View {
+  @ObservedObject var model: ConnectedModel
+  let close: () -> Void
+  @State private var moving = false
+  @State private var others = [AppleDelivery.Listed]()
+  @State private var room = false
+
+  private func move(_ item: Invitation, _ id: String) {
+    guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
+    model.action {
+      try AppleDelivery.shared.change(to: id, carrying: item, from: ticket)
+      close()
+    }
+  }
+  var body: some View {
+    Form {
+      if let item = model.held.first?.item {
+        let usable = model.usable(item)
+        Section {
+          Text("review_intro")
+          LabeledContent("review_service") {
+            Text(verbatim: item.origin.isEmpty ? model.serviceOrigin : item.origin)
+          }
+          LabeledContent("review_profile") { Text(verbatim: model.display) }
+        } footer: {
+          Text(usable ? LocalizedStringKey("review_hint") : LocalizedStringKey("review_other"))
+        }
+        if usable {
+          Button("Request connection") {
+            model.action {
+              try await model.accept(item)
+              close()
+            }
+          }.disabled(model.busy)
+        }
+        Section {
+          if moving || !usable {
+            ForEach(others) { row in
+              // Another service always needs a profile that belongs to it.
+              if item.origin.isEmpty || row.origin.isEmpty
+                || Invitation.sameService(row.origin, item.origin)
+              {
+                Button { move(item, row.id) } label: { ProfileLabel(row: row) }
+              }
+            }
+            if room {
+              Button("profile_new") {
+                if let id = AppleDelivery.shared.blank { move(item, id) }
+              }
+            }
+          } else {
+            Button("review_move") { moving = true }
+          }
+        }
+        IssueText(model: model)
+        Button("review_discard", role: .destructive) {
+          model.action {
+            try model.release(item)
+            if model.held.isEmpty { close() }
+          }
+        }
+      } else {
+        Text("no_reviews")
+      }
+    }
+    .onAppear {
+      others = AppleDelivery.shared.listed.filter { $0.id != AppleDelivery.shared.profile }
+      room = AppleDelivery.shared.blank != nil
+    }
+  }
+}
+
+@MainActor private struct InvitesForm: View {
+  @ObservedObject var model: ConnectedModel
+  @State private var creating = false
+  @State private var selected: String?
+  @State private var label = ""
+  @State private var uses = 5
+  @State private var span = 86400
+  @State private var confirming = false
+
+  private func status(_ item: ContactInvite) -> String {
+    switch item.state {
+    case "creating": return String(localized: "invite_unconfirmed")
+    case "open":
+      let count = String(format: String(localized: "invite_used"), item.used, item.uses)
+      let end = item.until.formatted(date: .abbreviated, time: .shortened)
+      return count + " · " + String(format: String(localized: "invite_until"), end)
+    case "used": return String(localized: "invite_full")
+    case "expired": return String(localized: "invite_expired")
+    default: return String(localized: "invite_revoked")
+    }
+  }
+  private func spanLabel(_ seconds: Int) -> LocalizedStringKey {
+    switch seconds {
+    case 900: return "span_15m"
+    case 3600: return "span_1h"
+    case 86400: return "span_1d"
+    case 604800: return "span_7d"
+    default: return "span_30d"
+    }
+  }
+  @ViewBuilder private func row(_ item: ContactInvite) -> some View {
+    Button {
+      selected = item.id
+    } label: {
+      VStack(alignment: .leading) {
+        if item.label.isEmpty { Text("invite_unlabelled") } else { Text(verbatim: item.label) }
+        Text(verbatim: status(item)).font(.footnote).foregroundStyle(.secondary)
+      }
+    }
+  }
+  var body: some View {
+    Form {
+      if creating {
+        TextField("invite_label", text: $label)
+        Picker("invite_uses", selection: $uses) {
+          ForEach(ContactInvite.uses, id: \.self) { Text(verbatim: String($0)).tag($0) }
+        }
+        Picker("invite_expiry", selection: $span) {
+          ForEach(ContactInvite.spans, id: \.self) { Text(spanLabel($0)).tag($0) }
+        }
+        Section {
+          Button("invite_create") {
+            model.action {
+              selected = try await model.createInvite(label, uses: uses, seconds: span)
+              label = ""
+              creating = false
+            }
+          }.disabled(model.busy || label.utf16.count > 40)
+          Button("Cancel") { creating = false }
+        } footer: {
+          Text("invite_create_hint")
+        }
+      } else if let item = model.invites.first(where: { $0.id == selected }) {
+        Section {
+          if item.label.isEmpty { Text("invite_unlabelled") } else { Text(verbatim: item.label) }
+          Text(verbatim: status(item)).foregroundStyle(.secondary)
+          if item.open {
+            InviteCode(origin: model.serviceOrigin, code: item.code, name: model.display)
+              .frame(maxWidth: .infinity)
+          }
+        }
+        if item.active {
+          Button("invite_revoke", role: .destructive) { confirming = true }.disabled(model.busy)
+            .confirmationDialog("invite_revoke", isPresented: $confirming) {
+              Button("invite_revoke", role: .destructive) {
+                model.action { try await model.revokeInvite(item.id) }
+              }
+            } message: {
+              Text("invite_revoke_info")
+            }
+        }
+        Button("invites") { selected = nil }
+      } else {
+        Section {
+          Button("invite_create") { creating = true }
+        } footer: {
+          Text("invites_intro")
+        }
+        Section("invites_active") {
+          let active = model.invites.filter(\.active)
+          if active.isEmpty { Text("invites_none") }
+          ForEach(active) { row($0) }
+        }
+        let ended = model.invites.filter { !$0.active }
+        if !ended.isEmpty { Section("invites_ended") { ForEach(ended) { row($0) } } }
+      }
+      IssueText(model: model)
+      if model.busy { ProgressView() }
+    }
+    .onAppear { model.action { try await model.refreshInvites() } }
+  }
+}
+
+// MARK: - Scanning
+
+@MainActor private struct ScanForm: View {
+  @ObservedObject var model: ConnectedModel
+  let found: () -> Void
+  let manual: () -> Void
+  @Environment(\.scenePhase) private var phase
+  @State private var photo: PhotosPickerItem?
+  @State private var problem: LocalizedStringKey?
+  @State private var camera = true
+
+  private func use(_ text: String) {
+    do {
+      let item = try Invitation.parse(text)
+      camera = false
+      try model.hold(item)
+      model.reviewing = false
+      found()
+    } catch {
+      problem = (error as? InviteIssue)?.text ?? "Check the service and try again."
+    }
+  }
+  var body: some View {
+    Form {
+      #if os(iOS)
+        if camera && phase == .active {
+          CodeCamera(found: use, failed: { problem = "no_camera" })
+            .frame(height: 280).clipShape(RoundedRectangle(cornerRadius: 12))
+            .accessibilityLabel("scan_code")
+          Text("scan_hint").font(.footnote)
+        }
+      #endif
+      PhotosPicker("scan_picture", selection: $photo, matching: .images)
+      if let problem { Text(problem).foregroundStyle(.red) }
+      Button("scan_manual") {
+        camera = false
+        manual()
+      }
+    }
+    .onDisappear { camera = false }
+    .task(id: photo) {
+      guard let photo else { return }
+      let data = try? await photo.loadTransferable(type: Data.self)
+      guard !Task.isCancelled else { return }
+      if let data, let text = Self.read(data) { use(text) } else { problem = "no_code" }
+      self.photo = nil
+    }
+  }
+  /// Decoded in memory by the system. No picture leaves the device.
+  static func read(_ data: Data) -> String? {
+    guard data.count <= 32 * 1024 * 1024, let image = CIImage(data: data) else { return nil }
+    let detector = CIDetector(
+      ofType: CIDetectorTypeQRCode, context: nil,
+      options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
+    return detector?.features(in: image).lazy.compactMap {
+      ($0 as? CIQRCodeFeature)?.messageString
+    }.first
+  }
+}
+
+#if os(iOS)
+  /// Runs only while this view is on screen. Removing the view for any reason ends the
+  /// session, and a permission granted after that starts nothing.
+  private struct CodeCamera: UIViewRepresentable {
+    let found: (String) -> Void
+    let failed: () -> Void
+
+    final class Preview: UIView {
+      override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+      var video: AVCaptureVideoPreviewLayer? { layer as? AVCaptureVideoPreviewLayer }
+    }
+    final class Coordinator: NSObject, AVCaptureMetadataOutputObjectsDelegate {
+      private let session = AVCaptureSession()
+      private let queue = DispatchQueue(label: "sprigs.scan")
+      private var active = true
+      private var last = ""
+      var found: (String) -> Void
+      let failed: () -> Void
+      init(found: @escaping (String) -> Void, failed: @escaping () -> Void) {
+        self.found = found
+        self.failed = failed
+      }
+      func start(_ view: Preview) {
+        AVCaptureDevice.requestAccess(for: .video) { allowed in
+          DispatchQueue.main.async { [weak self, weak view] in
+            guard let self, let view, self.active else { return }
+            self.configure(view, allowed)
+          }
+        }
+      }
+      private func configure(_ view: Preview, _ allowed: Bool) {
+        let output = AVCaptureMetadataOutput()
+        guard allowed, let device = AVCaptureDevice.default(for: .video),
+          let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input),
+          session.canAddOutput(output)
+        else {
+          failed()
+          return
+        }
+        session.addInput(input)
+        session.addOutput(output)
+        guard output.availableMetadataObjectTypes.contains(.qr) else {
+          failed()
+          return
+        }
+        output.setMetadataObjectsDelegate(self, queue: .main)
+        output.metadataObjectTypes = [.qr]
+        view.video?.session = session
+        view.video?.videoGravity = .resizeAspectFill
+        queue.async { [session] in session.startRunning() }
+      }
+      func stop() {
+        active = false
+        queue.async { [session] in session.stopRunning() }
+      }
+      func metadataOutput(
+        _ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject],
+        from connection: AVCaptureConnection
+      ) {
+        guard active,
+          let text = (objects.first as? AVMetadataMachineReadableCodeObject)?.stringValue,
+          text != last
+        else { return }
+        last = text
+        found(text)
+      }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(found: found, failed: failed) }
+    func makeUIView(context: Context) -> Preview {
+      let view = Preview()
+      context.coordinator.start(view)
+      return view
+    }
+    func updateUIView(_ view: Preview, context: Context) { context.coordinator.found = found }
+    static func dismantleUIView(_ view: Preview, coordinator: Coordinator) { coordinator.stop() }
+  }
+#endif
+
+// MARK: - Profiles
+
+private struct ProfileLabel: View {
+  let row: AppleDelivery.Listed
+  var body: some View {
+    VStack(alignment: .leading) {
+      if row.name.isEmpty { Text("profile_unnamed") } else { Text(verbatim: row.name) }
+      if !row.origin.isEmpty {
+        Text(verbatim: row.origin).font(.footnote).foregroundStyle(.secondary)
+      }
+    }
+  }
+}
+
+/// Leaves a profile that was never finished. Its opened invitation goes along.
+@MainActor struct ProfileReturn: View {
+  @ObservedObject var model: ConnectedModel
+  @State private var others = [AppleDelivery.Listed]()
+  @State private var confirming = false
+  private func leave(_ id: String) {
+    guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
+    let item = model.held.first?.item
+    model.action { try AppleDelivery.shared.change(to: id, carrying: item, from: ticket) }
+  }
+  private func discard() {
+    guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
+    model.action { _ = try await AppleDelivery.shared.erase(ticket, anyway: false) }
+  }
+  var body: some View {
+    // A group with a stable identity, so it can load the rows before there are any.
+    VStack(alignment: .leading, spacing: 12) {
+      ForEach(others) { row in
+        Button {
+          leave(row.id)
+        } label: {
+          HStack {
+            Image(systemName: "arrow.uturn.backward")
+            ProfileLabel(row: row)
+          }
+        }
+      }
+      if !others.isEmpty {
+        Button("setup_discard", role: .destructive) { confirming = true }
+          .confirmationDialog("setup_discard", isPresented: $confirming, titleVisibility: .visible)
+        {
+          Button("setup_discard", role: .destructive) { discard() }
+        } message: {
+          Text("setup_discard_info")
+        }
+      }
+    }
+    .disabled(model.busy)
+    .onAppear {
+      others = AppleDelivery.shared.listed.filter { $0.id != AppleDelivery.shared.profile }
+    }
+  }
+}
+
+@MainActor private struct ProfilesForm: View {
+  @ObservedObject var model: ConnectedModel
+  let close: () -> Void
+  @State private var rows = [AppleDelivery.Listed]()
+  @State private var removing = false
+  @State private var typed = ""
+  @State private var left = [Date]()
+  @State private var room = true
+
+  private func change(_ id: String) {
+    guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
+    model.action {
+      try AppleDelivery.shared.change(to: id, from: ticket)
+      close()
+    }
+  }
+  private func erase(anyway: Bool) {
+    // The typed name belongs to this model. Bind the work to it before anything can suspend.
+    guard let ticket = AppleDelivery.shared.ticket(for: model) else { return }
+    model.action {
+      left = try await AppleDelivery.shared.erase(ticket, anyway: anyway)
+      if left.isEmpty { close() }
+    }
+  }
+  var body: some View {
+    Form {
+      Section {
+        ForEach(rows) { row in
+          Button {
+            if row.id == AppleDelivery.shared.profile { close() } else { change(row.id) }
+          } label: {
+            HStack {
+              ProfileLabel(row: row)
+              Spacer()
+              if row.id == AppleDelivery.shared.profile {
+                Image(systemName: "checkmark").accessibilityLabel("profile_current")
+              }
+            }
+          }
+        }
+        if room {
+          Button("profile_new") {
+            if let id = AppleDelivery.shared.blank { change(id) }
+          }
+        } else {
+          Text("profiles_full")
+        }
+      } footer: {
+        Text("profiles_intro")
+      }
+      Section {
+        DisclosureGroup("profile_remove", isExpanded: $removing) {
+          Text("profile_remove_info").font(.callout)
+          TextField(text: $typed, prompt: Text(verbatim: model.display)) {
+            Text("Your name")
+          }
+          if let end = left.max() {
+            Text(
+              verbatim: String(
+                format: String(localized: "profile_unrevoked"), left.count,
+                end.formatted(date: .abbreviated, time: .shortened))
+            ).foregroundStyle(.red)
+            Button("profile_retry") { erase(anyway: false) }
+            Button("profile_erase_anyway", role: .destructive) { erase(anyway: true) }
+          } else {
+            Button("profile_erase", role: .destructive) { erase(anyway: false) }
+              .disabled(
+                model.busy
+                  || typed.trimmingCharacters(in: .whitespacesAndNewlines) != model.display)
+          }
+        }
+      }
+      IssueText(model: model)
+      if model.busy { ProgressView() }
+    }
+    .onAppear {
+      rows = AppleDelivery.shared.listed
+      room = AppleDelivery.shared.blank != nil
+    }
+  }
+}
+
+// MARK: - Notes
+
+@MainActor struct NoteSheet: View {
+  @ObservedObject var model: ConnectedModel
+  let id: String
+  let name: String
+  @State var text: String
+  @Environment(\.dismiss) private var dismiss
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          TextField("note", text: $text, axis: .vertical).lineLimit(4...12)
+        } header: {
+          Text(verbatim: name)
+        } footer: {
+          Text("note_hint")
+        }
+        IssueText(model: model)
+      }
+      .formStyle(.grouped)
+      .navigationTitle("note")
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Save") {
+            do {
+              try model.setNote(id, text)
+              dismiss()
+            } catch { model.failed = true }
+          }.disabled(text.utf16.count > 2000)
+        }
+      }
+    }.frame(minWidth: 320, minHeight: 320)
+  }
+}

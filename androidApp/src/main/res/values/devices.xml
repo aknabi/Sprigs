@@ -10,8 +10,6 @@
     <string name="recovery_hint">Save this key privately now. It cannot be shown again.</string>
     <string name="choose_backup">Open transfer file</string>
     <string name="export_device">Save encrypted file</string>
-    <string name="switch_personal">Switch to personal</string>
-    <string name="switch_work">Switch to work</string>
     <string name="relays">Delivery services</string>
     <string name="sponsor">Invite to a service</string>
     <string name="sponsor_hint">Choose a service. We’ll send the invitation in Main. Only this contact can use it.</string>

@@ -3,9 +3,9 @@ on:
   workflow_call:
   push:
     branches-ignore: [main]
-    paths: ['LICENSES/**', 'androidApp/**', 'iosApp/**', 'shared/**', 'protocol/fixtures/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', 'relay/**', 'scripts/interop/**', 'scripts/relay-lab.sh', 'scripts/mobile-relay.sh', 'scripts/native-handles.cjs', '.github/workflows/native.yml']
+    paths: ['LICENSES/**', 'androidApp/**', 'iosApp/**', 'shared/**', 'protocol/fixtures/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', 'relay/**', 'scripts/interop/**', 'scripts/relay-lab.sh', 'scripts/mobile-relay.sh', 'scripts/native-handles.cjs', 'scripts/native-invites.cjs', '.github/workflows/native.yml']
   pull_request:
-    paths: ['LICENSES/**', 'androidApp/**', 'iosApp/**', 'shared/**', 'protocol/fixtures/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', 'relay/**', 'scripts/interop/**', 'scripts/relay-lab.sh', 'scripts/mobile-relay.sh', 'scripts/native-handles.cjs', '.github/workflows/native.yml']
+    paths: ['LICENSES/**', 'androidApp/**', 'iosApp/**', 'shared/**', 'protocol/fixtures/**', 'gradle/**', 'gradlew*', '*.gradle.kts', 'gradle.properties', 'scripts/apple-build.sh', 'relay/**', 'scripts/interop/**', 'scripts/relay-lab.sh', 'scripts/mobile-relay.sh', 'scripts/native-handles.cjs', 'scripts/native-invites.cjs', '.github/workflows/native.yml']
   workflow_dispatch:
 permissions:
   contents: read

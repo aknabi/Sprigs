@@ -27,6 +27,9 @@ internal fun endpoint(origin: String): Triple<String, String, Int> {
     return Triple(uri.scheme, uri.host.lowercase().trimEnd('.'), port)
 }
 
+fun sameService(a: String, b: String) =
+    runCatching { endpoint(a) == endpoint(b) }.getOrDefault(false)
+
 class RelayPaused : IOException("Delivery service paused")
 
 class RelayView(
@@ -55,6 +58,7 @@ internal class Relay(val origin: String, val keys: SigningKey = SigningKey.gener
     var directory: DirectoryKeys? = null
     @Transient var introCount = 0
     @Transient var lastIntroPoll = 0L
+    @Transient var lastInvitePoll = 0L
     var paused = false
     @Transient var session: String? = null
     @Transient var expires = 0L

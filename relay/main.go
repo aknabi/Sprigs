@@ -68,6 +68,10 @@ type spool struct {
 	invites                                  bool
 	mu                                       sync.Mutex
 	slots                                    map[string]*slot
+	contacts                                 map[string]*contactInvite
+	appLinks                                 *appLinks
+	contactTries                             map[string]int
+	contactWindow                            int64
 	file, admin, publicURL                   string
 	now                                      func() time.Time
 }
@@ -100,7 +104,7 @@ func prepareSpool(dir, admin string) (*spool, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	s := &spool{slots: make(map[string]*slot), file: filepath.Join(dir, "mail.sqlite"), admin: hash([]byte(admin)), now: time.Now}
+	s := &spool{slots: make(map[string]*slot), contacts: make(map[string]*contactInvite), file: filepath.Join(dir, "mail.sqlite"), admin: hash([]byte(admin)), now: time.Now}
 	if err := nameFile(filepath.Join(dir, "media-sources.json"), &s.mediaSources); err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
@@ -115,6 +119,10 @@ func prepareSpool(dir, admin string) (*spool, error) {
 func (s *spool) openMail() error {
 	db, err := openMailStore(s.file, s.slots)
 	if err != nil {
+		return err
+	}
+	if err := loadContacts(db, s.contacts); err != nil {
+		db.Close()
 		return err
 	}
 	s.db = db
@@ -171,8 +179,9 @@ func (s *spool) purgeLocked() error {
 			break
 		}
 	}
-	if len(changes) > 0 {
-		return s.commitMany(changes)
+	invites := s.expireContacts(now, changes)
+	if len(changes)+len(invites) > 0 {
+		return s.commitAll(changes, invites)
 	}
 	return nil
 }
@@ -238,6 +247,14 @@ func (s *spool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.URL.Path == "/v4/group" {
 			s.groupAPI(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/.well-known/") {
+			s.appLinks.serve(w, r)
+			return
+		}
+		if r.URL.Path == "/v4/contacts" {
+			s.contactAPI(w, r)
 			return
 		}
 		if r.URL.Path == "/v3/capabilities" {
@@ -499,6 +516,7 @@ func main() {
 	publicURL := flag.String("public-url", "", "optional client-facing HTTPS origin for sharing invitations")
 	adminAddr := flag.String("admin-listen", "", "move management to a separate 127.0.0.1:port listener")
 	pushConfig := flag.String("push-config", "", "optional private wake provider configuration")
+	appLinkFile := flag.String("app-links", "", "optional JSON file associating invitation links with signed apps, requires -public-url")
 	flag.Parse()
 	if *mode != "" {
 		if (*mode != "local" && *mode != "https") || !present("/.dockerenv") || flag.NFlag() != 1 || flag.NArg() != 0 {
@@ -523,6 +541,9 @@ func main() {
 	}
 	if *publicURL != "" && (!*managed || !validPublicURL(*publicURL)) {
 		log.Fatal("use -managed and an HTTPS origin such as https://relay.example.org for -public-url")
+	}
+	if *appLinkFile != "" && *publicURL == "" {
+		log.Fatal("-app-links requires -public-url")
 	}
 	if *operatorList != "" && *adminAddr == "" {
 		log.Fatal("-operators requires -admin-listen")
@@ -571,6 +592,9 @@ func main() {
 		if domain != "" {
 			*addr = ":8443"
 			*publicURL = "https://" + domain
+			if present(deployAppLinks) {
+				*appLinkFile = deployAppLinks
+			}
 		}
 	}
 	if err := s.openMail(); err != nil {
@@ -586,6 +610,13 @@ func main() {
 		log.Fatal(err)
 	}
 	s.publicURL = *publicURL
+	if *appLinkFile != "" {
+		// Links still open in a browser, so a bad file must not stop delivery.
+		if s.appLinks, err = openAppLinks(*appLinkFile); err != nil {
+			s.appLinks = nil
+			log.Print("App links disabled. Check app-links.json.")
+		}
+	}
 	s.separateAdmin = *adminAddr != "" || gate != nil
 	s.tlsEnabled = domain != "" || *cert != "" && *key != ""
 	if *managed {

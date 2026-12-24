@@ -1,0 +1,619 @@
+package messaging.android
+
+import android.app.Activity
+import android.app.Application
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Looper
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.MultiFormatWriter
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.runBlocking
+import messaging.client.*
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
+
+private const val CODE = "ABCDEFGHJKLMNPQRSTUV"
+private const val SERVICE = "https://chat.example.org"
+
+/** Several real profiles on one device. Only the Keystore is replaced, by memory. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "en-w390dp-h844dp-port")
+class ProfileFlowTest {
+    @get:Rule val ui = createEmptyComposeRule()
+
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val captures = File(app.cacheDir, "camera")
+    private val stored = ConcurrentHashMap<String, ByteArray>()
+    private val broken = ConcurrentHashMap.newKeySet<String>()
+    private val models = mutableListOf<ClientModel>()
+
+    private inner class MemoryVault(private val name: String) : ProfileVault {
+        override fun load() = stored[name]?.copyOf()
+
+        override fun save(bytes: ByteArray) {
+            check(name !in broken)
+            stored[name] = bytes.copyOf()
+        }
+
+        override fun erase() {
+            stored.remove(name)
+        }
+    }
+
+    @Before
+    fun prepare() {
+        Delivery.prefs(app).edit().clear().commit()
+        captures.deleteRecursively()
+        onWorker { Delivery.vault = { _, profile, purpose -> MemoryVault(purpose + profile) } }
+    }
+
+    @After
+    fun clean() {
+        models.forEach { it.stop() }
+        quiet()
+        onWorker {
+            Delivery.vault = ::DeviceVault
+            Delivery.withdraw = Messenger::withdrawInvitations
+        }
+        Delivery.foreground = false
+        Delivery.prefs(app).edit().clear().commit()
+        captures.deleteRecursively()
+    }
+
+    private fun <T> onWorker(block: () -> T): T = runBlocking(Delivery.worker) { block() }
+
+    /** Holds the worker, so whatever is queued next waits. Run the result to let it go on. */
+    private fun block(): () -> Unit {
+        val latch = CountDownLatch(1)
+        Delivery.worker.dispatch(EmptyCoroutineContext, Runnable { latch.await() })
+        return {
+            latch.countDown()
+            onWorker {}
+        }
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    /** Lets every queued step on the worker and the main thread finish. */
+    private fun quiet() = repeat(6) {
+        shadowOf(Looper.getMainLooper()).idle()
+        onWorker {}
+        Thread.sleep(5)
+    }
+
+    private fun eventually(what: String, test: () -> Boolean) {
+        val end = System.nanoTime() + 15_000_000_000
+        while (!test()) {
+            check(System.nanoTime() < end) { "Timed out: $what" }
+            quiet()
+        }
+    }
+
+    private fun profile(id: String, name: String, lock: Boolean = false, held: Int = 0) {
+        onWorker {
+            Delivery.get(app, id).apply {
+                profile(name)
+                repeat(held) { holdInvitation(CODE.dropLast(1) + "23456789"[it], SERVICE) }
+                if (lock) setDeviceLock(true)
+            }
+        }
+        Profiles.select(app, id)
+    }
+
+    private fun held(id: String) =
+        onWorker { Delivery.get(app, id).view().pendingInvites.map { it.code } }
+
+    private fun open(handle: SavedStateHandle = SavedStateHandle()) =
+        ClientModel(app, handle).also { models.add(it) }
+
+    private fun loaded(handle: SavedStateHandle = SavedStateHandle()) =
+        open(handle).also { eventually("the inbox") { it.state != null } }
+
+    private fun writeCode(file: File, text: String = inviteLink(SERVICE, CODE)) {
+        val size = 420
+        val code = MultiFormatWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
+        val pixels = IntArray(size * size) { if (code[it % size, it / size]) -0x1000000 else -1 }
+        val image = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    // Alerts and links
+
+    @Test
+    fun onlyThisAppCanStartTheAlertRoute() {
+        val alias = Profiles.alert(app, "work").component!!
+        assertEquals(app.packageName, alias.packageName)
+        val route = app.packageManager.getActivityInfo(alias, 0)
+        assertFalse(route.exported)
+        assertEquals(MainActivity::class.java.name, route.targetActivity)
+        val inbox = ComponentName(app, MainActivity::class.java)
+        // A second inbox above the camera could show another profile at the same time.
+        assertEquals(
+            ActivityInfo.LAUNCH_SINGLE_TASK,
+            app.packageManager.getActivityInfo(inbox, 0).launchMode,
+        )
+    }
+
+    @Test
+    fun anotherAppCannotChooseTheProfile() {
+        profile("work", "Alex at work")
+        profile("account", "Alex")
+        val forged = { Intent(app, MainActivity::class.java).putExtra(Profiles.EXTRA, "work") }
+        val linked = {
+            forged().setAction(Intent.ACTION_VIEW).setData(Uri.parse(inviteLink(SERVICE, CODE)))
+        }
+        // Cold: before the stored profile has loaded.
+        val model = open()
+        model.incoming(forged())
+        eventually("the inbox") { model.state != null }
+        quiet()
+        assertEquals("account", model.profile)
+        // Warm. A link may wait for a review here, and still can't choose where.
+        model.incoming(forged())
+        model.incoming(linked())
+        eventually("the review") { model.page == Page.REVIEW }
+        assertEquals("account", model.profile)
+        assertEquals("account", Profiles.current(app))
+        assertEquals(emptyList<String>(), held("work"))
+        // Reopening the app from the recent list repeats nothing.
+        model.home()
+        model.incoming(Profiles.alert(app, "work").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
+        quiet()
+        assertEquals("account", model.profile)
+    }
+
+    @Test
+    fun anAlertOpensItsProfileColdAndWarm() {
+        profile("work", "Alex at work")
+        profile("account", "Alex")
+        val model = open()
+        model.incoming(Profiles.alert(app, "work"))
+        eventually("the cold start") { model.profile == "work" && !model.busy }
+        assertEquals("Alex at work", model.state!!.name)
+        model.incoming(Profiles.alert(app, "account"))
+        eventually("the open inbox") { model.profile == "account" && !model.busy }
+        model.incoming(Profiles.alert(app, "0123456789abcdef"))
+        quiet()
+        assertEquals("account", model.profile)
+        assertEquals(listOf("work", "account"), Profiles.list(app).sortedDescending())
+    }
+
+    @Test
+    fun aLockedProfileStaysClosedUntilItsReaderUnlocksIt() {
+        val guarded = "0123456789abcdef"
+        profile(guarded, "Sam", lock = true)
+        profile("work", "Alex at work")
+        profile("account", "Alex", lock = true)
+        val model = loaded()
+        assertTrue(model.locked)
+        model.incoming(Profiles.alert(app, "work"))
+        quiet()
+        assertTrue(model.locked)
+        assertEquals("account", model.profile)
+        // Neither do links reach a locked profile.
+        model.incoming(Intent(Intent.ACTION_VIEW, Uri.parse("sprigs://connect/$CODE")))
+        quiet()
+        assertEquals(emptyList<String>(), held("account"))
+        model.unlocked()
+        eventually("the alert after unlocking") { model.profile == "work" && !model.busy }
+        assertFalse(model.locked)
+        // Between two locked profiles the other lock is shown at once.
+        model.switchTo("account")
+        eventually("the lock") { model.profile == "account" && !model.busy }
+        assertTrue(model.locked)
+        model.incoming(Profiles.alert(app, guarded))
+        eventually("the other lock") { model.profile == guarded && !model.busy }
+        assertTrue(model.locked)
+        assertEquals(Page.HOME, model.page)
+    }
+
+    @Test
+    fun anAlertDuringARemovalNeverRedirectsIt() {
+        val third = "0123456789abcdef"
+        profile(third, "Sam")
+        profile("work", "Alex at work")
+        profile("account", "Alex")
+        repeat(2) {
+            val gone = Profiles.current(app)
+            val model = loaded()
+            val others = Profiles.list(app) - gone
+            val target = others.last()
+            val before = others.associateWith { stored[it]!!.toList() }
+            model.removeProfile(false)
+            model.incoming(Profiles.alert(app, target))
+            eventually("the removal") { !model.busy && model.profile == target }
+            assertEquals(others, Profiles.list(app))
+            assertNull(stored[gone])
+            for ((id, bytes) in before) assertEquals(bytes, stored[id]!!.toList())
+        }
+    }
+
+    @Test
+    fun nothingArrivesInAProfileThatIsBeingErased() {
+        profile("work", "Alex at work")
+        profile("account", "Alex")
+        val model = loaded()
+        val release = block()
+        model.removeProfile(false)
+        release()
+        // The withdrawal is done. Queue the erasure behind a worker that is still busy.
+        val erase = block()
+        idle()
+        assertTrue(model.obscured)
+        // A scan of this profile, and a link that names none.
+        model.review(Invitation(CODE, "https://scan.example.org"))
+        model.incoming(Intent(Intent.ACTION_VIEW, Uri.parse(inviteLink(SERVICE, CODE))))
+        idle()
+        erase()
+        eventually("the removal") { model.profile == "work" && !model.busy }
+        eventually("the link") { model.page == Page.REVIEW }
+        assertNull("the erased store stays erased", stored["account"])
+        assertEquals(listOf("work"), Profiles.list(app))
+        assertEquals(
+            listOf(CODE to SERVICE),
+            onWorker { Delivery.get(app, "work").view().pendingInvites.map { it.code to it.origin } },
+        )
+    }
+
+    @Test
+    fun anErasedClientCannotWriteAgain() {
+        profile("work", "Alex at work")
+        profile("account", "Alex")
+        onWorker {
+            val old = Delivery.get(app, "work")
+            Delivery.erase(app, "work")
+            assertThrows(VaultFailure::class.java) { old.profile("Back again") }
+            assertThrows(VaultFailure::class.java) { old.holdInvitation(CODE, SERVICE) }
+            assertNull(stored["work"])
+            // The same name starts empty, with storage of its own.
+            assertTrue(Delivery.get(app, "work").vacant)
+        }
+    }
+
+    @Test
+    fun aScanBetweenTwoProfilesStaysWithItsOwn() {
+        profile("work", "Alex at work")
+        profile("account", "Alex")
+        val model = loaded()
+        val prepare = block()
+        model.switchTo("work")
+        prepare()
+        val swap = block()
+        idle()
+        swap()
+        // The worker has the other profile open. The screen has not heard of it yet.
+        assertEquals("work" to "account", Profiles.current(app) to model.profile)
+        model.review(Invitation(CODE, SERVICE))
+        eventually("the switch") { model.profile == "work" && !model.busy }
+        quiet()
+        assertEquals(emptyList<String>(), held("work"))
+        assertEquals(emptyList<String>(), held("account"))
+        model.switchTo("account")
+        eventually("the review") { model.profile == "account" && model.page == Page.REVIEW }
+        assertEquals(listOf(CODE), held("account"))
+        assertEquals(emptyList<String>(), held("work"))
+    }
+
+    @Test
+    fun aRefusedRemovalFollowsTheAlertAndForgetsItsOverride() {
+        profile("work", "Alex at work")
+        profile("account", "Alex")
+        val until = System.currentTimeMillis() + 600000
+        onWorker { Delivery.withdraw = { listOf(until) } }
+        val model = loaded()
+        fun refuse() {
+            model.removeProfile(false)
+            eventually("the refusal") { !model.busy }
+        }
+        // An alert that came during the withdrawal opens now, not after some later action.
+        val release = block()
+        model.removeProfile(false)
+        model.incoming(Profiles.alert(app, "work"))
+        assertEquals("account", model.profile)
+        release()
+        eventually("the alert") { model.profile == "work" && !model.busy }
+        assertEquals(emptyList<Long>(), model.unrevoked)
+        // The other profile's answer is worth nothing here, nor there after coming back.
+        model.removeProfile(true)
+        quiet()
+        model.switchTo("account")
+        eventually("the way back") { model.profile == "account" && !model.busy }
+        assertEquals(emptyList<Long>(), model.unrevoked)
+        model.removeProfile(true)
+        quiet()
+        assertEquals(setOf("account", "work"), Profiles.list(app).toSet())
+        assertNotNull(stored["account"])
+        // Leaving the page forgets it too. Only a direct answer erases.
+        refuse()
+        assertEquals(listOf(until), model.unrevoked)
+        model.home()
+        model.removeProfile(true)
+        quiet()
+        assertNotNull(stored["account"])
+        refuse()
+        model.removeProfile(true)
+        eventually("the removal") { model.profile == "work" && !model.busy }
+        assertNull(stored["account"])
+        assertEquals(listOf("work"), Profiles.list(app))
+    }
+
+    @Test
+    fun anOldAlertDoesNotOpenAfterALaterUnlock() {
+        profile("work", "Alex at work")
+        profile("account", "Alex", lock = true)
+        val model = loaded()
+        model.incoming(Profiles.alert(app, "work"))
+        quiet()
+        ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(3))
+        model.unlocked()
+        quiet()
+        assertEquals("account", model.profile)
+        assertFalse(model.locked)
+    }
+
+    @Test
+    fun lockingDuringAnActionUncoversTheInboxAgain() {
+        profile("account", "Alex", lock = true)
+        val model = loaded()
+        model.unlocked()
+        val release = block()
+        model.runAction({ profile("Alex B") })
+        model.stop()
+        assertTrue(model.obscured)
+        release()
+        eventually("the lock screen") { !model.busy && !model.obscured }
+        assertTrue(model.locked)
+    }
+
+    // Moving an invitation
+
+    @Test
+    fun aRefusedMoveChangesNothingHere() {
+        profile("work", "Alex at work", held = 8)
+        profile("account", "Alex")
+        val model = loaded()
+        model.resume()
+        val item = Invitation(CODE, SERVICE)
+        model.review(item)
+        eventually("the review") { model.page == Page.REVIEW }
+        val there = held("work")
+        model.switchTo("work", item)
+        eventually("the refusal") { !model.busy }
+        assertEquals(R.string.invites_full_there, model.error)
+        assertTrue("messages still arrive", model.syncing)
+        assertEquals("account" to Page.REVIEW, model.profile to model.page)
+        assertEquals("account", Profiles.current(app))
+        assertEquals(listOf(CODE), held("account"))
+        assertEquals(there, held("work"))
+        assertFalse(model.failed)
+        // A profile whose storage fails is no reason to give up this one either.
+        onWorker { Delivery.get(app, "work").dropInvitation(there.first(), SERVICE) }
+        broken.add("work")
+        model.switchTo("work", item)
+        eventually("the storage failure") { !model.busy }
+        assertEquals(R.string.profile_closed, model.error)
+        assertTrue(model.syncing)
+        assertFalse(model.failed)
+        assertEquals(listOf(CODE), held("account"))
+        // With room and storage the same move succeeds, and exactly one profile has it.
+        assertEquals(there.drop(1), held("work"))
+        broken.clear()
+        model.switchTo("work", item)
+        eventually("the move") { model.profile == "work" && model.page == Page.REVIEW }
+        assertEquals(CODE, held("work").first())
+        assertEquals(emptyList<String>(), held("account"))
+    }
+
+    // Scanning
+
+    @Test
+    fun aPhotographWaitsForTheLock() {
+        profile("account", "Alex", lock = true)
+        val model = loaded()
+        model.unlocked()
+        model.resume()
+        model.page(Page.ENTER)
+        val file = model.startScan(true)!!
+        writeCode(file)
+        // Opening the camera stops the inbox, which locks it.
+        model.stop()
+        eventually("the lock") { model.locked && !model.obscured }
+        model.photographed(true)
+        eventually("the cleanup") { !file.exists() }
+        quiet()
+        assertEquals(Page.HOME, model.page)
+        assertEquals(emptyList<String>(), held("account"))
+        model.resume()
+        model.unlocked()
+        eventually("the review") { model.page == Page.REVIEW }
+        assertEquals(listOf(CODE), model.state!!.pendingInvites.map { it.code })
+    }
+
+    @Test
+    fun aPhotographBelongsToTheProfileThatTookIt() {
+        profile("work", "Alex at work")
+        profile("account", "Alex")
+        val model = loaded()
+        val file = model.startScan(true)!!
+        writeCode(file)
+        model.incoming(Profiles.alert(app, "work"))
+        eventually("the alert") { model.profile == "work" && !model.busy }
+        model.photographed(true)
+        eventually("the cleanup") { !file.exists() }
+        quiet()
+        assertEquals(Page.HOME, model.page)
+        assertEquals(emptyList<String>(), held("work"))
+        model.switchTo("account")
+        eventually("the review") { model.profile == "account" && model.page == Page.REVIEW }
+        assertEquals(listOf(CODE), held("account"))
+        assertEquals(emptyList<String>(), held("work"))
+    }
+
+    @Test
+    fun aPhotographSurvivesALostProcess() {
+        profile("account", "Alex")
+        captures.mkdirs()
+        val expected = File(captures, "code-1.jpg").also { writeCode(it) }
+        val stale = File(captures, "photo-2.jpg").also { it.writeText("left behind") }
+        val saved = mapOf("scanProfile" to "account", "scanFile" to expected.name)
+        val model = open(SavedStateHandle(saved))
+        // The result can come before the profile has loaded.
+        model.photographed(true)
+        eventually("the review") { model.page == Page.REVIEW }
+        assertEquals(listOf(CODE), held("account"))
+        assertFalse(expected.exists() || stale.exists())
+    }
+
+    @Test
+    fun cancelledAndUnreadablePicturesLeaveNothing() {
+        profile("account", "Alex", lock = true)
+        val model = loaded()
+        model.unlocked()
+        model.page(Page.ENTER)
+        val cancelled = model.startScan(true)!!
+        model.photographed(false)
+        assertFalse(cancelled.exists())
+        val replaced = model.startScan(true)!!
+        assertNull(model.startScan(false))
+        assertFalse(replaced.exists())
+        model.picked(null)
+        assertEquals(0, model.scanProblem)
+        val menu = model.startScan(true)!!
+        writeCode(menu, "https://example.org/menu")
+        model.stop()
+        model.photographed(true)
+        eventually("the cleanup") { !menu.exists() && !model.obscured }
+        quiet()
+        assertEquals(Page.HOME, model.page)
+        // What went wrong is still said after unlocking, on the page the scan came from.
+        model.unlocked()
+        assertEquals(Page.ENTER to R.string.not_invite, model.page to model.scanProblem)
+        assertEquals(emptyList<String>(), held("account"))
+        assertEquals(0, captures.listFiles().orEmpty().size)
+    }
+
+    @Test
+    fun resultsOfTheCameraAndPickerSurviveRotation() {
+        profile("account", "Alex")
+        returned(R.string.scan_camera) {
+            writeCode(captures.listFiles()!!.single())
+            Intent()
+        }
+        assertEquals(0, captures.listFiles().orEmpty().size)
+        onWorker { Delivery.get(app, "account").dropInvitation(CODE, SERVICE) }
+        returned(R.string.scan_picture) {
+            val picture = File(app.cacheDir, "chosen.png").also { writeCode(it) }
+            val uri = Uri.parse("content://pictures/1")
+            shadowOf(app.contentResolver).registerInputStream(uri, picture.inputStream())
+            Intent().setData(uri)
+        }
+    }
+
+    /** Leaves through [option], loses the activity to a rotation, and comes back with a result. */
+    private fun returned(option: Int, result: () -> Intent) {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            fun <T> model(block: (ClientModel) -> T): T {
+                var result: T? = null
+                scenario.onActivity {
+                    result = block(ViewModelProvider(it)[ClientModel::class.java])
+                }
+                @Suppress("UNCHECKED_CAST")
+                return result as T
+            }
+            eventually("the inbox") { model { it.state != null } }
+            model { it.page(Page.ENTER) }
+            ui.waitForIdle()
+            ui.onNodeWithText(app.getString(option)).performScrollTo().performClick()
+            ui.waitForIdle()
+            var request = -1
+            scenario.onActivity {
+                request = shadowOf(it).nextStartedActivityForResult.requestCode
+            }
+            val data = result()
+            scenario.recreate()
+            scenario.onActivity {
+                assertTrue(
+                    it.activityResultRegistry.dispatchResult(request, Activity.RESULT_OK, data)
+                )
+            }
+            eventually("the review") { model { it.page == Page.REVIEW } }
+            assertEquals(listOf(CODE), held("account"))
+        }
+    }
+
+    // Unfinished setups
+
+    @Test
+    fun anAbandonedSetupIsUsedAgain() {
+        profile("account", "Alex")
+        val model = loaded()
+        fun add(): String {
+            model.switchTo(null)
+            eventually("a setup") { model.profile != "account" && !model.busy }
+            assertEquals("", model.state!!.name)
+            return model.profile
+        }
+        fun back() {
+            model.switchTo("account")
+            eventually("the way back") { model.profile == "account" && !model.busy }
+        }
+        val first = add()
+        back()
+        repeat(10) {
+            assertEquals(first, add())
+            back()
+        }
+        assertEquals(listOf("account", first), Profiles.list(app))
+        // One with an invitation waiting is not empty. Nothing replaces it.
+        val setups = mutableListOf<String>()
+        repeat(Profiles.LIMIT - 1) {
+            val id = add()
+            assertFalse(id in setups)
+            setups.add(id)
+            model.review(Invitation(CODE, SERVICE))
+            eventually("the invitation") { model.state!!.pendingInvites.isNotEmpty() }
+            back()
+        }
+        val before = setups.associateWith { stored[it]!!.toList() }
+        model.loadProfiles()
+        eventually("the list") { model.profiles.size == Profiles.LIMIT }
+        assertFalse(model.canAdd)
+        model.switchTo(null)
+        eventually("the limit") { !model.busy }
+        assertEquals(R.string.profiles_full, model.error)
+        assertEquals("account", model.profile)
+        assertEquals(before, setups.associateWith { stored[it]!!.toList() })
+        // Discarding one on purpose removes only that one, and makes room.
+        model.switchTo(setups[2])
+        eventually("the setup") { model.profile == setups[2] && !model.busy }
+        model.removeProfile(false)
+        eventually("the removal") { !model.busy && model.profile == "account" }
+        assertNull(stored[setups[2]])
+        for (id in setups - setups[2]) assertEquals(before[id], stored[id]!!.toList())
+        assertEquals(Profiles.LIMIT - 1, Profiles.list(app).size)
+        assertFalse(add() in setups)
+    }
+}
