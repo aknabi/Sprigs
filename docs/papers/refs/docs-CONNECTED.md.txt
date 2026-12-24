@@ -82,7 +82,7 @@ Anyone who has a reusable code can use it or pass it on. Keep the number of uses
 
 - If you have no profile yet, set one up first. The invitation waits, even if the service still has to approve you. It isn’t a registration code.
 - If the invitation belongs to a service you haven’t joined, Sprigs says so. It never joins or switches by itself.
-- On Android, scanning opens the phone’s camera app to take a picture of the code. On iPhone it uses a live camera view. Every client can also read a code from a saved picture. Pictures are read on the device.
+- On Android, scanning opens the phone’s camera app to take a picture of the code. On iPhone it uses a live camera view. Every client can also read a code from a saved picture. Pictures are read on the device. If the Android inbox locks meanwhile, unlock it to see the review. Return with the camera’s own buttons. Opening Sprigs from its icon instead cancels the scan.
 
 Links open the app when the operator has [set that up](../deploy/DEPLOY.md#open-invitations-in-the-app). Otherwise they open in the browser.
 
@@ -96,7 +96,9 @@ Keep separate identities, for example for family and work. Each profile has its 
 
 A service can still notice that profiles connect from the same device or network. With Apple or Firebase push, profiles on a device also share one push address. Use the browser or UnifiedPush on Android for separate addresses.
 
-**Remove a profile.** Open **Profiles → Remove this profile** and type its name. Sprigs first revokes its open invitations. If the service can’t confirm that, nothing is erased and you can try again. Removing erases the keys, chats and notes on this device. Contacts are not told.
+**Remove a profile.** Open **Profiles → Remove this profile** and type its name. Sprigs first revokes its open invitations. If the service can’t confirm that, nothing is erased and you can try again. Removing erases the keys, chats and notes on this device. Contacts are not told. On iPhone, iPad and Mac, opening an alert of another profile meanwhile stops the removal. Invitations already revoked stay revoked.
+
+**Leave a setup unfinished.** Choose another profile on the setup screen. An untouched setup is offered again the next time you add a profile. One that holds an invitation or a key stays until you open it and choose **Discard this setup**.
 
 ## Keep a private note
 

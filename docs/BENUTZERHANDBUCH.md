@@ -111,7 +111,9 @@ Jede Einladung hat einen QR-Code, einen HTTPS-Link und einen Code zum Eintippen.
 
 Jedes Profil hat eigenen Namen, Schlüssel, Kontakte, Notizen, Dienste und Hinweise. Kontakte sehen keinen Zusammenhang. Möglich sind bis zu acht. Wähle im Browser deinen Namen unter dem Postfach, auf Android deine Initialen → **Profile** und auf Apple-Geräten das Profilmenü → **Profile**. Ein Dienst kann dennoch bemerken, dass Profile dasselbe Gerät oder Netz nutzen. Mit Push von Apple oder Firebase teilen sie sich eine Zustelladresse.
 
-**Profil entfernen** widerruft zuerst offene Einladungen. Bestätigt der Dienst das nicht, wird nichts gelöscht. Danach werden Schlüssel, Chats und Notizen auf diesem Gerät gelöscht.
+**Profil entfernen** widerruft zuerst offene Einladungen. Bestätigt der Dienst das nicht, wird nichts gelöscht. Danach werden Schlüssel, Chats und Notizen auf diesem Gerät gelöscht. Öffnest du auf Apple-Geräten währenddessen einen Hinweis eines anderen Profils, bricht das Entfernen ab. Bereits widerrufene Einladungen bleiben widerrufen.
+
+Eine unberührte Einrichtung wird beim nächsten neuen Profil wieder angeboten. Enthält sie eine Einladung oder einen Schlüssel, bleibt sie, bis du sie öffnest und **Diese Einrichtung verwerfen** wählst.
 
 ## Private Notizen
 
