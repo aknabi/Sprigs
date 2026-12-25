@@ -194,45 +194,45 @@ private fun PlanEditor(
 ) {
     val ctx = LocalContext.current
     val clock = DateFormat.getTimeFormat(ctx)
-        ScrollForm {
-            for ((label, value) in listOf(R.string.quiet_from to plan.from, R.string.quiet_to to plan.to))
-                Row(
-                    Modifier.fillMaxWidth()
-                        .clickable(role = Role.Button) {
-                            TimePickerDialog(
-                                    ctx,
-                                    { _, hour, minute ->
-                                        val at = hour * 60 + minute
-                                        edit(
-                                            if (label == R.string.quiet_from) plan.copy(from = at)
-                                            else plan.copy(to = at)
-                                        )
-                                    },
-                                    value / 60,
-                                    value % 60,
-                                    DateFormat.is24HourFormat(ctx),
-                                )
-                                .show()
-                        }
-                        .heightIn(min = 52.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(label), Modifier.weight(1f))
-                    Text(clock.format(timed(value)), fontWeight = FontWeight.SemiBold)
-                }
-            if (plan.to == plan.from) Small(stringResource(R.string.quiet_day_long))
-            else if (plan.to < plan.from) Small(stringResource(R.string.quiet_next_day))
-            Section(R.string.quiet_days)
-            for (day in 0..6) {
-                Choice(dayName(day, TextStyle.FULL), day in plan.days) { on ->
-                    edit(plan.copy(days = if (on) plan.days + day else plan.days - day))
-                }
+    ScrollForm {
+        for ((label, value) in listOf(R.string.quiet_from to plan.from, R.string.quiet_to to plan.to))
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable(role = Role.Button) {
+                        TimePickerDialog(
+                                ctx,
+                                { _, hour, minute ->
+                                    val at = hour * 60 + minute
+                                    edit(
+                                        if (label == R.string.quiet_from) plan.copy(from = at)
+                                        else plan.copy(to = at)
+                                    )
+                                },
+                                value / 60,
+                                value % 60,
+                                DateFormat.is24HourFormat(ctx),
+                            )
+                            .show()
+                    }
+                    .heightIn(min = 52.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(label), Modifier.weight(1f))
+                Text(clock.format(timed(value)), fontWeight = FontWeight.SemiBold)
             }
-            Choice(stringResource(R.string.quiet_on), plan.on) { edit(plan.copy(on = it)) }
-            Primary(R.string.save, ready && plan.valid) { done(plan) }
-            if (known) Option(R.string.quiet_delete, true) { if (ready) done(null) }
-            TextButton(cancel) { Text(stringResource(R.string.cancel)) }
+        if (plan.to == plan.from) Small(stringResource(R.string.quiet_day_long))
+        else if (plan.to < plan.from) Small(stringResource(R.string.quiet_next_day))
+        Section(R.string.quiet_days)
+        for (day in 0..6) {
+            Choice(dayName(day, TextStyle.FULL), day in plan.days) { on ->
+                edit(plan.copy(days = if (on) plan.days + day else plan.days - day))
+            }
         }
+        Choice(stringResource(R.string.quiet_on), plan.on) { edit(plan.copy(on = it)) }
+        Primary(R.string.save, ready && plan.valid) { done(plan) }
+        if (known) Option(R.string.quiet_delete, true) { if (ready) done(null) }
+        TextButton(cancel) { Text(stringResource(R.string.cancel)) }
+    }
 }
 
 @Composable
