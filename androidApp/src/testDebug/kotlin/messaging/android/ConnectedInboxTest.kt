@@ -414,9 +414,10 @@ class ConnectedInboxTest {
         ui.onNodeWithText("Never").assertIsSelected()
         ui.onNodeWithText("After 30 days").performClick()
         ui.waitUntil(5000) { ui.onAllNodesWithText("None is that old yet.").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Turn on").assertIsDisplayed()
+        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithText("Turn on").assertDoesNotExist()
         ui.runOnIdle { assertEquals(0, model.state!!.voiceDays) }
-        ui.onNodeWithText("Turn on").performClick()
-        ui.waitUntil(5000) { model.state!!.voiceDays == 30 }
-        ui.onNodeWithText("After 30 days").assertIsSelected()
+        ui.onNodeWithText("Never").assertIsSelected()
     }
 }

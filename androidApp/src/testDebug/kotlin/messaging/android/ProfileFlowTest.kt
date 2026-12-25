@@ -995,6 +995,21 @@ class ProfileFlowTest {
     // Voice messages
 
     @Test
+    fun cleanupIsKeptForEachProfile() {
+        profile("work", "Alex at work")
+        profile("account", "Alex")
+        val model = loaded()
+        assertEquals(0, model.state!!.voiceDays)
+        assertEquals(0, runBlocking { model.dueVoices(30) })
+        model.runAction({ setVoiceDays(30) })
+        eventually("the change") { !model.busy }
+        assertEquals(30, model.state!!.voiceDays)
+        assertEquals(0, onWorker { Delivery.get(app, "work").view().voiceDays })
+        onWorker { Delivery.reload("account") }
+        assertEquals(30, loaded().state!!.voiceDays)
+    }
+
+    @Test
     fun aRecordingWaitsWhereItWasMadeAndGoesWithTheLock() {
         profile("work", "Alex at work")
         profile("account", "Alex", lock = true)
