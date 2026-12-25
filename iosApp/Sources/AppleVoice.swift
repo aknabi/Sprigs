@@ -135,6 +135,11 @@ struct VoiceDraft {
 
   private override init() {
     super.init()
+    // One can be left if the app was killed while it recorded.
+    let files = FileManager.default
+    for left in (try? files.contentsOfDirectory(
+      at: files.temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
+    where left.lastPathComponent.hasPrefix("voice-") { try? files.removeItem(at: left) }
     #if os(iOS)
       // A call or another app takes the microphone. What was said until then stays for review.
       NotificationCenter.default.addObserver(

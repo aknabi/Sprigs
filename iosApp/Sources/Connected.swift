@@ -58,6 +58,9 @@ import SwiftUI
       if let url = activity.webpageURL { delivery.open(url) }
     }
     .onChange(of: delivery.revision) { _, _ in
+      // A recording never follows its reader to another profile.
+      VoiceRecorder.shared.leave(locked: true)
+      VoicePlayer.shared.stop()
       // Each profile is a separate model. Never show one before unlocking.
       model = !enabled || authorized ? delivery.model() : nil
     }

@@ -43,7 +43,16 @@ internal class VoiceDraft(val data: ByteArray, val wave: String, val seconds: Do
 internal fun clock(seconds: Double) =
     String.format(Locale.ROOT, "%d:%02d", seconds.toInt() / 60, seconds.toInt() % 60)
 
-/** One recording and one sound at a time. Lives with the model, so it outlasts a rotation. */
+// Recordings pass through a file. One can be left if the app was killed meanwhile.
+private var swept = false
+
+private fun sweep(app: Application) {
+    if (swept) return
+    swept = true
+    app.cacheDir.listFiles { _, name -> name.startsWith("voice-") }.orEmpty().forEach { it.delete() }
+}
+
+/** One recording and one sound at a time. What waits for review outlasts a rotation. */
 internal class Voices(private val app: Application, private val scope: CoroutineScope) {
     // Recording
     var place by mutableStateOf<Place?>(null)
@@ -65,6 +74,10 @@ internal class Voices(private val app: Application, private val scope: Coroutine
     private var file: File? = null
     private var timing: Job? = null
     private val heard = mutableListOf<Float>()
+
+    init {
+        sweep(app)
+    }
 
     /** Before the system asks for permission. Leaving meanwhile takes this back. */
     fun ask(here: Place) {

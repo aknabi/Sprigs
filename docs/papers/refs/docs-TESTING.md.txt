@@ -1,5 +1,15 @@
 # Verification record
 
+## Voice messages · 25 December 2026
+
+- `protocol/fixtures/voice-peaks.json` holds sounds and the 40 bars that every client must draw for them. JavaScript, Kotlin and Swift read the same file.
+- `node scripts/voice.cjs` runs seven browser scenarios with Chromium’s simulated microphone: one button that records or sends, review and discard, leaving during a recording, permission that arrives too late, a failed send that keeps its recording, playing and speed, kept messages after the service deleted the file, cleanup, recall, and German screens at 320 pixels. It checks that nothing is fetched before someone plays it, and that bars, length and written words are in no request.
+- `VoiceTest` covers the same rules in Kotlin, `voiceJourney` in Swift: kept copies that nobody can read without the message, a service that no longer has the file, cleanup that spares kept and unread messages, and a clock that is a day off.
+- `ProfileFlowTest` and `ConnectedInboxTest` cover late permission, a lock and a profile switch during review, the cleanup question, and the words an accessibility service gets on Android.
+- `node scripts/contacts.cjs` restarts its relay once more. A page needs about 40 files, and the relay allows one address 600 a minute.
+
+**Not tested:** any real speech recognizer. The browser suite uses a stand-in, Robolectric has none, and on Apple the code is only compiled. No real microphone, phone, Bluetooth headset, incoming call, TalkBack or VoiceOver was used. Recorder, decoder and player of Android and Apple were never run. Recordings were not exchanged between a browser, Android and Apple.
+
 ## Quiet time, shared names and photos · 25 December 2026
 
 - `protocol/fixtures/quiet-hours.json` has 19 weekly cases and 16 real moments around clock changes in Madrid, New York, Lord Howe and Kathmandu. `cards.json` has names and photos that every client must accept or refuse. JavaScript, Kotlin and Swift read the same files. The browser rules are also compared with asking minute by minute.

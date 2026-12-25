@@ -202,13 +202,27 @@ Use **+ → New group** to choose existing contacts. Each invited person chooses
 
 Use the topic menu to switch topics, rename a topic locally or archive it. Open a message’s context menu to reply, delete your local copy, move your own message or request recall. Use the trash menu to block a direct contact and the profile menu to unblock. Unblocking requires a new invitation to resume chatting. Deleting a local copy hides that message in your inbox. The encrypted event log may still retain the original.
 
-Use **+** beside the message field for photos, files and voice. On iPhone, camera capture is available when supported. Review the attachment before sending and tap a received file to save a copy. Saved files leave the encrypted app.
+Use **+** beside the message field for photos and files. On iPhone, camera capture is available when supported. Review the attachment before sending and tap a received file to save a copy. Saved files leave the encrypted app.
 
-### Send photos, files and voice messages
+### Send photos and files
 
-On Android tap **+** beside the message field. Select a photo or video, choose an audio file or document, take a quick camera picture, or record a voice message. Allow microphone access when prompted. Stop and review a recording before sending. Recording is limited to two minutes. Camera capture requests a full JPEG. Choose a smaller image if it exceeds 8 MiB. Photos may include location metadata.
+On Android tap **+** beside the message field. Select a photo or video, choose an audio file or document, or take a quick camera picture. Camera capture requests a full JPEG. Choose a smaller image if it exceeds 8 MiB. Photos may include location metadata.
 
-Files must be between 1 byte and 8 MiB. Downloads expire with the service’s retention period, normally seven days. In a browser, choose **+** and select a photo or file, use the camera on supported phones, or record a voice message. Listen before sending or discard it. Switching tabs cancels an active recording. The audio format depends on your browser. If the service reaches its monthly download limit, text still works. Ask your operator about availability before a file expires. Only download files you trust. Saving a copy places it outside the app’s privacy controls.
+Files must be between 1 byte and 8 MiB. Downloads expire with the service’s retention period, normally seven days. In a browser, choose **+** and select a photo or file, or use the camera on supported phones. If the service reaches its monthly download limit, text still works. Ask your operator about availability before a file expires. Only download files you trust. Saving a copy places it outside the app’s privacy controls.
+
+### Voice messages
+
+While the message field is empty, its button is a microphone. Tap it once and speak. You don’t have to hold it. Tap **Stop**, listen, then send or discard. A recording ends after two minutes. If you leave the chat, the microphone stops and what you said waits there for review. A locked app or another profile discards it.
+
+Drag along the bars to move within a message. Tap **1×** for one and a half or double speed.
+
+**Write out on this device** turns speech into text without sending it anywhere. It appears only if the system can do that offline in one of your languages: on Android 13 or later with that language installed, on most recent Apple devices, and in some versions of Chrome, where it takes as long as the message. Android and Apple may ask for microphone or speech access first. The text can be wrong. Only you see it, and the search finds it.
+
+**Keep on this device** in a message’s menu stores it here, so that it still plays when the service has deleted its file, normally after seven days.
+
+**Remove voice messages from this device** under **Privacy and storage** is off. Turn it on to remove read ones after 7, 30 or 90 days. It first tells you how many go at once. Kept and unread messages stay. This can’t be undone.
+
+Some browsers record in a format that iPhone, iPad and Mac can’t play. Save the file there and open it in another app.
 
 ## Notifications and temporary alerts
 

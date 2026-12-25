@@ -49,7 +49,7 @@ Hidden items produce no visible preview, search hit, draft hint, unread count or
 
 ### If delivery pauses
 
-Keep both apps open. A pending message is saved locally and retries when the relay is reachable. A sent message has reached the relay. There is no read receipt. If a link is intercepted or has expired, cancel and create a fresh invitation. On a development device, check the port forwarding in the [engineering guide](ENGINEERING.md#android). Use the **+** beside the message field for media, files or voice messages. Before MLS enrollment, choose **Transfer device** under your initials to move a profile.
+Keep both apps open. A pending message is saved locally and retries when the relay is reachable. A sent message has reached the relay. There is no read receipt. If a link is intercepted or has expired, cancel and create a fresh invitation. On a development device, check the port forwarding in the [engineering guide](ENGINEERING.md#android). Use the **+** beside the message field for photos and files. While that field is empty, its button records a voice message. Before MLS enrollment, choose **Transfer device** under your initials to move a profile.
 
 ## Browser demo
 
