@@ -142,7 +142,7 @@ async function loadLook(){
 function showSelf(){
   const text=el('span','','summary')
   text.append(el('strong',look.label||state.name,'clip'))
-  const hushed=own.quietText()
+  const hushed=own.quietText(state.quiet)
   if(look.label||hushed)text.append(el('small',[look.label&&state.name,hushed].filter(Boolean).join(' · '),'clip'))
   $('self').replaceChildren(portrait(state.name,look),text)
   $('self').setAttribute('aria-label',t('Profiles. Open now: ','Profile. Gerade offen: ')+state.name+(look.label?' · '+look.label:'')+(hushed?' · '+hushed:''))
@@ -151,7 +151,7 @@ function showSelf(){
 // The label is this device's own reminder and is never sent.
 function sender(c){
   const line=el('span','','sender'),name=shownAs(state,c)
-  line.append(portrait(name,look,'tiny'),el('span',t('as ','als ')+name+(look.label?' · '+look.label:''),'clip'))
+  line.append(portrait(name,look,'tiny'),el('span',t('as ','als ')+name+(look.label?' · '+look.label:'')))
   return line
 }
 let filter='all',unreadStart=''
@@ -426,7 +426,7 @@ function render(scroll=false,anchor){
   $('newTopic').hidden=$('composer').hidden=!c||!chat.available(c)
   $('attach').hidden=!!c?.linked
   // What plays or is being written out belongs to this topic.
-  voices.only(new Set(c?c.lines.filter(l=>l.topic===branch&&isVoice(l)).map(l=>l.id):[]))
+  voices.only(new Set(c?c.lines.filter(l=>l.topic===branch&&isVoice(l)).map(l=>voices.key(c,l)):[]))
   const recording=voices.panel(c&&!c.linked&&chat.available(c)?c:null,branch)
   $('voice').replaceChildren(...(recording?[recording]:[]))
   $('voice').hidden=!recording
@@ -439,7 +439,11 @@ function render(scroll=false,anchor){
   $('heading').replaceChildren()
   $('heading').disabled=!c||(c.linked&&c.ended)
   $('heading').onclick=()=>chat.available(c)&&!c.linked?showTopics(c):info()
-  if(name)$('heading').append(face(c),el('span',name,'clip'))
+  if(name){
+    const text=el('span','','who')
+    text.append(el('span',name,'clip'))
+    $('heading').append(face(c),text)
+  }
   // A linked copy sends through the phone, as the phone's profile.
   const from=c&&!c.linked&&!c.ended?sender(c):''
   h.replaceChildren()
@@ -453,10 +457,10 @@ function render(scroll=false,anchor){
     }else box.append(icon,el('h2',welcome),el('p',t('Invite someone or use a code they shared with you.','Lade jemanden ein oder nutze einen erhaltenen Code.')),button(connect,openConnect,'primary'))
   }else if(c.ended)box.append(el('h2',t('Connection ended','Verbindung beendet')))
   else if(chat.available(c)){
-    const subtitle=el('small',title(c,branch),'clip')
-    if(!c.linked)subtitle.append(glyph('open'))
-    subtitle.className='where'
-    subtitle.append(from)
+    const subtitle=el('small','','where'),topicName=el('span','','topicName')
+    topicName.append(el('span',title(c,branch),'clip'))
+    if(!c.linked)topicName.append(glyph('open'))
+    subtitle.append(topicName,from)
     $('heading').lastChild.append(subtitle)
     const lines=c.lines.filter(l=>l.topic===branch)
     if(!lines.length)box.append(el('h2',title(c,branch)),el('p',t('Write the first message below.','Schreibe unten die erste Nachricht.')))
@@ -555,7 +559,7 @@ async function refresh(){
     if(current&&$('sheet').open&&$('sheet').dataset.topics===current.id)showTopics(current)
   }
   await tidy()
-  const hushed=own.quietText()
+  const hushed=own.quietText(state.quiet)
   if(hushed!==shownQuiet){shownQuiet=hushed;showSelf()}
   // Quiet time can end without a new message. One alert then, if still needed.
   if(state.missed&&state.alerts&&document.hidden&&!quietUntil(state.quiet)){
@@ -1275,7 +1279,7 @@ function settings(){
   const address=el('p',location.host)
   sheet(state.name,address,el('p',t('This browser has its own identity. Clearing site data removes its keys and conversation history. Use test data only.','Dieser Browser hat eine eigene Identität. Das Löschen der Websitedaten entfernt Schlüssel und Verlauf. Nur Testdaten verwenden.')))
   $('content').append(button(t('Profiles','Profile'),showProfiles),button(t('Your name and photo','Dein Name und Foto'),own.identity),
-    button(t('Quiet time','Ruhezeit')+(own.quietText()?' · '+own.quietText():''),own.quiet),button(t('Privacy and storage','Privatsphäre und Speicher'),()=>void own.privacy()))
+    button(t('Quiet time','Ruhezeit')+(own.quietText(state.quiet)?' · '+own.quietText(state.quiet):''),own.quiet),button(t('Privacy and storage','Privatsphäre und Speicher'),()=>void own.privacy()))
   $('content').append(button(t('End temporary alerts','Temporäre Hinweise beenden'),()=>{timers.stop();close()}))
   $('content').append(button(handles.labels.manage,handles.manage),button(handles.labels.requests,handles.requests))
   const notifications=state.alerts?t('Turn off alerts and badges','Hinweise und Zähler ausschalten'):t('Turn on alerts and badges','Hinweise und Zähler einschalten')
@@ -1353,7 +1357,7 @@ function facts(p){
   if(!mine&&!p.invites)return [t('Alerts and invitations unknown until you open it','Hinweise und Einladungen unbekannt, bis du es öffnest'),
     ...(p.unread?[p.unread+t(' unread',' ungelesen')]:[])].join(' · ')
   const count=(mine?activeInvites(state):p.invites.filter(end=>end>Date.now())).length
-  const hushed=own.quietText(mine?state.quiet:p.quiet)
+  const hushed=mine?own.quietText(state.quiet):p.quiet===undefined?t('Quiet time unknown until you open it','Ruhezeit unbekannt, bis du es öffnest'):own.quietText(p.quiet)
   const alerts=mine?!state.alerts?'off':state.webPush?'closed':'open':p.alerts
   return [{off:t('Alerts off','Hinweise aus'),open:t('Alerts while its tab is open','Hinweise bei offenem Tab'),closed:t('Alerts on','Hinweise an')}[alerts],hushed,
     count?(mine?'':t('up to ','bis zu '))+count+(count===1?t(' active invitation',' aktive Einladung'):t(' active invitations',' aktive Einladungen')):t('no active invitations','keine aktiven Einladungen'),

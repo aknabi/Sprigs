@@ -31,7 +31,8 @@ export function you(ui){
   // Monday first, in the reader's language.
   const dayNames=[0,1,2,3,4,5,6].map(d=>new Date(2024,0,1+d).toLocaleDateString(t('en-GB','de-DE'),{weekday:'short'}))
   const longDays=[0,1,2,3,4,5,6].map(d=>new Date(2024,0,1+d).toLocaleDateString(t('en-GB','de-DE'),{weekday:'long'}))
-  function quietText(quiet=get().quiet){
+  // Always of the quiet time it is given. A default would lend one profile another's.
+  function quietText(quiet){
     const end=quietUntil(quiet)
     return !end?'':end===Infinity?t('Quiet until you turn it off','Ruhe, bis du sie ausschaltest'):t('Quiet until ','Ruhe bis ')+
       (end-Date.now()<86400000?new Date(end).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):until(end))
@@ -39,7 +40,7 @@ export function you(ui){
   const valid=q=>(q?.plans||[]).filter(validPlan),samePlan=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
   const days=p=>p.days.length===7?t('Every day','Jeden Tag'):[...p.days].sort().map(d=>dayNames[d]).join(', ')
   function quiet(){
-    const s=get(),now=quietText(),hint=status(),plans=valid(s.quiet)
+    const s=get(),now=quietText(s.quiet),hint=status(),plans=valid(s.quiet)
     const start=(name,hours)=>{const b=button(name,()=>change(swap('quiet',q=>quietFor({plans:valid(q)},hours)),quiet,hint,b));return b}
     const rows=plans.map((p,i)=>{
       const b=button('',()=>plan(p),'choice'),text=el('span','','summary')

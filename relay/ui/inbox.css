@@ -123,7 +123,7 @@ time{font-size:12px;color:var(--soft);white-space:nowrap;flex-shrink:0}
 #status{overflow-wrap:anywhere}
 #notice{pointer-events:none}
 @media(min-width:721px){.firstChat{display:none}}
-@media(max-width:369px){#heading .avatar{display:none}}
+@media(max-width:369px){#heading>.avatar{display:none}}
 @media(max-width:720px){
  #app{grid-template-columns:1fr}
  #app:not(.chat) article,#app.chat aside{display:none}
@@ -132,11 +132,13 @@ time{font-size:12px;color:var(--soft);white-space:nowrap;flex-shrink:0}
  header button{font-size:14px;padding:8px}
  #first{margin-top:3vh}
  header.bar{padding:0 7px;min-height:66px}
- #heading .avatar{width:34px;height:34px;font-size:14px}
+ #heading>.avatar{width:34px;height:34px;font-size:14px}
  #heading{font-size:17px}
  #composer{margin-inline:9px;margin-bottom:max(10px,env(safe-area-inset-bottom))}
  aside{padding-inline:13px;border:none}
 }
+/* A phone at 150 % or more. The name and its sender get a line of their own. */
+@media(max-width:300px){header.bar{flex-wrap:wrap;padding-block:4px}#heading{order:1;flex-basis:100%;padding-inline:8px}}
 @media(prefers-color-scheme:dark){
  :root{color-scheme:dark;--ink:#fffbf2;--paper:#201e1b;--side:#2c2924;--line:#4e453c;--soft:#d1c5b7;--accent:#ffa570;--sent:#60341e;--hover:#453a30}
 }
@@ -169,9 +171,13 @@ video{width:100%;max-height:48vh;object-fit:cover;border-radius:12px;background:
 .portrait.large svg{width:36px;height:36px}
 .portrait.tiny{width:18px;height:18px;font-size:8px;letter-spacing:-.3px}
 .portrait.tiny svg{width:12px;height:12px}
-.sender{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:100%;color:var(--soft);font-size:14px;font-weight:400}
-#heading .where{display:flex;align-items:center}
-#heading .where .sender{margin-left:8px;flex:0 1 auto}
+.sender{display:flex;align-items:flex-start;gap:5px;min-width:0;max-width:100%;color:var(--soft);font-size:14px;line-height:18px;font-weight:400}
+/* Never cut. It says who a message goes out as, and both names have a limit. */
+.sender>span:last-child{overflow-wrap:anywhere;min-width:0}
+.who{display:grid;grid-template-columns:minmax(0,1fr);flex:1;min-width:0}
+#heading .where{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;min-width:0}
+.topicName{display:flex;align-items:center;min-width:0;max-width:100%}
+.topicName .clip{flex:0 1 auto}
 .profileCard{border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .profileCard .choice{width:100%;gap:12px;padding:12px;border-radius:0;color:var(--ink);justify-content:flex-start}
 .profileCard .facts{font-weight:400}
