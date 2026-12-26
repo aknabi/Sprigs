@@ -379,4 +379,38 @@ class ConnectedInboxTest {
         ui.onNodeWithText("Cancel").performScrollTo().performClick()
         ui.onNodeWithText("Every week", ignoreCase = true).assertExists()
     }
+
+    @Test
+    fun aChatSaysTheNameItReallyKnows() {
+        val hans = Chat("hans", "Hans").apply { knows = "Pat" }
+        val group =
+            Chat("group", "Rowing", true).apply {
+                knows = "Pat"
+            }
+        val view =
+            InboxView("PrivateNew", listOf(hans, group), emptyList(), true, false, Access.NORMAL, false, 1)
+        val shown = androidx.compose.runtime.mutableStateOf(Page.CHAT)
+        val model = screen {
+            // The model finds its chats in its own state, so this one is given to it.
+            if (it.current != null)
+                Column { if (shown.value == Page.CHAT) Conversation(it, view) else Details(it, view) }
+        }
+        fun open(chat: Chat, page: Page) =
+            ui.runOnIdle {
+                // Only the model sets this otherwise.
+                ClientModel::class.java.getDeclaredMethod("setState", InboxView::class.java)
+                    .apply { isAccessible = true }
+                    .invoke(model, view)
+                model.open(chat)
+                shown.value = page
+            }
+        for (chat in listOf(hans, group)) {
+            open(chat, Page.CHAT)
+            ui.onNodeWithText("as Pat").assertIsDisplayed()
+            ui.onNodeWithText("PrivateNew", substring = true).assertDoesNotExist()
+        }
+        open(group, Page.DETAILS)
+        ui.onNodeWithText("Pat · Owner").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("PrivateNew", substring = true).assertDoesNotExist()
+    }
 }

@@ -229,7 +229,7 @@ import UniformTypeIdentifiers
         if g.owner == nil && !g.closed {
           Menu(member.name) {
             Button("Remove", role: .destructive) {
-              model.action { try model.modify(id) { $0.expel(member.id, display: model.display) } }
+              model.action { try model.modify(id) { $0.expel(member.id, display: model.nameFor(id)) } }
             }
           }
         } else {
@@ -265,7 +265,7 @@ import UniformTypeIdentifiers
         Text("Connection ended")
       } else if view.ready {
         topicMenu
-        SenderLine(name: model.display)
+        SenderLine(name: model.nameFor(id))
         history
         composer
       } else if let group {

@@ -112,7 +112,7 @@ private func beside(_ name: String, _ look: ProfileLook) -> String {
   look.label.isEmpty ? name : name + " · " + look.label
 }
 
-/// Who messages go out as. The label is this device's own reminder and is never sent.
+/// Who messages go out as: the name that chat knows, which can be an earlier one. The label is this device's own reminder and is never sent.
 @MainActor struct SenderLine: View {
   let name: String
   @ObservedObject private var delivery = AppleDelivery.shared

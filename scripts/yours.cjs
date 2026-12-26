@@ -90,11 +90,15 @@ require('./harness.cjs')(18876,async kit=>{
   assert.equal((await peer()).offered,undefined)
   assert.ok(await button(ann,'Send to 0').isDisabled(),'nobody is chosen beforehand')
   assert.match(await ann.innerText('#self'),/Annika/)
+  // Nobody was told, so the open chat still goes out as the name it knows.
+  const cue=()=>ann.locator('.sender').textContent()
+  assert.equal(await cue(),'Aas Ann')
   await kit.shot(ann,'send-card')
   // Ben gets it after an explicit choice, and decides himself.
   await ann.locator('#content label.check').filter({hasText:'Ben'}).locator('input').check()
   await click(ann,'Send to 1')
   await ann.getByText(/^Sent on .*: Annika with a photo$/).waitFor()
+  assert.equal(await cue(),'Aas Annika')
   assert.ok(!JSON.stringify((await stored(ann)).peers[0]).includes(mine.photo),'no copy of the photo is kept for each contact')
   const row=ben.locator('.directoryRow').filter({hasText:'Pending'})
   await row.locator('.count').waitFor()

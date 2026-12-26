@@ -196,6 +196,9 @@ class CardTest {
         assertTrue(queues[toBen]!!.contains("Annika") && !queues[toCy]!!.contains("Annika"))
         assertEquals("Ann", saved.nameIn(saved.chats.single { it.id == next }))
         assertEquals("Secret-name", ann.nameFor(setOf(toBen, toCy)))
+        // What the screen says is what goes out, in every chat.
+        val shown = ann.view().chats.associate { it.id to it.knows }
+        assertEquals(mapOf(toBen to "Annika", toCy to "Ann", group to "Ann", next to "Ann"), shown)
         syncAll()
         assertTrue(cy.view().chats.none { json.toJson(it).contains("Secret-name") })
         val late = Messenger(Store(), server.port).apply { profile("Dee") }
