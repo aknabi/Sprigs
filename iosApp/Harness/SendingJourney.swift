@@ -132,6 +132,7 @@ import Foundation
       for way in ways(kind + "\(fault)") {
         let step = kind + way.name + " \(fault)"
         route.fault = fault
+        route.silent = chat == toBen && way.name == "text"
         let uploads = route.uploads
         if way.name == "text" { ann.edit(chat, "main", way.body) }
         try await way.send(ann, chat)
