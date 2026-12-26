@@ -952,7 +952,8 @@ const voices=voice({t,el,button,glyph,notice,limited,keep:fn=>keep(fn),has,redra
 // try is the same message.
 function deliver(c,k,{id,body='',file=null,name='',about,quote=chat.replying(c,k)?.id||''}){
   return act.quiet(async()=>{
-    net.check([...state.peers,...state.groups].includes(c)&&chat.available(c))
+    // A linked copy of a topic belongs to the contact it came through.
+    net.check([...state.peers,...state.groups,...state.peers.map(p=>p.link)].includes(c)&&chat.available(c))
     if(c.lines.some(l=>l.id===id))return
     if(file)net.check(!c.linked&&chat.topics(c).has(k))
     const media=file?await net.upload(state,file,c.mls,save):null
@@ -1482,7 +1483,7 @@ function inbox(){
     if(!canRecord())return
     e.preventDefault()
     // The second half of a double tap on Send must not open the microphone.
-    if(performance.now()-sentAt<700)return
+    if(performance.now()-sentAt<400)return
     void voices.record(current,branch)
   }
   let sentAt=-Infinity

@@ -144,7 +144,7 @@ export function settle(c,words){
 // After a restart nothing is on its way.
 export function settleAll(state){
   let n=0
-  for(const c of [...state.peers,...state.groups])for(const words of c.drafts?.filter(d=>d.sending)||[]){settle(c,words);n++}
+  for(const c of [...state.peers,...state.groups,...state.peers.map(p=>p.link)])for(const words of c?.drafts?.filter(d=>d.sending)||[]){settle(c,words);n++}
   return n>0
 }
 export function draft(c,topic,title,body){

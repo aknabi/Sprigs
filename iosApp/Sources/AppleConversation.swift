@@ -259,7 +259,7 @@ import UniformTypeIdentifiers
       if !adding, model.draft(id, draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         Button {
           // The second half of a double tap on Send must not open the microphone.
-          guard Date().timeIntervalSince(sentAt) > 0.7 else { return }
+          guard Date().timeIntervalSince(sentAt) > 0.4 else { return }
           VoicePlayer.shared.stop()
           recorder.start(place)
         } label: {

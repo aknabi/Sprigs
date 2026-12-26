@@ -453,6 +453,8 @@ async function run(){
   await click(a,'Recall for everyone')
   await line(b,'Message recalled').first().waitFor()
   console.log('PASS browser approval, topic, persisted draft, attachment bytes and recall')
+  // Later than the second half of a double tap on Send, which is ignored.
+  await a.waitForTimeout(400)
   await click(a,'Record voice message')
   await a.waitForTimeout(700)
   await click(a,'Stop')
