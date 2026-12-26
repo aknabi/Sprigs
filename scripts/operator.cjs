@@ -388,7 +388,7 @@ async function main(){
   assert.equal(approved.state,'active')
   await click(applicant,'Check approval')
   await applicant.waitForSelector('#app')
-  assert.equal(await applicant.innerText('#self'),'Test name')
+  assert.equal(await applicant.innerText('#self strong'),'Test name')
   assert.ok(!(await applicant.innerText('#app')).includes('Lea’s browser'))
   await applicant.close()
   console.log('PASS real request code, reload, mismatch guard, comparison, nickname and successful approval')

@@ -1,6 +1,5 @@
 package messaging.android
 
-import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +33,8 @@ internal fun Welcome(vm: ClientModel) {
         Spacer(Modifier.height(20.dp))
         Title(stringResource(R.string.tagline))
         Small(stringResource(R.string.setup_intro))
+        if (vm.state?.pendingInvites?.isNotEmpty() == true)
+            Text(stringResource(R.string.invite_after_setup), fontWeight = FontWeight.Medium)
         OutlinedTextField(
             name,
             { if (it.length <= 40) name = it },
@@ -51,12 +52,11 @@ internal fun Welcome(vm: ClientModel) {
         ErrorLine(vm)
         Primary(R.string.create_profile, !vm.busy && name.isNotBlank()) {
             val label = name
-            vm.runAction({ profile(label) }) { if (vm.inputCode.isNotEmpty()) vm.page(Page.ENTER) }
+            vm.runAction({ profile(label) })
         }
         Small(stringResource(R.string.privacy_note))
         Restore(vm)
-        if (vm.work)
-            TextButton(vm::switchAccount) { Text(stringResource(R.string.switch_personal)) }
+        ProfileReturn(vm)
     }
 }
 
@@ -88,6 +88,7 @@ internal fun Connect(vm: ClientModel) {
     } else if (!enter) {
         ScrollForm {
             Option(R.string.invite) { vm.connect(null) }
+            Option(R.string.invites) { vm.page(Page.INVITES) }
             Option(R.string.find_handle) { vm.page(Page.FIND_HANDLE) }
             Option(R.string.redeem) { vm.page(Page.ENTER) }
             vm.state
@@ -111,7 +112,7 @@ internal fun Connect(vm: ClientModel) {
             Small(stringResource(R.string.request_hint))
             OutlinedTextField(
                 vm.inputCode,
-                { vm.inputCode = it.take(256) },
+                { vm.inputCode = it.take(400) },
                 Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = shape,
@@ -122,9 +123,19 @@ internal fun Connect(vm: ClientModel) {
                         autoCorrectEnabled = false,
                     ),
             )
-            Primary(R.string.request, !vm.busy && validCode(cleanCode(vm.inputCode))) {
-                vm.connect(vm.inputCode)
+            val typed = vm.inputCode.trim()
+            val found = parseInvitation(typed)
+            if (typed.startsWith("sprigs://relay/")) Small(stringResource(R.string.service_code))
+            else if (found == null && typed.length > 24) Small(stringResource(R.string.not_invite))
+            Primary(R.string.request, !vm.busy && found != null) {
+                // A typed code is an explicit request. A link names a service to review.
+                if (found!!.origin.isEmpty()) vm.connect(typed)
+                else {
+                    vm.inputCode = ""
+                    vm.review(found)
+                }
             }
+            ScanOption(vm)
         }
     }
 }
@@ -133,7 +144,8 @@ internal fun Connect(vm: ClientModel) {
 internal fun RequestScreen(vm: ClientModel, state: InboxView) {
     val req = state.requests.find { it.id == vm.selection }
     val ctx = LocalContext.current
-    val code = req?.invite
+    val open = req != null && clockUntil(req.expires) < req.expires
+    val code = if (open) req?.invite else null
     Header(vm, stringResource(if (code != null) R.string.invite_title else R.string.verify_contact))
     if (req == null) {
         Small(stringResource(R.string.closed))
@@ -143,6 +155,12 @@ internal fun RequestScreen(vm: ClientModel, state: InboxView) {
         if (req.replaces != null) {
             Small(stringResource(R.string.renew_connection))
             Small(req.route)
+        }
+        req.via?.let {
+            Small(
+                if (it.isEmpty()) stringResource(R.string.via_unlabelled)
+                else stringResource(R.string.via_invite, it)
+            )
         }
         if (req.name.isNotBlank()) {
             Row(
@@ -171,27 +189,25 @@ internal fun RequestScreen(vm: ClientModel, state: InboxView) {
                         fontFamily = FontFamily.Monospace,
                     )
                 }
-                CodeImage(link(code))
+                CodeImage(inviteLink(req.route, code), true)
+                SharedName(state.name)
+                Secondary(R.string.show_code_only) {
+                    vm.present(req.id, code, req.route, 1, req.expires)
+                }
                 Primary(R.string.invite_link) {
-                    val text =
-                        ctx.getString(
-                            R.string.link_text,
-                            ctx.getString(R.string.product_name),
-                            link(code),
-                        )
-                    val intent =
-                        Intent(Intent.ACTION_SEND)
-                            .setType("text/plain")
-                            .putExtra(Intent.EXTRA_TEXT, text)
-                    ctx.startActivity(Intent.createChooser(intent, null))
+                    vm.whileOffered(req.id, code, req.route, req.expires, ctx::shareInvitation)
                 }
                 Secondary(R.string.copy_code) {
-                    ctx.copyLabel(code)
-                    Toast.makeText(ctx, R.string.copied, Toast.LENGTH_SHORT).show()
+                    vm.whileOffered(req.id, code, req.route, req.expires) {
+                        ctx.copyLabel(code)
+                        Toast.makeText(ctx, R.string.copied, Toast.LENGTH_SHORT).show()
+                    }
                 }
                 Small(stringResource(R.string.waiting_invite))
             }
             req.phase == Phase.CLOSED -> Small(stringResource(R.string.closed))
+            req.mine && !req.answered && req.name.isEmpty() ->
+                Small(stringResource(R.string.pending_expired))
             req.fingerprint != null && req.name.isNotEmpty() -> {
                 Small(stringResource(R.string.compare_code))
                 req.fingerprint?.let { SafetyCode(it) }
@@ -265,29 +281,19 @@ internal fun SafetyCode(text: String) {
 
 @Composable
 internal fun Settings(vm: ClientModel, state: InboxView, auth: (() -> Unit) -> Unit) {
-    var name by remember(state.name) { mutableStateOf(state.name) }
     Header(vm, stringResource(R.string.settings))
     ScrollForm {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Avatar(name, 56)
-            OutlinedTextField(
-                name,
-                { if (it.length <= 40) name = it },
-                Modifier.weight(1f),
-                singleLine = true,
-                shape = shape,
-                label = { Text(stringResource(R.string.your_name)) },
-            )
+            Portrait(state.name, vm.look, 56)
+            Title(state.name)
         }
-        if (name.trim() != state.name)
-            Primary(R.string.save, name.isNotBlank() && !vm.busy) {
-                val value = name
-                vm.runAction({ profile(value) })
-            }
+        Option(R.string.identity_title) { vm.page(Page.IDENTITY) }
         EndAlerts()
+        Option(R.string.quiet_title) { vm.page(Page.QUIET) }
+        quietLine(state.quiet)?.let { Small(it) }
         Option(R.string.my_handle) { vm.page(Page.MY_HANDLE) }
         Option(R.string.first_contacts) { vm.page(Page.FIRST_CONTACTS) }
         Option(R.string.relays) {
@@ -295,11 +301,10 @@ internal fun Settings(vm: ClientModel, state: InboxView, auth: (() -> Unit) -> U
             vm.page(Page.RELAYS)
         }
         Option(R.string.transfer) { vm.page(Page.TRANSFER) }
-        Option(if (vm.work) R.string.switch_personal else R.string.switch_work) {
-            vm.switchAccount()
-        }
+        Option(R.string.profiles) { vm.page(Page.PROFILES) }
         Alerts()
         Section(R.string.privacy)
+        Option(R.string.privacy_title) { vm.page(Page.PRIVACY) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.app_lock))

@@ -10,8 +10,6 @@
     <string name="recovery_hint">Save this key privately now. It cannot be shown again.</string>
     <string name="choose_backup">Open transfer file</string>
     <string name="export_device">Save encrypted file</string>
-    <string name="switch_personal">Switch to personal</string>
-    <string name="switch_work">Switch to work</string>
     <string name="relays">Delivery services</string>
     <string name="sponsor">Invite to a service</string>
     <string name="sponsor_hint">Choose a service. We’ll send the invitation in Main. Only this contact can use it.</string>
@@ -46,7 +44,6 @@
     <string name="pick_photo">Photo or video</string>
     <string name="take_photo">Quick camera photo</string>
     <string name="voice">Record voice message</string>
-    <string name="recording">Recording · up to 2 minutes</string>
     <string name="stop">Stop</string>
     <string name="play">Play</string>
 

@@ -24,9 +24,10 @@ internal fun Details(vm: ClientModel, state: InboxView) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Avatar(c.name, 56)
-            Title(c.name)
+            Avatar(c.called, 56, c.photo)
+            Title(c.called)
         }
+        if (!c.group) ContactFacts(vm, state, c)
         Option(R.string.search_text) {
             vm.page(Page.CHAT)
             vm.searching = true
@@ -49,7 +50,7 @@ internal fun Details(vm: ClientModel, state: InboxView) {
         if (c.group) {
             Section(R.string.members)
             if (c.owner) {
-                Text(state.name + " · " + stringResource(R.string.owner))
+                Text(c.knows.ifEmpty { state.name } + " · " + stringResource(R.string.owner))
                 if (!vm.hidden && !c.deliveryPaused && !c.mlsDirect)
                     Option(R.string.invite_member) { vm.page(Page.MEMBER) }
             }
@@ -58,8 +59,14 @@ internal fun Details(vm: ClientModel, state: InboxView) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Avatar(member.name, 36)
-                    Text(member.name, Modifier.weight(1f))
+                    // The name the group sees, with this reader's own beside it.
+                    val nick =
+                        if (c.owner) state.chats.find { it.id == member.id }?.nick.orEmpty() else ""
+                    Avatar(nick.ifEmpty { member.name }, 36)
+                    Text(
+                        if (nick.isEmpty()) member.name else nick + " · " + member.name,
+                        Modifier.weight(1f),
+                    )
                     if (!member.active) Small(stringResource(R.string.invited))
                     if (c.owner && !c.deliveryPaused)
                         TextButton({
@@ -76,6 +83,7 @@ internal fun Details(vm: ClientModel, state: InboxView) {
                 vm.popup = Popup.LEAVE
             }
         } else {
+            if (vm.hidden == c.hidden) PrivateNote(vm, c)
             if (c.safety.isNotEmpty()) {
                 Section(R.string.safety_code)
                 SafetyCode(c.safety)
@@ -153,8 +161,8 @@ internal fun GroupEditor(vm: ClientModel, state: InboxView) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Avatar(person.name)
-                Text(person.name, Modifier.weight(1f))
+                Avatar(person.called, photo = person.photo)
+                Text(person.called, Modifier.weight(1f))
                 if (group == null) Checkbox(checked, null)
             }
         }
@@ -163,6 +171,11 @@ internal fun GroupEditor(vm: ClientModel, state: InboxView) {
                 Checkbox(direct, { direct = it })
                 Text(stringResource(R.string.mls_direct))
             }
+        }
+        if (group == null) {
+            // Contacts can know different names of this profile. A group has one.
+            val known = candidates.filter { it.id in selected }.map { it.knows }.distinct()
+            Small(stringResource(R.string.group_name_seen, known.singleOrNull() ?: state.name))
         }
         if (group == null)
             Primary(R.string.create_group, !vm.busy && selected.isNotEmpty() && name.isNotBlank()) {
@@ -291,6 +304,7 @@ internal fun PopupScreen(vm: ClientModel, state: InboxView) {
                         if (message != null) {
                             if (message.file != null && !message.recalled && !c.deliveryPaused)
                                 FileActions(vm, c, t, message)
+                            VoiceOptions(vm, c, t, message)
                             if (
                                 message.text.startsWith("sprigs://relay/") &&
                                     !message.mine &&
@@ -306,7 +320,7 @@ internal fun PopupScreen(vm: ClientModel, state: InboxView) {
                                     vm.runAction({ reply(c.id, t.id, message.id) }) { close() }
                                 }
                             if (!message.recalled && state.access == Access.NORMAL)
-                                Option(R.string.copy) {
+                                if (!message.isVoice) Option(R.string.copy) {
                                     ctx.copyLabel(message.text)
                                     close()
                                 }
@@ -458,7 +472,7 @@ private fun Renewal(vm: ClientModel, state: InboxView, c: Chat) {
                     Small(stringResource(R.string.renew_hint))
                     OutlinedTextField(
                         code,
-                        { code = it.take(256) },
+                        { code = it.take(400) },
                         singleLine = true,
                         label = { Text(stringResource(R.string.renew_code)) },
                     )
@@ -469,7 +483,7 @@ private fun Renewal(vm: ClientModel, state: InboxView, c: Chat) {
                 TextButton(
                     { begin(code.takeIf { it.isNotBlank() }) },
                     enabled =
-                        !vm.busy && !relay.paused && (code.isBlank() || validCode(cleanCode(code))),
+                        !vm.busy && !relay.paused && (code.isBlank() || parseInvitation(code)?.reusable == false),
                 ) {
                     Text(
                         stringResource(

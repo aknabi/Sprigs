@@ -1,6 +1,5 @@
 package messaging.android
 
-import android.Manifest
 import android.graphics.BitmapFactory
 import android.media.*
 import android.net.Uri
@@ -25,7 +24,7 @@ import java.io.File
 import kotlinx.coroutines.*
 import messaging.client.*
 
-private class MediaBytes(val bytes: ByteArray) : MediaDataSource() {
+internal class MediaBytes(val bytes: ByteArray) : MediaDataSource() {
     override fun getSize() = bytes.size.toLong()
 
     override fun close() {}
@@ -140,70 +139,12 @@ internal fun FileActions(vm: ClientModel, c: Chat, t: Topic, m: Post) {
     }
 }
 
-@Suppress("DEPRECATION")
 @Composable
 internal fun Attach(vm: ClientModel, c: Chat, t: Topic) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf(false) }
     var draft by remember(c.id, t.id) { mutableStateOf<Selection?>(null) }
-    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
-    var path by remember { mutableStateOf<File?>(null) }
-    val life = LocalLifecycleOwner.current.lifecycle
-    fun finish(keep: Boolean) {
-        val active = recorder ?: return
-        recorder = null
-        val temp = path
-        try {
-            active.stop()
-            if (keep && temp != null) draft = Selection(temp.readBytes(), "Voice.m4a", "audio/mp4")
-        } catch (_: Exception) {
-            if (keep) vm.error = R.string.media_error
-        } finally {
-            active.release()
-            temp?.delete()
-            path = null
-        }
-    }
-    fun start() {
-        picking = false
-        try {
-            val file = File.createTempFile("voice-", ".m4a", ctx.cacheDir)
-            path = file
-            recorder = MediaRecorder()
-            recorder!!.apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setAudioEncodingBitRate(64000)
-                setMaxDuration(120000)
-                setOnInfoListener { _, what, _ ->
-                    if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) finish(true)
-                }
-                setOutputFile(file.path)
-                prepare()
-                start()
-            }
-        } catch (_: Exception) {
-            finish(false)
-            path?.delete()
-            vm.error = R.string.media_error
-        }
-    }
-    DisposableEffect(life) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) finish(false)
-        }
-        life.addObserver(observer)
-        onDispose {
-            life.removeObserver(observer)
-            finish(false)
-        }
-    }
-    val mic =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            if (it) start() else vm.error = R.string.media_error
-        }
     var capture by remember(c.id, t.id) { mutableStateOf<File?>(null) }
     DisposableEffect(c.id, t.id) { onDispose { capture?.delete() } }
     val camera =
@@ -296,31 +237,16 @@ internal fun Attach(vm: ClientModel, c: Chat, t: Topic) {
                         picking = false
                         picker.launch(arrayOf("*/*"))
                     }
-                    Option(R.string.voice) {
-                        picking = false
-                        mic.launch(Manifest.permission.RECORD_AUDIO)
-                    }
                 }
             },
             confirmButton = {
                 TextButton({ picking = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
-    if (recorder != null)
-        AlertDialog(
-            onDismissRequest = { finish(false) },
-            title = { Text(stringResource(R.string.recording)) },
-            confirmButton = {
-                TextButton({ finish(true) }) { Text(stringResource(R.string.stop)) }
-            },
-            dismissButton = {
-                TextButton({ finish(false) }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
     draft?.let { file ->
         AlertDialog(
             onDismissRequest = { if (!vm.busy) draft = null },
-            title = { Text(c.name + " · " + t.label()) },
+            title = { Text(c.called + " · " + t.label()) },
             text = {
                 Column {
                     Preview(file)

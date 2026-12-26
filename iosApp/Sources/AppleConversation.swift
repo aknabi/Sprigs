@@ -4,13 +4,20 @@ import UniformTypeIdentifiers
 @MainActor struct AppleConversation: View {
   @ObservedObject var model: ConnectedModel
   let id: String
+  let covered: Bool
+  /// Where the inbox search found something that was said.
+  var sought: Line?
+  @ObservedObject private var recorder = VoiceRecorder.shared
+  @AppStorage("appLock") private var locks = false
   @Environment(\.scenePhase) private var phase
   @State private var topic = "main"
   @State private var adding = false
+  @State private var sentAt = Date.distantPast
   @State private var newTitle = ""
   @State private var rename = false
   @State private var localTitle = ""
   @State private var remove = false
+  @State private var noting = false
   @State private var reply = ""
   @State private var exported: AppleDocument?
   @State private var exporting = false
@@ -108,24 +115,39 @@ import UniformTypeIdentifiers
     }
   }
 
+  private func save(_ file: MediaDescriptor, _ name: String) {
+    model.action {
+      exported = AppleDocument(bytes: try await model.download(file))
+      filename = String(name.prefix(96)).components(
+        separatedBy: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)
+      ).joined(separator: "_")
+      exporting = true
+    }
+  }
+  private var place: VoiceRecorder.Place {
+    .init(model: ObjectIdentifier(model), chat: id, topic: topic)
+  }
+  private var recording: Bool {
+    !adding && (recorder.place == place || recorder.drafts[place] != nil)
+  }
   @ViewBuilder private func bubble(_ line: Line) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       if !line.writer.isEmpty && !line.outgoing { Text(line.writer).font(.caption.bold()) }
       if line.deliveryUnconfirmed == true {
         Text("mls_uncertain").font(.caption).foregroundStyle(.secondary)
+      } else if model.waits(id, line) {
+        Text("line_waiting").font(.caption).foregroundStyle(.secondary)
       }
       if !line.body.isEmpty, let quote = quoted(line.replyTo) {
         Text(quote.body).font(.caption).lineLimit(2).foregroundStyle(.secondary)
       }
-      if let file = line.file {
+      if line.isVoice {
+        VoiceBubble(model: model, id: id, line: line)
+      } else if model.voice(id, line.id)?.cleaned == true {
+        Text("voice_cleaned").foregroundStyle(.secondary)
+      } else if let file = line.file {
         Button {
-          model.action {
-            exported = AppleDocument(bytes: try await model.download(file))
-            filename = String(line.body.prefix(96)).components(
-              separatedBy: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)
-            ).joined(separator: "_")
-            exporting = true
-          }
+          save(file, line.body)
         } label: {
           Label(line.body, systemImage: "arrow.down.circle")
         }
@@ -138,6 +160,25 @@ import UniformTypeIdentifiers
         in: RoundedRectangle(cornerRadius: 16)
       )
       .contextMenu {
+        if line.isVoice, let file = line.file {
+          let keeps = model.voice(id, line.id)?.keep == true
+          Button(keeps ? "voice_unkeep" : "voice_keep") {
+            model.action {
+              do {
+                let done = try await model.keepVoice(id, line, !keeps)
+                if !done { VoicePlayer.shared.problem = (line.id, "voice_gone") }
+              } catch MediaIssue.gone {
+                VoicePlayer.shared.problem = (line.id, "voice_gone")
+              }
+            }
+          }
+          Button("voice_save") { save(file, line.body) }
+          if model.voice(id, line.id)?.words != nil {
+            Button("voice_forget") {
+              model.action { _ = try model.noteVoice(id, line) { $0.words = nil } }
+            }
+          }
+        }
         if !line.body.isEmpty {
           Button("Reply") {
             adding = false
@@ -165,19 +206,29 @@ import UniformTypeIdentifiers
       }.frame(maxWidth: .infinity, alignment: line.outgoing ? .trailing : .leading).id(line.id)
   }
 
+  private func leave() {
+    recorder.finish(true)
+    recorder.problem = nil
+    VoicePlayer.shared.stop()
+  }
+  private func markRead() {
+    guard phase == .active, !covered, !noting, let last = lines.last else { return }
+    model.read(id, topic, through: last.id)
+  }
   private var history: some View {
     ScrollViewReader { scroll in
       ScrollView {
         LazyVStack(spacing: 10) { ForEach(lines) { line in bubble(line) } }
       }.onChange(of: lines.last?.id, initial: true) { _, _ in
-        if let last = lines.last { scroll.scrollTo(last.id, anchor: .bottom) }
+        if let found = sought, found.topic == topic {
+          scroll.scrollTo(found.id, anchor: .center)
+        } else if let last = lines.last {
+          scroll.scrollTo(last.id, anchor: .bottom)
+        }
       }
-      .task(id: lines.last?.id) {
-        if phase == .active, let last = lines.last { model.read(id, topic, through: last.id) }
-      }
-      .onChange(of: phase) { _, value in
-        if value == .active, let last = lines.last { model.read(id, topic, through: last.id) }
-      }
+      .task(id: lines.last?.id) { markRead() }
+      .onChange(of: phase) { _, _ in markRead() }
+      .onChange(of: covered || noting) { _, _ in markRead() }
     }
   }
   @ViewBuilder private var composer: some View {
@@ -189,6 +240,9 @@ import UniformTypeIdentifiers
         Button("Cancel") { reply = "" }
       }
     }
+    if recording {
+      VoicePanel(model: model, place: place, title: topic == "main" ? "" : topics[topic] ?? "")
+    } else {
     HStack {
       if !adding {
         AppleAttachment(
@@ -201,22 +255,38 @@ import UniformTypeIdentifiers
         axis: .vertical
       )
       .textFieldStyle(.roundedBorder).lineLimit(1...5)
+      // One button, for whichever makes sense.
+      if !adding, model.draft(id, draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        Button {
+          // The second half of a double tap on Send must not open the microphone.
+          guard Date().timeIntervalSince(sentAt) > 0.4 else { return }
+          VoicePlayer.shared.stop()
+          recorder.start(place)
+        } label: {
+          Label("voice_record", systemImage: "mic.fill").labelStyle(.iconOnly)
+            .frame(minWidth: 44, minHeight: 44)
+        }.disabled(model.busy)
+      } else {
       Button("Send") {
-        let body = model.draft(id, draft)
         let key = adding ? UUID().uuidString.lowercased() : topic
         let original = adding ? newTitle : (topic == "main" ? "" : topics[topic] ?? "")
         let reference = quoted(reply)?.id ?? ""
         model.action {
-          try await model.send(id, key, original, body, reply: reference)
-          if model.draft(id, draft) == body { model.edit(id, draft, "") }
+          try await model.sendDraft(id, draft, to: key, original, reply: reference)
+          sentAt = Date()
           adding = false
           newTitle = ""
           topic = key
-          reply = ""
+          if reply == reference { reply = "" }
         }
       }.disabled(
         model.busy || model.draft(id, draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
           || (adding && !availableTitle))
+      }
+    }
+    }
+    if let problem = recorder.problem {
+      Text(problem).font(.footnote).foregroundStyle(.red)
     }
   }
 
@@ -226,7 +296,7 @@ import UniformTypeIdentifiers
         if g.owner == nil && !g.closed {
           Menu(member.name) {
             Button("Remove", role: .destructive) {
-              model.action { try model.modify(id) { $0.expel(member.id, display: model.display) } }
+              model.action { try model.modify(id) { $0.expel(member.id, display: model.nameFor(id)) } }
             }
           }
         } else {
@@ -242,7 +312,7 @@ import UniformTypeIdentifiers
             },
             id: \.self
           ) { person in
-            Button(model.views[person]?.name ?? "") {
+            Button(model.called(person) ?? "") {
               model.action {
                 try model.modify(id) {
                   try $0.invite(person, name: model.views[person]?.name ?? "")
@@ -262,6 +332,7 @@ import UniformTypeIdentifiers
         Text("Connection ended")
       } else if view.ready {
         topicMenu
+        SenderLine(name: model.nameFor(id))
         history
         composer
       } else if let group {
@@ -277,22 +348,41 @@ import UniformTypeIdentifiers
       } else if let code = view.fingerprint, view.name != nil {
         Text("Compare all eight groups over a trusted channel. Stop if they differ.")
         Text(code).font(.system(.title3, design: .monospaced))
+        if let via = model.via(id) {
+          Text(
+            verbatim: via.isEmpty
+              ? String(localized: "via_unlabelled")
+              : String(format: String(localized: "via_invite"), via)
+          ).font(.footnote).foregroundStyle(.secondary)
+        }
         if view.approved {
           Text("Waiting for approval")
         } else {
           Button("Codes match · Accept") { model.action { try await model.approve(id) } }
             .buttonStyle(.borderedProminent)
         }
-      } else if let code = model.invitation(id) {
-        Text(code).font(.system(.title2, design: .monospaced)).textSelection(.enabled)
-        ShareLink(item: "sprigs://connect/" + code)
+      } else if let offer = model.offers.first(where: { $0.id == id }) {
+        WhileValid(until: offer.until) {
+          ScrollView {
+            InviteCode(
+              origin: model.serviceOrigin, code: offer.code, name: model.display, until: offer.until)
+            Button("show_code_only") { model.present(id) }
+          }
+        } ended: {
+          Text("pending_expired")
+        }
+      } else if model.pending.expired.contains(id) {
+        Text("pending_expired")
       } else {
         ProgressView()
+        Text("pending_answer")
       }
-    }.padding().navigationTitle(view.name ?? String(localized: "Invitation"))
+    }.padding().navigationTitle(model.called(id) ?? String(localized: "Invitation"))
       .onChange(of: view.ready, initial: true) { _, ready in
         if ready {
-          if let k = model.draftTopic(id) {
+          if let sought {
+            topic = sought.topic
+          } else if let k = model.draftTopic(id) {
             if k == "new" { adding = true } else if topics[k] != nil { topic = k }
           } else {
             topic = model.unread(id).last?.topic ?? "main"
@@ -301,6 +391,13 @@ import UniformTypeIdentifiers
       }
       .toolbar {
         if let group { members(group) }
+        if group == nil && view.ready {
+          Button {
+            noting = true
+          } label: {
+            Label("contact_details", systemImage: "person.text.rectangle")
+          }
+        }
         if group?.closed != true {
           Button {
             remove = true
@@ -308,6 +405,18 @@ import UniformTypeIdentifiers
             Label("Remove", systemImage: "trash")
           }
         }
+      }
+      // Leaving a topic turns the microphone off. What was said waits there.
+      .onChange(of: topic) { _, _ in leave() }
+      .onChange(of: phase) { _, now in
+        if now == .background {
+          recorder.leave(locked: locks)
+          VoicePlayer.shared.stop()
+        }
+      }
+      .onDisappear { leave() }
+      .sheet(isPresented: $noting) {
+        ContactSheet(model: model, id: id)
       }
       .confirmationDialog("Remove", isPresented: $remove) {
         if let group {

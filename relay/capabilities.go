@@ -12,6 +12,8 @@ type capabilities struct {
 	Directory string   `json:"directory"`
 	Peers     []string `json:"peers"`
 	Chat      string   `json:"chat"`
+	// Reusable contact invitations. Older relays omit this.
+	Contacts bool `json:"contacts,omitempty"`
 }
 
 func (s *spool) pushProviders() []string {
@@ -34,7 +36,7 @@ func (s *spool) describe(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	providers := s.pushProviders()
 	s.mu.Unlock()
-	result := capabilities{Push: providers, Directory: "off", Peers: []string{}, Chat: "same-relay"}
+	result := capabilities{Push: providers, Directory: "off", Peers: []string{}, Chat: "same-relay", Contacts: s.access != nil}
 	if d := s.names; d != nil {
 		d.mu.Lock()
 		switch {

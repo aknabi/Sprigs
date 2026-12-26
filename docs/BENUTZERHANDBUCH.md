@@ -79,6 +79,8 @@ Wenn eine ungelesene Nachricht in ein anderes Thema verschoben wird, kann sich d
 
 Unter deinen Initialen aktivierst du **Benachrichtigungen im Hintergrund**. Android prüft das gewählte Profil regelmäßig. Je nach Installation kannst du unter **Zustellung** UnifiedPush oder Firebase auswählen. Der Dienst erhält dann eine Geräteadresse. Die Zustellung kann sich verzögern.
 
+**Ruhezeit** gilt für ein ganzes Profil. Starte sie für 1, 4 oder 12 Stunden, bis zum Ausschalten oder jede Woche zu bis zu acht Zeiten. Sie geht allen Chats, Themen und temporären Hinweisen vor. Nachrichten kommen weiter an. Ist danach noch etwas ungelesen, folgt ein Hinweis. Android kann ihn im Ruhezustand verzögern. Bei geschlossenem Browser-Tab kommt er erst mit der nächsten Nachricht. Safari zeigt stattdessen während der Ruhe einen Hinweis ohne Ton und danach keinen weiteren.
+
 Verborgene Chats bleiben standardmäßig stumm. Öffne sie mit der echten PIN und wähle in den Details **Temporäre Hinweise für dieses Thema** oder **Temporäre Hinweise für diesen Chat**. Wähle 1, 4, 12 oder 24 Stunden. Stummgeschaltete sichtbare Themen bieten dieselbe Ausnahme. Ein Hinweis zeigt weder Namen noch Inhalt und erhöht keinen Zähler. Er kann in der Systemchronik sichtbar bleiben.
 
 **Temporäre Hinweise beenden** ist immer im Menü und auf dem Sperrbildschirm der App verfügbar. Halte alternativ das App-Symbol gedrückt und wähle **Timer beenden**. Du brauchst keine PIN. Eine alternative PIN oder ein Neustart beendet ebenfalls alle Android-Timer auf diesem Gerät. Reguläre Hinweise bleiben aktiv.
@@ -99,9 +101,71 @@ Ein Code verschwindet nach 15 Minuten. Hat die andere Person ihn rechtzeitig ein
 
 Nach dem Ausschluss aus einer Gruppe kannst du eine neue Einladung annehmen. Dein bisheriger Verlauf bleibt erhalten, wenn du ihn behalten hast. Nachrichten aus der Zeit deiner Abwesenheit erhältst du nicht. Beide Seiten sollten vorher die App aktualisieren.
 
+## Per QR-Code oder Link einladen
+
+Jede Einladung hat einen QR-Code, einen HTTPS-Link und einen Code zum Eintippen. Daneben steht, welchen Profilnamen die andere Person sieht. Erst wenn beide den Sicherheitscode verglichen und bestätigt haben, könnt ihr schreiben.
+
+**Mehrere Personen einladen.** Wähle **Mehrfach nutzbare Einladungen → Einladung erstellen**. Lege Bezeichnung, Anzahl der Nutzungen und Ablauf zwischen 15 Minuten und 30 Tagen fest. Jede Person wird eine eigene Anfrage. Die Bezeichnung bleibt auf deinem Gerät. In der Liste kannst du Einladungen widerrufen. Bisherige Anfragen und Chats bleiben. Wer den Code hat, kann ihn nutzen oder weitergeben. Teile ihn deshalb privat.
+
+**Eine Einladung annehmen.** Öffne den Link, scanne den QR-Code oder gib den Code ein. Prüfe Dienst und Profil und wähle dann **Kontakt anfragen** oder **Anfrage senden**. Öffnen und Scannen verbrauchen die Einladung nicht. Ohne Profil richtest du zuerst eines ein. Die Einladung wartet so lange. Sie ist kein Zugangscode für den Dienst. Gehört sie zu einem anderen Dienst, wechselt Sprigs nicht von selbst.
+
+## Mehrere Profile
+
+Jedes Profil hat eigenen Namen, Schlüssel, Kontakte, Notizen, Dienste und Hinweise. Kontakte sehen keinen Zusammenhang. Möglich sind bis zu acht. Wähle im Browser deinen Namen unter dem Postfach, auf Android deine Initialen → **Profile** und auf Apple-Geräten das Profilmenü → **Profile**. Ein Dienst kann dennoch bemerken, dass Profile dasselbe Gerät oder Netz nutzen. Mit Push von Apple oder Firebase teilen sie sich eine Zustelladresse.
+
+**Profile unterscheiden.** Wähle in **Profile** auf einer Karte **Aussehen**. Lege eine private Bezeichnung, eine Farbe und ein Symbol oder Foto fest. Nur dieses Gerät speichert sie. Kontakte sehen weiterhin den Namen des Profils. Auf Android zeigt ein Profil mit Gerätesperre davon nichts, bis es offen ist. Die Karte zeigt auch Hinweise und aktive Einladungen. Bei einem geschlossenen Profil ist die Zahl eine Obergrenze. Im Chat steht neben dem Thema, als welches Profil du schreibst.
+
+**Einen einzelnen Code zeigen.** Wähle auf der Karte **QR zeigen**. Ein anderes Profil öffnet sich dafür zuerst. Erst deine Auswahl erstellt eine Einladung. Der Bildschirm zeigt dann nur den Code, den Namen, den die andere Person sieht, und die Grenzen der Einladung. Sobald der Code benutzt oder abgelaufen ist, verschwindet er.
+
+**Profil entfernen** widerruft zuerst offene Einladungen. Bestätigt der Dienst das nicht, wird nichts gelöscht. Danach werden Schlüssel, Chats und Notizen auf diesem Gerät gelöscht. Öffnest du auf Apple-Geräten währenddessen einen Hinweis eines anderen Profils, bricht das Entfernen ab. Bereits widerrufene Einladungen bleiben widerrufen.
+
+Eine unberührte Einrichtung wird beim nächsten neuen Profil wieder angeboten. Enthält sie eine Einladung oder einen Schlüssel, bleibt sie, bis du sie öffnest und **Diese Einrichtung verwerfen** wählst.
+
+## Ausstehendes und Kontaktdetails
+
+**Ausstehend** oben im Postfach sammelt alles, was noch kein Chat ist. Die Zahl zählt nur, was dich braucht: Einladungen zum Prüfen, Codes zum Vergleichen, Gruppeneinladungen und Nachrichtenanfragen. Darunter stehen wartende Personen sowie aktive und beendete Einladungen. Die Liste gehört zum offenen Profil. Ein verborgenes Postfach zeigt keine.
+
+Ein abgelaufener Code verschwindet, sobald der Dienst bestätigt, dass ihn niemand rechtzeitig genutzt hat. Im Browser entfernst du ihn selbst, nach derselben Prüfung.
+
+In den **Kontaktdetails** siehst du, wie und wann der Kontakt entstand, wann du den Sicherheitscode angenommen hast und den Code selbst. Ein Spitzname hilft bei gleichen Namen. Nur dieses Profil sieht ihn. Die Suche findet Personen über Spitznamen, eigenen Namen, Notiz oder die Bezeichnung deiner Einladung.
+
+## Name und Foto ändern
+
+Öffne **Dein Name und Foto** in den Einstellungen eines Profils. Beim Speichern erfährt niemand davon. Wähle **An Kontakte senden** und dann jede Person einzeln. Sie sieht den Vorschlag unter **Ausstehend** und entscheidet selbst. Sprigs meldet dir nicht, wie. Du siehst nur, ob er gesendet wurde.
+
+Neue Kontakte sehen deinen aktuellen Namen, ebenso jemand, mit dem du die Verbindung erneuerst. Alle anderen behalten den bekannten Namen, auch in Nachrichten und bestehenden Gruppen. Die Zeile **als …** über einem Chat zeigt den Namen, den deine Nachrichten dort tragen. Beim Erstellen einer Gruppe steht dort, welchen Namen die Mitglieder sehen. Gesendetes lässt sich nicht zurückholen. Mit älteren Apps bleibt der frühere Name sichtbar.
+
+Ändert ein Kontakt seinen Namen, vergleiche ihn mit dem alten. Sprigs warnt bei einem schon vergebenen Namen. Ähnlich aussehende Buchstaben erkennt es nicht. Der Sicherheitscode bleibt gleich. Name und Foto beweisen nie, wer jemand ist.
+
+**Unter Android erreichte ein neuer Name früher sofort alle Kontakte.** Jetzt wählst du selbst aus.
+
+## Privatsphäre und Speicher
+
+Die Seite zeigt, was Kontakte und Dienst sehen, was auf dem Gerät bleibt und welche Chats am meisten Platz brauchen. Dort löschst du die Nachrichten und Entwürfe eines Chats auf diesem Gerät. Andere behalten ihre. Trifft währenddessen eine Nachricht ein, wird nichts gelöscht. Unter Android werden verborgene Chats weder gezählt noch erwähnt.
+
+## Private Notizen
+
+Öffne die Details eines Kontakts und wähle **Private Notiz hinzufügen**. Nur dieses Profil auf diesem Gerät kann sie lesen. Sie wird nie gesendet. Auf Android schützt die PIN auch die Notizen verborgener Kontakte.
+
+## Sprachnachrichten
+
+Solange das Eingabefeld leer ist, nimmt der Knopf daneben auf. Tippe einmal und sprich, ohne ihn zu halten. Tippe auf **Stopp**, höre dir die Aufnahme an und sende oder verwirf sie. Nach zwei Minuten ist Schluss. Verlässt du den Chat, geht das Mikrofon aus und das Gesagte wartet dort auf dich. Eine Sperre oder ein anderes Profil verwirft es.
+
+**Senden** speichert eine Nachricht zuerst auf diesem Gerät. Danach geht sie genau einmal hinaus, auch wenn der Dienst gerade fehlt oder du die App schließt. Lehnt dein Gerät das Speichern ab, wurde nichts gesendet. Text oder Aufnahme bleiben, wo sie waren. Eine Aufnahme, die noch auf dich wartet, ist nicht gespeichert und verschwindet beim Schließen der App.
+
+Ziehe über die Balken, um an eine Stelle zu springen. **1×** wechselt zu anderthalbfachem und doppeltem Tempo.
+
+**Auf diesem Gerät verschriftlichen** macht aus Sprache Text, ohne etwas zu versenden. Es erscheint nur, wenn das System das offline in einer deiner Sprachen kann: auf den meisten neueren Apple-Geräten und in manchen Versionen von Chrome, dort in Echtzeit. Apple fragt erst nach Zugriff auf die Spracherkennung. Unter Android gibt es das nicht, weil die Spracherkennung dort stattdessen das Mikrofon öffnen kann. Der Text kann falsch sein. Nur du siehst ihn, und die Suche findet ihn.
+
+**Auf diesem Gerät behalten** im Menü einer Nachricht speichert sie hier. So bleibt sie abspielbar, wenn der Dienst seine Datei löscht, normalerweise nach sieben Tagen.
+
+**Sprachnachrichten von diesem Gerät entfernen** unter **Privatsphäre und Speicher** ist aus. Schaltest du es ein, verschwinden gelesene Nachrichten nach 7, 30 oder 90 Tagen. Vorher siehst du, wie viele sofort gehen. Behaltene und ungelesene bleiben. Das lässt sich nicht rückgängig machen.
+
+Manche Browser nehmen in einem Format auf, das iPhone, iPad und Mac nicht abspielen. Speichere die Datei dort und öffne sie in einer anderen App.
+
 ## Medien und Gerätewechsel
 
-Tippe neben dem Eingabefeld auf **+**. Wähle eine Datei, ein Bild oder Video, nimm ein kleines Kamerabild auf oder erstelle eine Sprachnachricht. Dateien dürfen bis zu 8 MiB groß sein. Aufnahmen enden nach spätestens zwei Minuten. Downloads laufen normalerweise nach sieben Tagen ab.
+Tippe neben dem Eingabefeld auf **+**. Wähle eine Datei, ein Bild oder Video oder nimm ein kleines Kamerabild auf. Dateien dürfen bis zu 8 MiB groß sein. Downloads laufen normalerweise nach sieben Tagen ab.
 
 Unter **Gerät wechseln** erhältst du eine verschlüsselte Datei und einmalig einen Schlüssel. Bewahre beides getrennt auf. Die Datei enthält private Schlüssel und verborgene Chats. Verwende dafür deine echte PIN. Wähle auf dem neuen Gerät **Gerät wiederherstellen**. Verwende danach das alte Profil nicht mehr. Die Gerätesperre muss erneut aktiviert werden.
 
@@ -109,7 +173,7 @@ Unter **Gerät wechseln** erhältst du eine verschlüsselte Datei und einmalig e
 
 Unter deinen Initialen → **Nachrichtendienste** kannst du eine HTTPS-Adresse hinzufügen. Ein Dienst kann eine Einladung, manuelle Freigabe, E-Mail oder Anmeldung beim Identitätsanbieter verlangen. Teile bei der manuellen Freigabe den vollständigen Anfragecode wie oben beschrieben. Gib den Bestätigungscode aus dem Browser nur in der ursprünglichen App ein. Ein Dienstzugang erlaubt noch keine Direktnachrichten.
 
-Wähle einen Standarddienst für neue Verbindungen. Bestehende Gespräche bleiben beim gewählten Dienst. Mit **Zum Arbeitsprofil wechseln** richtest du eine getrennte Identität ein. Über **Zu einem Relay einladen** sendest du einem bestätigten Kontakt eine an dessen Profilschlüssel gebundene Einladung.
+Wähle einen Standarddienst für neue Verbindungen. Bestehende Gespräche bleiben beim gewählten Dienst. Für eine getrennte Identität erstellst du ein [weiteres Profil](#mehrere-profile). Über **Zu einem Relay einladen** sendest du einem bestätigten Kontakt eine an dessen Profilschlüssel gebundene Einladung.
 
 ## Verbundener Browser
 
@@ -171,4 +235,4 @@ Verwende nur erfundene Daten. Unter Android und im Browser kannst du in den Deta
 
 Ist ein Dienst ausgefallen, pausiere ihn. Für geeignete direkte Kontakte wählen beide Android-Nutzer denselben neuen Dienst und in den Kontaktdetails **Sicher neu verbinden**. Einer erstellt einen Code, der andere gibt ihn ein. Vergleicht alle acht Gruppen des Sicherheitscodes und bestätigt beide. Offene Sendungen, aktive Gruppenverbindungen oder Browserfreigaben verhindern den Wechsel.
 
-Im Browser bietet **+** Fotos, Dateien und Sprachnachrichten mit Vorschau. Hinweise und Zähler lassen sich in den Einstellungen einschalten. Der Tab muss geöffnet bleiben. Exportiere dein Browserprofil verschlüsselt und bewahre den Code getrennt auf. Schließe das alte Profil vor der Wiederherstellung auf derselben Website. Benutze nie beide Kopien gleichzeitig.
+Im Browser bietet **+** Fotos und Dateien mit Vorschau. Hinweise und Zähler lassen sich in den Einstellungen einschalten. Der Tab muss geöffnet bleiben. Exportiere dein Browserprofil verschlüsselt und bewahre den Code getrennt auf. Schließe das alte Profil vor der Wiederherstellung auf derselben Website. Benutze nie beide Kopien gleichzeitig.

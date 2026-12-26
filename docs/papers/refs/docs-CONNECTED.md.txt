@@ -68,6 +68,71 @@ A profile lives on a device. You can call yourself Hans even if someone else alr
 
 On Android, the code disappears after 15 minutes. If the other person used it in time, reconnect to finish the safety check. A paused service has to be resumed first.
 
+## Invite by QR code or link
+
+Every invitation has a QR code, an HTTPS link and a code to type. The screen also shows which profile name the other person will see. All three lead to the same steps. Nobody is connected until both people have compared the safety code and accepted.
+
+**Invite one person.** Choose **Invite someone**. The code works once within 15 minutes.
+
+**Invite several people.** Choose **Reusable invitations → Create invitation**. Add a label for yourself, set how many people can use it and when it ends, from 15 minutes to 30 days. Each person becomes a separate request marked with your label. The label stays on your device. Open the list to see how often a code was used or to revoke it. Revoking stops new requests. Existing requests and chats stay.
+
+Anyone who has a reusable code can use it or pass it on. Keep the number of uses low and share it privately.
+
+**Accept an invitation.** Open the link, or choose **Scan QR code** or **Enter a code**. The review shows the service and your profile. Choose **Request connection**, use another profile or discard the invitation. Opening or scanning never uses it up.
+
+- If you have no profile yet, set one up first. The invitation waits, even if the service still has to approve you. It isn’t a registration code.
+- If the invitation belongs to a service you haven’t joined, Sprigs says so. It never joins or switches by itself.
+- On Android, scanning opens the phone’s camera app to take a picture of the code. On iPhone it uses a live camera view. Every client can also read a code from a saved picture. Pictures are read on the device. If the Android inbox locks meanwhile, unlock it to see the review. Return with the camera’s own buttons. Opening Sprigs from its icon instead cancels the scan.
+
+Links open the app when the operator has [set that up](../deploy/DEPLOY.md#open-invitations-in-the-app). Otherwise they open in the browser.
+
+## Use more than one profile
+
+Keep separate identities, for example for family and work. Each profile has its own name, keys, contacts, notes, services and alerts. Contacts can’t see that two profiles belong together. You can have up to eight on a device.
+
+- **Browser** · Select your name below the inbox, then **Add profile** or another profile. Two tabs can show two profiles.
+- **Android** · Tap your initials → **Profiles**. Existing personal and work profiles are listed there.
+- **iPhone, iPad and Mac** · Open the profile menu → **Profiles**. Each profile belongs to one service.
+
+**Tell them apart.** In **Profiles**, choose **Edit look** on a card. Set a private label, a colour, and a symbol or photo. Only this device keeps them. Contacts still see the profile’s name, and a transfer file leaves the look behind. On Android, a profile with a device lock shows none of this until it is open. The card also shows alerts and active invitations. For a profile that isn’t open the number is an upper limit, because a code may have been used since. An open chat names the profile you write as, next to the topic.
+
+**Show one code.** Choose **Show QR** on a card. Another profile opens first. Nothing is created until you choose a new or existing invitation. The screen then shows only the code, the name the other person will see, and its limits. It closes the code as soon as someone uses it or it expires.
+
+A service can still notice that profiles connect from the same device or network. With Apple or Firebase push, profiles on a device also share one push address. Use the browser or UnifiedPush on Android for separate addresses.
+
+**Remove a profile.** Open **Profiles → Remove this profile** and type its name. Sprigs first revokes its open invitations. If the service can’t confirm that, nothing is erased and you can try again. Removing erases the keys, chats and notes on this device. Contacts are not told. On iPhone, iPad and Mac, opening an alert of another profile meanwhile stops the removal. Invitations already revoked stay revoked.
+
+**Leave a setup unfinished.** Choose another profile on the setup screen. An untouched setup is offered again the next time you add a profile. One that holds an invitation or a key stays until you open it and choose **Discard this setup**.
+
+## Keep a private note
+
+**See what waits.** Choose **Pending** at the top of the inbox. The number counts only what needs you: invitations to review, codes to compare, group invitations and message requests. Below are people you wait for, active invitations, and ones that ended. The list belongs to the open profile. A hidden inbox has none.
+
+**An expired code** disappears once the service confirms that nobody used it. Someone may have used it in time while your app was closed. In the browser you remove it yourself, after the same check.
+
+**Know who is who.** Open a contact’s details for how and when you were connected, when you accepted the safety code, and the code itself. Give them a nickname if two people share a name. Only this profile sees it. Your contact and your groups keep seeing the name they chose. Search finds people by nickname, their own name, your note, or the label of your invitation. An invitation can list who used it.
+
+Open a contact’s details and choose **Add private note**. Only this profile on this device can read it. It is never sent to your contact or the service. Removing the contact deletes the note. On Android, the note of a hidden contact is locked with your hidden chats PIN.
+
+## Change your name or photo
+
+Open **Your name and photo** in the settings of a profile. Saving tells nobody. Choose **Send to contacts** and pick each person who should get it. They see it as an offer in **Pending** and decide whether to use it. Sprigs doesn’t tell you what they decided. You only see whether it was sent.
+
+- New contacts see your current name. So does someone you renew a connection with.
+- Everyone else keeps the name they know, also in messages and existing groups. The line **as …** above a chat shows the name your messages carry there. When you make a group, Sprigs shows which name its members will see.
+- You can’t take back what you sent. A contact with an older app keeps your earlier name.
+- The shared photo is separate from the private picture on your profile card. Sprigs shrinks it to 128 pixels and drops its location and other details.
+
+**When a contact changes theirs**, compare it with the old name first. Sprigs warns you if another contact goes by the same name. It can’t recognize letters that only look alike. The safety code stays the same. A name or photo never proves who someone is.
+
+**History of names and photos** keeps the last 100 changes on this device until you clear it.
+
+**On Android, a new name used to reach every contact as soon as you saved it.** Now you choose. Contacts who don’t get it keep the old one.
+
+## Privacy and storage
+
+This page lists what your contacts and the service can see, what stays on the device, and which chats take the most space. Choose a chat to delete its messages and drafts here. Other people keep their copies. If a message arrives while you decide, nothing is deleted. On Android, hidden chats aren’t counted or mentioned.
+
 ## Handles and message requests
 
 You can exchange invitation codes without ever choosing a handle. Use invented names on a single service or two services in a shared directory.
@@ -137,13 +202,29 @@ Use **+ → New group** to choose existing contacts. Each invited person chooses
 
 Use the topic menu to switch topics, rename a topic locally or archive it. Open a message’s context menu to reply, delete your local copy, move your own message or request recall. Use the trash menu to block a direct contact and the profile menu to unblock. Unblocking requires a new invitation to resume chatting. Deleting a local copy hides that message in your inbox. The encrypted event log may still retain the original.
 
-Use **+** beside the message field for photos, files and voice. On iPhone, camera capture is available when supported. Review the attachment before sending and tap a received file to save a copy. Saved files leave the encrypted app.
+Use **+** beside the message field for photos and files. On iPhone, camera capture is available when supported. Review the attachment before sending and tap a received file to save a copy. Saved files leave the encrypted app.
 
-### Send photos, files and voice messages
+### Send photos and files
 
-On Android tap **+** beside the message field. Select a photo or video, choose an audio file or document, take a quick camera picture, or record a voice message. Allow microphone access when prompted. Stop and review a recording before sending. Recording is limited to two minutes. Camera capture requests a full JPEG. Choose a smaller image if it exceeds 8 MiB. Photos may include location metadata.
+On Android tap **+** beside the message field. Select a photo or video, choose an audio file or document, or take a quick camera picture. Camera capture requests a full JPEG. Choose a smaller image if it exceeds 8 MiB. Photos may include location metadata.
 
-Files must be between 1 byte and 8 MiB. Downloads expire with the service’s retention period, normally seven days. In a browser, choose **+** and select a photo or file, use the camera on supported phones, or record a voice message. Listen before sending or discard it. Switching tabs cancels an active recording. The audio format depends on your browser. If the service reaches its monthly download limit, text still works. Ask your operator about availability before a file expires. Only download files you trust. Saving a copy places it outside the app’s privacy controls.
+Files must be between 1 byte and 8 MiB. Downloads expire with the service’s retention period, normally seven days. In a browser, choose **+** and select a photo or file, or use the camera on supported phones. If the service reaches its monthly download limit, text still works. Ask your operator about availability before a file expires. Only download files you trust. Saving a copy places it outside the app’s privacy controls.
+
+### Voice messages
+
+While the message field is empty, its button is a microphone. Tap it once and speak. You don’t have to hold it. Tap **Stop**, listen, then send or discard. A recording ends after two minutes. If you leave the chat, the microphone stops and what you said waits there for review. A locked app or another profile discards it.
+
+**Send** stores a message on this device before anything else. From then on it goes out once, also if the service is away or the app is closed. If your device refuses to store it, nothing was sent. The text or recording stays where it was, and you can try again or discard it. A recording that waits for review isn’t stored, so it is gone when you close the app.
+
+Drag along the bars to move within a message. Tap **1×** for one and a half or double speed.
+
+**Write out on this device** turns speech into text without sending it anywhere. It appears only if the system can do that offline in one of your languages: on most recent Apple devices, and in some versions of Chrome, where it takes as long as the message. Apple asks for speech access first. Android doesn’t offer it, because its speech recognizers may listen to the microphone instead. The text can be wrong. Only you see it, and the search finds it.
+
+**Keep on this device** in a message’s menu stores it here, so that it still plays when the service has deleted its file, normally after seven days.
+
+**Remove voice messages from this device** under **Privacy and storage** is off. Turn it on to remove read ones after 7, 30 or 90 days. It first tells you how many go at once. Kept and unread messages stay. This can’t be undone.
+
+Some browsers record in a format that iPhone, iPad and Mac can’t play. Save the file there and open it in another app.
 
 ## Notifications and temporary alerts
 
@@ -151,11 +232,27 @@ Moving an unread message between topics can change a badge when one topic is mut
 
 **To end all temporary alerts now**, hold the Android app icon and choose **End temporary alerts** (some launchers shorten this to **End timers**). You can also tap your initials and choose **End temporary alerts**, or use that button on the app lock screen. No PIN, confirmation, network or list of active timers is required. The action always looks the same. It leaves regular notifications enabled. Other devices keep their own settings.
 
+### Quiet time
+
+Choose **Quiet time** in the settings of a profile. Start it for 1, 4 or 12 hours or until you turn it off, or add up to eight weekly times. It belongs to that profile only.
+
+While it lasts, nothing in that profile alerts you. It wins over chats and topics you haven’t muted, and over temporary alerts. Messages still arrive and count as unread. If something is still unread afterwards, you get one alert. Ending a weekly time early skips the rest of it once.
+
+Times follow the clock of the device. When clocks change, quiet time ends at the first minute outside your chosen time.
+
+| Where | The alert afterwards |
+| --- | --- |
+| Android | A system job. Android can delay it while the device sleeps. |
+| Apple | Scheduled when a message arrives during quiet time. Opening the profile removes it. |
+| Browser, tab open | At once. |
+| Browser, tab closed | With the next message, or when you open the tab. |
+| Safari, tab closed | None. Safari must show something for each message, so you see one notification without sound instead. |
+
 ### Android
 
 1. Tap your initials and enable **Background notifications**. Grant notification permission. The selected profile checks periodically, usually every 15 minutes or later. When available, choose **Delivery** to select a UnifiedPush distributor, Firebase in a configured build, or periodic checks only. The phone shares its push endpoint with enrolled, active services when push is enabled. Choose periodic checks if you prefer to avoid that link.
 2. For a hidden chat, open **Hidden chats** with the real PIN, select the chat, then open its details. Choose **Temporary alerts for this topic** for a narrow exception, or **Temporary alerts for this chat** for all topics of a hidden contact or group. A chat timer replaces narrower timers there. For an ordinary muted topic use the same topic action in details.
-3. Choose **1, 4, 12 or 24 hours**. Check the end time in details. Use **Turn off** there to end one permission. **End temporary alerts** ends all of them across the personal and work profiles on this installation. A successful alternate PIN entry does the same. An Android reboot cancels all remaining timers. Switching apps seals hidden history without ending the timer.
+3. Choose **1, 4, 12 or 24 hours**. Check the end time in details. Use **Turn off** there to end one permission. **End temporary alerts** ends all of them across all profiles on this installation. A successful alternate PIN entry does the same. An Android reboot cancels all remaining timers. Switching apps seals hidden history without ending the timer.
 4. While Sprigs is in the background, an eligible temporary alert displays only the app name and a generic message. It adds no badge count. Tap to open Sprigs normally. The alert never opens a hidden topic or bypasses the PIN. Use Android notification channel settings for sound and vibration. Launcher behavior can vary.
 
 An exception applies when a new message reaches the device during the window. An earlier offline message could arrive during that time. A delayed wake after expiry cannot trigger a temporary alert. Normal delivery and unread history continue. Cancellation attempts to remove the current temporary notification. A notification log, accessory or another person may already have seen it. Leave timers off when any indication of activity would be unsafe.
@@ -200,7 +297,7 @@ Suppose you chat with Nora from both your iPhone and your laptop. Each has a sep
 
 ## Personal and work delivery
 
-Tap your initials → **Delivery services**. The preconfigured service in the simulator is for testing. A separately installed APK needs a reachable service or development port forwarding. To keep identities separate, use **Switch to work** and create a second profile before adding an employer’s service.
+Tap your initials → **Delivery services**. The preconfigured service in the simulator is for testing. A separately installed APK needs a reachable service or development port forwarding. To keep identities separate, [create a second profile](#use-more-than-one-profile) before adding an employer’s service.
 
 1. Choose **Add a service**, enter the exact HTTPS address your operator gave you, and choose **Check service**. Verify the address before entering an invitation or signing in.
 2. Use a method offered by that service. For an invitation, enter your invitation code. For manual review, tap **Copy request code** and [follow the approval steps](APPROVAL.md), then tap **Check approval**. For email use the code from your mailbox. For Google, Apple or company sign-in, return to the original app and enter the browser code. Never send that code to anyone.
@@ -223,7 +320,7 @@ On Android tap your initials and scroll to **Licenses and credits**. In the brow
 
 **Phone setup.** Install before joining when possible. On iPhone or iPad, use Safari → Share → Add to Home Screen and select Open as Web App if offered. Launch from the icon for Web Push on iOS or iPadOS 16.4 and later. On Android use Install app or Add to Home screen in a supported browser. The installed app can have separate storage and require new approval. Keep the original browser data. The web app needs connectivity to load. Use your device’s screen lock to protect the whole browser.
 
-Open the connected browser inbox from the private preview or the relay’s `/ui/` path. Create a test profile and use **Connect**. It has its own encryption keys. Keep a single inbox tab open. Clearing site data or closing a private browsing session can lose that identity and its history.
+Open the connected browser inbox from the private preview or the relay’s `/ui/` path. Create a test profile and use **Connect**. It has its own encryption keys. Keep a single tab open for each profile. Clearing site data or closing a private browsing session can lose that identity and its history.
 
 ![The connected inbox with people, topics and a group](screens/connected.png){width=5.8in}
 

@@ -13,6 +13,7 @@ import SwiftUI
   @State private var model: ConnectedModel?
   @State private var prompt: LAContext?
   @State private var denied = false
+  @ObservedObject private var delivery = AppleDelivery.shared
   private func authenticate(change: Bool = false) {
     guard prompt == nil else { return }
     let context = LAContext()
@@ -28,7 +29,7 @@ import SwiftUI
       if success {
         if change { enabled.toggle() }
         authorized = true
-        if model == nil { model = AppleDelivery.shared.model() }
+        model = AppleDelivery.shared.model()
       }
     }
   }
@@ -38,6 +39,7 @@ import SwiftUI
         ConnectedInbox(
           lockEnabled: enabled, changeLock: { authenticate(change: true) }, model: model
         )
+        .id(delivery.revision)
         .privacySensitive()
       } else {
         VStack {
@@ -51,12 +53,25 @@ import SwiftUI
         Rectangle().fill(.background).ignoresSafeArea().overlay(Image(systemName: "lock.fill"))
       }
     }
+    .onOpenURL { delivery.open($0) }
+    .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+      if let url = activity.webpageURL { delivery.open(url) }
+    }
+    .onChange(of: delivery.revision) { _, _ in
+      // A recording never follows its reader to another profile.
+      VoiceRecorder.shared.leave(locked: true)
+      VoicePlayer.shared.stop()
+      // Each profile is a separate model. Never show one before unlocking.
+      model = !enabled || authorized ? delivery.model() : nil
+    }
     .onChange(of: phase, initial: true) { _, value in
       if value == .background {
         prompt?.invalidate()
         prompt = nil
         authorized = false
+        VoiceRecorder.shared.leave(locked: enabled)
         model?.selected = nil
+        model?.endPresentation()
       } else if value == .active && !enabled && model == nil {
         model = AppleDelivery.shared.model()
       }
@@ -90,6 +105,20 @@ import SwiftUI
   @State private var credits = false
   @State private var showService = false
   @State private var code = ""
+  @State private var page: InvitePage?
+  @State private var pageAfterDismiss: InvitePage?
+  @State private var requestsAfter = false
+  /// Something lies over the open chat, so nothing in it counts as read.
+  private var covered: Bool {
+    page != nil || add || handlePage != nil || showService || credits
+  }
+  private func review() {
+    // Someone else may be looking at the screen. This waits for them.
+    guard model.reviewing, !model.display.isEmpty, model.presented == nil else { return }
+    model.reviewing = false
+    // Never cover something the reader is in the middle of.
+    if add { pageAfterDismiss = .review } else { page = .review }
+  }
   var body: some View {
     Group {
       if model.unavailable {
@@ -101,6 +130,10 @@ import SwiftUI
               Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Sprigs"
             ).font(.system(.largeTitle, design: .serif))
             Text("One chat for each person. A topic for each conversation.").font(.title2)
+            if let item = model.held.first?.item {
+              Text("invite_after_setup").font(.callout.weight(.medium))
+              if !item.origin.isEmpty { Text(verbatim: item.origin).font(.callout) }
+            }
             TextField("Your name", text: $name).textFieldStyle(.roundedBorder)
             DisclosureGroup("Delivery service") {
               TextField("Address", text: $relay).textFieldStyle(.roundedBorder)
@@ -153,11 +186,15 @@ import SwiftUI
             }
             Text("Sample data only").font(.footnote)
             if model.failed { Text("Check the service and try again.") }
+            ProfileReturn(model: model)
           }.padding(28).frame(maxWidth: 510)
         }.onAppear {
           if let profile = model.incomplete {
             name = profile.name
             relay = profile.origin
+          } else if let origin = model.held.first?.item.origin, !origin.isEmpty {
+            // Shown above and editable. Joining still takes the button below.
+            relay = origin
           }
         }
         .onChange(of: relay) { _, _ in
@@ -173,34 +210,65 @@ import SwiftUI
           method = ""
           proof = ""
         }
+      } else if let code = model.presented {
+        PresentedInvitation(model: model, code: code)
       } else {
         NavigationSplitView {
           List(selection: $model.selected) {
-            if model.firstContacts > 0 {
+            OwnProfile(name: model.display, quiet: model.quiet) { page = .profiles }
+            let work = model.pending
+            if !work.isEmpty {
               Button {
-                handlePage = .requests
+                page = .pending
               } label: {
-                Label("first_contacts", systemImage: "tray")
-              }.badge(model.firstContacts)
+                Label("pending_title", systemImage: "tray.full")
+              }.badge(work.todo)
+            }
+            if let filter = model.guests {
+              Button {
+                model.guests = nil
+              } label: {
+                Label {
+                  Text(
+                    verbatim: String(
+                      format: String(localized: "guests_only"),
+                      filter.label.isEmpty ? String(localized: "source_invite") : filter.label))
+                } icon: {
+                  Image(systemName: "line.3.horizontal.decrease.circle")
+                }
+              }
             }
             ForEach(
               model.ids.filter { id in
-                let view = model.views[id]
-                return query.isEmpty || (view?.name ?? "").localizedCaseInsensitiveContains(query)
-                  || model.lines(id).contains(where: {
-                    model.label(id, $0.topic, $0.title).localizedCaseInsensitiveContains(query)
-                  })
+                if let filter = model.guests, !model.through(id, filter) { return false }
+                return query.isEmpty
+                  || model.find(id, query, main: String(localized: "Main")) != nil
               }, id: \.self
             ) { id in
               let view = model.views[id]
               NavigationLink(value: id) {
                 HStack {
-                  Text(String((view?.name ?? "+").prefix(1)).uppercased()).font(
-                    .system(.body, design: .default, weight: .semibold)
-                  ).foregroundStyle(.black).frame(width: 38, height: 38).background(
-                    .orange, in: Circle())
+                  Portrait(name: model.called(id) ?? "+", look: model.face(id), size: 38)
                   VStack(alignment: .leading) {
-                    Text(view?.name ?? String(localized: "Invitation"))
+                    Text(model.called(id) ?? String(localized: "Invitation"))
+                    // Say why someone was found if neither name shows it.
+                    let found =
+                      query.isEmpty
+                      ? nil : model.find(id, query, main: String(localized: "Main"))
+                    if found == .invite {
+                      Text(
+                        verbatim: String(
+                          format: String(localized: "source_label"), model.via(id) ?? "")
+                      ).font(.footnote).foregroundStyle(.secondary)
+                    } else if found == .note {
+                      Text("found_note").font(.footnote).foregroundStyle(.secondary)
+                    } else if found == .voice {
+                      Text(
+                        verbatim: String(
+                          format: String(localized: "found_voice"),
+                          model.spoken(id, query).flatMap { model.voice(id, $0.id)?.words } ?? "")
+                      ).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    }
                     if let k = model.draftTopic(id) {
                       Text(String(localized: "Draft") + " · " + model.draft(id, k))
                         .font(.subheadline).foregroundStyle(Color.accentColor).lineLimit(1)
@@ -208,7 +276,10 @@ import SwiftUI
                       !model.archived(id, $0.topic)
                     }) {
                       let caption =
-                        last.body.isEmpty ? String(localized: "Message recalled") : last.body
+                        last.body.isEmpty
+                        ? String(localized: "Message recalled")
+                        : last.isVoice || model.voice(id, last.id)?.cleaned == true
+                          ? String(localized: "Voice message") : last.body
                       let preview =
                         caption.hasPrefix("sprigs://relay/")
                         ? String(localized: "Invitation") : caption
@@ -231,6 +302,11 @@ import SwiftUI
                 Button("Delivery service") { showService = true }
                 Button("my_handle") { handlePage = .manage }
                 Button("first_contacts") { handlePage = .requests }
+                Button("invites") { page = .invites }
+                Button("profiles") { page = .profiles }
+                Button("identity_title") { page = .identity }
+                Button("quiet_title") { page = .quiet }
+                Button("privacy_title") { page = .privacy }
                 if lockEnabled {
                   Button("Turn off app lock", action: changeLock)
                 } else {
@@ -260,7 +336,11 @@ import SwiftUI
             }
         } detail: {
           if let id = model.selected {
-            AppleConversation(model: model, id: id).id(id)
+            AppleConversation(
+              model: model, id: id, covered: covered,
+              sought: model.find(id, query, main: String(localized: "Main")) == .voice
+                ? model.spoken(id, query) : nil
+            ).id(id)
           } else {
             Text("Choose a conversation")
           }
@@ -299,6 +379,10 @@ import SwiftUI
               findAfterDismiss = false
               handlePage = .find
             }
+            if let next = pageAfterDismiss {
+              pageAfterDismiss = nil
+              page = next
+            }
           }
         ) {
           ScrollView {
@@ -312,11 +396,14 @@ import SwiftUI
                       directOnly = false
                     }
                 }
+                Text(
+                  verbatim: String(
+                    format: String(localized: "group_name_seen"), model.nameFor(participants)))
                 Text(secureGroup ? LocalizedStringKey("mls_scope") : LocalizedStringKey("group_compat"))
                   .font(.footnote).foregroundStyle(.secondary)
                 ForEach(model.contacts.filter { !secureGroup || model.localContact($0) }, id: \.self) { person in
                   Toggle(
-                    model.views[person]?.name ?? "",
+                    model.called(person) ?? "",
                     isOn: Binding(
                       get: { participants.contains(person) },
                       set: {
@@ -360,14 +447,31 @@ import SwiftUI
                     add = false
                   }
                 }.buttonStyle(.borderedProminent)
+                Button("invites") {
+                  pageAfterDismiss = .invites
+                  add = false
+                }
                 TextField("Invitation code or link", text: $code).textFieldStyle(.roundedBorder)
                 Button("Request connection") {
                   model.action {
-                    try await model.pair(code)
+                    // A typed code is an explicit request. A link names a service to review.
+                    let item = try Invitation.parse(code)
+                    if item.origin.isEmpty {
+                      try await model.accept(item)
+                    } else {
+                      try model.hold(item)
+                      model.reviewing = false
+                      pageAfterDismiss = .review
+                    }
                     code = ""
                     add = false
                   }
                 }.disabled(code.isEmpty)
+                Button("scan_code") {
+                  pageAfterDismiss = .scan
+                  add = false
+                }
+                IssueText(model: model)
               }
               if model.failed { Text("Check the service and try again.") }
               Button("Cancel") {
@@ -387,8 +491,32 @@ import SwiftUI
         }
       }
     }.tint(Color(red: 0.80, green: 0.31, blue: 0.04))
+      .sheet(
+        item: $page,
+        onDismiss: {
+          if requestsAfter {
+            requestsAfter = false
+            handlePage = .requests
+          }
+        }
+      ) { page in
+        InviteSheet(model: model, page: page, requests: { requestsAfter = true })
+      }
+      .onChange(of: model.reviewing, initial: true) { _, _ in review() }
+      .onChange(of: model.presented) { old, now in
+        guard old != nil, now == nil else { return }
+        if model.reviewing { review() } else { page = .share }
+      }
+      // The new model can arrive just after this view did.
+      .task(id: ObjectIdentifier(model)) {
+        if AppleDelivery.shared.wantsShare(model) { page = .share }
+      }
       .sheet(isPresented: $showService) {
         ServiceSheet(model: model, origin: model.display.isEmpty ? relay : model.serviceOrigin)
+      }
+      .onChange(of: model.display) { _, name in
+        // A finished setup gets its alerts at once.
+        if !name.isEmpty { AppleDelivery.shared.renew() }
       }
       .task(id: phase) {
         guard phase == .active else { return }

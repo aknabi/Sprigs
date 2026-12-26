@@ -15,7 +15,7 @@ kotlin {
 }
 
 val relayTests = listOf(
-    "JourneyTest", "MessengerTest.threeInstallations", "MessengerTest.managedSwift", "MessengerTest.appleConnectedModel",
+    "JourneyTest", "InvitationJourneyTest", "MessengerTest.threeInstallations", "MessengerTest.managedSwift", "MessengerTest.appleConnectedModel",
     "IndependenceTest.communitySurvivesShutdown", "IndependenceTest.nativeHandles", "IndependenceTest.federatedSwift",
     "IndependenceTest.radioPayloadEstimate"
 ).map { "messaging.client.$it" }
@@ -36,7 +36,10 @@ tasks.withType<Test>().configureEach {
         filter.excludeTestsMatching("messaging.client.IndependenceTest.federatedSwift")
         filter.excludeTestsMatching("messaging.client.MessengerTest.appleConnectedModel")
         filter.excludeTestsMatching("messaging.client.MessengerTest.managedSwift")
+        filter.excludeTestsMatching("messaging.client.InvitationJourneyTest.invitationsWithApple")
     }
+    if (!providers.environmentVariable("SPRIGS_HANDLE_BROWSER").isPresent)
+        filter.excludeTestsMatching("messaging.client.InvitationJourneyTest.invitationsWithBrowser")
     doFirst {
         for ((peer, key) in peers) {
             val enabled = relay.isPresent && System.getenv(key) != null
