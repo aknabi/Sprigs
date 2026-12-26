@@ -9,7 +9,7 @@
 - `node scripts/contacts.cjs` restarts its relay once more. A page needs about 40 files, and the relay allows one address 600 a minute.
 
 - `node scripts/sending.cjs` makes the browser refuse to store at each step, in private and forwarded chats. With `--mls` and a relay that has the engine it adds MLS groups. It taps Send many times while an upload is held, discards, restarts, loses the service’s answers, and goes to another chat and back while a message waits. Exactly one message or none must exist on both sides. `node scripts/chat-rules.mjs` checks what a refused send takes back.
-- `sendingJourney` does the same in Swift, through a hop that loses uploads or their answers, with storage that refuses each file in turn. It ends the app between the moment a connection takes an item of a group’s queue and the moment the queue is stored, and counts the packets that arrive.
+- `sendingJourney` does the same in Swift, with the engine also in an MLS group, through a hop that loses uploads or their answers, with storage that refuses each file in turn. It ends the app between the moment a connection takes an item of a group’s queue and the moment the queue is stored, and counts the packets that arrive.
 - `node scripts/voice.cjs` also stops one recording while an earlier one is still being read, changes its mind about keeping a message during its download, and cancels a transcription at five points. No recognizer may start after that, and no audio may stay open.
 - `VoiceTest` refuses a save in Kotlin and asks for the same recording three times. `ProfileFlowTest` turns cleanup on in the real settings page of a stored profile, and declines it first.
 

@@ -130,7 +130,10 @@ final class FaultyRoute: @unchecked Sendable {
     var asked = Data()
     var answered = Data()
     while let request = message(client, &asked, bodyless: false) {
-      let upload = request.starts(with: Data("PUT /v1/envelopes/".utf8))
+      let upload =
+        request.starts(with: Data("PUT /v1/envelopes/".utf8))
+        || request.starts(with: Data("POST /v4/group".utf8))
+          && request.range(of: Data("\"action\":\"send\"".utf8)) != nil
       let fault = upload ? self.fault : .none
       if upload { lock.withLock { seen += 1 } }
       if fault != .refuse {

@@ -133,8 +133,9 @@ export function hold(c,topic,id,body){
 }
 // They were stored, or they become a draft again, before anything written since.
 export function settle(c,words){
-  if(!c.drafts.includes(words))return
-  c.drafts=c.drafts.filter(d=>d!==words)
+  // By its ID, because clearing a chat that fails puts copies back.
+  if(!c.drafts.some(d=>d.sending===words.sending))return
+  c.drafts=c.drafts.filter(d=>d.sending!==words.sending)
   if(c.lines.some(l=>l.id===words.sending))return
   const {topic,title,edited}=words,other=drafted(c,topic)
   const body=[words,other].filter(d=>d?.body).sort((a,b)=>a.edited-b.edited).map(d=>d.body).join('\n')

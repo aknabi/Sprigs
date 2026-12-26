@@ -438,6 +438,10 @@ test('words on their way are no draft, come back in order if refused, and take n
     const two=chat.hold(ben,'main',crypto.randomUUID(),'newer')
     chat.settle(ben,two)
     assert.deepEqual([ben.drafts.map(d=>[d.body,d.sending]),chat.replying(ben,'main')],[[['newer',undefined]],other])
+    ben.drafts=[...ben.drafts,{...two}]
+    chat.settle(ben,two)
+    assert.ok(!ben.drafts.some(d=>d.sending),'also a copy of it')
+    chat.draft(ben,'main','','newer')
     const three=chat.hold(ben,'main',crypto.randomUUID(),'newer')
     write('newest',q)
     const four=chat.hold(ben,'main',crypto.randomUUID(),'newest')

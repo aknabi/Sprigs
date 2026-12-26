@@ -70,6 +70,17 @@ import Foundation
   for p in [ben, cy] { try p.modify(group) { try $0.join() } }
   await sync(ben, cy, ann, ben, cy)
   try require("joined", ben.group(group)?.members.count == 3)
+  // A group with its own encryption, where this build has the engine.
+  var sealed = ""
+  if MLSDelivery.available {
+    try ann.createGroup("Sealed", [toBen, toCy])
+    sealed = ann.selected ?? ""
+    await sync(ann, ben, cy)
+    for p in [ben, cy] { try p.modify(sealed) { try $0.join() } }
+    await sync(ben, cy, ann, ben, cy)
+    try require("joined sealed", ann.group(sealed)?.mls != nil && ben.views[sealed]?.ready == true)
+  }
+  let chats = [toBen, group] + (sealed.isEmpty ? [] : [sealed])
 
   func got(_ p: ConnectedModel, _ chat: String, _ body: String) -> Int {
     p.lines(chat).filter { $0.body == body }.count
@@ -92,21 +103,19 @@ import Foundation
       },
     ]
   }
-  func both(_ chat: String, _ work: (String, String) async throws -> Void) async throws {
-    try await work(chat, chat == group ? group : fromAnn)
-  }
-  for chat in [toBen, group] {
-    let kind = chat == group ? "group " : "direct "
-    let here = chat == group ? group : fromAnn
+  for chat in chats {
+    let kind = chat == toBen ? "direct " : chat == group ? "group " : "MLS group "
+    let here = chat == toBen ? fromAnn : chat
 
     // Storage refuses first. Nothing exists, and nothing appears later by itself.
     for way in ways(kind + "refused") {
       let step = kind + way.name + " refused"
       if way.name == "text" { ann.edit(chat, "main", way.body) }
       // A draft stores the ID it will have before. The message itself is what is refused here.
-      for skip in way.name == "text" ? [0, 1] : [0] {
+      // An MLS upload stores its progress twice before the message.
+      for skip in way.name == "text" ? [0, 1] : chat == sealed ? [0, 1, 2] : [0] {
         if skip == 1, chat == toBen { refusing.only = { $0 == toBen } }
-        refusing.skip = skip == 1 && chat == group ? 1 : 0
+        refusing.skip = chat != toBen ? skip : 0
         let hits = refusing.hit
         try require(step, (try? await way.send(ann, chat)) == nil && refusing.hit > hits)
         refusing.stop()
@@ -140,7 +149,7 @@ import Foundation
         try require(step + " tried", route.uploads > uploads)
         try require(step + " is shown", got(ann, chat, way.body) == 1)
         try require(step + " leaves no draft", ann.draft(chat, "main").isEmpty)
-        if chat == toBen, let line = ann.lines(chat).last {
+        if chat != group, let line = ann.lines(chat).last {
           try require(step + " waits", ann.waits(chat, line))
         }
         if way.name == "recording" { try await way.send(ann, chat) }
@@ -154,6 +163,19 @@ import Foundation
       }
     }
     print("PASS Swift " + kind + "sends without a service or its answer")
+  }
+
+  // The same recording twice at the same moment.
+  let sender = ann
+  for chat in chats {
+    let event = UUID().uuidString.lowercased()
+    async let one = sender.attach(chat, "main", "", "Both.m4a", "audio/mp4", sound, as: event)
+    async let other = sender.attach(chat, "main", "", "Both.m4a", "audio/mp4", sound, as: event)
+    let both = try await (one, other)
+    await sync(ann, ben, cy)
+    try require(
+      "at once", both == (event, event) && got(ann, chat, "Both.m4a") == 1
+        && got(ben, chat == toBen ? fromAnn : chat, "Both.m4a") == 1)
   }
 
   // The service has it, and storing that fails. The same packet goes again, and is one message.

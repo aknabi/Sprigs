@@ -345,9 +345,10 @@ actor RelayPeer {
   /// Returns once the message is stored for sending, so an unreachable service is no failure here.
   /// If it throws, nothing of it exists. The same `token` is taken only once, also after a restart.
   func send(topic: String, body: String, media: String? = nil, token: String? = nil) async throws {
-    if let token, taken.contains(token) { return }
-    // A mail check can be under way. It ends by itself.
+    // A mail check or another send can be under way. It ends by itself.
     for _ in 0..<500 where busy { try await Task.sleep(for: .milliseconds(20)) }
+    // Only now, because it may have been the same message.
+    if let token, taken.contains(token) { return }
     guard !busy else { throw PeerError.busy }
     busy = true
     defer { busy = false }
