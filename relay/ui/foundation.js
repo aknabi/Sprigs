@@ -1,5 +1,6 @@
 // MLS state and exact outbound bytes live in the encrypted group record.
 // Existing verified pair channels carry enrollment controls only.
+import {shownAs,nameFor} from './card.js'
 import {check,ready,groupRequest} from './wire.js'
 
 let transition
@@ -45,7 +46,7 @@ function control(peer,g,type,fields){
   peer.out.push(record)
 }
 const contact=(s,id)=>s.peers.find(p=>p.id===id)
-const publicCard=s=>({name:s.name,listing:identity(s).listing})
+const publicCard=(s,name)=>({name,listing:identity(s).listing})
 function verifyCard(card){
   check(typeof card.name==='string'&&card.name.length>0&&card.name.length<=40)
   const verified=run({op:'verify',person:card.listing.person,listing:card.listing,after:0})
@@ -55,13 +56,13 @@ function verifyCard(card){
 export function invite(state,g,peer){
   check(!peer.federated&&!g.host&&!g.members.some(m=>m.id===peer.id)&&g.members.length<(g.mls.direct?1:20))
   const m=g.mls
-  control(peer,g,'mlsInvite',{name:g.name,route:m.route,card:publicCard(state),direct:m.direct})
+  control(peer,g,'mlsInvite',{name:g.name,route:m.route,card:publicCard(state,shownAs(state,g)),direct:m.direct})
   g.members.push({id:peer.id,name:peer.name,active:false})
 }
 export function create(state,name,peers,direct=false){
   check(name&&name.length<=64&&peers.length&&peers.length<=(direct?1:20)&&peers.every(p=>ready(p)&&!p.federated))
-  const m={route:token(),target:token(),owner:identity(state).device.public,direct,roster:[publicCard(state)],pending:[]}
-  const g={id:crypto.randomUUID(),group:true,me:'owner',name,joined:true,
+  const as=nameFor(state,peers),m={route:token(),target:token(),owner:identity(state).device.public,direct,roster:[publicCard(state,as)],pending:[]}
+  const g={id:crypto.randomUUID(),group:true,me:'owner',name,as,joined:true,
     mls:m,created:Date.now(),members:[],lines:[],drafts:[]}
   m.checkpoint=step(state,g,'create').state
   m.pending.push({action:'create',target:m.target})
@@ -72,7 +73,7 @@ export function create(state,name,peers,direct=false){
 export function join(state,g){
   const m=g.mls
   check(!m.checkpoint&&g.host&&!g.ended&&m.roster.length===1)
-  m.roster.push(publicCard(state))
+  m.roster.push(publicCard(state,shownAs(state,g)))
   const offer=step(state,g,'offer')
   m.checkpoint=offer.state
   m.pending.push({action:'offer',target:m.target})
@@ -203,7 +204,7 @@ export async function sync(state,g,save){
     m.pending.shift()
     if(m.offer){
       const peer=contact(state,g.host)
-      control(peer,g,'mlsOffer',{card:publicCard(state),wire:m.offer,target:m.target})
+      control(peer,g,'mlsOffer',{card:publicCard(state,shownAs(state,g)),wire:m.offer,target:m.target})
       peer.mlsPerson=m.roster[0].listing.person
       delete m.offer
     }

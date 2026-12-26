@@ -171,6 +171,7 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
       }))))
     }else if(body.invitation)choices.push(button(t('Use invitation','Einladung verwenden'),()=>run(async()=>{
       const peer=await net.pair(state,body.invitation,false,n.from===data.home?undefined:n.id)
+      peer.source='handle'
       await save()
       await dismiss(n)
       select(peer)
@@ -193,9 +194,7 @@ export function directory({get,save,el,field,sheet,button,t,notice,close,select,
   }
   return {
     manage,find,requests,labels,
-    row(list){
-      if(info?.notes.length)list.append(button(labels.requests+' · '+info.notes.length,requests,'directoryRow'))
-    },
+    count:()=>info?.notes.length||0,
     async poll(){
       if(working||!get().directory||Date.now()-last<12000)return
       last=Date.now()

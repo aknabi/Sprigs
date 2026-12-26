@@ -111,6 +111,24 @@ For browser alerts alone, skip these files. After launch, select **Manage alerts
 
 On a standard rootful Droplet use owner `65532:65532` and mode `0600` for those files. Permit that UID to traverse the directory. Adapt ownership for user namespaces on rootless hosts. The mount is read-only. Reopen the wizard after putting files in place. Only detected options appear. Invalid files prevent activation. Secure separate offline copies.
 
+### Open invitations in the app
+
+Invitation links work in any browser without setup. To open them in your signed iOS, macOS or Android app, the relay and the app must name each other.
+
+1. Create `integrations/app-links.json` with only the apps you publish. For Apple, use the team ID and bundle ID. For Android, use the package name and the SHA-256 fingerprint of the signing certificate. With Play App Signing, copy the fingerprint from the Play Console.
+
+```json
+{
+  "apple": ["ABCDE12345.org.example.app"],
+  "android": [{"package": "org.example.app", "fingerprints": ["AA:BB:…"]}]
+}
+```
+
+2. Restart Sprigs. The relay then serves `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`. Both cover the invitation path only. A relay started by hand uses `-app-links FILE` with `-public-url`. An invalid file leaves links in the browser and logs one line.
+3. Build Android with `-PsprigsRelay=https://your.address`. For Apple, set `SPRIGS_RELAY_HOST` to your host name. Set `SPRIGS_PUSH_ENTITLEMENTS=Links.entitlements` for iOS or `SPRIGS_MAC_ENTITLEMENTS=MacLinks.entitlements` for macOS, and sign with a provisioning profile that allows Associated Domains.
+
+Apple and Google cache these files, so a change can take days to arrive. If an app doesn’t open, the link still works in the browser. Test on real devices before you rely on it.
+
 ## Back up and restore
 
 Run a manual backup after setup. Docker needs to be running. Use Python 3 and GnuPG on the host. Leave free space for several copies of the volume. Temporary files include plaintext secrets. Use private, encrypted disk space and keep the deployment folder private.

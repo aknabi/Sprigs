@@ -20,6 +20,7 @@ SECTIONS = [
     ("Go patent grant", "LICENSES/third-party/Go-PATENTS.txt"),
     ("go-jose JSON", "LICENSES/third-party/Go-JOSE-JSON.txt"),
     ("Administrator console dependencies", "LICENSES/third-party/Go-Admin.txt"),
+    ("Browser QR codes", "LICENSES/third-party/Browser-QR.txt"),
     ("DM Sans", "relay/ui/fonts/dm-sans-OFL.txt"),
     ("Newsreader", "relay/ui/fonts/newsreader-OFL.txt"),
     ("Documentation and artwork", "LICENSES/CC-BY-4.0.txt"),
@@ -43,7 +44,7 @@ def review_errors():
     inputs = [
         "engine/Cargo.lock", "engine/Cargo.toml", "relay/go.mod", "relay/go.sum", "iosApp/Package.swift", "package-lock.json",
         "package.json", "gradle/wrapper/*", "gradlew", "gradlew.bat",
-        "web/fonts/*", "relay/ui/fonts/*", "LICENSE", "LICENSES/CC-BY-4.0.txt",
+        "web/fonts/*", "relay/ui/fonts/*", "relay/ui/vendor/*", "LICENSE", "LICENSES/CC-BY-4.0.txt",
         "LICENSES/third-party/*", "LICENSES/android-*",
     ]
     reviewed = {}

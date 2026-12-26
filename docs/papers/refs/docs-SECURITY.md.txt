@@ -10,6 +10,65 @@ The test harness uses invented data. Require an external review, device-backed k
 
 **Release decision — sample data only.** No production use, confidential conversations, public relay deployment or claims of production security. The current work is an engineering prototype. The separate design describes intended protections.
 
+## Voice messages · 25 December 2026
+
+Internal review of the `feature/voice` changes. It is no independent audit.
+
+- **What is sent.** The recording, encrypted as before. Bars, length and written words are worked out on each device and never sent. The service sees the size of a file and when someone fetches it, which happens only when they play, keep, save or write out a message.
+- **Writing out stays here.** Web and Apple ask the system for recognition on this device and give up if that isn’t offered. Neither has a network path to fall back to. Whether the system’s own recognizer keeps its promise can’t be checked from inside an app.
+- **Never the microphone.** Android documents that a recognizer which doesn’t support a supplied recording opens the microphone. It offers no way to ask beforehand, so Sprigs writes nothing out on Android. Apple’s request takes only the audio it is given. A browser is asked in a page that no longer exists whether it refuses anything but an audio track. One that would ignore the track is not used.
+- **Sent once or not at all.** Each client stores a message with its queue and group state in one step. If that is refused, all of it is taken back. After it, the same packet goes out until the service confirms it, and the service takes a packet once. On Apple, a connection also stores what a group’s queue handed it, because the two are separate files. An item offered again after a crash is recognized.
+- **A refused save on Android** ends the open inbox until the app starts again. Nothing that was only in memory is sent. A recording under review is lost then.
+- **Written words** are message content. They are in the encrypted profile, in the search and in profile transfers. A recall, a deleted message and cleanup remove them.
+- **Kept messages** are stored as the service had them, still encrypted. The key is in the message inside the profile. Their number and size are visible to someone who can read the app’s files. On Android this includes hidden chats.
+- **Cleanup** removes the key and the kept copy. The service deletes its own file on its own schedule, and others keep theirs. Cleanup waits if this device’s clock is a day or more from the service’s. On Android, messages in hidden chats are cleaned only while their inbox is open.
+- **The microphone** stops when the reader leaves the chat, the app or the tab. Permission that arrives later starts nothing. A recording waits for review in memory, and a lock or another profile drops it. On Android and Apple it passes through a temporary file. One left by a crash is deleted at the next start.
+
+## Quiet time, shared names and photos · 25 December 2026
+
+Internal review of the `feature/quiet-privacy` changes. It is no independent audit.
+
+- **A finding in released Android versions.** They sign a changed name and send it to every contact, hidden ones included. Every client also applied such a name without asking. A connection now signs one name. A later one from an older app waits for its reader.
+- **A second one in all clients.** Each message, group message and roster carries its sender’s name. A new name would have reached people it wasn’t sent to. Each chat now keeps the name it knows. MLS cards follow the same rule.
+- **Consent on both sides.** Sending names the exact people and the exact name and photo on the screen. If anything changed before it is carried out, nothing is sent. An answer names the exact offer. A newer one stays and needs a new answer.
+- **What arrives.** A card is refused unless it has a name of up to 40 characters without control or invisible marks, and no photo or a complete JPEG of up to 8,000 bytes and 512 pixels a side. The header is checked before any decoder sees the picture. The system’s decoder is still exposed to a contact’s data.
+- **What it can’t prevent.** Names with similar letters, a misleading photo, or a contact who changes both to look like someone else. Nothing here touches keys, the safety code or the approval.
+- **Hidden chats on Android.** An accepted photo, the history and a waiting offer are sealed. An offer that arrives while locked is sealed at once. The ordinary inbox shows neither the offer nor the chat’s size.
+- **Deleting messages.** The text is removed from the profile’s current file. Older copies can remain in backups, browser storage and flash memory.
+- **Quiet time** is local and changes no delivery. The service still sees when the device collects messages.
+
+## Pending and contact details · 24 December 2026
+
+Internal review of the `feature/pending-details` changes. It is no independent audit.
+
+- **Local words.** Nicknames, notes, invitation labels, and how and when someone was added stay in the encrypted profile. Events, name cards, groups and requests never read them. They are part of a browser export or Android transfer.
+- **Hidden chats on Android.** A nickname is sealed together with the note. In the hidden inbox, a visible chat with one hidden topic shows the nickname, so that two people of the same name can’t be confused. Its note, origin and dates stay in the ordinary inbox. Pending work never shows in a hidden inbox, whichever PIN opened it.
+- **Codes that end.** The device’s clock only stops sharing. Android and Apple drop an expired one-time code when the relay answers that nobody used it. The browser asks the same question before a manual removal. A one-time code counts as used from the first key that arrives, before a name is known. The system’s share sheet and the clipboard can keep a link that was valid when it was shared.
+- **Who came through an invitation.** Only the invitation’s own ID connects a contact to it. The same label proves nothing. Contacts from earlier releases have no ID and are found by searching for the label.
+- **What “accepted” means.** The date says when this reader accepted the code. It doesn’t prove who the other person is.
+
+## Profile looks and single codes · 24 December 2026
+
+Internal review of the `feature/identity-ux` changes. It is no independent audit.
+
+- **Looks stay local.** The label, colour, symbol and photo sit in the device’s encrypted profile list, outside the profile. Messages, name cards, exports and requests have no access to them. A chosen photo is drawn again at 192 pixels, which drops its place and camera data. The stored photo still shows whatever is in the picture.
+- **A closed profile’s facts.** The list keeps the alert mode and the end times of open invitations. Someone who can open one profile on this device can see these for all of them, as they could already see the names.
+- **Replaced profiles.** A place in the list can be used again after an erasure. Every change, switch and saved wish names the profile’s own key as well as its place, checks both together, and does nothing if they differ.
+- **Unknown lock.** If Android can’t read a profile, it doesn’t know whether that profile has a device lock. Its card then says only that it can’t be opened. Cards read while a locked profile was open are dropped at the moment of a switch or lock.
+- **Presenting.** Only the code, shared name and limits are on screen or offered to a screen reader. Someone who scans the code learns the service address and the name. System alerts, the browser’s own bars and screen recording are outside the app’s control.
+
+## Profiles and contact invitations · 24 December 2026
+
+Internal review of the `feature/profiles-contact-invites` changes. It is no independent audit.
+
+- **Codes.** Reusable codes have 100 random bits. The relay stores a digest and never a label. It sees the code when a guest claims it, so a dishonest relay can use an open invitation. The safety comparison is the only protection against a substituted key. An invitation proves nothing about who sent it.
+- **Limits.** A claim, its use count and both mailboxes commit together. With open registration, one person can register several devices and take every place. Codes can be passed on. Fewer uses, a shorter lifetime and revocation reduce the damage.
+- **Fragments.** Browsers don’t send the code to the relay when a link opens, and the page removes it from the address bar and tab history first. The original link can remain in browser history, sync, the clipboard, messaging apps and link scanners. An installed app receives the whole link from the system.
+- **Profile separation.** Profiles share no keys, storage, session or contacts. They share an IP address, a device and often the same hours of use. Browser and UnifiedPush profiles have separate push addresses. APNs and Firebase give an app one address, which links the profiles registered at the same relay. Any code running in the browser origin can read every profile there.
+- **Notes.** Notes sit in the encrypted profile and are part of a profile transfer. Android seals the note of a hidden contact with the hidden history. An Android or Apple app from before this change drops notes when it saves the profile.
+- **Profile in use.** On Apple, a removal or a moved invitation is tied to the profile, its open model and the selection at the time of the tap. Any switch before or during its network requests stops it. On Android, only an alias that other apps can’t start may name a profile. A locked profile gives way without unlocking only to one with its own lock. Links from other apps wait for the lock too. Links and scans also wait while a profile is being switched or erased. The storage of an erased profile accepts no further writes.
+- **Removal.** Erasing a profile waits until the relay confirms that its codes are revoked, unless the reader decides otherwise. It doesn’t delete copies held by contacts or reach backups. Overwritten storage may remain recoverable. If the relay can’t be reached to withdraw the push address of an erased Apple or Android profile, it can keep sending empty wakes until that registration expires.
+
 ## Resilience review · 0.4.0-alpha.1
 
 The [threat assessment, plan and implementation record](RESILIENCE.md) covers the trust boundaries, failure modes, prioritized findings, code changes, resource ceilings and outstanding gates. Local owners can pause a home, custodians can prepare a signed key removal, and the delivery service now separates capacity between peers. A separate push gateway can revoke a relay’s grant independently. See the [operator procedure](../relay/OPERATIONS.md#emergency-peer-isolation) and [verification record](TESTING.md#resilience-and-isolation).

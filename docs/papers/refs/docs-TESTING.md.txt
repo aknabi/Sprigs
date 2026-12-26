@@ -1,5 +1,86 @@
 # Verification record
 
+## Screens with real content · 26 December 2026
+
+Screenshots of populated profiles at phone width led to these.
+
+- `node scripts/screens.cjs` runs seven browser scenarios. Three profiles with different quiet times are opened in turn, reloaded, moved through a weekly time by the clock, replaced and erased. An entry of an earlier release must say that it is unknown. The line that says who a message goes out as is measured at 390 to 195 pixels, with the longest German name and in a group with a long topic. A recording from someone else gets its bars, length and slider at its first play, also when storing them is refused, and shares nothing with a message of the same ID in another chat. Only a loaded recording has a slider. Chromium’s heap must not keep the players of earlier redraws.
+- The same suite opens every kind of pending work by keyboard, checks that the inbox repeats none of it, and reads the parts of the contact details, their contrast in both colour schemes, touch sizes and shared left edge.
+- `protocol/fixtures/initials.json` lists names and their initials. `chat-rules.mjs`, `InitialsTest` and the Swift rules read the same file.
+- `InvitationScreensTest` covers the Android equivalents, with a hidden inbox that has no Pending list. `PeopleJourney` covers what the Apple inbox leaves to Pending.
+- `node scripts/sending.cjs`, `OfflineTest` and `sendingJourney` also send without any connection. Texts must wait and arrive once. Photos, files and recordings must fail visibly and leave nothing behind.
+
+**Not tested:** the Apple screens are compiled and nobody has operated them. Text enlarged by the system was only simulated in the browser, by a narrower page. No phone was used.
+
+## Voice messages · 25 December 2026
+
+- `protocol/fixtures/voice-peaks.json` holds sounds and the 40 bars that every client must draw for them. JavaScript, Kotlin and Swift read the same file.
+- `node scripts/voice.cjs` runs seven browser scenarios with Chromium’s simulated microphone: one button that records or sends, review and discard, leaving during a recording, permission that arrives too late, playing and speed, kept messages after the service deleted the file, cleanup, recall, and German screens at 320 pixels. It checks that nothing is fetched before someone plays it, and that bars, length and written words are in no request.
+- `VoiceTest` covers the same rules in Kotlin, `voiceJourney` in Swift: kept copies that nobody can read without the message, a service that no longer has the file, cleanup that spares kept and unread messages, and a clock that is a day off.
+- `ProfileFlowTest` and `ConnectedInboxTest` cover late permission, a lock and a profile switch during review, the cleanup question, and the words an accessibility service gets on Android.
+- `node scripts/contacts.cjs` restarts its relay once more. A page needs about 40 files, and the relay allows one address 600 a minute.
+
+- `node scripts/sending.cjs` makes the browser refuse to store at each step, in private and forwarded chats. With `--mls` and a relay that has the engine it adds MLS groups. It taps Send many times while an upload is held, discards, restarts, loses the service’s answers, and goes to another chat and back while a message waits. Exactly one message or none must exist on both sides. `node scripts/chat-rules.mjs` checks what a refused send takes back.
+- `sendingJourney` does the same in Swift, with the engine also in an MLS group, through a hop that loses uploads or their answers, with storage that refuses each file in turn. It ends the app between the moment a connection takes an item of a group’s queue and the moment the queue is stored, and counts the packets that arrive.
+- `node scripts/voice.cjs` also stops one recording while an earlier one is still being read, changes its mind about keeping a message during its download, and cancels a transcription at five points. No recognizer may start after that, and no audio may stay open.
+- `VoiceTest` refuses a save in Kotlin and asks for the same recording three times. `ProfileFlowTest` turns cleanup on in the real settings page of a stored profile, and declines it first.
+
+**On devices, check first:**
+
+1. Send one text in airplane mode. Close the app, open it, and turn the network on. It arrives once. On iPhone, a second text in the same private chat must stay in the field until the first has gone. Android keeps several.
+2. Send a photo and a recording in airplane mode. Both must say that they weren’t sent. Keep the app open, turn the network on and send them again. Each arrives once. A recording that wasn’t sent is gone after the app was closed.
+3. Switch the network off in the middle of a send, in a private chat and in both kinds of group. The message arrives once or stays unsent, never twice.
+4. Tap Send twice quickly. No microphone indicator may appear.
+5. Record while a call comes in, with a headset, and across a screen lock.
+6. Play recordings from iPhone on the Pixel and the other way round, and both in a browser.
+7. On iPhone, write a message out and cancel it. The microphone indicator must stay off.
+8. Change your name without sending it. The line above each old chat keeps the earlier name.
+9. Record, review and send with VoiceOver and TalkBack.
+10. Open two profiles with different quiet times, and one without any. Each card shows its own time, whichever profile is open.
+11. Set the largest text size. The header of a chat still shows every word of who you write as.
+12. Play a recording from someone else for the first time. Its bars, length and position appear at once. Play another one, then go back.
+13. On iPhone, open a request from **Pending**. It must open, although the inbox no longer lists it.
+
+**Not tested:** any real speech recognizer. The browser suite uses a stand-in, and on Apple the code is only compiled. No real microphone, phone, Bluetooth headset, incoming call, TalkBack or VoiceOver was used. Recorder, decoder and player of Android and Apple were never run. Recordings were not exchanged between a browser, Android and Apple.
+
+## Quiet time, shared names and photos · 25 December 2026
+
+- `protocol/fixtures/quiet-hours.json` has 19 weekly cases and 16 real moments around clock changes in Madrid, New York, Lord Howe and Kathmandu. `cards.json` has names and photos that every client must accept or refuse. JavaScript, Kotlin and Swift read the same files. The browser rules are also compared with asking minute by minute.
+- `node scripts/yours.cjs` runs six browser scenarios. One holds the relay’s answer, so that a newer offer arrives while a choice about the older one waits. It does the same for two competing saves, and for a contact who ends the connection while a new name is being sent. Another signs a changed name as earlier Android versions do. A late photo must not be saved after its editor was closed.
+- `node scripts/connected.cjs` delivers a push during quiet time to a real service worker.
+- `CardTest` and `QuietTest` cover the Kotlin rules, sealed offers in hidden chats, and queued messages, groups and rosters after a rename. `cardJourney` does the same in Swift, with storage that refuses, a restart and the count and time of the alert after quiet time.
+- The web client of `main` was run against the new event. It ignores the card and shows the next message. For released Android and Apple versions this was only read in their code.
+
+**Not tested:** phones, Safari’s push, the system’s photo pickers, delays of Android jobs in deep sleep, TalkBack and VoiceOver. The Apple screens are compiled in CI. Nobody has operated them.
+
+## Pending and contact details · 24 December 2026
+
+- `node scripts/pending.cjs` runs four browser scenarios with six people. One person uses a code just before it ends while its creator is away. Another scenario lets an invitation end while its screen is open, and makes the browser refuse to store a nickname. It follows a saved invitation, two requests and an unused code through the Pending list, and checks the count at each step. It gives a contact a nickname and a note with long unique names, searches every request and both contacts’ stored profiles for them, starts a group, and finds the contact again by either name, note or invitation. A code whose guest has sent a key and no name must be spent on every screen.
+- `InvitationJourneyTest` covers the same rules in Kotlin, with chats and topics hidden behind a PIN and a decoy PIN. `InvitationScreensTest` covers the Android screens.
+- `PeopleJourney` runs the Apple rules in the Swift harness, including storage that refuses, and a code whose service gives no, a negative and a positive answer.
+
+## Profile cards, looks and single codes · 24 December 2026
+
+- `node scripts/identity.cjs` runs eight browser scenarios. It looks for a private label, colour and photo in every request, in the stored profile and on the contact’s page. It reads Chromium’s accessibility tree while a code is presented, sends a message and a second invitation at that moment, and uses or expires the code. That message must stay unread until nothing covers its chat. It also covers a profile that is erased, or replaced by another one with the same name, while its card or editor is open. Slow pictures are finished out of order, also after the editor was left. The rest covers two guests of one invitation with long unique names, German screens at 320 pixels, and a page file that the relay refuses.
+- `ProfileFlowTest` and `InvitationScreensTest` cover the same on Android: looks beside the encrypted profile, a replaced profile with the same name, photos that arrive late or after a lock, cards that leave with their unlocked profile, storage that can’t be read, and the words an accessibility service gets while a code is shown.
+- `LookJourney` runs the Apple rules in the Swift harness, with real profiles and a relay.
+- `node scripts/chat-rules.mjs` covers the count of active invitations and damaged looks.
+
+**Not covered.** No screen reader was used. Chromium’s tree shows what it would receive. CI compiles the Apple screens, and no test opens them. No phone was used, so check there: VoiceOver and TalkBack while a code is shown, photos from the system picker with the app lock on, and scanning the shown code at arm’s length.
+
+## Profiles and contact invitations · 24 December 2026
+
+Run these against a relay build with browser assets. All of them use invented profiles and disposable relays.
+
+- `go test -race ./...` in `relay/` covers the use limit under concurrent claims, a failed disk write, repeated requests, expiry, revocation, a guest who leaves, per-device limits, a restart and an older reader opening the database after a rollback.
+- `node scripts/contacts.cjs` runs eleven browser scenarios, including review before use, separate requests, QR codes from a picture and from Chromium’s simulated camera, separate profile data and push addresses, notes and removal. With `BASE_RELAY` set to a build of the previous release, it first creates a profile there and then updates that relay in place.
+- `protocol/fixtures/invitation-links.json` lists accepted and refused links. `scripts/chat-rules.mjs`, `InvitationsTest` and the Swift rules read the same file, so the three parsers can’t drift apart unnoticed.
+- `InvitationsTest` and `InvitationJourneyTest` cover the strict parser, refused links, several services, hidden notes and withdrawal in Kotlin. The same journey connects Kotlin with a browser and with the Swift client. The Swift part runs on macOS in CI.
+- `ProfileListTest` and `InvitationScreensTest` run the Android profile list, link intake and screens under Robolectric. `ProfileFlowTest` opens several stored profiles there. It covers forged and real alert routes, locked profiles, an alert during a removal, refused and failed moves, arrivals in the middle of a switch or an erasure, reused setups, and camera and picker results across a lock, a rotation and a lost process. Memory replaces the Android Keystore.
+- The Swift harness covers parsing, invitations waiting before registration, separate requests, notes, withdrawal and a closed profile that can no longer save. Its profile journey switches profiles at every wait of a removal, and checks files, keys, alerts and push calls of the others. It also covers push registration with offline, unreadable, unfinished and erased profiles.
+
+**Not covered.** CI compiles the Apple screens, profile folders, Keychain entries, live camera and alert routing. No test exercises them. The rules behind them run in the Swift harness. Robolectric does not simulate a real camera app, the system’s task list or a phone that kills the process. No physical phone, installed web app, signed app link, Associated Domain or real push provider was used. Universal Links and Android App Links need the operator’s own signing identities. German screens were checked in the browser only.
+
 ## Notification clicks · r8
 
 - Build the relay with browser assets and set `TEST_RELAY` to its path. Run `node scripts/chat-rules.mjs`, `node scripts/connected.cjs`, `node scripts/operator.cjs` and `node scripts/admin-passkey.cjs`. Verify direct and group destinations, draft preservation, muted exceptions, superseded references, moves, recalls, duplicate IDs, disabled alerts and the dashboard lock.

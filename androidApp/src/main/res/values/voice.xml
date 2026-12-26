@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_message">Voice message</string>
+    <string name="voice_discard">Discard</string>
+    <string name="voice_waiting">Waiting for microphone…</string>
+    <string name="voice_recording">Recording</string>
+    <string name="voice_unavailable">Recording unavailable. Check your microphone permission.</string>
+    <string name="voice_nothing">Nothing was recorded.</string>
+    <string name="voice_play">Play voice message</string>
+    <string name="voice_pause">Pause</string>
+    <string name="voice_position">Position in the voice message</string>
+    <string name="voice_speed">Speed %1$s</string>
+    <string name="voice_gone">The service no longer has this voice message.</string>
+    <string name="voice_broken">This voice message can’t be played.</string>
+    <string name="voice_cleaned">Voice message · no longer on this device</string>
+    <string name="voice_keep">Keep on this device</string>
+    <string name="voice_keep_info">Plays here even when the service has deleted it. Cleanup leaves it alone.</string>
+    <string name="voice_unkeep">Stop keeping it here</string>
+    <string name="voice_unkeep_info">Then it plays only while the service still has it, and cleanup can remove it.</string>
+    <string name="voice_kept">Kept</string>
+    <string name="voice_kept_here">Kept voice messages</string>
+    <string name="voice_written">Written out here</string>
+    <string name="voice_words">Written out on this device: %1$s</string>
+    <string name="voice_forget">Delete written text</string>
+    <string name="voice_forget_all">Delete all written texts</string>
+    <string name="voice_cleanup">Remove voice messages from this device</string>
+    <string name="voice_never">Never</string>
+    <string name="voice_after">After %1$d days</string>
+    <string name="voice_turn_on">Turn on</string>
+    <string name="voice_due_none">None is that old yet.</string>
+    <string name="voice_due">Now that old: %1$d</string>
+    <string name="voice_remove_now">Remove %1$d now and turn on</string>
+    <string name="voice_cleanup_info">Then they can’t be played here again, and their written text goes too. Messages you keep stay, and so do unread ones. Other people keep theirs.</string>
+    <string name="found_voice">In a voice message · %1$s</string>
+</resources>

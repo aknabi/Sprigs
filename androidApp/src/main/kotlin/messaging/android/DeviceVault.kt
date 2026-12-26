@@ -14,9 +14,43 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import messaging.client.Vault
 
+internal interface ProfileVault : Vault {
+    fun erase()
+}
+
+/** Ends every use of a profile that was erased. A later save would otherwise recreate its file. */
+internal class ClosableVault(private val vault: Vault) : Vault {
+    private var closed = false
+
+    @Synchronized
+    fun close() {
+        closed = true
+    }
+
+    @Synchronized
+    override fun load(): ByteArray? {
+        check(!closed)
+        return vault.load()
+    }
+
+    @Synchronized
+    override fun save(bytes: ByteArray) {
+        check(!closed)
+        vault.save(bytes)
+    }
+}
+
 /** Installation-local encrypted storage, excluded from Android backup and device transfer. */
-internal class DeviceVault(context: Context, work: Boolean = false, purpose: String = "") : Vault {
-    private val name = purpose + if (work) "work" else "account"
+internal class DeviceVault(
+    context: Context,
+    profile: String = Profiles.PERSONAL,
+    purpose: String = "",
+) : ProfileVault {
+    init {
+        require(Profiles.valid(profile))
+    }
+
+    private val name = purpose + profile
     private val file = File(context.noBackupFilesDir, "$name.v4.sqlite")
     private val legacy = File(context.noBackupFilesDir, "$name.v1")
     private val alias = "sprigs.$name.v4"
@@ -60,6 +94,16 @@ internal class DeviceVault(context: Context, work: Boolean = false, purpose: Str
         } finally {
             bytes.fill(0)
         }
+    }
+
+    /**
+     * A file that can't be deleted keeps its key, so the profile still opens. Once the key is gone,
+     * whatever the storage retains of the file is unreadable.
+     */
+    override fun erase() {
+        SQLiteDatabase.deleteDatabase(file)
+        check(!file.exists())
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
     }
 }
 

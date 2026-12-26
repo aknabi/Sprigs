@@ -28,13 +28,13 @@ class ConnectedInboxTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun onlyTheOrdinaryInboxHasAHandleRequestShortcut() {
+    fun onlyTheOrdinaryInboxLeadsToMessageRequests() {
         val mode = androidx.compose.runtime.mutableStateOf(Access.NORMAL)
         val model = ui.runOnIdle { ViewModelProvider(ui.activity)[ClientModel::class.java] }
         ui.runOnIdle {
             ui.activity.setContent {
                 MaterialTheme(colorScheme = paperColors) {
-                    // Even if a stale count were delivered, private surfaces must ignore it.
+                    // Even if stale counts were delivered, private surfaces must ignore them.
                     val view =
                         InboxView(
                             "Alex",
@@ -46,19 +46,37 @@ class ConnectedInboxTest {
                             false,
                             1,
                             firstContacts = 2,
+                            pendingInvites = listOf(Invitation("ABCDEFGHJKLM", "")),
                         )
-                    Column(Modifier.fillMaxSize()) { Inbox(model, view) }
+                    Column(Modifier.fillMaxSize()) {
+                        if (model.page == Page.PENDING) PendingScreen(model, view)
+                        else Inbox(model, view)
+                    }
                 }
             }
         }
+        // Two message requests and one invitation, all through one door.
+        ui.onNodeWithText("Pending · 3", substring = true).assertIsDisplayed().performClick()
+        ui.runOnIdle { assertEquals(Page.PENDING, model.page) }
+        ui.onNodeWithText("Review invitation").assertIsDisplayed()
         ui.onNodeWithText("Message requests · 2").assertIsDisplayed().performClick()
         ui.runOnIdle { assertEquals(Page.FIRST_CONTACTS, model.page) }
+        ui.runOnIdle { model.home() }
         ui.onNodeWithText("Find by handle").performScrollTo().performClick()
         ui.runOnIdle { assertEquals(Page.FIND_HANDLE, model.page) }
+        val shortcuts = listOf("Pending", "Message requests", "Review invitation", "Find by handle", "· 2", "· 3")
         for (access in listOf(Access.HIDDEN, Access.EMPTY)) {
-            ui.runOnIdle { mode.value = access }
-            ui.onNodeWithText("Message requests", substring = true).assertDoesNotExist()
-            ui.onNodeWithText("Find by handle").assertDoesNotExist()
+            // On the inbox itself, and if the list was still open when the inbox changed.
+            for (page in listOf(Page.HOME, Page.PENDING)) {
+                ui.runOnIdle {
+                    mode.value = access
+                    model.page(page)
+                }
+                for (text in shortcuts.filter { page == Page.HOME || it != "Pending" })
+                    ui.onNodeWithText(text, substring = true).assertDoesNotExist()
+            }
+            ui.onNodeWithText("Nothing needs you right now.").assertIsDisplayed()
+            ui.runOnIdle { model.home() }
         }
     }
 
@@ -298,5 +316,142 @@ class ConnectedInboxTest {
             assertEquals(MAIN, vm.branch)
             assertEquals("m", vm.reveal)
         }
+    }
+
+    private fun screen(content: @androidx.compose.runtime.Composable (ClientModel) -> Unit): ClientModel {
+        val model = ui.runOnIdle { ViewModelProvider(ui.activity)[ClientModel::class.java] }
+        ui.waitUntil(10000) { model.state != null }
+        ui.runOnIdle {
+            ui.activity.setContent {
+                MaterialTheme(colorScheme = paperColors) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.padding(horizontal = 16.dp)) { content(model) }
+                    }
+                }
+            }
+        }
+        return model
+    }
+
+    @Test
+    fun aNewNameWaitsInPendingAndWarnsAboutATakenOne() {
+        val hans =
+            Chat("hans", "Hans").apply { offered = messaging.client.Card("alex", "", 1, "card") }
+        val other = Chat("other", "Alex")
+        val view = InboxView("Pat", listOf(hans, other), emptyList(), true, false, Access.NORMAL, false, 1)
+        val model = screen { PendingScreen(it, view) }
+        ui.onNodeWithText("Wants to change their name or photo").performClick()
+        ui.runOnIdle {
+            assertEquals(Page.CARD, model.page)
+            assertEquals("card", model.offered?.id)
+            model.back()
+            assertEquals(Page.PENDING, model.page)
+            assertEquals(null, model.offered)
+        }
+    }
+
+    @Test
+    fun nobodyIsChosenForANewNameBeforehand() {
+        val hans = Chat("hans", "Hans").apply { knows = "Pat" }
+        val eva =
+            Chat("eva", "Eva").apply { told = Told("Patricia", false, 1000, waits = true) }
+        val view = InboxView("Patricia", listOf(hans, eva), emptyList(), true, false, Access.NORMAL, false, 1)
+        screen { SendCardScreen(it, view) }
+        ui.onNodeWithText("Knows you as Pat").assertIsDisplayed()
+        ui.onNodeWithText("Waiting to be sent: Patricia").assertIsDisplayed()
+        ui.onNodeWithText("Send to 0").performScrollTo().assertIsNotEnabled()
+        ui.onNodeWithText("Hans").performScrollTo().performClick()
+        ui.onNodeWithText("Send to 1").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun aWeeklyTimeIsEditedByLabelAndNeedsADay() {
+        val plan = QuietPlan(listOf(0), 1320, 420)
+        val view =
+            InboxView("Pat", emptyList(), emptyList(), true, false, Access.NORMAL, false, 1, quiet = Quiet().with(listOf(plan)))
+        screen { QuietScreen(it, view) }
+        ui.onNodeWithText("Mon").performScrollTo().performClick()
+        ui.onNodeWithText("Ends on the next day.").assertIsDisplayed()
+        ui.onNodeWithText("Monday").performScrollTo().assertIsOn().performClick()
+        ui.onNodeWithText("Save").performScrollTo().assertIsNotEnabled()
+        ui.onNodeWithText("Sunday").performScrollTo().performClick()
+        ui.onNodeWithText("Save").performScrollTo().assertIsEnabled()
+        ui.onNodeWithText("Cancel").performScrollTo().performClick()
+        ui.onNodeWithText("Every week", ignoreCase = true).assertExists()
+    }
+
+    @Test
+    fun aVoiceMessageHasLabelledControlsAndShowsItsWords() {
+        val post =
+            Post(
+                "voice",
+                text = "Voice.m4a",
+                file = Attachment(type = "audio/mp4"),
+                voice = VoiceNote("f".repeat(VOICE_BARS), 72.0, "Meet at the boathouse"),
+            )
+        val gone = Post("gone", text = "Voice.m4a", voice = VoiceNote(cleaned = true))
+        val chat = Chat("hans", "Hans")
+        screen {
+            VoiceBubble(it, chat, chat.topic(MAIN), post)
+            androidx.compose.material3.Text(gone.shown())
+        }
+        ui.onNodeWithContentDescription("Play voice message").assertIsDisplayed().assertIsEnabled()
+        ui.onNodeWithContentDescription("Position in the voice message").assertIsDisplayed()
+        ui.onNodeWithText("1:12").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Speed 1×").performClick()
+        ui.onNodeWithContentDescription("Speed 1.5×").performClick()
+        ui.onNodeWithContentDescription("Speed 2×").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Written out on this device: Meet at the boathouse")
+            .assertIsDisplayed()
+        ui.onNodeWithText("Voice message · no longer on this device").assertIsDisplayed()
+        // Nothing on Android writes one out. See VoiceBubble.
+        ui.onNodeWithText("Write out", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun cleanupIsOffAndAsksBeforeItStarts() {
+        val model = screen { VoiceCleanup(it, it.state!!) }
+        ui.onNodeWithText("Never").assertIsSelected()
+        ui.onNodeWithText("After 30 days").performClick()
+        ui.waitUntil(5000) { ui.onAllNodesWithText("None is that old yet.").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Turn on").assertIsDisplayed()
+        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithText("Turn on").assertDoesNotExist()
+        ui.runOnIdle { assertEquals(0, model.state!!.voiceDays) }
+        ui.onNodeWithText("Never").assertIsSelected()
+    }
+
+    @Test
+    fun aChatSaysTheNameItReallyKnows() {
+        val hans = Chat("hans", "Hans").apply { knows = "Pat" }
+        val group =
+            Chat("group", "Rowing", true).apply {
+                knows = "Pat"
+            }
+        val view =
+            InboxView("PrivateNew", listOf(hans, group), emptyList(), true, false, Access.NORMAL, false, 1)
+        val shown = androidx.compose.runtime.mutableStateOf(Page.CHAT)
+        val model = screen {
+            // The model finds its chats in its own state, so this one is given to it.
+            if (it.current != null)
+                Column { if (shown.value == Page.CHAT) Conversation(it, view) else Details(it, view) }
+        }
+        fun open(chat: Chat, page: Page) =
+            ui.runOnIdle {
+                // Only the model sets this otherwise.
+                ClientModel::class.java.getDeclaredMethod("setState", InboxView::class.java)
+                    .apply { isAccessible = true }
+                    .invoke(model, view)
+                model.open(chat)
+                shown.value = page
+            }
+        for (chat in listOf(hans, group)) {
+            open(chat, Page.CHAT)
+            ui.onNodeWithText("as Pat").assertIsDisplayed()
+            ui.onNodeWithText("PrivateNew", substring = true).assertDoesNotExist()
+        }
+        open(group, Page.DETAILS)
+        ui.onNodeWithText("Pat · Owner").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("PrivateNew", substring = true).assertDoesNotExist()
     }
 }

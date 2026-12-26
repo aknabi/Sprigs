@@ -105,6 +105,12 @@ android {
         versionName = "0.4.0-alpha.1"
         manifestPlaceholders["relayNetwork"] =
             if (relayPins == null) "@xml/relay_network" else "@xml/pinned_relay_network"
+        // Android checks this host's assetlinks.json. It only covers the default HTTPS port.
+        val inviteOrigin = URI(starterRelay)
+        val inviteLinks = inviteOrigin.scheme == "https" && inviteOrigin.port in setOf(-1, 443)
+        manifestPlaceholders["inviteLinks"] = inviteLinks.toString()
+        manifestPlaceholders["inviteHost"] =
+            if (inviteLinks) inviteOrigin.host.lowercase() else "disabled.invalid"
         buildConfigField("String", "DEFAULT_RELAY", "\"$starterRelay\"")
         if (providers.gradleProperty("isolatedTest").isPresent) applicationIdSuffix = ".qa"
     }

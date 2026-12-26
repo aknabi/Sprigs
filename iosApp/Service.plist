@@ -4,8 +4,13 @@
 <dict>
   <key>UIBackgroundModes</key><array><string>remote-notification</string></array>
   <key>NSFaceIDUsageDescription</key><string>Unlock your conversations on this device.</string>
-  <key>NSCameraUsageDescription</key><string>Take a photo to send in this conversation.</string>
+  <key>NSCameraUsageDescription</key><string>Take a photo to send or scan an invitation code.</string>
   <key>NSMicrophoneUsageDescription</key><string>Record a voice message for review before sending.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Write out a voice message on this device. The audio is not sent anywhere.</string>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleURLSchemes</key><array><string>sprigs</string></array>
+  </dict></array>
   <key>SprigsRelayHost</key><string>$(SPRIGS_RELAY_HOST)</string>
 </dict>
 </plist>

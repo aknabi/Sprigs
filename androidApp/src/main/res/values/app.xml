@@ -18,9 +18,7 @@
     <string name="enter_code">Invitation code or link</string>
     <string name="request">Request connection</string>
     <string name="request_hint">The other person will see your display name. You can compare codes before accepting.</string>
-    <string name="requests">Connections</string>
     <string name="verify_contact">Verify connection</string>
-    <string name="pending">Pending invitation</string>
     <string name="waiting">Waiting for approval</string>
     <string name="waiting_invite">Waiting for the other person</string>
     <string name="compare_code">Compare all eight groups in person or on a trusted call. Stop if any differ.</string>

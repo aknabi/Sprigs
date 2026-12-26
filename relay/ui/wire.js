@@ -1,3 +1,6 @@
+import {offerCard,cardBody} from './card.js'
+import {databaseName} from './profiles.js'
+
 // The managed relay speaks the same envelopes to Web Crypto, CryptoKit and JCA.
 const api = crypto.subtle, curve = {name:'ECDSA',namedCurve:'P-256'}
 const dh = {...curve,name:'ECDH'}, sha = 'SHA-256'
@@ -62,8 +65,8 @@ export async function profile(name){
 
 // Keep one non-exportable wrapping key per browser profile. Same-origin code
 // can use this key. This is not a defense against a compromised origin.
-export async function storage(){
-  const req=indexedDB.open('sprigs-v4',1)
+export async function storage(profile=''){
+  const req=indexedDB.open(databaseName(profile),1)
   req.onupgradeneeded=()=>req.result.createObjectStore('vault')
   const result=r=>new Promise((resolve,reject)=>{
     r.onsuccess=()=>resolve(r.result)
@@ -74,10 +77,17 @@ export async function storage(){
   const write=(changes,removed=[])=>new Promise((resolve,reject)=>{
     const tx=db.transaction('vault','readwrite',{durability:'strict'})
     tx.oncomplete=resolve
-    tx.onabort=()=>reject(tx.error)
+    tx.onabort=()=>reject(tx.error||Error('abort'))
     const vault=tx.objectStore('vault')
-    for(const id of removed)vault.delete(id)
-    for(const [id,value] of changes)vault.put(value,id)
+    // A call that throws doesn't end the transaction. What came before it would be
+    // stored alone, and a profile without its old rows can't be opened any more.
+    try{
+      for(const [id,value] of changes)vault.put(value,id)
+      for(const id of removed)vault.delete(id)
+    }catch(e){
+      reject(e)
+      tx.abort()
+    }
   })
   let key=await read('key')
   const data=await read('index'),aad=utf('profile/v4')
@@ -103,6 +113,21 @@ export async function storage(){
   }
   return {
     value,
+    close:()=>db.close(),
+    // Kept files, as the service had them. Each opens only with the key in its message.
+    media:{
+      get:hash=>read('media/'+hash),
+      put:(hash,data)=>write([['media/'+hash,data]]),
+      async size(){
+        const range=IDBKeyRange.bound('media/','media0'),store=db.transaction('vault').objectStore('vault')
+        return (await result(store.getAll(range))).reduce((n,d)=>n+d.length,0)
+      },
+      async sweep(needed){
+        const keys=await result(db.transaction('vault').objectStore('vault').getAllKeys(IDBKeyRange.bound('media/','media0')))
+        const old=keys.filter(k=>!needed.has(k.slice(6)))
+        if(old.length)await write([],old)
+      }
+    },
     async save(state){
       const index=structuredClone(state),next=new Map(),changed=[]
       for(const section of sections){
@@ -163,9 +188,14 @@ export async function importProfile(file,code){
   delete state.inboxAlert
   return state
 }
+// How far this device's clock is from the service's. Nothing is cleaned up in doubt.
+let skew=Infinity
+export const clockAgrees=()=>skew<86400000
 async function request(path,method='POST',headers={},body){
   const r=await fetch(path,{method,headers,body,redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)})
   if(r.status===401)expires=0
+  const date=Date.parse(r.headers.get('Date'))
+  if(date)skew=Math.abs(date-Date.now())
   if(!r.ok)throw Error(String(r.status))
   return r
 }
@@ -233,6 +263,8 @@ async function rendezvous(state,invitation,action,intro){
   return request('/v2/'+(intro?'federated-':'')+action,'POST',{...await device(state),...(intro?{'X-Introduction':intro}:{}),
     'X-Invitation':invitation,Authorization:'Bearer '+b64(await sum(bin(state.device.pub)))})
 }
+export const reusableCode=()=>Array.from(random(20),i=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[i%32]).join('')
+export const deviceID=async state=>hex(await sum(bin(state.device.pub)))
 export async function pair(state,invitation,create,intro){
   const peer=await preparePeer(state,invitation,create,intro)
   if(!state.peers.includes(peer))state.peers.push(peer)
@@ -240,9 +272,7 @@ export async function pair(state,invitation,create,intro){
 }
 async function preparePeer(state,invitation,create,intro){
   const r=await rendezvous(state,invitation,create?'invite':'join',intro)
-  const [v,mine,reader,theirs,writer,...rest]=(await r.text()).trim().split('.')
-  check(v===(intro?'sprf':'spr1')&&!rest.length&&idPattern.test(mine)&&idPattern.test(theirs)&&mine!==theirs&&
-    reader!==writer&&[reader,writer].every(x=>/^[\w-]{43}$/.test(x)))
+  const {mine,reader,theirs,writer}=mailboxes(await r.text(),intro?'sprf':'spr1')
   // A retry after saving the connection but losing the dismissal must
   // preserve the same key and handshake, even if another chat was added.
   const prior=state.peers.find(p=>p.mine===mine)
@@ -250,9 +280,142 @@ async function preparePeer(state,invitation,create,intro){
     check(intro&&!create&&prior.federated&&!prior.ended&&prior.theirs===theirs&&prior.reader===reader&&prior.writer===writer)
     return prior
   }
+  return newPeer({mine,theirs,reader,writer,federated:!!intro,invitation:create?invitation:'',source:intro?'handle':create?'code':'joined'})
+}
+function mailboxes(text,version){
+  const [v,mine,reader,theirs,writer,...rest]=text.trim().split('.')
+  check(v===version&&!rest.length&&idPattern.test(mine)&&idPattern.test(theirs)&&mine!==theirs&&
+    reader!==writer&&[reader,writer].every(x=>/^[\w-]{43}$/.test(x)))
+  return {mine,reader,theirs,writer}
+}
+async function newPeer(fields){
   const key=await generate(true)
-  return {id:crypto.randomUUID(),key,mine,theirs,reader,writer,federated:!!intro,invitation:create?invitation:'',
+  return {id:crypto.randomUUID(),key,...fields,
     created:Date.now(),accepted:{},out:[],lines:[],drafts:[],pending:[{id:hex(random(16)),wire:b64(concat([1],bin(key.pub)))}]}
+}
+
+// Reusable contact invitations. Codes and labels stay in the encrypted
+// profile. The relay receives a digest, a limit and an end time.
+async function contacts(state,body){
+  const res=await request('/v4/contacts','POST',{'Content-Type':'application/json',...await device(state)},JSON.stringify(body))
+  return res.status===204?null:res.json()
+}
+const refused=e=>['400','403','404','409','410','429'].includes(e.message)
+export async function createInvite(state,{label,uses,seconds},save){
+  check(typeof label==='string'&&label.length<=40&&!/\p{Cc}/u.test(label))
+  const item={id:hex(random(16)),code:reusableCode(),label,uses,seconds,created:Date.now(),state:'creating',used:0}
+  state.invites??=[]
+  state.invites.push(item)
+  // Save first. A lost response can be repeated with the same ID and code.
+  await save()
+  await registerInvite(state,item)
+  await save()
+  return item
+}
+async function registerInvite(state,item){
+  const digest=hex(await sum(utf('Sprigs/contact-invite/v1/'+item.code)))
+  try{updateInvite(item,await contacts(state,{action:'create',id:item.id,digest,uses:item.uses,seconds:item.seconds}))}
+  catch(e){
+    if(refused(e))state.invites=state.invites.filter(i=>i!==item)
+    throw e
+  }
+}
+function updateInvite(item,report){
+  check(report.id===item.id&&['open','used','expired','revoked'].includes(report.state)&&
+    Number.isSafeInteger(report.until)&&Number.isSafeInteger(report.used)&&report.used>=0&&report.used<=report.uses)
+  const before=JSON.stringify(item)
+  Object.assign(item,{state:report.state,until:report.until*1000,used:report.used,uses:report.uses})
+  if(item.state!=='open')item.code=''
+  return before!==JSON.stringify(item)
+}
+export async function revokeInvite(state,item){
+  if(item.state==='creating')await registerInvite(state,item)
+  updateInvite(item,await contacts(state,{action:'revoke',id:item.id}))
+}
+// Withdraw everything a code could still reach. Return what the relay did not
+// confirm, with the time it ends by itself. A quick code that was just used is
+// a pending request, no longer an invitation.
+export async function withdrawInvites(state,save){
+  const left=[]
+  for(const item of [...(state.invites||[])]){
+    if(!['open','creating'].includes(item.state))continue
+    try{await revokeInvite(state,item)}
+    catch(e){
+      // A relay rolled back to a release without this feature also answers 404,
+      // and keeps the invitation for its next update. Believe only its list.
+      const gone=['404','409'].includes(e.message)&&
+        await contacts(state,{action:'list'}).then(r=>!r.invites.some(i=>i.id===item.id),()=>false)
+      if(!gone)left.push(item.until||item.created+item.seconds*1000)
+    }
+  }
+  for(const p of state.peers){
+    if(!p.invitation||p.ended||p.created+900000<Date.now())continue
+    try{
+      await rendezvous(state,p.invitation,'cancel')
+      p.ended=true;p.invitation='';p.pending=[];p.out=[]
+    }catch(e){if(!['404','409'].includes(e.message))left.push(p.created+900000)}
+  }
+  await save()
+  return left
+}
+// Local time only hides a code. Someone may have used it before it ended, while
+// this inbox was closed. Only the relay's own answer lets it go.
+export async function unused(state,p){
+  if(p.remote||p.identity||p.created+900000>Date.now())return false
+  return await (await rendezvous(state,p.invitation,'invitation-status')).text()==='expired'
+}
+export async function claimInvite(state,code){
+  check(/^[A-HJ-NP-Z2-9]{20}$/.test(code))
+  const route=mailboxes((await contacts(state,{action:'claim',code})).setup,'spr1')
+  const prior=state.peers.find(p=>p.mine===route.mine)
+  if(prior)return prior
+  // The relay repeats an old pairing for this device. Its keys are gone here.
+  if(state.closedRoutes?.includes(route.mine))throw Error('410')
+  const peer=await newPeer({...route,federated:false,invitation:'',reusable:true,source:'joined'})
+  state.peers.push(peer)
+  return peer
+}
+export function closeRoute(state,p){
+  if(!p.reusable||!p.mine)return
+  state.closedRoutes=[...(state.closedRoutes||[]),p.mine].slice(-256)
+}
+// Turn each new claim into its own request with fresh keys. Save the key before
+// settling, so an interruption repeats the same mailbox and never loses a guest.
+export async function syncInvites(state,save){
+  if(!state.invites?.length)return false
+  let changed=false
+  for(const item of state.invites.filter(i=>i.state==='creating')){
+    try{await registerInvite(state,item)}catch(e){if(!refused(e))throw e}
+    changed=true
+  }
+  const {invites}=await contacts(state,{action:'list'})
+  // 8 open, 16 ended and at most one more for each of the 512 contacts a relay
+  // may allow, because an unanswered request keeps its invitation listed.
+  check(Array.isArray(invites)&&invites.length<=600)
+  for(const item of [...state.invites]){
+    const report=invites.find(r=>r.id===item.id)
+    if(!report){
+      state.invites=state.invites.filter(i=>i!==item)
+      changed=true
+      continue
+    }
+    if(updateInvite(item,report))changed=true
+    check(Array.isArray(report.claims)&&report.claims.length<=20)
+    for(const claim of report.claims){
+      if(claim.state!=='waiting')continue
+      check(idPattern.test(claim.id))
+      let route
+      try{route=mailboxes((await contacts(state,{action:'collect',id:item.id,claim:claim.id})).setup,'spr1')}
+      catch(e){if(e.message!=='410')throw e}
+      if(route&&!state.peers.some(p=>p.mine===route.mine)&&!state.closedRoutes?.includes(route.mine)){
+        state.peers.push(await newPeer({...route,federated:false,invitation:'',reusable:true,source:'invite',via:item.label,inviteId:item.id}))
+        changed=true
+      }
+      await save()
+      await contacts(state,{action:'settle',id:item.id,claim:claim.id})
+    }
+  }
+  return changed
 }
 async function material(p,id,sending){
   const key=await api.importKey('pkcs8',bin(p.key.secret),dh,false,['deriveBits'])
@@ -264,10 +427,10 @@ async function material(p,id,sending){
   const aes=await api.deriveKey({name:'HKDF',hash:sha,salt:bin(p.salt),info:aad},hkdf,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
   return {aes,aad}
 }
-async function queue(p,body,linkScope,media){
+async function queue(p,body,linkScope,media,card){
   const id=hex(random(16)),{aes,aad}=await material(p,id,true)
   const wire=b64(concat([2],await seal(aes,body,aad)))
-  p.pending.push({id,wire,linkScope,media:p.federated?media:undefined})
+  p.pending.push({id,wire,linkScope,media:p.federated?media:undefined,card})
 }
 async function introduce(state,p,other){
   check(!p.remote&&other.length===65&&other[0]===4&&p.key.pub!==b64(other))
@@ -290,13 +453,17 @@ async function identify(state,p,card){
   const signed=utf(['Sprigs/profile/v2',p.fingerprint,p.theirs,label].join('/'))
   check(await api.verify({name:'ECDSA',hash:sha},key,raw(signature),signed))
   if(state.blocked.includes(pub)){p.ended=true;return}
-  Object.assign(p,{name,identity:pub,invitation:''})
+  // Earlier Android versions sign and send a changed name to everyone. After the
+  // safety code was accepted it waits for its reader like any other new name.
+  if(p.identity&&p.approved)offerCard(p,cardBody({name,photo:p.photo}))
+  else Object.assign(p,{name,identity:pub,invitation:''})
 }
 export const ready=p=>p.identity&&p.approved&&p.confirmed&&!p.ended
 export async function approve(p){
   check(p.identity&&!p.approved&&!p.ended)
   await queue(p,bytes([1]))
   p.approved=true
+  p.approvedAt=Date.now()
 }
 async function process(state,p,id,data,onEvent){
   if(data[0]===1)return introduce(state,p,data.slice(1))
@@ -321,7 +488,7 @@ export async function sync(state,p,save,onEvent){
       check(ready(p))
       const data=utf(JSON.stringify(p.out[0]))
       check(data.length<=16384)
-      await queue(p,concat([2,0],data),p.out[0].type==='linkSend'?p.out[0].topic:undefined,p.out[0].file?.hash)
+      await queue(p,concat([2,0],data),p.out[0].type==='linkSend'?p.out[0].topic:undefined,p.out[0].file?.hash,p.out[0].type==='card'?p.out[0].id:undefined)
       p.out.shift()
     }
     if(!p.pending.length)return
@@ -397,7 +564,8 @@ export async function upload(state,file,conversation,save){
   await request('/v3/media/'+hash,'PUT',await device(state),blob)
   return {hash,key:b64(secret),type,size:file.size}
 }
-export async function download(state,file){
+// `kept` holds copies on this device. With `keep` it gets one of every part.
+export async function download(state,file,kept,keep=false){
   check(Number.isSafeInteger(file.size)&&file.size>0&&file.size<=8388608)
   const {chunks,size,type}=file
   const parts=chunks??[file.hash]
@@ -407,10 +575,12 @@ export async function download(state,file){
   const key=await api.importKey('raw',bin(file.key),'AES-GCM',false,['decrypt'])
   const result=[]
   for(const [i,hash] of parts.entries()){
-    const response=await request('/v3/media/'+hash,'GET',await device(state))
-    const data=bytes(await response.arrayBuffer())
+    let data=await kept?.get(hash)
+    const here=!!data
+    if(!data)data=bytes(await (await request('/v3/media/'+hash,'GET',await device(state))).arrayBuffer())
     const length=chunks?Math.min(partSize,size-i*partSize):size
     check(data.length===length+28&&hex(await sum(data))===hash)
+    if(keep&&!here)await kept.put(hash,data)
     result.push(await open(key,data,chunks?chunkAAD(type,size,i):utf(type)))
   }
   return new Blob(result,{type:'application/octet-stream'})
@@ -581,6 +751,7 @@ export async function answerIntro(state,info,item,save,{text='',invite=false,ret
       }
       if(!saved.peer){
         saved.peer=await preparePeer(state,saved.invitation,true,original.from===info.home?undefined:original.id)
+        saved.peer.source='handle'
         await save()
       }
     }

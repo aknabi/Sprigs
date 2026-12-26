@@ -87,6 +87,7 @@ internal class MessageRules(private val now: () -> Long) {
                     post.text = ""
                     post.recalled = true
                     post.file = null
+                    post.voice = null
                     post.sealedBody = null
                     post.unread = false
                     return true

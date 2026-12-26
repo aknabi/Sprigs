@@ -23,12 +23,14 @@ internal fun random(n: Int) = ByteArray(n).also { rng.nextBytes(it) }
 internal fun encode(bytes: ByteArray) =
     Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
-private const val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+internal const val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
-internal fun inviteCode() = (1..12).map { alphabet[rng.nextInt(alphabet.length)] }.joinToString("")
+internal fun inviteCode(length: Int = 12) =
+    (1..length).map { alphabet[rng.nextInt(alphabet.length)] }.joinToString("")
 
+/** Undo grouping only. Links go through [parseInvitation], which checks their whole shape. */
 fun cleanCode(input: String) =
-    input.trim().substringAfterLast('/').filterNot { it.isWhitespace() || it == '-' }.uppercase()
+    input.trim().filterNot { it.isWhitespace() || it == '-' }.uppercase()
 
 fun validCode(code: String) = code.length == 12 && code.all { it in alphabet }
 
@@ -158,6 +160,8 @@ class Post(
     internal var originalRelay: String? = null,
     internal var revision: Long = 0,
     var deliveryUnconfirmed: Boolean = false,
+    /** Local only. See [VoiceNote]. */
+    var voice: VoiceNote? = null,
 )
 
 class Topic(val id: String = MAIN, var title: String = "") {
@@ -192,6 +196,36 @@ class Member(val id: String = "", val name: String = "", var active: Boolean = f
 
 class Chat(val id: String = "", var name: String = "", val group: Boolean = false) {
     var hidden = false
+
+    /** Written by and for this profile only. No event or card is ever built from it. */
+    var note = ""
+
+    /** This reader's own name for a contact. Sealed with the note of a hidden one. */
+    var nick = ""
+
+    /** The photo of an accepted card, and what an accepted card changed before. */
+    var photo = ""
+    internal val past = mutableListOf<NameChange>()
+
+    /** A card this reader hasn't answered yet. Sealed by itself, because it can arrive locked. */
+    var offered: Card? = null
+    internal var sealedCard: String? = null
+    @Transient var told: Told? = null
+
+    /** The name of this profile that this contact or group knows, and that messages carry. */
+    @Transient var knows = ""
+
+    /** This profile's name in a group, once its own has changed. */
+    internal var shownAs = ""
+    internal var sealedNote: String? = null
+    /** This inbox is the chat's own, so notes and origins are shown and may be changed here. */
+    @Transient var local = true
+    @Transient var source = Source.UNKNOWN
+    @Transient var via: String? = null
+    @Transient var inviteId: String? = null
+    /** When the contact was added and when this reader accepted its code. 0 if not recorded. */
+    @Transient var added = 0L
+    @Transient var approvedAt = 0L
     @Transient var alertUntil = 0L
     @Transient var deliveryPaused = false
     @Transient var deliveryOffline = false
@@ -253,7 +287,24 @@ class Request(
     val deliveryOffline: Boolean = false,
     val replaces: String? = null,
     val route: String = "",
+    val via: String? = null,
+    /** Its one-time code is this profile's own, also after it expired. */
+    val mine: Boolean = invite != null,
+    val added: Long = 0,
+    /** The other person's key has arrived. Their name follows. */
+    val answered: Boolean = false,
 )
+
+/** What the chats of one inbox take on this device. Another inbox is not mentioned. */
+class Storage(
+    val total: Int = 0,
+    val chats: List<Item> = emptyList(),
+    val kept: Int = 0,
+    val keptBytes: Long = 0,
+    val written: Int = 0,
+) {
+    class Item(val id: String, val bytes: Int, val messages: Int)
+}
 
 class InboxView(
     val name: String,
@@ -268,7 +319,22 @@ class InboxView(
     val identity: String = "",
     val firstContacts: Int = 0,
     val canTransfer: Boolean = true,
-)
+    val invites: List<InviteView> = emptyList(),
+    val pendingInvites: List<Invitation> = emptyList(),
+    val quiet: Quiet = Quiet(),
+    val voiceDays: Int = 0,
+    val photo: String = "",
+    /** Changes of names and photos, newest first. Hidden contacts keep theirs to themselves. */
+    val history: List<Pair<String?, NameChange>> = emptyList(),
+) {
+    /**
+     * Codes that could still reach this profile, one-time codes included. An unconfirmed one
+     * counts, because the service may already have it.
+     */
+    fun activeInvites(now: Long = System.currentTimeMillis()) =
+        requests.count { it.invite != null && it.expires > now } +
+            invites.count { it.active && it.until > now }
+}
 
 internal data class Event(
     val type: String = "",
@@ -306,6 +372,18 @@ internal class Contact {
     var state: Checkpoint? = null
     var invite = ""
     var expires = 0L
+    var via: String? = null
+    var inviteId: String? = null
+    var source = ""
+    var created = 0L
+    var approvedAt = 0L
+    var told: Told? = null
+
+    /** How this contact knows this profile, once its name has changed. */
+    var shownAs = ""
+
+    /** The signed name of this connection, as last received. */
+    var introduced = ""
     var identityKey = ""
     var person = ""
     var name = ""
@@ -329,7 +407,11 @@ internal class Contact {
 
 internal class Membership(val host: String, val generation: Long)
 
+internal class PendingInvite(val code: String = "", val origin: String = "", val since: Long = 0)
+
 internal class Account {
+    val invites = mutableListOf<ContactInvite>()
+    val pendingInvites = mutableListOf<PendingInvite>()
     var mls: MlsIdentity? = null
     val departed = mutableMapOf<String, Membership>()
     val version = 1
@@ -340,6 +422,38 @@ internal class Account {
     val claimant = encode(random(32))
     var name = ""
     var deviceLock = false
+    var quiet: Quiet? = null
+
+    /** Something arrived in quiet time. One alert follows if it is still unread then. */
+    var missed = false
+
+    /** One of [VOICE_DAYS], or 0 while cleanup is off. */
+    var voiceDays = 0
+
+    /** Chosen for sharing. It goes to nobody until it is sent. */
+    var photo = ""
+    val history = mutableListOf<NameChange>()
+
+    /**
+     * Every message, roster and group card names its sender. It names them the way that chat knows
+     * them, so a new name reaches nobody it wasn't sent to.
+     */
+    fun nameIn(c: Chat): String =
+        if (!c.group) nameFor(c.id)
+        else c.shownAs.ifEmpty { if (c.owner) name else nameFor(c.host) }
+
+    fun nameFor(id: String): String =
+        contacts.firstOrNull { it.id == id }?.let { it.told?.name ?: it.shownAs }.orEmpty()
+            .ifEmpty { name }
+
+    /** In a new group: the name all of its members know, or the present one. */
+    fun nameFor(ids: Collection<String>) = ids.map(::nameFor).distinct().singleOrNull() ?: name
+
+    fun keepNames() {
+        for (c in chats) if (c.group && c.shownAs.isEmpty()) c.shownAs = nameIn(c)
+        for (c in contacts)
+            if (c.shownAs.isEmpty() && c.state?.sentName != null) c.shownAs = name
+    }
     var protection: HiddenHistory? = null
     val pins = Pins()
     val contacts = mutableListOf<Contact>()

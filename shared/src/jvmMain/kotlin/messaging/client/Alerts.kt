@@ -127,13 +127,18 @@ internal class Arrivals(previous: List<Chat>) {
         return destination
     }
 
+    private fun ordinary(c: Chat, t: Topic) = !c.hidden && !t.hidden && !t.muted
+
+    fun unread(chats: List<Chat>) =
+        chats.sumOf { c -> c.topics.filter { ordinary(c, it) }.sumOf { it.unread } }
+
     fun delivery(chats: List<Chat>, alerts: AlertWindows, epoch: Long): DeliveryDecision {
         var count = 0
         var ordinary = false
         val temporary = mutableListOf<Pair<Chat, Topic>>()
         for (c in chats) {
             for (t in c.topics) {
-                val regular = !c.hidden && !t.hidden && !t.muted
+                val regular = ordinary(c, t)
                 if (regular) count += t.unread
                 if (t.posts.none { fresh(c, it) }) continue
                 if (regular) ordinary = true else if (alerts.active(c, t) > 0) temporary.add(c to t)
