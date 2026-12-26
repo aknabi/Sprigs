@@ -12,6 +12,7 @@ final class FaultyRoute: @unchecked Sendable {
   private let lock = NSLock()
   private var now = Fault.none
   private var seen = 0
+  private var hangs = false
   let origin: String
   private let listener: Int32
   private let target: UInt16
@@ -19,6 +20,12 @@ final class FaultyRoute: @unchecked Sendable {
   var fault: Fault {
     get { lock.withLock { now } }
     set { lock.withLock { now = newValue } }
+  }
+  /// Ends the connection without a word. Foundation on Linux can take seconds to notice, so most
+  /// faults answer with an error of a gateway, which tells the client as little.
+  var silent: Bool {
+    get { lock.withLock { hangs } }
+    set { lock.withLock { hangs = newValue } }
   }
   /// Message uploads that reached this hop.
   var uploads: Int { lock.withLock { seen } }
@@ -126,10 +133,16 @@ final class FaultyRoute: @unchecked Sendable {
       let upload = request.starts(with: Data("PUT /v1/envelopes/".utf8))
       let fault = upload ? self.fault : .none
       if upload { lock.withLock { seen += 1 } }
-      if fault == .refuse { return }
-      guard write(request, server), let answer = message(server, &answered, bodyless: false),
-        fault != .loseAnswer, write(answer, client)
-      else { return }
+      if fault != .refuse {
+        guard write(request, server), let answer = message(server, &answered, bodyless: false)
+        else { return }
+        if fault == .none {
+          guard write(answer, client) else { return }
+          continue
+        }
+      }
+      let bad = Data("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".utf8)
+      guard !silent, write(bad, client) else { return }
     }
   }
 }
