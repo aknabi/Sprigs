@@ -83,6 +83,9 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
             )
             Icon(painterResource(R.drawable.expand), null, Modifier.size(18.dp))
         }
+        quietLine(state.quiet)?.let { line ->
+            TextButton({ vm.page(Page.QUIET) }, enabled = !vm.busy) { Text(line) }
+        }
         val list = state.pending()
         if (!list.empty) {
             val label =
@@ -281,7 +284,7 @@ private fun Person(vm: ClientModel, c: Chat) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Avatar(c.called, 46)
+                Avatar(c.called, 46, c.photo)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(

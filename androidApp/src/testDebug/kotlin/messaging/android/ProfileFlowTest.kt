@@ -915,4 +915,80 @@ class ProfileFlowTest {
         assertEquals(Profiles.LIMIT - 1, Profiles.list(app).size)
         assertFalse(add() in setups)
     }
+
+    // Quiet time, shared name and photo
+
+    @Test
+    fun aSharedPhotoComesBackToTheEditorThatAskedForItAfterTheLock() {
+        profile("work", "Alex at work")
+        profile("account", "Alex", lock = true)
+        val model = loaded()
+        model.unlocked()
+        model.page(Page.IDENTITY)
+        model.editCard()
+        val draft = model.card!!
+        draft.name = "Alexandra"
+        model.startCardPhoto("account", model.state!!.identity)
+        model.stop()
+        eventually("the lock") { model.locked && !model.obscured }
+        val uri = Uri.parse("content://pictures/shared")
+        picture("shared.jpg", uri)
+        model.portrait(uri)
+        eventually("the photo") { draft.photo.isNotEmpty() }
+        assertNull("nothing is stored before Save", stored["look.account"])
+        assertEquals(Page.HOME, model.page)
+        model.unlocked()
+        assertEquals(Page.IDENTITY, model.page)
+        assertSame(draft, model.card)
+        assertTrue(messaging.client.Card.validPhoto(draft.photo))
+        model.saveCard(draft)
+        eventually("the list of contacts") { model.page == Page.SEND_CARD }
+        assertEquals("Alexandra" to draft.photo, model.state!!.run { name to photo })
+        // An editor that started earlier changes nothing now.
+        model.page(Page.IDENTITY)
+        model.editCard()
+        val late = model.card!!
+        onWorker {
+            val now = Delivery.get(app, "account").view()
+            assertTrue(Delivery.get(app, "account").setIdentity("Alexa", "", now.card))
+        }
+        late.name = "Older"
+        model.saveCard(late)
+        eventually("the refusal") { model.card?.changed == true }
+        assertEquals("Alexa", model.state!!.name)
+        assertEquals("Alexa", model.card!!.name)
+        // Saving in the background locks this profile again.
+        model.unlocked()
+        // Leaving drops what wasn't saved, and a photo still being read.
+        model.card!!.name = "Dropped"
+        model.startCardPhoto("account", model.state!!.identity)
+        model.switchTo("work")
+        eventually("the switch") { model.profile == "work" && !model.busy }
+        assertNull(model.card)
+        picture("late.jpg", uri)
+        model.portrait(uri)
+        quiet()
+        assertNull(stored["look.work"])
+        assertEquals("", onWorker { Delivery.get(app, "work").view().photo })
+        assertEquals("Alexa", onWorker { Delivery.get(app, "account").view().name })
+    }
+
+    @Test
+    fun quietTimeIsKeptForEachProfile() {
+        profile("work", "Alex at work")
+        profile("account", "Alex")
+        val model = loaded()
+        val plan = QuietPlan(listOf(0, 1), 1350, 375)
+        model.runAction({ changeQuiet { it.start(1, System.currentTimeMillis()).with(listOf(plan)) } })
+        eventually("the change") { !model.busy }
+        assertNotNull(app.quietText(model.state!!.quiet))
+        assertEquals(listOf(plan), model.state!!.quiet.schedule)
+        assertNull(app.quietText(onWorker { Delivery.get(app, "work").view().quiet }))
+        // Another process reads the same.
+        onWorker { Delivery.reload("account") }
+        assertEquals(listOf(plan), loaded().state!!.quiet.schedule)
+        model.loadProfiles()
+        eventually("the cards") { model.profiles.size == 2 }
+        assertEquals(listOf(plan), model.profiles.first { it.id == "account" }.quiet.schedule)
+    }
 }

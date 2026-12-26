@@ -27,6 +27,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import messaging.client.*
+import messaging.client.Card
 
 internal enum class Page {
     HOME,
@@ -50,6 +51,12 @@ internal enum class Page {
     GROUP,
     MEMBER,
     PIN,
+    QUIET,
+    IDENTITY,
+    SEND_CARD,
+    NAME_HISTORY,
+    CARD,
+    PRIVACY,
 }
 
 internal enum class PinMode {
@@ -85,6 +92,7 @@ internal class ProfileRow(
     val invites: Int? = null,
     val unread: Int = 0,
     val identity: String = "",
+    val quiet: Quiet = Quiet(),
 )
 
 internal class ClientModel(application: Application, private val handle: SavedStateHandle) :
@@ -123,6 +131,128 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         selection = id
     }
 
+    /** The name and photo being edited, while its page is open or its photo is being chosen. */
+    var card by mutableStateOf<CardDraft?>(null)
+        private set
+
+    // Choosing a photo leaves the app, which can lock it. Come back to the editor afterwards.
+    private var choosing = false
+
+    fun editCard() {
+        val view = state ?: return
+        val old = card
+        if (old?.profile == profile && old.identity == view.identity) return
+        card = CardDraft(profile, view.identity, view.card)
+    }
+
+    private fun forgetCard() {
+        choosing = false
+        cardTurn++
+        card = null
+    }
+
+    private fun showCard() {
+        if (!choosing || card?.profile != profile || locked || hidden) return
+        choosing = false
+        if (page == Page.HOME) page = Page.IDENTITY
+    }
+
+    fun saveCard(draft: CardDraft) {
+        if (draft !== card || draft.reading) return
+        val name = draft.name
+        val photo = draft.photo
+        var stored = false
+        runAction({ stored = setIdentity(name, photo, draft.was) }) {
+            val view = state ?: return@runAction
+            card = CardDraft(profile, view.identity, view.card).apply { changed = !stored }
+            if (stored) page(Page.SEND_CARD)
+        }
+    }
+
+    // The last choice counts, whether that is another photo or none.
+    private var cardTurn = 0
+
+    fun dropCardPhoto() {
+        cardTurn++
+        card?.apply {
+            photo = ""
+            reading = false
+            broken = false
+        }
+    }
+
+    fun startCardPhoto(id: String, identity: String) {
+        if (card?.profile != id || card?.identity != identity) return
+        startPhoto(id, identity)
+        handle["photoShared"] = true
+        choosing = true
+    }
+
+    // Nothing is stored here. The photo goes into the editor that asked for it, if it is still there.
+    private fun cardPhoto(uri: android.net.Uri?) {
+        val draft = card
+        if (uri == null || draft == null) return showCard()
+        val turn = ++cardTurn
+        draft.reading = true
+        draft.broken = false
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val small =
+                withContext(Dispatchers.Default) {
+                    runCatching {
+                            app.contentResolver.openInputStream(uri)!!.use {
+                                shrinkPhoto(
+                                    it.bounded(32 * 1024 * 1024),
+                                    128,
+                                    CARD_PHOTO,
+                                    listOf(80, 60, 40, 25),
+                                )
+                            }
+                        }
+                        .getOrNull()
+                        ?.let { java.util.Base64.getEncoder().encodeToString(it) }
+                        ?.takeIf { Card.validPhoto(it) }
+                }
+            if (turn != cardTurn || draft !== card) return@launch
+            draft.reading = false
+            if (small == null) draft.broken = true else draft.photo = small
+            showCard()
+        }
+        showCard()
+    }
+
+    /** The very card on the screen. A newer one needs a new look. */
+    var offered by mutableStateOf<Card?>(null)
+        private set
+
+    var newerCard by mutableStateOf(false)
+        private set
+
+    private var cardFrom = Page.PENDING
+
+    fun reviewCard(chat: Chat) {
+        val from = if (page == Page.DETAILS) Page.DETAILS else Page.PENDING
+        page(Page.CARD)
+        cardFrom = from
+        selection = chat.id
+        offered = chat.offered
+    }
+
+    fun answerCard(id: String, card: Card, use: Boolean) {
+        var made = false
+        runAction({ made = answerCard(id, card, use) }) {
+            val next = current?.offered
+            if (made || next == null) back()
+            else {
+                offered = next
+                newerCard = true
+            }
+        }
+    }
+
+    suspend fun storage(): Storage? =
+        withContext(worker) { runCatching { session.engine.storage() }.getOrNull() }
+
     /** The profile whose look is being edited. */
     var styling by mutableStateOf("")
     var presented by mutableStateOf<Presented?>(null)
@@ -157,6 +287,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                             open?.activeInvites(),
                             open?.chats?.sumOf { it.unread } ?: 0,
                             view?.identity.orEmpty(),
+                            open?.quiet ?: Quiet(),
                         )
                     }
                 }
@@ -319,6 +450,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                 forgetProfiles()
                 presented = null
                 sharing = null
+                forgetCard()
                 home()
                 obscured = true
                 var seen = Look()
@@ -430,6 +562,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                     generation++
                     forgetProfiles()
                     presented = null
+                    forgetCard()
                     obscured = true
                     var seen = Look()
                     val view =
@@ -589,6 +722,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         brokenPhoto = null
         handle["photoProfile"] = id
         handle["photoIdentity"] = identity
+        handle.remove<Boolean>("photoShared")
     }
 
     // The last choice counts, whether that is another photo or none. Reading one takes a moment.
@@ -603,6 +737,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     fun portrait(uri: android.net.Uri?) {
         val id = handle.remove<String>("photoProfile") ?: return
         val identity = handle.remove<String>("photoIdentity") ?: return
+        if (handle.remove<Boolean>("photoShared") == true) return cardPhoto(uri)
         if (uri == null) return
         val turn = ++photoTurn
         val app = getApplication<Application>()
@@ -782,11 +917,14 @@ internal class ClientModel(application: Application, private val handle: SavedSt
             viewModelScope.launch {
                 while (isActive) {
                     if (!locked && !failed && state?.name?.isNotEmpty() == true) {
+                        val looking = !hidden
                         try {
                             val before = state?.revision
                             val next =
                                 withContext(worker) {
                                     val (id, engine) = session.run { id to engine }
+                                    // What waited for the end of quiet time has been seen now.
+                                    if (looking) engine.seen()
                                     engine.sync()
                                     Push.refresh(getApplication<Application>(), engine, id)
                                     engine.pollIntroductions()
@@ -836,6 +974,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         showHeld()
         showProblem()
         showShare()
+        showCard()
         settle()
     }
 
@@ -960,6 +1099,9 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         }
     }
 
+    // Pages with more than one way in.
+    private val cameFrom = mutableMapOf<Page, Page>()
+
     fun page(p: Page) {
         error = 0
         notice = null
@@ -968,6 +1110,14 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         if (p != Page.PROFILES) styling = ""
         if (p != Page.INVITES) inviteShown = ""
         if (p != Page.REVIEW) reviewing = null
+        if (p != Page.CARD) {
+            offered = null
+            newerCard = false
+        }
+        // Leaving the editor drops what wasn't saved, and a photo still being read.
+        if (p != Page.IDENTITY && !choosing && card != null) forgetCard()
+        if (p == Page.IDENTITY && page in setOf(Page.SETTINGS, Page.PRIVACY)) cameFrom[p] = page
+        if (p == Page.NAME_HISTORY && page in setOf(Page.IDENTITY, Page.PRIVACY)) cameFrom[p] = page
         refusal = null
         if (p != Page.CHAT) {
             searching = false
@@ -1017,7 +1167,13 @@ internal class ClientModel(application: Application, private val handle: SavedSt
             Page.MY_HANDLE,
             Page.BLOCKED,
             Page.PROFILES,
+            Page.QUIET,
+            Page.PRIVACY,
             Page.TRANSFER -> page(Page.SETTINGS)
+            Page.IDENTITY -> page(cameFrom[page] ?: Page.SETTINGS)
+            Page.SEND_CARD -> page(Page.IDENTITY)
+            Page.NAME_HISTORY -> page(cameFrom[page] ?: Page.IDENTITY)
+            Page.CARD -> page(if (hidden) Page.DETAILS else cardFrom)
             Page.SHARE -> page(Page.PROFILES)
             Page.INVITES ->
                 if (inviteShown.isNotEmpty()) inviteShown = "" else page(Page.ADD)
@@ -1162,6 +1318,15 @@ class MainActivity : ComponentActivity() {
             override fun portrait(profile: String, identity: String) {
                 try {
                     model.startPhoto(profile, identity)
+                    portrait.launch(arrayOf("image/*"))
+                } catch (_: Exception) {
+                    model.portrait(null)
+                }
+            }
+
+            override fun shared(profile: String, identity: String) {
+                try {
+                    model.startCardPhoto(profile, identity)
                     portrait.launch(arrayOf("image/*"))
                 } catch (_: Exception) {
                     model.portrait(null)
@@ -1327,6 +1492,12 @@ private fun Root(vm: ClientModel, auth: (() -> Unit) -> Unit) {
                                     Page.GROUP,
                                     Page.MEMBER -> GroupEditor(vm, state)
                                     Page.PIN -> PinScreen(vm)
+                                    Page.QUIET -> QuietScreen(vm, state)
+                                    Page.IDENTITY -> IdentityScreen(vm, state)
+                                    Page.SEND_CARD -> SendCardScreen(vm, state)
+                                    Page.NAME_HISTORY -> NameHistoryScreen(vm, state)
+                                    Page.CARD -> CardScreen(vm, state)
+                                    Page.PRIVACY -> PrivacyScreen(vm, state)
                                 }
                             }
                         }

@@ -21,7 +21,7 @@ internal class GroupDelivery(private val db: Account, private val messages: Mess
     }
 
     private fun roster(group: Chat) {
-        val people = listOf(Member(OWNER, db.name, true)) + group.members.filter { it.active }
+        val people = listOf(Member(OWNER, db.nameIn(group), true)) + group.members.filter { it.active }
         distribute(group, Event("roster", group.id, members = people))
     }
 

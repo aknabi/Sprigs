@@ -21,7 +21,7 @@ extension Data {
 }
 enum DeviceError: Error { case invalid, pending, unavailable }
 struct DeviceProfile: Codable, Sendable {
-  let name: String
+  private(set) var name: String
   let origin: String
   let identity: Data
   let device: Data
@@ -40,6 +40,13 @@ struct DeviceProfile: Codable, Sendable {
     self.name = name
     identity = P256.Signing.PrivateKey().rawRepresentation
     device = P256.Signing.PrivateKey().rawRepresentation
+  }
+  /// The same profile with another name. No key changes.
+  func named(_ name: String) throws -> DeviceProfile {
+    guard SharedCard.validName(name) else { throw DeviceError.invalid }
+    var copy = self
+    copy.name = name
+    return copy
   }
   func card(session: String, sender: String) throws -> String {
     let signing = try P256.Signing.PrivateKey(rawRepresentation: identity)
@@ -83,13 +90,24 @@ struct Registration: Sendable {
   var id: String = ""
   var link: URL?
 }
+/// Its name can change while connections use it.
+private final class CurrentProfile: @unchecked Sendable {
+  private let lock = NSLock()
+  private var value: DeviceProfile
+  init(_ value: DeviceProfile) { self.value = value }
+  func get() -> DeviceProfile { lock.withLock { value } }
+  func set(_ next: DeviceProfile) { lock.withLock { value = next } }
+}
 actor DeviceAccess {
-  nonisolated let profile: DeviceProfile
+  private nonisolated let current: CurrentProfile
+  nonisolated var profile: DeviceProfile { current.get() }
+  /// New contacts see this name from now on.
+  nonisolated func use(_ profile: DeviceProfile) { current.set(profile) }
   private var grant = ""
   private var expires = Date.distantPast
   private let network = URLSession(
     configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
-  init(_ profile: DeviceProfile) { self.profile = profile }
+  init(_ profile: DeviceProfile) { current = CurrentProfile(profile) }
   private func post(_ path: String, _ fields: [String: String]) async throws -> [String: Any] {
     guard let url = URL(string: profile.origin + "/v3/" + path) else { throw DeviceError.invalid }
     var request = URLRequest(url: url, timeoutInterval: 10)

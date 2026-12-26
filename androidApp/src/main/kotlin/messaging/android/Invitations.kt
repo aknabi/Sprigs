@@ -76,6 +76,9 @@ internal interface Scanner {
 
     /** A photo for the look of [profile], as long as it is still [identity]. */
     fun portrait(profile: String, identity: String)
+
+    /** A photo that profile may share with its contacts. */
+    fun shared(profile: String, identity: String)
 }
 
 internal val LocalScanner = staticCompositionLocalOf<Scanner?> { null }

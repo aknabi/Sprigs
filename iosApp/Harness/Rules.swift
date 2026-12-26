@@ -5,6 +5,8 @@ func checkRules(_ path: String) throws {
   try checkAlertWindows()
   try checkInvitations()
   try checkLinks(URL(fileURLWithPath: path).deletingLastPathComponent())
+  try checkQuiet(URL(fileURLWithPath: path).deletingLastPathComponent())
+  try checkCards(URL(fileURLWithPath: path).deletingLastPathComponent())
   struct Example: Decodable { let input, expected: String }
   let examples = try JSONDecoder().decode(
     [Example].self, from: Data(contentsOf: URL(fileURLWithPath: path)))
@@ -151,4 +153,93 @@ private func checkAlertWindows() throws {
   let generation = timers.cancellation
   timers.stop()
   guard timers.cancellation != generation, !active(1, 1) else { throw DeviceError.invalid }
+}
+
+/// Every client accepts and refuses the same cards.
+private func checkCards(_ folder: URL) throws {
+  struct File: Decodable {
+    struct Case: Decodable {
+      let note, body: String
+      let ok: Bool
+    }
+    let cases: [Case]
+  }
+  struct Failed: Error { let why: String }
+  let data = try Data(contentsOf: folder.appendingPathComponent("cards.json"))
+  for c in try JSONDecoder().decode(File.self, from: data).cases {
+    if (SharedCard.read(c.body) != nil) != c.ok { throw Failed(why: c.note) }
+  }
+  let all = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+  for row in all?["same"] as? [[Any]] ?? [] {
+    guard let a = row[0] as? String, let b = row[1] as? String, let alike = row[2] as? Bool,
+      SharedCard.same(a, b) == alike
+    else { throw Failed(why: "\(row)") }
+  }
+}
+
+/// The same cases as in the browser and Kotlin tests.
+private func checkQuiet(_ folder: URL) throws {
+  struct File: Decodable {
+    struct Case: Decodable {
+      let why: String
+      let plans: [QuietPlan]
+      let minute, left: Int
+    }
+    struct Moment: Decodable {
+      let why, zone, at: String
+      let until, endedUntil: String?
+      let plans: [QuietPlan]
+    }
+    let cases: [Case]
+    let moments: [Moment]
+  }
+  struct Failed: Error { let why: String }
+  func require(_ why: String, _ good: Bool) throws { if !good { throw Failed(why: why) } }
+  let file = try JSONDecoder().decode(
+    File.self, from: Data(contentsOf: folder.appendingPathComponent("quiet-hours.json")))
+  for c in file.cases {
+    try require(c.why, c.plans.allSatisfy(\.valid) && Quiet.left(c.plans, at: c.minute) == c.left)
+  }
+  let iso = ISO8601DateFormatter()
+  for c in file.moments {
+    var local = Calendar(identifier: .gregorian)
+    guard let zone = TimeZone(identifier: c.zone), let now = iso.date(from: c.at) else {
+      throw Failed(why: c.why)
+    }
+    local.timeZone = zone
+    let quiet = try Quiet().with(c.plans)
+    let until = c.until == "never" ? .distantFuture : c.until.flatMap(iso.date(from:))
+    try require(c.why, quiet.until(now, local) == until)
+    guard let over = c.endedUntil.flatMap(iso.date(from:)) else { continue }
+    let ended = quiet.end(now, local)
+    try require(c.why + ", ended", ended.skip?.until == over)
+    for t in stride(from: now, to: over, by: 60) {
+      try require(c.why + ", ended", ended.until(t, local) == nil)
+    }
+  }
+  var madrid = Calendar(identifier: .gregorian)
+  guard let zone = TimeZone(identifier: "Europe/Madrid") else { throw Failed(why: "zone") }
+  madrid.timeZone = zone
+  func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int = 0) -> Date {
+    madrid.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+  }
+  let now = at(2026, 12, 24, 23, 15)
+  let nights = try Quiet().with([QuietPlan(days: Array(0...6))])
+  try require("not quiet", Quiet().until(now, madrid) == nil)
+  try require("night", nights.until(now.addingTimeInterval(30), madrid) == at(2026, 12, 25, 7))
+  try require("clock forward", nights.until(at(2026, 3, 28, 23), madrid) == at(2026, 3, 29, 7))
+  try require("clock back", nights.until(at(2026, 10, 24, 23), madrid) == at(2026, 10, 25, 7))
+  try require("an hour", Quiet().start(hours: 1, now: now).until(now, madrid) == now.addingTimeInterval(3600))
+  try require(
+    "joined", nights.start(hours: 4, now: at(2026, 12, 24, 19)).until(at(2026, 12, 24, 20), madrid)
+      == at(2026, 12, 25, 7))
+  try require(
+    "no end", Quiet().start(hours: nil, now: now).until(now.addingTimeInterval(1), madrid)
+      == .distantFuture)
+  try require(
+    "clock set back", Quiet().start(hours: 4, now: now).until(now.addingTimeInterval(-1), madrid) == nil)
+  let skipped = nights.end(now, madrid)
+  try require("ended early", skipped.until(now.addingTimeInterval(60), madrid) == nil)
+  try require("next night", skipped.until(at(2026, 12, 25, 22), madrid) == at(2026, 12, 26, 7))
+  try require("bad plan", (try? Quiet().with([QuietPlan(days: [7])])) == nil)
 }

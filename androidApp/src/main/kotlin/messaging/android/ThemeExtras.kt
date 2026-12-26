@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -32,7 +33,13 @@ internal fun Context.copyLabel(text: String) {
 }
 
 @Composable
-internal fun Avatar(name: String, size: Int = 44, onClick: (() -> Unit)? = null) {
+internal fun Avatar(
+    name: String,
+    size: Int = 44,
+    photo: String = "",
+    onClick: (() -> Unit)? = null,
+) {
+    val image = if (photo.isEmpty()) null else rememberPhoto(photo)
     Surface(
         Modifier.size(size.dp)
             .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)),
@@ -41,7 +48,10 @@ internal fun Avatar(name: String, size: Int = 44, onClick: (() -> Unit)? = null)
         contentColor = ink,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(
+            // Decorative. The name beside it says who it is.
+            if (image != null)
+                Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Text(
                 initials(name),
                 fontSize = (size * .36).sp,
                 fontFamily = FontFamily.SansSerif,

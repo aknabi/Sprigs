@@ -5,6 +5,8 @@ import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
 import {runInNewContext} from 'node:vm'
 import {parseInvitation,activeInvites,oneTime} from '../relay/ui/invitations.js'
+import {readCard,same,shownAs,nameFor,keepNames} from '../relay/ui/card.js'
+import {quietLeft,quietUntil,quietFor,endQuiet,validPlan,hush} from '../relay/ui/quiet.js'
 import {cleanLook,accents,initials} from '../relay/ui/identity.js'
 function examples(name){
   return JSON.parse(readFileSync(new URL('../protocol/fixtures/'+name+'.json',import.meta.url)))
@@ -256,4 +258,107 @@ test('a damaged look falls back to the plain one',()=>{
   const plain={label:'',accent:accents[0],symbol:'',photo:''}
   for(const bad of [undefined,null,7,'x',{label:7,accent:'red',symbol:'constructor',photo:'https://example.test/a.jpg'},{photo:'data:image/svg+xml;base64,AAAA'},{photo:'data:image/jpeg;base64,'+'A'.repeat(48000)}])assert.deepEqual(cleanLook(bad),plain)
   assert.deepEqual(cleanLook({label:' Work\u0007 ',accent:'teal',symbol:'work',photo:'data:image/jpeg;base64,AAAA'}),{label:'Work',accent:'teal',symbol:'work',photo:'data:image/jpeg;base64,AAAA'})
+})
+
+test('quiet hours follow the wall clock, across midnight, joined plans and a clock set back',()=>{
+  const {cases}=JSON.parse(readFileSync(new URL('../protocol/fixtures/quiet-hours.json',import.meta.url),'utf8'))
+  assert.ok(cases.length>15)
+  for(const c of cases){
+    assert.ok(c.plans.every(validPlan))
+    assert.equal(quietLeft(c.plans,c.minute),c.left,c.why)
+  }
+  for(const bad of [null,{},{on:true,days:[],from:0,to:1},{on:true,days:[7],from:0,to:1},{on:true,days:[1,1],from:0,to:1},{on:true,days:[1],from:-1,to:1},{on:true,days:[1],from:0,to:1440},{on:1,days:[1],from:0,to:1}])assert.ok(!validPlan(bad))
+  const at=(...a)=>new Date(...a).getTime(),night={on:true,days:[0,1,2,3,4,5,6],from:22*60,to:7*60}
+  const now=at(2026,11,24,23,15,30)
+  assert.equal(quietUntil(undefined,now),0)
+  assert.equal(quietUntil({plans:[night]},now),at(2026,11,25,7))
+  // Clocks change in this night in Europe. It still ends at seven.
+  assert.equal(quietUntil({plans:[night]},at(2026,2,28,23)),at(2026,2,29,7))
+  // By hand. It joins a plan that starts before it ends.
+  assert.equal(quietUntil(quietFor({},1,now),now),now+3600000)
+  assert.equal(quietUntil(quietFor({plans:[night]},4,at(2026,11,24,19)),at(2026,11,24,20)),at(2026,11,25,7))
+  assert.equal(quietUntil(quietFor({},0,now),now+1e12),Infinity)
+  assert.equal(quietUntil(quietFor({},4,now),now-1),0)
+  // Ending it early skips this night only.
+  const skipped=endQuiet({plans:[night]},now)
+  assert.equal(quietUntil(skipped,now+60000),0)
+  assert.equal(quietUntil(skipped,at(2026,11,25,22)),at(2026,11,26,7))
+  assert.equal(quietUntil(quietFor(skipped,1,now),now),at(2026,11,25,7))
+})
+
+test('quiet time ends at the first real minute that is not quiet, also when the clock changes',()=>{
+  const {moments}=JSON.parse(readFileSync(new URL('../protocol/fixtures/quiet-hours.json',import.meta.url),'utf8'))
+  const zone=process.env.TZ
+  try{
+    for(const c of moments){
+      process.env.TZ=c.zone
+      const now=Date.parse(c.at),end=c.until==='never'?Infinity:c.until?Date.parse(c.until):0
+      assert.equal(quietUntil({plans:c.plans},now),end,c.why)
+      if(!c.endedUntil)continue
+      const ended=endQuiet({plans:c.plans},now)
+      assert.equal(ended.skip.until,Date.parse(c.endedUntil),c.why)
+      for(let t=now;t<ended.skip.until;t+=60000)assert.equal(quietUntil(ended,t),0,c.why)
+    }
+    // Against asking minute by minute.
+    for(const [name,from] of [['Europe/Madrid','2026-10-24T20:00:00Z'],['Europe/Madrid','2026-03-28T20:00:00Z'],['Australia/Lord_Howe','2026-04-04T10:00:00Z']]){
+      process.env.TZ=name
+      const plans=[{on:true,days:[6],from:65,to:155},{on:true,days:[5],from:1400,to:110}],start=Date.parse(from)
+      const inside=t=>{const d=new Date(t);return quietLeft(plans,(d.getDay()+6)%7*1440+d.getHours()*60+d.getMinutes())>0}
+      for(let m=0;m<900;m+=7){
+        let t=start+m*60000
+        const got=quietUntil({plans},t)
+        if(!inside(t)){assert.equal(got,0);continue}
+        while(inside(t))t+=60000
+        assert.equal(got,t,name+' '+new Date(start+m*60000).toISOString())
+      }
+    }
+  }finally{if(zone===undefined)delete process.env.TZ;else process.env.TZ=zone}
+})
+
+test('a new name reaches nobody it was not sent to, in messages, groups or rosters',()=>{
+  const state={...person('Ann'),registered:true}
+  const ben=endpoint(state,{name:'Ben'}),cy=endpoint(state,{name:'Cy'}),dee=endpoint(state,{name:'Dee'})
+  for(const p of [ben,cy,dee])Object.assign(p,{lines:[],drafts:[]})
+  for(const p of [ben,cy])p.fingerprint='f'
+  const old=chat.group(state,'Old group',[ben,cy])
+  for(const m of old.members)m.active=true
+  ben.out=[];cy.out=[]
+  const undo=keepNames(state)
+  undo()
+  assert.ok(!ben.as&&shownAs(state,ben)==='Ann')
+  keepNames(state)
+  state.name='Secret-name'
+  ben.told={name:'Annika'}
+  chat.send(state,ben,'main','Hi')
+  chat.send(state,cy,'main','Hi')
+  chat.send(state,old,'main','Hi all')
+  chat.expel(state,old,old.members.find(m=>m.id===ben.id))
+  assert.ok(!JSON.stringify([ben.out,cy.out]).includes('Secret-name'))
+  assert.equal(ben.out[0].writer,'Annika')
+  assert.equal(cy.out[0].writer,'Ann')
+  assert.deepEqual(cy.out.find(e=>e.type==='roster').members[0].name,'Ann')
+  // Dee connected after the change and saw the new name then.
+  assert.equal(shownAs(state,dee),'Secret-name')
+  assert.equal(chat.group(state,'One',[cy]).as,'Ann')
+  assert.equal(nameFor(state,[cy,dee]),'Secret-name')
+})
+
+test('only small, complete cards with a real photo header are read',()=>{
+  const {cases,same:names}=JSON.parse(readFileSync(new URL('../protocol/fixtures/cards.json',import.meta.url),'utf8'))
+  assert.ok(cases.length>30)
+  for(const c of cases)assert.equal(!!readCard(c.body),c.ok,c.note)
+  for(const [a,b,alike] of names)assert.equal(same(a,b),alike,a+' / '+b)
+})
+
+test('nothing gets through quiet time, and one alert follows if it is still needed',()=>{
+  const target={chat:'peer/a',message:'m'},alerts={ordinary:target,temporary:true}
+  const state={quiet:{timed:{since:0,until:100}}}
+  assert.deepEqual(hush(state,alerts,()=>true,50),{quiet:true,changed:true})
+  assert.deepEqual(state.missed,target)
+  assert.deepEqual(hush(state,{ordinary:false,temporary:true},()=>true,60),{quiet:true,changed:false})
+  assert.deepEqual(hush(state,{ordinary:false,temporary:false},()=>true,100),{quiet:false,changed:true,ordinary:target,temporary:false})
+  assert.equal(state.missed,undefined)
+  state.missed=target
+  assert.equal(hush(state,{ordinary:false,temporary:false},()=>false,100).ordinary,false)
+  assert.equal(hush(state,{ordinary:false,temporary:false},()=>true,100).ordinary,false)
 })

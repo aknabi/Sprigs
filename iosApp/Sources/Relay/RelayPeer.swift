@@ -24,15 +24,60 @@ struct PeerView: Codable, Sendable {
   var approved = false
   var confirmed = false
   var pending = false
+  /// The photo of an accepted card.
+  var photo: Data?
+  /// A new name or photo this reader hasn't answered yet.
+  private(set) var offered: SharedCard?
+  /// The signed name of this connection, as last received.
+  private var signed: String?
+  /// The card that is on its way now.
+  var sending: String?
   private var history = DirectHistory()
   private enum CodingKeys: String, CodingKey {
     case fingerprint, name, identity, ended, approved, confirmed, pending
+    case photo, offered, signed, sending
     case history = "messages"
   }
   var messages: [PeerText] { history.messages }
   var groupLines: [Line]?
   var direct: [Line] { groupLines ?? history.lines }
-  mutating func record(_ message: PeerText) { history.record(message) }
+  mutating func record(_ message: PeerText) {
+    // Kept beside the messages, so no photo stays in the history.
+    if let (_, card) = SharedCard.event(message.body) {
+      if !message.outgoing, let card { offer(card) }
+      return
+    }
+    history.record(message)
+  }
+  mutating func clear(group: String) { history.clear(group: group) }
+  /// The newest one waits for its reader. One that changes nothing ends it.
+  private mutating func offer(_ card: SharedCard) {
+    offered = card.name == name && card.photo == photo ? nil : card
+  }
+  /// Earlier versions sign and send a changed name to everyone. After the safety code was accepted it
+  /// waits for its reader like any other new name.
+  mutating func introduce(_ label: String) {
+    defer { signed = label }
+    guard approved else {
+      name = label
+      return
+    }
+    if label == name {
+      if offered?.nameOnly == true { offered = nil }
+    } else if label != signed, SharedCard.validName(label) {
+      offered = SharedCard(name: label, nameOnly: true)
+    }
+  }
+  /// False if this very card no longer waits here.
+  mutating func answer(_ id: String, use: Bool) -> Bool {
+    guard ready, let card = offered, card.id == id else { return false }
+    if use {
+      name = card.name
+      if card.nameOnly != true { photo = card.photo }
+    }
+    offered = nil
+    return true
+  }
   var ready: Bool { approved && confirmed && !ended }
 }
 
@@ -254,6 +299,7 @@ actor RelayPeer {
     if let message = upload.text { state.record(message) }
     pending = nil
     state.pending = false
+    state.sending = nil
     try checkpoint()
   }
 
@@ -285,6 +331,45 @@ actor RelayPeer {
     try await flush()
   }
 
+  /// Hands over one card. It returns once the card is stored for upload, so an unreachable service
+  /// is no failure here.
+  func share(_ card: SharedCard) async throws {
+    guard !busy else { throw PeerError.busy }
+    busy = true
+    defer { busy = false }
+    try check(state.ready && pending == nil)
+    let event = ChatEvent(type: "card", id: card.id, topic: "", body: try card.body(), author: "")
+    pending = Upload(packet: try seal(Data([2, 0]) + Data(event.encoded().utf8)))
+    state.pending = true
+    state.sending = card.id
+    do { try checkpoint() } catch {
+      pending = nil
+      state.pending = false
+      state.sending = nil
+      throw error
+    }
+    try? await flush()
+  }
+  /// Nil if this very card no longer waits here. Otherwise what was shown before.
+  func answer(_ id: String, use: Bool) throws -> PeerView? {
+    let old = state
+    guard state.answer(id, use: use) else { return nil }
+    do { try checkpoint() } catch {
+      state = old
+      throw error
+    }
+    return old
+  }
+
+  func clear(group: String) throws {
+    let old = state
+    state.clear(group: group)
+    do { try checkpoint() } catch {
+      state = old
+      throw error
+    }
+  }
+
   private func receive(_ packet: Packet) throws {
     let wire = packet.bytes
     let digest = Data(SHA256.hash(data: wire))
@@ -306,7 +391,7 @@ actor RelayPeer {
       {
         let (name, pub) = try DeviceProfile.verify(card, session: session, sender: boxes.theirs)
         try check(state.identity == nil || state.identity == pub)
-        state.name = name
+        state.introduce(name)
         state.identity = pub
       } else if boxes.access != nil && data == Data([4]) {
         state.ended = true

@@ -7,6 +7,7 @@ import SwiftUI
 
 enum InvitePage: String, Identifiable {
   case review, invites, scan, profiles, share, pending
+  case quiet, privacy, identity, card
   var id: String { rawValue }
 }
 
@@ -87,6 +88,7 @@ struct InviteCode: View {
   let requests: () -> Void
   @State private var chosen: Invitation?
   @State private var shown: String?
+  @State private var person = ""
   @Environment(\.dismiss) private var dismiss
   private var title: LocalizedStringKey {
     switch page {
@@ -96,6 +98,10 @@ struct InviteCode: View {
     case .profiles: return "profiles"
     case .share: return "show_qr"
     case .pending: return "pending_title"
+    case .quiet: return "quiet_title"
+    case .privacy: return "privacy_title"
+    case .identity: return "identity_title"
+    case .card: return "card_title"
     }
   }
   var body: some View {
@@ -117,7 +123,15 @@ struct InviteCode: View {
             requests: {
               dismiss()
               requests()
+            },
+            card: {
+              person = $0
+              page = .card
             })
+        case .card: CardReview(model: model, id: person, done: { page = .pending })
+        case .quiet: QuietForm(model: model)
+        case .privacy: PrivacyForm(model: model)
+        case .identity: IdentityForm(model: model)
         case .invites: InvitesForm(model: model, selected: $shown, close: { dismiss() })
         case .scan: ScanForm(model: model, found: { page = .review }, manual: { dismiss() })
         case .profiles:

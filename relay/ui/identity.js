@@ -56,18 +56,18 @@ export function portrait(name,look,size=''){
   return node
 }
 // Draw the picture again, small and square. That drops its location and other metadata.
-export async function shrink(file){
+export async function shrink(file,{side:size=192,limit=photoLimit,qualities=[.85,.7,.5]}={}){
   const image=await createImageBitmap(file),side=Math.min(image.width,image.height)
   const canvas=document.createElement('canvas')
-  canvas.width=canvas.height=192
+  canvas.width=canvas.height=size
   const pen=canvas.getContext('2d')
   pen.fillStyle='#fff'
-  pen.fillRect(0,0,192,192)
-  pen.drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,192,192)
+  pen.fillRect(0,0,size,size)
+  pen.drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,size,size)
   image.close()
-  for(const quality of [.85,.7,.5]){
+  for(const quality of qualities){
     const data=canvas.toDataURL('image/jpeg',quality)
-    if(data.length<=photoLimit)return data
+    if(data.length-data.indexOf(',')-1<=limit)return data
   }
   throw Error('size')
 }

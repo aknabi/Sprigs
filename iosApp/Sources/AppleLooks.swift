@@ -39,7 +39,10 @@ enum LookPhoto {
     }
   }
   /// Draws the picture again, upright, small and square. That drops its place and other metadata.
-  static func shrink(_ data: Data) -> Data? {
+  static func shrink(
+    _ data: Data, side: Int = 192, limit: Int = ProfileLook.photoLimit,
+    qualities: [Double] = [0.85, 0.7, 0.5]
+  ) -> Data? {
     guard data.count <= 32 * 1024 * 1024,
       let source = CGImageSourceCreateWithData(data as CFData, nil),
       let image = CGImageSourceCreateThumbnailAtIndex(
@@ -51,19 +54,20 @@ enum LookPhoto {
         ] as CFDictionary),
       let space = CGColorSpace(name: CGColorSpace.sRGB),
       let pen = CGContext(
-        data: nil, width: 192, height: 192, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+        data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
         bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
     else { return nil }
-    let scale = 192 / CGFloat(min(image.width, image.height))
+    let edge = CGFloat(side)
+    let scale = edge / CGFloat(min(image.width, image.height))
     let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
     pen.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
-    pen.fill(CGRect(x: 0, y: 0, width: 192, height: 192))
+    pen.fill(CGRect(x: 0, y: 0, width: edge, height: edge))
     pen.interpolationQuality = .high
     pen.draw(
       image,
-      in: CGRect(origin: CGPoint(x: (192 - size.width) / 2, y: (192 - size.height) / 2), size: size))
+      in: CGRect(origin: CGPoint(x: (edge - size.width) / 2, y: (edge - size.height) / 2), size: size))
     guard let small = pen.makeImage() else { return nil }
-    for quality in [0.85, 0.7, 0.5] {
+    for quality in qualities {
       let out = NSMutableData()
       guard
         let target = CGImageDestinationCreateWithData(
@@ -71,7 +75,7 @@ enum LookPhoto {
       else { return nil }
       CGImageDestinationAddImage(
         target, small, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
-      if CGImageDestinationFinalize(target), out.length <= ProfileLook.photoLimit {
+      if CGImageDestinationFinalize(target), out.length <= limit {
         return out as Data
       }
     }
@@ -108,7 +112,7 @@ private func beside(_ name: String, _ look: ProfileLook) -> String {
   look.label.isEmpty ? name : name + " · " + look.label
 }
 
-/// Who messages go out as. The label is this device's own reminder and is never sent.
+/// Who messages go out as: the name that chat knows, which can be an earlier one. The label is this device's own reminder and is never sent.
 @MainActor struct SenderLine: View {
   let name: String
   @ObservedObject private var delivery = AppleDelivery.shared
@@ -125,6 +129,7 @@ private func beside(_ name: String, _ look: ProfileLook) -> String {
 /// The open profile at the top of the inbox. Leads to the others.
 @MainActor struct OwnProfile: View {
   let name: String
+  let quiet: Quiet
   let open: () -> Void
   @ObservedObject private var delivery = AppleDelivery.shared
   var body: some View {
@@ -136,6 +141,12 @@ private func beside(_ name: String, _ look: ProfileLook) -> String {
             .fontWeight(.semibold)
           if !delivery.look.label.isEmpty {
             Text(verbatim: name).font(.footnote).foregroundStyle(.secondary)
+          }
+          TimelineView(.periodic(from: .now, by: 20)) { context in
+            if let text = quiet.text(context.date) {
+              Label { Text(verbatim: text) } icon: { Image(systemName: "moon") }
+                .font(.footnote).foregroundStyle(.secondary)
+            }
           }
         }
         Spacer()
@@ -191,6 +202,7 @@ struct ProfileFace: View {
     if row.unread > 0 && !mine {
       parts.append(String(format: String(localized: "fact_unread"), row.unread))
     }
+    if let text = row.quiet.text() { parts.append(text) }
     return parts.joined(separator: " · ")
   }
   private var title: String { row.look.label.isEmpty ? row.name : row.look.label }
@@ -307,7 +319,7 @@ struct ProfileFace: View {
       loading = true
       bad = false
       let data = try? await picked.loadTransferable(type: Data.self)
-      let small = await Task.detached { data.flatMap(LookPhoto.shrink) }.value
+      let small = await Task.detached { data.flatMap { LookPhoto.shrink($0) } }.value
       guard !Task.isCancelled else { return }
       if let small { draft.photo = small } else { bad = true }
       loading = false

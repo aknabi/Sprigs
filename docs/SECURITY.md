@@ -10,6 +10,19 @@ The test harness uses invented data. Require an external review, device-backed k
 
 **Release decision — sample data only.** No production use, confidential conversations, public relay deployment or claims of production security. The current work is an engineering prototype. The separate design describes intended protections.
 
+## Quiet time, shared names and photos · 25 December 2026
+
+Internal review of the `feature/quiet-privacy` changes. It is no independent audit.
+
+- **A finding in released Android versions.** They sign a changed name and send it to every contact, hidden ones included. Every client also applied such a name without asking. A connection now signs one name. A later one from an older app waits for its reader.
+- **A second one in all clients.** Each message, group message and roster carries its sender’s name. A new name would have reached people it wasn’t sent to. Each chat now keeps the name it knows. MLS cards follow the same rule.
+- **Consent on both sides.** Sending names the exact people and the exact name and photo on the screen. If anything changed before it is carried out, nothing is sent. An answer names the exact offer. A newer one stays and needs a new answer.
+- **What arrives.** A card is refused unless it has a name of up to 40 characters without control or invisible marks, and no photo or a complete JPEG of up to 8,000 bytes and 512 pixels a side. The header is checked before any decoder sees the picture. The system’s decoder is still exposed to a contact’s data.
+- **What it can’t prevent.** Names with similar letters, a misleading photo, or a contact who changes both to look like someone else. Nothing here touches keys, the safety code or the approval.
+- **Hidden chats on Android.** An accepted photo, the history and a waiting offer are sealed. An offer that arrives while locked is sealed at once. The ordinary inbox shows neither the offer nor the chat’s size.
+- **Deleting messages.** The text is removed from the profile’s current file. Older copies can remain in backups, browser storage and flash memory.
+- **Quiet time** is local and changes no delivery. The service still sees when the device collects messages.
+
 ## Pending and contact details · 24 December 2026
 
 Internal review of the `feature/pending-details` changes. It is no independent audit.

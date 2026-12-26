@@ -175,6 +175,27 @@ internal object Delivery {
         )
     }
 
+    /**
+     * On [worker]. Looks again when quiet time ends, if something is still waiting to be told. The
+     * system may delay this while the device sleeps.
+     */
+    fun follow(c: Context) {
+        if (!enabled(c)) return
+        val now = System.currentTimeMillis()
+        val due =
+            Profiles.list(c)
+                .mapNotNull { runCatching { get(c, it).followUp() }.getOrNull() }
+                .minOrNull() ?: return
+        val wait = maxOf(due - now, 0) + 1000
+        c.getSystemService(JobScheduler::class.java)
+            .schedule(
+                JobInfo.Builder(303, ComponentName(c, DeliveryJob::class.java))
+                    .setMinimumLatency(wait)
+                    .setOverrideDeadline(wait + 60000)
+                    .build()
+            )
+    }
+
     fun schedule(ctx: Context, on: Boolean) {
         val scheduler = ctx.getSystemService(JobScheduler::class.java)
         if (on) {
@@ -189,6 +210,7 @@ internal object Delivery {
         prefs(ctx).edit { putBoolean("delivery", on) }
         if (!on) {
             scheduler.cancel(302)
+            scheduler.cancel(303)
             endAll(ctx)
             val mgr = ctx.getSystemService(NotificationManager::class.java)
             for (id in Profiles.list(ctx)) mgr.cancel(Profiles.tag(id), 300)
@@ -252,11 +274,15 @@ class DeliveryJob : JobService() {
                     } catch (_: Exception) {
                         retry = true
                     }
+                    val app = applicationContext
                     if (retry || !push) {
                         jobs.remove(params.jobId)
                         jobFinished(params, retry)
+                        // Only now. Scheduling a job again while it runs would stop it.
+                        withContext(Delivery.worker) { runCatching { Delivery.follow(app) } }
                         return@launch
                     }
+                    withContext(Delivery.worker) { runCatching { Delivery.follow(app) } }
                     for (item in batch) params.completeWork(item)
                 } while (isActive)
             }

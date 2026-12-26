@@ -211,7 +211,7 @@ import SwiftUI
       } else {
         NavigationSplitView {
           List(selection: $model.selected) {
-            OwnProfile(name: model.display) { page = .profiles }
+            OwnProfile(name: model.display, quiet: model.quiet) { page = .profiles }
             let work = model.pending
             if !work.isEmpty {
               Button {
@@ -244,10 +244,7 @@ import SwiftUI
               let view = model.views[id]
               NavigationLink(value: id) {
                 HStack {
-                  Text(ProfileLook.initials(model.called(id) ?? "+")).font(
-                    .system(.body, design: .default, weight: .semibold)
-                  ).foregroundStyle(.black).frame(width: 38, height: 38).background(
-                    .orange, in: Circle())
+                  Portrait(name: model.called(id) ?? "+", look: model.face(id), size: 38)
                   VStack(alignment: .leading) {
                     Text(model.called(id) ?? String(localized: "Invitation"))
                     // Say why someone was found if neither name shows it.
@@ -294,6 +291,9 @@ import SwiftUI
                 Button("first_contacts") { handlePage = .requests }
                 Button("invites") { page = .invites }
                 Button("profiles") { page = .profiles }
+                Button("identity_title") { page = .identity }
+                Button("quiet_title") { page = .quiet }
+                Button("privacy_title") { page = .privacy }
                 if lockEnabled {
                   Button("Turn off app lock", action: changeLock)
                 } else {
@@ -379,6 +379,9 @@ import SwiftUI
                       directOnly = false
                     }
                 }
+                Text(
+                  verbatim: String(
+                    format: String(localized: "group_name_seen"), model.nameFor(participants)))
                 Text(secureGroup ? LocalizedStringKey("mls_scope") : LocalizedStringKey("group_compat"))
                   .font(.footnote).foregroundStyle(.secondary)
                 ForEach(model.contacts.filter { !secureGroup || model.localContact($0) }, id: \.self) { person in

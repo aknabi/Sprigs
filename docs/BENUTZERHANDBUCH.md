@@ -79,6 +79,8 @@ Wenn eine ungelesene Nachricht in ein anderes Thema verschoben wird, kann sich d
 
 Unter deinen Initialen aktivierst du **Benachrichtigungen im Hintergrund**. Android prüft das gewählte Profil regelmäßig. Je nach Installation kannst du unter **Zustellung** UnifiedPush oder Firebase auswählen. Der Dienst erhält dann eine Geräteadresse. Die Zustellung kann sich verzögern.
 
+**Ruhezeit** gilt für ein ganzes Profil. Starte sie für 1, 4 oder 12 Stunden, bis zum Ausschalten oder jede Woche zu bis zu acht Zeiten. Sie geht allen Chats, Themen und temporären Hinweisen vor. Nachrichten kommen weiter an. Ist danach noch etwas ungelesen, folgt ein Hinweis. Android kann ihn im Ruhezustand verzögern. Bei geschlossenem Browser-Tab kommt er erst mit der nächsten Nachricht. Safari zeigt stattdessen während der Ruhe einen Hinweis ohne Ton und danach keinen weiteren.
+
 Verborgene Chats bleiben standardmäßig stumm. Öffne sie mit der echten PIN und wähle in den Details **Temporäre Hinweise für dieses Thema** oder **Temporäre Hinweise für diesen Chat**. Wähle 1, 4, 12 oder 24 Stunden. Stummgeschaltete sichtbare Themen bieten dieselbe Ausnahme. Ein Hinweis zeigt weder Namen noch Inhalt und erhöht keinen Zähler. Er kann in der Systemchronik sichtbar bleiben.
 
 **Temporäre Hinweise beenden** ist immer im Menü und auf dem Sperrbildschirm der App verfügbar. Halte alternativ das App-Symbol gedrückt und wähle **Timer beenden**. Du brauchst keine PIN. Eine alternative PIN oder ein Neustart beendet ebenfalls alle Android-Timer auf diesem Gerät. Reguläre Hinweise bleiben aktiv.
@@ -126,6 +128,20 @@ Eine unberührte Einrichtung wird beim nächsten neuen Profil wieder angeboten. 
 Ein abgelaufener Code verschwindet, sobald der Dienst bestätigt, dass ihn niemand rechtzeitig genutzt hat. Im Browser entfernst du ihn selbst, nach derselben Prüfung.
 
 In den **Kontaktdetails** siehst du, wie und wann der Kontakt entstand, wann du den Sicherheitscode angenommen hast und den Code selbst. Ein Spitzname hilft bei gleichen Namen. Nur dieses Profil sieht ihn. Die Suche findet Personen über Spitznamen, eigenen Namen, Notiz oder die Bezeichnung deiner Einladung.
+
+## Name und Foto ändern
+
+Öffne **Dein Name und Foto** in den Einstellungen eines Profils. Beim Speichern erfährt niemand davon. Wähle **An Kontakte senden** und dann jede Person einzeln. Sie sieht den Vorschlag unter **Ausstehend** und entscheidet selbst. Sprigs meldet dir nicht, wie. Du siehst nur, ob er gesendet wurde.
+
+Neue Kontakte sehen deinen aktuellen Namen, ebenso jemand, mit dem du die Verbindung erneuerst. Alle anderen behalten den bekannten Namen, auch in Nachrichten und bestehenden Gruppen. Die Zeile **als …** über einem Chat zeigt den Namen, den deine Nachrichten dort tragen. Beim Erstellen einer Gruppe steht dort, welchen Namen die Mitglieder sehen. Gesendetes lässt sich nicht zurückholen. Mit älteren Apps bleibt der frühere Name sichtbar.
+
+Ändert ein Kontakt seinen Namen, vergleiche ihn mit dem alten. Sprigs warnt bei einem schon vergebenen Namen. Ähnlich aussehende Buchstaben erkennt es nicht. Der Sicherheitscode bleibt gleich. Name und Foto beweisen nie, wer jemand ist.
+
+**Unter Android erreichte ein neuer Name früher sofort alle Kontakte.** Jetzt wählst du selbst aus.
+
+## Privatsphäre und Speicher
+
+Die Seite zeigt, was Kontakte und Dienst sehen, was auf dem Gerät bleibt und welche Chats am meisten Platz brauchen. Dort löschst du die Nachrichten und Entwürfe eines Chats auf diesem Gerät. Andere behalten ihre. Trifft währenddessen eine Nachricht ein, wird nichts gelöscht. Unter Android werden verborgene Chats weder gezählt noch erwähnt.
 
 ## Private Notizen
 

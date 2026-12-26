@@ -47,6 +47,8 @@ class Pending(
     val messages: Int,
     val checks: List<Request>,
     val groups: List<Chat>,
+    /** Contacts who want to change their name or photo. */
+    val cards: List<Chat>,
     val waiting: List<Request>,
     val waitingGroups: List<Chat>,
     val codes: List<Request>,
@@ -56,7 +58,7 @@ class Pending(
     val ended: List<InviteView>,
 ) {
     val todo
-        get() = review.size + messages + checks.size + groups.size
+        get() = review.size + messages + checks.size + groups.size + cards.size
 
     val empty
         get() =
@@ -71,7 +73,7 @@ class Pending(
 fun InboxView.pending(now: Long = System.currentTimeMillis()): Pending {
     if (access != Access.NORMAL)
         return Pending(
-            emptyList(), 0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+            emptyList(), 0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
             emptyList(), emptyList(), emptyList(),
         )
     val open = requests.filter { it.phase != Phase.BLOCKED && it.phase != Phase.CLOSED }
@@ -83,6 +85,7 @@ fun InboxView.pending(now: Long = System.currentTimeMillis()): Pending {
         firstContacts,
         theirs.filter { it.phase == Phase.VERIFY },
         joining.filter { !it.awaitingWelcome },
+        chats.filter { it.offered != null && !it.closed },
         theirs.filter { it.phase != Phase.VERIFY },
         joining.filter { it.awaitingWelcome },
         own.filter { it.expires > now },

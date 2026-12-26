@@ -317,4 +317,100 @@ class ConnectedInboxTest {
             assertEquals("m", vm.reveal)
         }
     }
+
+    private fun screen(content: @androidx.compose.runtime.Composable (ClientModel) -> Unit): ClientModel {
+        val model = ui.runOnIdle { ViewModelProvider(ui.activity)[ClientModel::class.java] }
+        ui.waitUntil(10000) { model.state != null }
+        ui.runOnIdle {
+            ui.activity.setContent {
+                MaterialTheme(colorScheme = paperColors) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.padding(horizontal = 16.dp)) { content(model) }
+                    }
+                }
+            }
+        }
+        return model
+    }
+
+    @Test
+    fun aNewNameWaitsInPendingAndWarnsAboutATakenOne() {
+        val hans =
+            Chat("hans", "Hans").apply { offered = messaging.client.Card("alex", "", 1, "card") }
+        val other = Chat("other", "Alex")
+        val view = InboxView("Pat", listOf(hans, other), emptyList(), true, false, Access.NORMAL, false, 1)
+        val model = screen { PendingScreen(it, view) }
+        ui.onNodeWithText("Wants to change their name or photo").performClick()
+        ui.runOnIdle {
+            assertEquals(Page.CARD, model.page)
+            assertEquals("card", model.offered?.id)
+            model.back()
+            assertEquals(Page.PENDING, model.page)
+            assertEquals(null, model.offered)
+        }
+    }
+
+    @Test
+    fun nobodyIsChosenForANewNameBeforehand() {
+        val hans = Chat("hans", "Hans").apply { knows = "Pat" }
+        val eva =
+            Chat("eva", "Eva").apply { told = Told("Patricia", false, 1000, waits = true) }
+        val view = InboxView("Patricia", listOf(hans, eva), emptyList(), true, false, Access.NORMAL, false, 1)
+        screen { SendCardScreen(it, view) }
+        ui.onNodeWithText("Knows you as Pat").assertIsDisplayed()
+        ui.onNodeWithText("Waiting to be sent: Patricia").assertIsDisplayed()
+        ui.onNodeWithText("Send to 0").performScrollTo().assertIsNotEnabled()
+        ui.onNodeWithText("Hans").performScrollTo().performClick()
+        ui.onNodeWithText("Send to 1").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun aWeeklyTimeIsEditedByLabelAndNeedsADay() {
+        val plan = QuietPlan(listOf(0), 1320, 420)
+        val view =
+            InboxView("Pat", emptyList(), emptyList(), true, false, Access.NORMAL, false, 1, quiet = Quiet().with(listOf(plan)))
+        screen { QuietScreen(it, view) }
+        ui.onNodeWithText("Mon").performScrollTo().performClick()
+        ui.onNodeWithText("Ends on the next day.").assertIsDisplayed()
+        ui.onNodeWithText("Monday").performScrollTo().assertIsOn().performClick()
+        ui.onNodeWithText("Save").performScrollTo().assertIsNotEnabled()
+        ui.onNodeWithText("Sunday").performScrollTo().performClick()
+        ui.onNodeWithText("Save").performScrollTo().assertIsEnabled()
+        ui.onNodeWithText("Cancel").performScrollTo().performClick()
+        ui.onNodeWithText("Every week", ignoreCase = true).assertExists()
+    }
+
+    @Test
+    fun aChatSaysTheNameItReallyKnows() {
+        val hans = Chat("hans", "Hans").apply { knows = "Pat" }
+        val group =
+            Chat("group", "Rowing", true).apply {
+                knows = "Pat"
+            }
+        val view =
+            InboxView("PrivateNew", listOf(hans, group), emptyList(), true, false, Access.NORMAL, false, 1)
+        val shown = androidx.compose.runtime.mutableStateOf(Page.CHAT)
+        val model = screen {
+            // The model finds its chats in its own state, so this one is given to it.
+            if (it.current != null)
+                Column { if (shown.value == Page.CHAT) Conversation(it, view) else Details(it, view) }
+        }
+        fun open(chat: Chat, page: Page) =
+            ui.runOnIdle {
+                // Only the model sets this otherwise.
+                ClientModel::class.java.getDeclaredMethod("setState", InboxView::class.java)
+                    .apply { isAccessible = true }
+                    .invoke(model, view)
+                model.open(chat)
+                shown.value = page
+            }
+        for (chat in listOf(hans, group)) {
+            open(chat, Page.CHAT)
+            ui.onNodeWithText("as Pat").assertIsDisplayed()
+            ui.onNodeWithText("PrivateNew", substring = true).assertDoesNotExist()
+        }
+        open(group, Page.DETAILS)
+        ui.onNodeWithText("Pat · Owner").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("PrivateNew", substring = true).assertDoesNotExist()
+    }
 }

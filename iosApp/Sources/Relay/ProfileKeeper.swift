@@ -25,6 +25,7 @@ struct ProfileChanged: Error {}
     /// number is a limit.
     var invites = 0
     var unread = 0
+    var quiet = Quiet()
     /// Its storage can't be read. Then nothing else about it is shown.
     var unavailable = false
   }
@@ -89,7 +90,7 @@ struct ProfileChanged: Error {}
         return Listed(
           id: id, name: saved.name, origin: saved.origin, identity: saved.identity,
           look: Self.look(store), invites: open?.activeInvites ?? saved.invites,
-          unread: open?.badge ?? 0)
+          unread: open?.badge ?? 0, quiet: saved.quiet)
       } catch { return Listed(id: id, unavailable: true) }
     }
   }

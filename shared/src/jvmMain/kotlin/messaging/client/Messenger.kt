@@ -245,7 +245,12 @@ class Messenger(
                         val home = c.hidden == (access == Access.HIDDEN)
                         it.local = home
                         it.nick = c.nick
-                        if (home) it.note = c.note
+                        if (home) {
+                            it.note = c.note
+                            it.offered = c.offered
+                        }
+                        it.photo = c.photo
+                        it.knows = db.nameIn(c)
                         if (c.hidden) it.alertUntil = alerts.until(c.id, null)
                         it.topics.forEach { topic ->
                             if (c.hidden || topic.hidden || topic.muted)
@@ -266,6 +271,15 @@ class Messenger(
                                 it.inviteId = peer.inviteId
                                 it.added = peer.created
                                 it.approvedAt = peer.approvedAt
+                                it.told =
+                                    peer.told?.let { t ->
+                                        Told(
+                                            t.name,
+                                            t.photo,
+                                            t.at,
+                                            waits = peer.queue.any { e -> e.id == t.event },
+                                        )
+                                    }
                             }
                             it.replacing = replacement(c.id) != null
                             it.renewalDue = (peer.state?.accepted?.size ?: 0) >= 15000
@@ -360,6 +374,9 @@ class Messenger(
             pendingInvites =
                 if (access != Access.NORMAL) emptyList()
                 else waiting().map { Invitation(it.code, it.origin) },
+            quiet = if (access == Access.NORMAL) db.quiet ?: Quiet() else Quiet(),
+            photo = if (access == Access.NORMAL) db.photo else "",
+            history = if (access == Access.NORMAL) names() else emptyList(),
         )
     }
 
@@ -457,6 +474,11 @@ class Messenger(
                 label.none { it.isISOControl() } &&
                 label.encodeToByteArray().size <= 120
         )
+        if (db.name.isNotEmpty() && db.name != label) {
+            // A rename tells nobody either.
+            setIdentity(label, db.photo, Card(db.name, db.photo))
+            return
+        }
         if (db.signing == null) db.signing = SigningKey.generate()
         db.name = label
         commit()
@@ -707,6 +729,105 @@ class Messenger(
         commit()
     }
 
+    private fun names() =
+        (db.history.map { null to it } +
+                db.chats
+                    .filter { !it.group && !it.hidden }
+                    .flatMap { c -> c.past.map { c.called to it } })
+            .sortedByDescending { it.second.at }
+
+    /**
+     * Local only. Contacts keep what they know until [shareCard]. [was] is what the editor started
+     * from. False means that another choice was saved since, and that one stands.
+     */
+    fun setIdentity(name: String, photo: String, was: Card): Boolean {
+        requireNormal()
+        val label = name.trim()
+        require(Card.validName(label) && Card.validPhoto(photo))
+        if (db.name != was.name || db.photo != was.photo) return false
+        val t = now()
+        if (label != db.name) db.history.log(NameChange(t, NameChange.NAME, db.name, label))
+        if (photo != db.photo)
+            db.history.log(NameChange(t, NameChange.PHOTO, photo = photo.isNotEmpty()))
+        if (label != db.name) db.keepNames()
+        db.name = label
+        db.photo = photo
+        commit()
+        return true
+    }
+
+    /**
+     * Exactly these visible contacts get exactly the [shown] name and photo. False means that one of
+     * them changed since, and nobody got anything.
+     */
+    fun shareCard(ids: Set<String>, shown: Card): Boolean {
+        requireNormal()
+        val chats = db.chats.filter { it.id in ids && !it.group && !it.hidden && allowed(it) }
+        if (ids.isEmpty() || chats.size != ids.size) return false
+        if (db.name != shown.name || db.photo != shown.photo) return false
+        require(Card.validName(db.name))
+        val body = Card(db.name, db.photo).body()
+        check(body.encodeToByteArray().size <= 12000)
+        for (c in chats) {
+            val event = Event("card", id = id(), body = body)
+            // One that hasn't left yet is replaced, so only the newest choice goes out.
+            contact(c.id).queue.removeAll { it.type == "card" }
+            distribute(c, event)
+            contact(c.id).told = Told(db.name, db.photo.isNotEmpty(), now(), event.id)
+        }
+        db.history.log(
+            NameChange(
+                now(),
+                NameChange.SENT,
+                to = db.name,
+                photo = db.photo.isNotEmpty(),
+                count = chats.size,
+            )
+        )
+        commit()
+        return true
+    }
+
+    /** The name members of a new group with these contacts would see. */
+    fun nameFor(ids: Set<String>) = db.nameFor(ids)
+
+    fun clearNames() {
+        requireNormal()
+        db.history.clear()
+        db.chats.filter { !it.group && !it.hidden }.forEach { it.past.clear() }
+        commit()
+    }
+
+    // The newest one waits for its reader. One that changes nothing ends it.
+    private fun offer(c: Chat, body: String) {
+        val card = Card.read(body, now()) ?: return
+        // A hidden chat may be sealed now, so its present photo is unknown. Keep the card then.
+        if (!c.hidden && card.name == c.name && card.photo == c.photo) c.offered = null
+        else c.offered = card
+    }
+
+    /** False if this very card no longer waits here. A newer one must be looked at first. */
+    fun answerCard(chat: String, shown: Card, use: Boolean): Boolean {
+        val c = db.chats.firstOrNull { it.id == chat && !it.group } ?: return false
+        if (access == Access.EMPTY || c.hidden != (access == Access.HIDDEN) || !allowed(c)) return false
+        val card = c.offered
+        if (card == null || card.id != shown.id) return false
+        if (use) {
+            val t = now()
+            if (card.name != c.name)
+                c.past.log(NameChange(t, NameChange.CONTACT, c.name, card.name))
+            val photo = if (card.nameOnly) c.photo else card.photo
+            if (photo != c.photo)
+                c.past.log(NameChange(t, NameChange.CONTACT_PHOTO, photo = photo.isNotEmpty()))
+            c.name = card.name
+            contact(c.id).name = card.name
+            c.photo = photo
+        }
+        c.offered = null
+        commit()
+        return true
+    }
+
     private fun replacement(id: String) =
         db.contacts.firstOrNull { !it.removed && it.replaces == id && it.phase != Phase.CLOSED }
 
@@ -911,12 +1032,22 @@ class Messenger(
         c.invite = ""
         c.identityKey = key
         c.person = who
-        c.name = label
-        if (c.phase == Phase.CONNECTED) {
+        if (c.phase != Phase.CONNECTED) {
+            c.name = label
+            c.introduced = label
+        } else {
             if (old != null) activateReplacement(c, old)
             val chat =
                 db.chats.find { it.id == c.id } ?: Chat(c.id, label).also { db.chats.add(it) }
-            chat.name = label
+            // Earlier releases sign and send a changed name to everyone. It waits like a card, and
+            // says nothing about the photo.
+            if (label == chat.name) {
+                if (label != c.introduced && chat.offered?.nameOnly == true) chat.offered = null
+            } else if (label != c.introduced && (c.introduced.isNotEmpty() || old != null))
+                if (Card.validName(label))
+                    chat.offered = Card(label, at = now(), id = id(), nameOnly = true)
+            c.introduced = label
+            c.name = chat.name
             chat.origin = c.origin
         }
     }
@@ -1070,6 +1201,7 @@ class Messenger(
         require(name.trim().length in 1..48 && recipients.size in 1..20)
         val g = Chat(id(), name.trim(), true)
         val people = recipients.map { contact(it) }
+        g.shownAs = db.nameFor(recipients)
         g.origin = people.map { it.origin }.distinct().single()
         route(g.origin).requireEnabled()
         check(
@@ -1138,6 +1270,10 @@ class Messenger(
         if (e.group.isEmpty()) {
             if (e.type.startsWith("link")) {
                 receiveLinked(c, e)
+                return
+            }
+            if (e.type == "card") {
+                offer(direct, e.body)
                 return
             }
             if (messages.apply(direct, e, c.id, c.name, false)) {
@@ -1258,7 +1394,7 @@ class Messenger(
                 name,
                 body.trim(),
                 c.me,
-                db.name,
+                db.nameIn(c),
                 file = attachment,
                 replyTo = if (newTitle == null) t.quoted(t.replying)?.id.orEmpty() else "",
             )
@@ -1268,7 +1404,7 @@ class Messenger(
                 json.toJson(event).encodeToByteArray().size <= 14000
         )
         if (c.mls != null) distribute(c, event)
-        check(messages.apply(c, event, c.me, db.name, true))
+        check(messages.apply(c, event, c.me, db.nameIn(c), true))
         if (newTitle == null && attachment == null && !body.startsWith("sprigs://relay/")) {
             t.draft = ""
             t.edited = 0
@@ -1302,10 +1438,10 @@ class Messenger(
                     dest.title,
                     revision = msg.revision + 1,
                     author = c.me,
-                    writer = db.name,
+                    writer = db.nameIn(c),
                 )
             if (c.mls != null) distribute(c, e)
-            check(messages.apply(c, e, c.me, db.name, true))
+            check(messages.apply(c, e, c.me, db.nameIn(c), true))
             if (c.mls == null) distribute(c, e)
             forward(c, e, true)
         }
@@ -1442,11 +1578,11 @@ class Messenger(
                 title = c.topic(g.topic).title,
                 body = e.body.trim(),
                 author = c.me,
-                writer = db.name,
+                writer = db.nameIn(c),
             )
         if (
             json.toJson(event).encodeToByteArray().size > 14000 ||
-                !messages.apply(c, event, c.me, db.name, true)
+                !messages.apply(c, event, c.me, db.nameIn(c), true)
         )
             return
         distribute(c, event)
@@ -1519,7 +1655,85 @@ class Messenger(
         val epoch = alerts.generation()
         sync()
         val eligible = db.chats.filter { allowed(it) && !route(it.origin).paused }
-        return arrivals.delivery(eligible, alerts, epoch)
+        val decision = arrivals.delivery(eligible, alerts, epoch)
+        val quiet = { (db.quiet?.until(now()) ?: 0) > 0 }
+        if (quiet()) {
+            if (decision.ordinaryCount > 0 && !db.missed) {
+                db.missed = true
+                commit()
+            }
+            return DeliveryDecision(0) { 0 }
+        }
+        var count = decision.ordinaryCount
+        if (db.missed) {
+            db.missed = false
+            commit()
+            count = arrivals.unread(eligible)
+        }
+        // Quiet time can begin between this check and the moment of display.
+        return DeliveryDecision(count) { if (quiet()) 0 else decision.temporaryMillis() }
+    }
+
+    fun setQuiet(next: Quiet) {
+        requireNormal()
+        db.quiet = next
+        commit()
+    }
+
+    /** [next] gets the quiet time of this moment, not one drawn earlier. Null changes nothing. */
+    fun changeQuiet(next: (Quiet) -> Quiet?): Boolean {
+        requireNormal()
+        val value = next(db.quiet ?: Quiet()) ?: return false
+        setQuiet(value)
+        return true
+    }
+
+    /** When to look again for the one alert after quiet time, or null if none is due. */
+    fun followUp(): Long? =
+        if (!db.missed) null
+        else (db.quiet?.until(now()) ?: 0).takeIf { it in 1 until Long.MAX_VALUE }
+
+    fun storage(): Storage {
+        if (access == Access.EMPTY) return Storage()
+        val chats =
+            db.chats.mapNotNull { c ->
+                val topics = c.topics.filter { visible(c, it) }
+                if (topics.isEmpty()) null
+                else
+                    Storage.Item(
+                        c.id,
+                        json.toJson(topics).encodeToByteArray().size,
+                        topics.sumOf { it.posts.size },
+                    )
+            }
+        return Storage(chats.sumOf { it.bytes }, chats.sortedByDescending { it.bytes })
+    }
+
+    /**
+     * Deletes the messages and drafts of one chat that this inbox shows, for good. False if
+     * anything but the messages it [seen] is there now, or one still waits to be sent. Nothing is
+     * deleted then.
+     */
+    fun clearChat(chat: String, seen: Set<String>): Boolean {
+        val c = db.chats.firstOrNull { it.id == chat } ?: return false
+        val topics = c.topics.filter { visible(c, it) }
+        val posts = topics.flatMap { it.posts }
+        if (posts.map { it.id }.toSet() != seen || posts.any { it.pending }) return false
+        for (t in topics) {
+            t.posts.toList().forEach { messages.delete(c, t, it) }
+            t.draft = ""
+            t.replying = ""
+            t.edited = 0
+        }
+        commit()
+        return true
+    }
+
+    /** Its reader looked at the inbox, so nothing that came before needs an alert any more. */
+    fun seen() {
+        if (access != Access.NORMAL || !db.missed) return
+        db.missed = false
+        commit()
     }
 
     private fun pushRoutes() = db.relays.filter { !it.paused && it.status == "active" }
