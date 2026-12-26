@@ -16,6 +16,8 @@ import UniformTypeIdentifiers
   @State private var label = ""
   @State private var mime = ""
   @State private var review = false
+  // Another try is the same message.
+  @State private var event = ""
   @State private var playback: AVAudioPlayer?
   private func stage(_ data: Data?, name: String, type: String) {
     guard let data, (1...MediaDescriptor.limit).contains(data.count) else {
@@ -25,6 +27,7 @@ import UniformTypeIdentifiers
     staged = data
     label = String(name.prefix(96))
     mime = type
+    event = UUID().uuidString.lowercased()
     review = true
   }
   private func cancel() {
@@ -106,14 +109,15 @@ import UniformTypeIdentifiers
           }
           Button("Send") {
             model.action {
-              try await model.attach(id, topic, title, label, mime, staged)
+              try await model.attach(id, topic, title, label, mime, staged, as: event)
               review = false
             }
           }.disabled(model.busy).buttonStyle(.borderedProminent)
           if model.failed { Text("Check the service and try again.") }
         }
-        Button("Discard") { review = false }
-      }.padding().frame(minWidth: 300, minHeight: 260)
+        // What is being sent can't be discarded any more.
+        Button("Discard") { review = false }.disabled(model.busy)
+      }.interactiveDismissDisabled(model.busy).padding().frame(minWidth: 300, minHeight: 260)
     }
     .onChange(of: phase) { _, value in if value == .background { cancel() } }
     .onDisappear { cancel() }

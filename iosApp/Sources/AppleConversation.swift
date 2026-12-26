@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
   @Environment(\.scenePhase) private var phase
   @State private var topic = "main"
   @State private var adding = false
+  @State private var sentAt = Date.distantPast
   @State private var newTitle = ""
   @State private var rename = false
   @State private var localTitle = ""
@@ -134,6 +135,8 @@ import UniformTypeIdentifiers
       if !line.writer.isEmpty && !line.outgoing { Text(line.writer).font(.caption.bold()) }
       if line.deliveryUnconfirmed == true {
         Text("mls_uncertain").font(.caption).foregroundStyle(.secondary)
+      } else if model.waits(id, line) {
+        Text("line_waiting").font(.caption).foregroundStyle(.secondary)
       }
       if !line.body.isEmpty, let quote = quoted(line.replyTo) {
         Text(quote.body).font(.caption).lineLimit(2).foregroundStyle(.secondary)
@@ -161,7 +164,10 @@ import UniformTypeIdentifiers
           let keeps = model.voice(id, line.id)?.keep == true
           Button(keeps ? "voice_unkeep" : "voice_keep") {
             model.action {
-              do { _ = try await model.keepVoice(id, line, !keeps) } catch MediaIssue.gone {
+              do {
+                let done = try await model.keepVoice(id, line, !keeps)
+                if !done { VoicePlayer.shared.problem = (line.id, "voice_gone") }
+              } catch MediaIssue.gone {
                 VoicePlayer.shared.problem = (line.id, "voice_gone")
               }
             }
@@ -252,6 +258,8 @@ import UniformTypeIdentifiers
       // One button, for whichever makes sense.
       if !adding, model.draft(id, draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         Button {
+          // The second half of a double tap on Send must not open the microphone.
+          guard Date().timeIntervalSince(sentAt) > 0.7 else { return }
           VoicePlayer.shared.stop()
           recorder.start(place)
         } label: {
@@ -260,17 +268,16 @@ import UniformTypeIdentifiers
         }.disabled(model.busy)
       } else {
       Button("Send") {
-        let body = model.draft(id, draft)
         let key = adding ? UUID().uuidString.lowercased() : topic
         let original = adding ? newTitle : (topic == "main" ? "" : topics[topic] ?? "")
         let reference = quoted(reply)?.id ?? ""
         model.action {
-          try await model.send(id, key, original, body, reply: reference)
-          if model.draft(id, draft) == body { model.edit(id, draft, "") }
+          try await model.sendDraft(id, draft, to: key, original, reply: reference)
+          sentAt = Date()
           adding = false
           newTitle = ""
           topic = key
-          reply = ""
+          if reply == reference { reply = "" }
         }
       }.disabled(
         model.busy || model.draft(id, draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

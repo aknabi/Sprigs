@@ -32,10 +32,12 @@ struct PeerView: Codable, Sendable {
   private var signed: String?
   /// The card that is on its way now.
   var sending: String?
+  /// What waits for the service, by the token it was handed over with.
+  var waiting: String?
   private var history = DirectHistory()
   private enum CodingKeys: String, CodingKey {
     case fingerprint, name, identity, ended, approved, confirmed, pending
-    case photo, offered, signed, sending
+    case photo, offered, signed, sending, waiting
     case history = "messages"
   }
   var messages: [PeerText] { history.messages }
@@ -194,6 +196,7 @@ private struct SavedConversation: Codable {
   let accepted: [String: Data]
   let state: PeerView
   let introduced: Bool
+  var taken: [String]?
 }
 actor RelayPeer {
   private let boxes: Mailboxes
@@ -206,6 +209,9 @@ actor RelayPeer {
   private var busy = false
   private var remote: Data?
   private var introduced = false
+  // What was handed over lately. Stored together with its packet, so whoever hands it over again
+  // after a crash changes nothing.
+  private var taken = [String]()
   private let persist: (@Sendable (Data) throws -> Void)?
   private func checkpoint() throws {
     guard let persist else { return }
@@ -213,7 +219,7 @@ actor RelayPeer {
       JSONEncoder().encode(
         SavedConversation(
           key: key.rawRepresentation, remote: remote, pending: pending, accepted: accepted,
-          state: state, introduced: introduced)))
+          state: state, introduced: introduced, taken: taken)))
   }
 
   init(
@@ -229,6 +235,7 @@ actor RelayPeer {
       pending = record.pending
       accepted = record.accepted
       introduced = record.introduced
+      taken = record.taken ?? []
       remote = record.remote
       if let peer = record.remote {
         let result = try Self.derive(peer, key: key, boxes: boxes)
@@ -290,18 +297,38 @@ actor RelayPeer {
     return Packet(id: id, bytes: Data([2]) + combined)
   }
 
+  // Stores a packet for sending, or changes nothing. Whatever the service answers later, it goes
+  // out exactly as it is here, and the service takes the same packet only once.
+  private func commit(_ upload: Upload, _ change: () -> Void = {}) throws {
+    let old = (pending, state, taken)
+    pending = upload
+    state.pending = true
+    change()
+    do { try checkpoint() } catch {
+      (pending, state, taken) = old
+      throw error
+    }
+  }
   private func flush() async throws {
     guard let upload = pending else { return }
     try checkpoint()
     let packet = upload.packet
     try await boxes.request("PUT", "envelopes/" + packet.id, packet: packet)
+    let old = (state, introduced)
     if upload.card { introduced = true }
     if upload.approval { state.approved = true }
+    // Only one stored by an earlier version still waits to be shown.
     if let message = upload.text { state.record(message) }
     pending = nil
     state.pending = false
     state.sending = nil
-    try checkpoint()
+    state.waiting = nil
+    do { try checkpoint() } catch {
+      // The next try offers the same packet again.
+      pending = upload
+      (state, introduced) = old
+      throw error
+    }
   }
 
   func approve() async throws {
@@ -311,25 +338,33 @@ actor RelayPeer {
     try check(
       (boxes.access == nil || state.identity != nil) && !state.ended && !state.approved
         && pending == nil && state.fingerprint != nil)
-    pending = Upload(packet: try seal(Data([1])), approval: true)
-    state.pending = true
+    try commit(Upload(packet: try seal(Data([1])), approval: true))
     try await flush()
   }
 
-  func send(topic: String, body: String, media: String? = nil) async throws {
+  /// Returns once the message is stored for sending, so an unreachable service is no failure here.
+  /// If it throws, nothing of it exists. The same `token` is taken only once, also after a restart.
+  func send(topic: String, body: String, media: String? = nil, token: String? = nil) async throws {
+    if let token, taken.contains(token) { return }
+    // A mail check can be under way. It ends by itself.
+    for _ in 0..<500 where busy { try await Task.sleep(for: .milliseconds(20)) }
     guard !busy else { throw PeerError.busy }
     busy = true
     defer { busy = false }
-    try check(state.ready && pending == nil)
+    try check(state.ready)
     try check(topic.utf8.count <= 128 && (1...16384).contains(body.utf8.count))
     try check(!body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    // One packet at a time. An earlier one goes first.
+    try await flush()
     let payload = Data([2, UInt8(topic.utf8.count)]) + Data(topic.utf8) + Data(body.utf8)
     var packet = try seal(payload)
     packet.media = media
-    pending = Upload(
-      packet: packet, text: PeerText(outgoing: true, topic: topic, body: body))
-    state.pending = true
-    try await flush()
+    try commit(Upload(packet: packet)) {
+      state.record(PeerText(outgoing: true, topic: topic, body: body))
+      state.waiting = token
+      if let token { taken = (taken + [token]).suffix(256) }
+    }
+    try? await flush()
   }
 
   /// Hands over one card. It returns once the card is stored for upload, so an unreachable service
@@ -340,14 +375,8 @@ actor RelayPeer {
     defer { busy = false }
     try check(state.ready && pending == nil)
     let event = ChatEvent(type: "card", id: card.id, topic: "", body: try card.body(), author: "")
-    pending = Upload(packet: try seal(Data([2, 0]) + Data(event.encoded().utf8)))
-    state.pending = true
-    state.sending = card.id
-    do { try checkpoint() } catch {
-      pending = nil
-      state.pending = false
-      state.sending = nil
-      throw error
+    try commit(Upload(packet: try seal(Data([2, 0]) + Data(event.encoded().utf8)))) {
+      state.sending = card.id
     }
     try? await flush()
   }
@@ -419,7 +448,7 @@ actor RelayPeer {
   private func introduce() async throws {
     if let access = boxes.access, let session = state.fingerprint, !introduced, !state.ended {
       let card = try access.profile.card(session: session, sender: boxes.mine)
-      pending = Upload(card: true, packet: try seal(Data([3]) + Data(card.utf8)))
+      try commit(Upload(card: true, packet: try seal(Data([3]) + Data(card.utf8))))
       try await flush()
     }
   }

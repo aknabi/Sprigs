@@ -465,3 +465,4 @@
 "voice_remove_now" = "Remove %d now and turn on";
 "voice_cleanup_info" = "Then they can’t be played here again, and their written text goes too. Messages you keep stay, and so do unread ones. Other people keep theirs.";
 "found_voice" = "In a voice message · %@";
+"line_waiting" = "Waiting to be sent";

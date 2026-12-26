@@ -48,6 +48,7 @@ enum OfflineSpeech {
     let allowed = await withCheckedContinuation { next in
       SFSpeechRecognizer.requestAuthorization { next.resume(returning: $0 == .authorized) }
     }
+    try Task.checkCancellation()
     guard allowed, let recognizer = SFSpeechRecognizer(locale: language),
       recognizer.supportsOnDeviceRecognition
     else { throw DeviceError.unavailable }
@@ -98,7 +99,8 @@ enum OfflineSpeech {
       lock.withLock { next = continuation }
       if lock.withLock({ over }) { return finish(.failure(CancellationError())) }
       let running = work { self.finish($0) }
-      lock.withLock { task = running }
+      // Cancelled while it was starting.
+      if lock.withLock({ task = running; return over }) { running.cancel() }
     }
     func cancel() {
       lock.withLock { task }?.cancel()
@@ -109,7 +111,8 @@ enum OfflineSpeech {
 
 /// A finished recording. In memory only, at the chat and topic where it was made.
 struct VoiceDraft {
-  let id = UUID().uuidString
+  /// Its message gets this ID, so another try is the same message.
+  let id = UUID().uuidString.lowercased()
   let data: Data
   let wave: String
   let seconds: Double
@@ -144,7 +147,12 @@ struct VoiceDraft {
       // A call or another app takes the microphone. What was said until then stays for review.
       NotificationCenter.default.addObserver(
         forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
-      ) { _ in Task { @MainActor in VoiceRecorder.shared.finish(true) } }
+      ) { note in
+        // Its end is reported too, and may come after the next recording began.
+        let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+        guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
+        Task { @MainActor in VoiceRecorder.shared.finish(true) }
+      }
     #endif
   }
   func start(_ here: Place) {
@@ -433,9 +441,10 @@ private struct Bars: View {
           Button("Send") {
             VoicePlayer.shared.stop(draft.id)
             model.action {
-              // It stays here for another try unless it really was sent.
+              // If this throws, nothing of it was sent and it stays here. Otherwise it is stored for
+              // sending, also while the service is away.
               let line = try await model.attach(
-                place.chat, place.topic, title, "Voice.m4a", "audio/mp4", draft.data)
+                place.chat, place.topic, title, "Voice.m4a", "audio/mp4", draft.data, as: draft.id)
               recorder.drop(place)
               if let sent = model.lines(place.chat).first(where: { $0.id == line }) {
                 _ = try? model.noteVoice(place.chat, sent) {
@@ -458,6 +467,7 @@ private struct Bars: View {
   let line: Line
   @State private var languages = [Locale]()
   @State private var writing: Task<Void, Never>?
+  @State private var turn = 0
   @State private var failed = false
   private var note: VoiceNote? { model.voice(id, line.id) }
 
@@ -467,18 +477,29 @@ private struct Bars: View {
   }
   private func write(_ language: Locale) {
     VoicePlayer.shared.stop()
+    cancel()
     failed = false
+    let mine = turn
     writing = Task {
       do {
-        let words = try await OfflineSpeech.write(load(), language)
+        let data = try await load()
+        try Task.checkCancellation()
+        let words = try await OfflineSpeech.write(data, language)
+        guard mine == turn else { return }
         // It may have been recalled or removed meanwhile. Then there is nothing to add to.
         if !Task.isCancelled, !words.isEmpty {
           _ = try model.noteVoice(id, line) { $0.words = String(words.prefix(12000)) }
         }
         failed = words.isEmpty
-      } catch { failed = !Task.isCancelled }
-      writing = nil
+      } catch { if mine == turn { failed = !Task.isCancelled } }
+      if mine == turn { writing = nil }
     }
+  }
+  // At once, even while the system still answers. What comes later belongs to nobody.
+  private func cancel() {
+    turn += 1
+    writing?.cancel()
+    writing = nil
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
@@ -495,11 +516,11 @@ private struct Bars: View {
         Text(verbatim: words).textSelection(.enabled)
           .accessibilityLabel(
             Text(verbatim: String(format: String(localized: "voice_words"), words)))
-      } else if let writing {
+      } else if writing != nil {
         HStack {
           ProgressView()
           Text("voice_writing").font(.footnote)
-          Button("Cancel") { writing.cancel() }
+          Button("Cancel") { cancel() }
         }
       } else {
         ForEach(languages, id: \.identifier) { language in
@@ -522,7 +543,7 @@ private struct Bars: View {
     }
     .frame(minWidth: 240, maxWidth: 400)
     .task { languages = OfflineSpeech.languages() }
-    .onDisappear { writing?.cancel() }
+    .onDisappear { cancel() }
   }
 }
 
