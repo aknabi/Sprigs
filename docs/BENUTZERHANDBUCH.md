@@ -133,7 +133,7 @@ In den **Kontaktdetails** siehst du, wie und wann der Kontakt entstand, wann du 
 
 Öffne **Dein Name und Foto** in den Einstellungen eines Profils. Beim Speichern erfährt niemand davon. Wähle **An Kontakte senden** und dann jede Person einzeln. Sie sieht den Vorschlag unter **Ausstehend** und entscheidet selbst. Sprigs meldet dir nicht, wie. Du siehst nur, ob er gesendet wurde.
 
-Neue Kontakte sehen deinen aktuellen Namen, ebenso jemand, mit dem du die Verbindung erneuerst. Alle anderen behalten den bekannten Namen, auch in Nachrichten und bestehenden Gruppen. Beim Erstellen einer Gruppe steht dort, welchen Namen die Mitglieder sehen. Gesendetes lässt sich nicht zurückholen. Mit älteren Apps bleibt der frühere Name sichtbar.
+Neue Kontakte sehen deinen aktuellen Namen, ebenso jemand, mit dem du die Verbindung erneuerst. Alle anderen behalten den bekannten Namen, auch in Nachrichten und bestehenden Gruppen. Die Zeile **als …** über einem Chat zeigt den Namen, den deine Nachrichten dort tragen. Beim Erstellen einer Gruppe steht dort, welchen Namen die Mitglieder sehen. Gesendetes lässt sich nicht zurückholen. Mit älteren Apps bleibt der frühere Name sichtbar.
 
 Ändert ein Kontakt seinen Namen, vergleiche ihn mit dem alten. Sprigs warnt bei einem schon vergebenen Namen. Ähnlich aussehende Buchstaben erkennt es nicht. Der Sicherheitscode bleibt gleich. Name und Foto beweisen nie, wer jemand ist.
 

@@ -212,7 +212,7 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
     internal var sealedCard: String? = null
     @Transient var told: Told? = null
 
-    /** The name of this profile that this contact knows. */
+    /** The name of this profile that this contact or group knows, and that messages carry. */
     @Transient var knows = ""
 
     /** This profile's name in a group, once its own has changed. */

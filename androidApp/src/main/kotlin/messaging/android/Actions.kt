@@ -50,7 +50,7 @@ internal fun Details(vm: ClientModel, state: InboxView) {
         if (c.group) {
             Section(R.string.members)
             if (c.owner) {
-                Text(state.name + " · " + stringResource(R.string.owner))
+                Text(c.knows.ifEmpty { state.name } + " · " + stringResource(R.string.owner))
                 if (!vm.hidden && !c.deliveryPaused && !c.mlsDirect)
                     Option(R.string.invite_member) { vm.page(Page.MEMBER) }
             }

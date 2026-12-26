@@ -251,6 +251,7 @@ class Messenger(
                             it.offered = c.offered
                         }
                         it.photo = c.photo
+                        it.knows = db.nameIn(c)
                         if (c.hidden) it.alertUntil = alerts.until(c.id, null)
                         it.topics.forEach { topic ->
                             if (c.hidden || topic.hidden || topic.muted)
@@ -282,7 +283,6 @@ class Messenger(
                                     }
                             }
                             it.replacing = replacement(c.id) != null
-                            it.knows = db.nameFor(c.id)
                             it.renewalDue = (peer.state?.accepted?.size ?: 0) >= 15000
                             if (access == Access.NORMAL && !c.closed) {
                                 it.canLink = peer.offerUntil > now() && peer.offer.isNotBlank()

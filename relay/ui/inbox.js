@@ -6,7 +6,7 @@ import {drawCode,scanCode} from './qr.js'
 import {parseInvitation,inviteLink,isReusable,validCode,grouped,activeInvites,quickLife,shareable,oneTime} from './invitations.js'
 import {you as yours} from './you.js'
 import {hush,quietUntil} from './quiet.js'
-import {acceptCard,sameName,photoURL,nameFor} from './card.js'
+import {acceptCard,sameName,photoURL,nameFor,shownAs} from './card.js'
 import {people,spoken,called,found,through,source} from './people.js'
 import {initials,portrait,cleanLook,editLook,present,presenting,recheck,stopPresenting} from './identity.js'
 import {attachmentMenu} from './capture.js'
@@ -129,10 +129,11 @@ function showSelf(){
   $('self').replaceChildren(portrait(state.name,look),text)
   $('self').setAttribute('aria-label',t('Profiles. Open now: ','Profile. Gerade offen: ')+state.name+(look.label?' · '+look.label:'')+(hushed?' · '+hushed:''))
 }
-// Who a message goes out as. The label is this device's own reminder and is never sent.
-function sender(){
-  const line=el('span','','sender')
-  line.append(portrait(state.name,look,'tiny'),el('span',t('as ','als ')+state.name+(look.label?' · '+look.label:''),'clip'))
+// Who a message goes out as: the name this chat knows, which can be an earlier one.
+// The label is this device's own reminder and is never sent.
+function sender(c){
+  const line=el('span','','sender'),name=shownAs(state,c)
+  line.append(portrait(name,look,'tiny'),el('span',t('as ','als ')+name+(look.label?' · '+look.label:''),'clip'))
   return line
 }
 let filter='all',unreadStart=''
@@ -422,7 +423,7 @@ function render(scroll=false,anchor){
   $('heading').onclick=()=>chat.available(c)&&!c.linked?showTopics(c):info()
   if(name)$('heading').append(face(c),el('span',name,'clip'))
   // A linked copy sends through the phone, as the phone's profile.
-  const from=c&&!c.linked&&!c.ended?sender():''
+  const from=c&&!c.linked&&!c.ended?sender(c):''
   h.replaceChildren()
   const box=el('section','','empty')
   h.append(box)

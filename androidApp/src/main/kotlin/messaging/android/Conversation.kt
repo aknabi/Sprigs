@@ -88,7 +88,7 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!chat.closed) Sender(state.name, vm.look)
+                if (!chat.closed) Sender(chat.knows.ifEmpty { state.name }, vm.look)
             }
             Icon(
                 painterResource(R.drawable.expand),
