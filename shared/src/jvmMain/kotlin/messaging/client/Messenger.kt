@@ -11,6 +11,7 @@ class Messenger(
     defaultRelay: String = "http://127.0.0.1:$port",
     private val now: () -> Long = System::currentTimeMillis,
     private val alerts: AlertWindows = AlertWindows(wall = now),
+    private val kept: Parts = NoParts,
 ) {
     private var db =
         try {
@@ -185,11 +186,20 @@ class Messenger(
         return target
     }
 
+    /**
+     * Storage refused a change. What is in memory may hold a message that a restart won't know, so
+     * nothing leaves here and nothing more is stored. A new one starts from what is stored.
+     */
+    var refused = false
+        private set
+
     private fun commit() {
+        if (refused) throw VaultFailure(IllegalStateException("refused before"))
         try {
             vault.save(json.toJson(snapshot()).encodeToByteArray())
             revision++
         } catch (e: Exception) {
+            refused = true
             throw VaultFailure(e)
         }
     }
@@ -375,6 +385,7 @@ class Messenger(
                 if (access != Access.NORMAL) emptyList()
                 else waiting().map { Invitation(it.code, it.origin) },
             quiet = if (access == Access.NORMAL) db.quiet ?: Quiet() else Quiet(),
+            voiceDays = if (access == Access.NORMAL) db.voiceDays else 0,
             photo = if (access == Access.NORMAL) db.photo else "",
             history = if (access == Access.NORMAL) names() else emptyList(),
         )
@@ -1057,6 +1068,7 @@ class Messenger(
      * ACK.
      */
     fun sync() {
+        if (refused) throw VaultFailure(IllegalStateException("refused before"))
         for (peer in db.contacts) {
             val g = peer.grant ?: continue
             if (!permitted(peer, g)) {
@@ -1171,6 +1183,8 @@ class Messenger(
             unavailable = failed
             revision++
         }
+        cleanVoices()
+        sweepParts()
     }
 
     private fun markSent() {
@@ -1330,9 +1344,22 @@ class Messenger(
         commit()
     }
 
-    fun attach(chat: String, topic: String, filename: String, type: String, data: ByteArray) {
+    /**
+     * Returns once the message is stored for sending, together with its [voice] note. Asked again
+     * for the same [post] it changes nothing.
+     */
+    fun attach(
+        chat: String,
+        topic: String,
+        filename: String,
+        type: String,
+        data: ByteArray,
+        post: String = id(),
+        voice: VoiceNote? = null,
+    ): String {
         val c = chat(chat)
         check(allowed(c) && visible(c, c.topic(topic)))
+        if (c.topics.any { t -> t.posts.any { it.id == post && it.mine } }) return post
         val relay = route(c.origin)
         val label =
             filename
@@ -1348,7 +1375,8 @@ class Messenger(
                     Attachment.uploadParts(relay, relay.token(db), data, type, temporary) {}
                 } else Attachment.uploadParts(relay, relay.token(db), data, type, it, ::commit)
             } ?: Attachment.upload(relay, relay.token(db), data, type)
-        sendEvent(chat, topic, label, null, media)
+        sendEvent(chat, topic, label, null, media, post, voice)
+        return post
     }
 
     fun download(chat: String, topic: String, id: String): ByteArray {
@@ -1356,9 +1384,109 @@ class Messenger(
         val t = c.topic(topic)
         check(visible(c, t))
         val post = t.posts.first { it.id == id && !it.recalled }
+        return fetch(c, post, false)
+    }
+
+    private fun fetch(c: Chat, post: Post, keep: Boolean): ByteArray {
         val relay = route(post.originalRelay ?: c.origin)
-        relay.requireEnabled()
-        return post.file!!.download(relay, relay.token(db))
+        // A kept file needs no service, not even an active one.
+        val token = {
+            relay.requireEnabled()
+            relay.token(db)
+        }
+        return post.file!!.download(relay, token, kept, keep)
+    }
+
+    // Voice messages
+
+    private fun voicePost(chat: String, topic: String, id: String): Post? {
+        val c = db.chats.firstOrNull { it.id == chat } ?: return null
+        val t = c.topics.firstOrNull { it.id == topic && visible(c, it) } ?: return null
+        return t.posts.firstOrNull { it.id == id && it.isVoice }
+    }
+
+    /** Changes what this device knows about one voice message, if it is still there. */
+    fun noteVoice(
+        chat: String,
+        topic: String,
+        id: String,
+        change: (VoiceNote) -> VoiceNote,
+    ): Boolean {
+        val post = voicePost(chat, topic, id) ?: return false
+        post.voice = change(post.voice ?: VoiceNote())
+        commit()
+        return true
+    }
+
+    /** Fetches what is missing before it says that the message stays. */
+    fun keepVoice(chat: String, topic: String, id: String, on: Boolean): Boolean {
+        val post = voicePost(chat, topic, id) ?: return false
+        if (on) fetch(chat(chat), post, true)
+        post.voice = (post.voice ?: VoiceNote()).with(keep = on)
+        commit()
+        if (!on) release(listOf(post))
+        return true
+    }
+
+    private fun release(posts: List<Post>) {
+        for (post in posts) post.file?.parts?.forEach { runCatching { kept.remove(it) } }
+    }
+
+    /** Removes kept parts that no message needs. A sealed message can't say, so it waits then. */
+    private fun sweepParts() {
+        val posts = db.chats.flatMap { c -> c.topics.flatMap { it.posts } }
+        if (posts.any { it.sealedBody != null }) return
+        val needed = posts.filter { it.voice?.keep == true }.flatMap { it.file?.parts.orEmpty() }.toSet()
+        for (hash in kept.list()) if (hash !in needed) runCatching { kept.remove(hash) }
+    }
+
+    /** Voice messages of this inbox that cleanup after [days] would remove now. */
+    fun dueVoices(days: Int = db.voiceDays): Int = due(days).size
+
+    private fun due(days: Int): List<Post> {
+        if (days !in VOICE_DAYS || access == Access.EMPTY) return emptyList()
+        val before = now() - days * 86400000L
+        return db.chats.flatMap { c ->
+            c.topics
+                .filter { visible(c, it) }
+                .flatMap { it.posts }
+                .filter { it.isVoice && !it.unread && it.voice?.keep != true && it.time <= before }
+        }
+    }
+
+    fun setVoiceDays(days: Int) {
+        requireNormal()
+        require(days == 0 || days in VOICE_DAYS)
+        db.voiceDays = days
+        commit()
+        cleanVoices()
+    }
+
+    /**
+     * Takes the keys of old voice messages, so nobody here can open them again. Does nothing while
+     * this device's clock is a day or more away from the service's, or if no service said so yet.
+     */
+    fun cleanVoices() =
+        cleanVoices(db.relays.firstOrNull { it.origin == db.primaryRelay }?.skew)
+
+    internal fun cleanVoices(skew: Long?): Int {
+        if (skew == null || skew !in -86399999L..86399999L) return 0
+        val posts = due(db.voiceDays)
+        if (posts.isEmpty()) return 0
+        for (post in posts) {
+            post.voice = VoiceNote(cleaned = true)
+            post.file = null
+        }
+        commit()
+        return posts.size
+    }
+
+    /** Deletes everything written out in this inbox. The messages stay. */
+    fun forgetWords() {
+        check(access != Access.EMPTY)
+        for (c in db.chats) for (t in c.topics) if (visible(c, t))
+            for (post in t.posts) post.voice = post.voice?.with(words = "")
+        commit()
     }
 
     fun send(chat: String, topic: String, body: String, newTitle: String? = null): String =
@@ -1370,6 +1498,8 @@ class Messenger(
         body: String,
         newTitle: String?,
         attachment: Attachment?,
+        post: String = id(),
+        voice: VoiceNote? = null,
     ): String {
         val c = chat(chat)
         check(allowed(c))
@@ -1389,7 +1519,7 @@ class Messenger(
             Event(
                 "text",
                 if (c.group) c.id else "",
-                id(),
+                post,
                 if (newTitle == null) t.id else id(),
                 name,
                 body.trim(),
@@ -1405,6 +1535,7 @@ class Messenger(
         )
         if (c.mls != null) distribute(c, event)
         check(messages.apply(c, event, c.me, db.nameIn(c), true))
+        if (voice != null) c.topic(event.topic).posts.first { it.id == post }.voice = voice
         if (newTitle == null && attachment == null && !body.startsWith("sprigs://relay/")) {
             t.draft = ""
             t.edited = 0
@@ -1424,6 +1555,7 @@ class Messenger(
         val msg = t.posts.first { it.id == post }
         if (action == "delete") {
             messages.delete(c, t, msg)
+            release(listOf(msg))
         } else {
             route(c.origin).requireEnabled()
             check(msg.mine && !msg.recalled && allowed(c) && action in listOf("recall", "move"))
@@ -1618,11 +1750,13 @@ class Messenger(
         val c = chat(chat)
         val t = c.topic(topic)
         check(visible(c, t) && t.posts.none { it.pending })
-        t.posts.toList().forEach { messages.delete(c, t, it) }
+        val gone = t.posts.toList()
+        gone.forEach { messages.delete(c, t, it) }
         t.draft = ""
         t.replying = ""
         t.edited = 0
         commit()
+        release(gone)
     }
 
     fun temporaryAlerts(
@@ -1706,7 +1840,16 @@ class Messenger(
                         topics.sumOf { it.posts.size },
                     )
             }
-        return Storage(chats.sumOf { it.bytes }, chats.sortedByDescending { it.bytes })
+        val posts =
+            db.chats.flatMap { c -> c.topics.filter { visible(c, it) }.flatMap { it.posts } }
+        val keeping = posts.filter { it.voice?.keep == true }
+        return Storage(
+            chats.sumOf { it.bytes },
+            chats.sortedByDescending { it.bytes },
+            keeping.size,
+            keeping.sumOf { p -> p.file?.parts.orEmpty().sumOf { kept.size(it) } },
+            posts.count { !it.voice?.words.isNullOrEmpty() },
+        )
     }
 
     /**
@@ -1717,7 +1860,7 @@ class Messenger(
     fun clearChat(chat: String, seen: Set<String>): Boolean {
         val c = db.chats.firstOrNull { it.id == chat } ?: return false
         val topics = c.topics.filter { visible(c, it) }
-        val posts = topics.flatMap { it.posts }
+        val posts = topics.flatMap { it.posts }.toList()
         if (posts.map { it.id }.toSet() != seen || posts.any { it.pending }) return false
         for (t in topics) {
             t.posts.toList().forEach { messages.delete(c, t, it) }
@@ -1726,6 +1869,7 @@ class Messenger(
             t.edited = 0
         }
         commit()
+        release(posts)
         return true
     }
 

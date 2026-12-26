@@ -6,6 +6,7 @@ func checkRules(_ path: String) throws {
   try checkInvitations()
   try checkLinks(URL(fileURLWithPath: path).deletingLastPathComponent())
   try checkQuiet(URL(fileURLWithPath: path).deletingLastPathComponent())
+  try checkVoice(URL(fileURLWithPath: path).deletingLastPathComponent())
   try checkCards(URL(fileURLWithPath: path).deletingLastPathComponent())
   struct Example: Decodable { let input, expected: String }
   let examples = try JSONDecoder().decode(
@@ -153,6 +154,24 @@ private func checkAlertWindows() throws {
   let generation = timers.cancellation
   timers.stop()
   guard timers.cancellation != generation, !active(1, 1) else { throw DeviceError.invalid }
+}
+
+/// The same bars as in the browser and Kotlin tests.
+private func checkVoice(_ folder: URL) throws {
+  struct File: Decodable {
+    struct Case: Decodable {
+      let note, wave: String
+      let bars: Int
+      let samples: [Float]
+    }
+    let cases: [Case]
+  }
+  struct Failed: Error { let why: String }
+  let data = try Data(contentsOf: folder.appendingPathComponent("voice-peaks.json"))
+  for c in try JSONDecoder().decode(File.self, from: data).cases {
+    let wave = VoiceNote.wave(c.bars, c.samples.count) { c.samples[$0] }
+    if wave != c.wave { throw Failed(why: c.note + " " + wave) }
+  }
 }
 
 /// Every client accepts and refuses the same cards.

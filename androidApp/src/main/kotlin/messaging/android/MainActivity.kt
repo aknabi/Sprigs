@@ -131,6 +131,40 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         selection = id
     }
 
+    val voices = Voices(application, viewModelScope)
+
+    suspend fun fetchVoice(chat: String, topic: String, post: String): ByteArray {
+        val source = session
+        return withContext(worker) {
+            check(session === source)
+            source.engine.download(chat, topic, post)
+        }
+    }
+
+    suspend fun dueVoices(days: Int) = withContext(worker) { session.engine.dueVoices(days) }
+
+    /**
+     * Stores it for sending with its bars and length, or nothing of it. Its ID was given when it
+     * was recorded, so another try is the same message.
+     */
+    fun sendVoice(place: Place, draft: VoiceDraft) {
+        if (place.profile != profile) return
+        voices.stop()
+        runAction({
+            val note = VoiceNote(draft.wave, draft.seconds)
+            attach(place.chat, place.topic, "Voice.m4a", "audio/mp4", draft.data, draft.id, note)
+            // On the main thread, and also if its page was left meanwhile.
+            viewModelScope.launch { if (voices.drafts[place] === draft) voices.drafts.remove(place) }
+        }) {
+            scrollRequest++
+        }
+    }
+
+    fun openAt(chat: Chat, topic: Topic, post: Post) {
+        open(chat, topic)
+        reveal = post.id
+    }
+
     /** The name and photo being edited, while its page is open or its photo is being chosen. */
     var card by mutableStateOf<CardDraft?>(null)
         private set
@@ -451,6 +485,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                 presented = null
                 sharing = null
                 forgetCard()
+                voices.forget()
                 home()
                 obscured = true
                 var seen = Look()
@@ -563,6 +598,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                     forgetProfiles()
                     presented = null
                     forgetCard()
+                    voices.forget()
                     obscured = true
                     var seen = Look()
                     val view =
@@ -950,6 +986,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         notice = null
         if (locked) forgetProfiles()
         if (locked || hidden) presented = null
+        if (locked || hidden) voices.forget() else voices.leave()
         if (::session.isInitialized && (hidden || locked || page == Page.PIN)) {
             // Cover the last frame until every pending PIN operation and the lock
             // have finished, even when the user immediately reopens the app.
@@ -1069,6 +1106,8 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                 error = R.string.invites_unsupported
             } catch (_: RelayPaused) {
                 error = R.string.service_paused
+            } catch (_: MediaGone) {
+                error = R.string.voice_gone
             } catch (_: DownloadLimited) {
                 error = R.string.media_limited
             } catch (issue: ReplyPending) {
@@ -1220,11 +1259,16 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         perform { draft(id, t, value) }
     }
 
+    /** When the button last sent something. It turns into the microphone then. */
+    var sentAt = -1000L
+        private set
+
     fun sendNow(body: String, title: String? = null) {
         val id = selection
         val t = branch
         var opened = ""
         runAction({ opened = send(id, t, body, title) }) {
+            sentAt = android.os.SystemClock.elapsedRealtime()
             if (page == Page.CHAT && selection == id && branch == t) {
                 val chat = current ?: return@runAction
                 if (title != null) open(chat, chat.topic(opened))
@@ -1291,6 +1335,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
 
     override fun onCleared() {
         polling?.cancel()
+        voices.forget()
         endScan()
     }
 }

@@ -76,6 +76,8 @@ jobs:
           node scripts/identity.cjs
           node scripts/pending.cjs
           node scripts/yours.cjs
+          node scripts/voice.cjs
+          node scripts/sending.cjs
           node scripts/operator.cjs
           node scripts/directory.cjs
 

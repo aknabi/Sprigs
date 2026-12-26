@@ -23,7 +23,7 @@ private constructor(
         val reply: String,
     )
 
-    private class Body(val text: String, val file: Attachment?)
+    private class Body(val text: String, val file: Attachment?, val voice: VoiceNote? = null)
 
     companion object {
         private fun derive(pin: String, salt: String): ByteArray {
@@ -136,9 +136,10 @@ private constructor(
                 for (post in topic.posts) {
                     if (post.sealedBody != null || post.recalled) continue
                     post.sealedBody =
-                        record(prefix + "/post/" + post.id, Body(post.text, post.file))
+                        record(prefix + "/post/" + post.id, Body(post.text, post.file, post.voice))
                     post.text = ""
                     post.file = null
+                    post.voice = null
                 }
             }
         } finally {
@@ -225,6 +226,7 @@ private constructor(
                         )
                     post.text = b.text
                     post.file = b.file
+                    post.voice = b.voice
                     post.sealedBody = null
                 }
             }

@@ -44,7 +44,6 @@
     <string name="pick_photo">Photo or video</string>
     <string name="take_photo">Quick camera photo</string>
     <string name="voice">Record voice message</string>
-    <string name="recording">Recording · up to 2 minutes</string>
     <string name="stop">Stop</string>
     <string name="play">Play</string>
 

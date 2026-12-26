@@ -38,6 +38,7 @@ private struct ChatSettings: Codable {
   var note: String?
   /// This reader's own name for a contact. Groups and cards use the one the person chose.
   var nick: String?
+  var voices: [String: VoiceNote]?
 
   func isUnread(_ line: Line) -> Bool {
     !line.outgoing && !line.body.isEmpty && !removed.contains(line.id) && !seen.contains(line.id)
@@ -54,6 +55,7 @@ private struct AccountIndex: Codable {
   var closedRoutes: [String]?
   var quiet: Quiet?
   var shared: SharedIdentity?
+  var voiceDays: Int?
   struct Entry: Codable, Identifiable {
     var id = UUID().uuidString
     let route: String
@@ -61,6 +63,8 @@ private struct AccountIndex: Codable {
     // Optional for profiles written by earlier releases. Saved only in the sealed index.
     var drafts: [String: String]?
     var draftOrder: [String]?
+    /// The ID that the message in a draft will have, stored before it is sent.
+    var attempts: [String: String]?
     var via: String?
     var reusable: Bool?
     /// When a one-time code was made. Missing in entries of earlier releases.
@@ -297,10 +301,161 @@ private struct AccountIndex: Codable {
   }
   func clearHistory() throws { try revise { $0.shared?.history = [] } }
 
+  // MARK: Voice messages
+
+  private func kept(_ keep: Bool = false) -> KeptParts {
+    guard let files else { return .none }
+    return KeptParts(
+      read: { try files.read("part-" + $0) }, write: { try files.write($0, id: "part-" + $1) },
+      keep: keep)
+  }
+  private func release(_ parts: [String]) {
+    for part in parts { try? files?.remove("part-" + part) }
+  }
+  func voice(_ id: String, _ line: String) -> VoiceNote? { preferences(id).voices?[line] }
+  private func current(_ id: String, _ line: Line) -> Line? {
+    lines(id).first { $0.id == line.id && $0.isVoice }
+  }
+  /// The newest voice message whose words were written out here.
+  func spoken(_ id: String, _ query: String) -> Line? {
+    guard let voices = preferences(id).voices, !query.isEmpty else { return nil }
+    return lines(id).last {
+      !archived(id, $0.topic)
+        && voices[$0.id]?.words?.localizedCaseInsensitiveContains(query) == true
+    }
+  }
+  /// Changes what this device knows about one voice message, if it is still there.
+  func noteVoice(_ id: String, _ line: Line, _ change: (inout VoiceNote) -> Void) throws -> Bool {
+    guard current(id, line) != nil else { return false }
+    var note = voice(id, line.id) ?? VoiceNote(seen: clock())
+    change(&note)
+    try store([id: [line.id: note]])
+    return true
+  }
+  // Nil takes a note away.
+  private func store(_ notes: [String: [String: VoiceNote?]]) throws {
+    try revise { index in
+      for (id, changes) in notes {
+        var settings = index.settings?[id] ?? ChatSettings()
+        var voices = settings.voices ?? [:]
+        for (line, note) in changes { voices[line] = note }
+        settings.voices = voices
+        index.settings = (index.settings ?? [:]).merging([id: settings]) { $1 }
+      }
+    }
+  }
+  /// Fetches what is missing before it says that the message stays.
+  func keepVoice(_ id: String, _ line: Line, _ on: Bool) async throws -> Bool {
+    guard let access, let file = current(id, line)?.file, !cleaning.contains(line.id) else {
+      return false
+    }
+    if !on {
+      let parts = voice(id, line.id)?.parts ?? []
+      guard try noteVoice(id, line, { $0.parts = nil }) else { return false }
+      release(parts)
+      return true
+    }
+    // Cleanup waits for it.
+    keeping.insert(line.id)
+    defer { keeping.remove(line.id) }
+    _ = try await access.download(file, kept: kept(true))
+    // It may have been recalled or removed meanwhile.
+    do {
+      if try noteVoice(id, line, { $0.parts = file.parts }) { return true }
+    } catch {
+      release(file.parts)
+      throw error
+    }
+    release(file.parts)
+    return false
+  }
+  private var keeping = Set<String>()
+  private var cleaning = Set<String>()
+  // Notes begin when a voice message is first seen, and end with it.
+  private func tidyVoices() throws {
+    var changes = [String: [String: VoiceNote?]]()
+    var gone = [String]()
+    for id in ids {
+      let known = preferences(id).voices ?? [:]
+      let voices = Set(lines(id).lazy.filter(\.isVoice).map(\.id))
+      for line in voices where known[line] == nil { changes[id, default: [:]][line] = VoiceNote(seen: clock()) }
+      for (line, note) in known where !voices.contains(line) && note.cleaned != true {
+        changes[id, default: [:]].updateValue(nil, forKey: line)
+        gone += note.parts ?? []
+      }
+    }
+    guard !changes.isEmpty else { return }
+    try store(changes)
+    release(gone)
+  }
+  var voiceDays: Int { index.voiceDays ?? 0 }
+  /// Voice messages that cleanup after `days` would remove now.
+  func dueVoices(_ days: Int) -> [(chat: String, line: Line)] {
+    guard VoiceNote.days.contains(days) else { return [] }
+    let before = clock().addingTimeInterval(-Double(days) * 86400)
+    return ids.flatMap { id in
+      let settings = preferences(id)
+      return lines(id).filter { line in
+        guard line.isVoice, !settings.isUnread(line), !keeping.contains(line.id), let note = settings.voices?[line.id] else {
+          return false
+        }
+        return !note.keep && note.seen <= before
+      }.map { (id, $0) }
+    }
+  }
+  func setVoiceDays(_ days: Int) async throws {
+    guard days == 0 || VoiceNote.days.contains(days) else { throw DeviceError.invalid }
+    try revise { $0.voiceDays = days == 0 ? nil : days }
+    try await cleanVoices(access?.clock.skew)
+  }
+  /// Takes the keys of old voice messages, so nobody here can open them again. Does nothing while
+  /// this device's clock is a day or more away from the service's, or if it hasn't answered yet.
+  func cleanVoices(_ skew: TimeInterval?) async throws {
+    guard let skew, abs(skew) < 86400 else { return }
+    let due = dueVoices(voiceDays)
+    guard !due.isEmpty else { return }
+    // Nothing that is under way here can be kept any more.
+    let ends = Set(due.map(\.line.id))
+    cleaning.formUnion(ends)
+    defer { cleaning.subtract(ends) }
+    var changes = [String: [String: VoiceNote?]]()
+    for (id, line) in due {
+      changes[id, default: [:]][line.id] = VoiceNote(seen: clock(), cleaned: true)
+    }
+    let gone = Set(due.map(\.line.id))
+    let direct = Set(due.map(\.chat)).subtracting(due.map(\.chat).filter { group($0) != nil })
+    // An event of a group came through a contact, so its key is stored there too.
+    for (contact, peer) in peers where direct.contains(contact) || direct.count < Set(due.map(\.chat)).count {
+      try await peer.strip(gone)
+      views[contact] = await peer.view()
+    }
+    try revise { index in
+      for id in changes.keys {
+        guard var group = index.book?.groups[id] else { continue }
+        for i in group.lines.indices where gone.contains(group.lines[i].id) { group.lines[i].file = nil }
+        index.book?.groups[id] = group
+      }
+    }
+    try store(changes)
+    rebuildGroups()
+  }
+  func forgetWords() throws {
+    try revise { index in
+      for id in (index.settings ?? [:]).keys {
+        for line in (index.settings?[id]?.voices ?? [:]).keys {
+          index.settings?[id]?.voices?[line]?.words = nil
+        }
+      }
+    }
+  }
+
   /// What this profile takes on this device. Files stay with the service.
   struct Storage: Sendable {
     var total = 0
     var chats = [(id: String, bytes: Int, messages: Int)]()
+    var kept = 0
+    var keptBytes = 0
+    var written = 0
   }
   func storage() -> Storage {
     guard let files else { return Storage() }
@@ -316,6 +471,13 @@ private struct AccountIndex: Codable {
       let bytes = (try? JSONEncoder().encode(group.lines))?.count ?? 0
       out.chats.append((group.id, bytes, lines(group.id).count))
     }
+    for note in (index.settings ?? [:]).values.flatMap({ ($0.voices ?? [:]).values }) {
+      if note.words != nil { out.written += 1 }
+      guard let parts = note.parts else { continue }
+      out.kept += 1
+      out.keptBytes += parts.reduce(0) { $0 + size("part-" + $1) }
+    }
+    out.total += out.keptBytes
     out.chats.sort { $0.bytes > $1.bytes }
     return out
   }
@@ -326,6 +488,8 @@ private struct AccountIndex: Codable {
     let now = lines(id)
     guard ids.contains(id), now.last?.id == last, now.count == count else { return false }
     let key = group(id) == nil ? "" : id
+    let parts = (preferences(id).voices ?? [:]).values.flatMap { $0.parts ?? [] }
+    defer { release(parts) }
     for (contact, peer) in peers where key.isEmpty ? contact == id : true {
       try await peer.clear(group: key)
       views[contact] = await peer.view()
@@ -338,10 +502,12 @@ private struct AccountIndex: Codable {
         index.book?.groups[id] = group
       }
       index.settings?[id]?.seen = []
+      index.settings?[id]?.voices = nil
       index.settings?[id]?.removed = []
       if let i = index.contacts.firstIndex(where: { $0.id == id }) {
         index.contacts[i].drafts = nil
         index.contacts[i].draftOrder = nil
+        index.contacts[i].attempts = nil
       }
     }
     rebuildGroups()
@@ -417,6 +583,63 @@ private struct AccountIndex: Codable {
     entry.draftOrder = order
     index.contacts[i] = entry
     do { try persist() } catch { failed = true }
+  }
+  /// Sends what is written in one draft, once. Another try is the same message, also after a
+  /// restart in the middle of the first. If it throws, nothing was sent and the draft is as it was.
+  func sendDraft(
+    _ id: String, _ key: String, to topic: String, _ title: String, reply: String = ""
+  ) async throws {
+    let body = draft(id, key)
+    guard index.contacts.contains(where: { $0.id == id }) else { throw DeviceError.invalid }
+    if group(id) == nil { views[id] = await peers[id]?.view() }
+    settle(id)
+    // It was sent before. Only its draft had been left behind.
+    guard draft(id, key) == body,
+      !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    else { return }
+    let event = attempt(id, key) ?? UUID().uuidString.lowercased()
+    if attempt(id, key) == nil {
+      try revise { index in
+        guard let i = index.contacts.firstIndex(where: { $0.id == id }) else { return }
+        index.contacts[i].attempts = (index.contacts[i].attempts ?? [:]).merging([key: event]) { $1 }
+      }
+    }
+    try await send(id, topic, title, body, reply: reply, as: event)
+    settle(id)
+  }
+  private func attempt(_ id: String, _ key: String) -> String? {
+    index.contacts.first { $0.id == id }?.attempts?[key]
+  }
+  // Empties drafts that were sent. Something typed since stays, as a new message.
+  private func settle(_ id: String) {
+    guard let i = index.contacts.firstIndex(where: { $0.id == id }),
+      let attempts = index.contacts[i].attempts
+    else { return }
+    for (key, event) in attempts {
+      guard let line = sent(id, event) else { continue }
+      index.contacts[i].attempts?[key] = nil
+      if index.contacts[i].drafts?[key] == line.body {
+        index.contacts[i].drafts?[key] = nil
+        index.contacts[i].draftOrder?.removeAll { $0 == key }
+      }
+    }
+    // If this can't be stored now, the next start finds the same and does it again.
+    if index.contacts[i].attempts != attempts { try? persist() }
+  }
+  private func sent(_ id: String, _ event: String) -> Line? {
+    views[id]?.direct.last { $0.id == event && $0.outgoing }
+  }
+  /// It is stored here, and the service hasn't taken it yet.
+  func waits(_ id: String, _ line: Line) -> Bool {
+    guard line.outgoing else { return false }
+    if let group = group(id) {
+      return group.mls?.pending.contains { $0.localMessage == line.id }
+        ?? group.outbox.contains { $0.event.id == line.id }
+    }
+    return views[id]?.waiting == Self.token(ChatEvent(id: line.id))
+  }
+  private static func token(_ event: ChatEvent) -> String {
+    [event.type, event.id, String(event.revision ?? 0)].joined(separator: "/")
   }
   func invitation(_ id: String) -> String? {
     index.contacts.first { $0.id == id && !$0.route.hasPrefix("sprf.") }?.invitation
@@ -795,7 +1018,8 @@ private struct AccountIndex: Codable {
       return .topic
     }
     if has(via(id)) { return .invite }
-    return has(settings.note) ? .note : nil
+    if has(settings.note) { return .note }
+    return spoken(id, query) == nil ? nil : .voice
   }
   func via(_ id: String) -> String? { index.contacts.first { $0.id == id }?.via }
 
@@ -906,6 +1130,7 @@ private struct AccountIndex: Codable {
       // Independent of private chats. The next poll repeats the same requests.
       do { try await syncInvites(access) } catch {}
     }
+    for id in ids where group(id) != nil { settle(id) }
     for id in ids where peers[id] != nil {
       if busy || Task.isCancelled { return }
       do {
@@ -920,6 +1145,10 @@ private struct AccountIndex: Codable {
       do { try await drain(id) } catch { failed = true }
     }
     await drainCards()
+    do {
+      try tidyVoices()
+      try await cleanVoices(access?.clock.skew)
+    } catch { failed = true }
     guard let access, MLSDelivery.available else { return }
     for id in ids where group(id)?.mls != nil {
       if busy || Task.isCancelled { return }
@@ -929,6 +1158,7 @@ private struct AccountIndex: Codable {
   private func refresh(_ id: String) async throws {
     guard let peer = peers[id] else { return }
     views[id] = await peer.view()
+    settle(id)
     if views[id]?.ended == true { return }
     try await peer.sync()
     guard peers[id] === peer else { return }
@@ -969,19 +1199,26 @@ private struct AccountIndex: Codable {
     }
     views[id] = await peer.view()
   }
-  func send(
+  @discardableResult func send(
     _ id: String, _ topic: String, _ title: String, _ body: String, reply: String = "",
-    file: MediaDescriptor? = nil
-  ) async throws {
-    try await transmit(
-      id,
-      ChatEvent(topic: topic, title: title, body: body, writer: nameFor(id), replyTo: reply, file: file)
-    )
+    file: MediaDescriptor? = nil, as key: String? = nil
+  ) async throws -> String {
+    let event = ChatEvent(
+      id: key ?? UUID().uuidString.lowercased(), topic: topic, title: title, body: body, writer: nameFor(id), replyTo: reply, file: file)
+    try await transmit(id, event)
+    return event.id
   }
-  func attach(
-    _ id: String, _ topic: String, _ title: String, _ name: String, _ type: String, _ data: Data
-  ) async throws {
+  /// Returns the ID of the new message.
+  @discardableResult func attach(
+    _ id: String, _ topic: String, _ title: String, _ name: String, _ type: String, _ data: Data,
+    as key: String? = nil
+  ) async throws -> String {
     guard let access, views[id]?.ready == true else { throw DeviceError.invalid }
+    // Whoever asks again after it was stored gets the same message, and nothing is uploaded.
+    if let key {
+      if group(id) == nil { views[id] = await peers[id]?.view() }
+      if sent(id, key) != nil { return key }
+    }
     let descriptor: MediaDescriptor
     if group(id)?.mls != nil {
       guard (1...MediaDescriptor.limit).contains(data.count) else { throw DeviceError.invalid }
@@ -1002,11 +1239,11 @@ private struct AccountIndex: Codable {
     } else {
       descriptor = try await access.upload(data, type: type)
     }
-    try await send(id, topic, title, name, file: descriptor)
+    return try await send(id, topic, title, name, file: descriptor, as: key)
   }
   func download(_ file: MediaDescriptor) async throws -> Data {
     guard let access else { throw DeviceError.invalid }
-    return try await access.download(file)
+    return try await access.download(file, kept: kept())
   }
   func change(_ id: String, _ line: Line, to topic: String? = nil, title: String = "") async throws
   {
@@ -1019,6 +1256,7 @@ private struct AccountIndex: Codable {
   }
   private func transmit(_ id: String, _ event: ChatEvent) async throws {
     if group(id) != nil {
+      if event.type == "text", sent(id, event.id) != nil { return }
       try modify(id) {
         try $0.send(event, display: event.writer)
         if event.file != nil { $0.mls?.upload = nil }
@@ -1026,7 +1264,13 @@ private struct AccountIndex: Codable {
       return
     }
     guard let peer = peers[id] else { throw DeviceError.invalid }
-    try await peer.send(topic: "", body: event.encoded(), media: event.file?.hash)
+    do {
+      try await peer.send(
+        topic: "", body: event.encoded(), media: event.file?.hash, token: Self.token(event))
+    } catch {
+      views[id] = await peer.view()
+      throw error
+    }
     views[id] = await peer.view()
   }
   private func preferences(_ id: String) -> ChatSettings { index.settings?[id] ?? ChatSettings() }
@@ -1120,16 +1364,24 @@ private struct AccountIndex: Codable {
     for member in participants { try g.invite(member, name: views[member]?.name ?? "") }
     if index.book == nil { index.book = GroupBook() }
     index.book?.groups[g.id] = g
+    do { try persist() } catch {
+      index.book?.groups[g.id] = nil
+      throw error
+    }
     rebuildGroups()
-    try persist()
     selected = g.id
   }
   func modify(_ id: String, _ body: (inout AppleGroup) throws -> Void) throws {
     guard var g = group(id) else { throw DeviceError.invalid }
+    let old = index.book
     try body(&g)
     index.book?.groups[id] = g
+    do { try persist() } catch {
+      // Neither its line nor its queue may outlive the refusal.
+      index.book = old
+      throw error
+    }
     rebuildGroups()
-    try persist()
   }
   // Do not advance to the next packet until both the application projection
   // and ratchet state have made it into the same encrypted index record.
@@ -1167,9 +1419,17 @@ private struct AccountIndex: Codable {
     for key in book.groups.keys {
       while let next = group(key)?.outbox.first(where: { $0.to == id }) {
         if busy || Task.isCancelled { return }
-        try await peer.send(topic: "", body: next.event.encoded(), media: next.event.file?.hash)
+        // The connection stores the token with the packet. If this ends before the queue is stored,
+        // the same item is offered again and changes nothing.
+        try await peer.send(
+          topic: "", body: next.event.encoded(), media: next.event.file?.hash,
+          token: "outbox/" + next.token)
+        let old = index.book
         index.book?.groups[key]?.outbox.removeAll { $0.token == next.token }
-        try persist()
+        do { try persist() } catch {
+          index.book = old
+          throw error
+        }
       }
     }
   }
@@ -1200,6 +1460,8 @@ private struct AccountIndex: Codable {
     try detach(id)
   }
   private func detach(_ id: String) throws {
+    let parts = (preferences(id).voices ?? [:]).values.flatMap { $0.parts ?? [] }
+    defer { release(parts) }
     detachFromGroups(id)
     index.settings?[id] = nil
     index.shared?.waiting[id] = nil

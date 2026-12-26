@@ -10,6 +10,20 @@ The test harness uses invented data. Require an external review, device-backed k
 
 **Release decision — sample data only.** No production use, confidential conversations, public relay deployment or claims of production security. The current work is an engineering prototype. The separate design describes intended protections.
 
+## Voice messages · 25 December 2026
+
+Internal review of the `feature/voice` changes. It is no independent audit.
+
+- **What is sent.** The recording, encrypted as before. Bars, length and written words are worked out on each device and never sent. The service sees the size of a file and when someone fetches it, which happens only when they play, keep, save or write out a message.
+- **Writing out stays here.** Web and Apple ask the system for recognition on this device and give up if that isn’t offered. Neither has a network path to fall back to. Whether the system’s own recognizer keeps its promise can’t be checked from inside an app.
+- **Never the microphone.** Android documents that a recognizer which doesn’t support a supplied recording opens the microphone. It offers no way to ask beforehand, so Sprigs writes nothing out on Android. Apple’s request takes only the audio it is given. A browser is asked in a page that no longer exists whether it refuses anything but an audio track. One that would ignore the track is not used.
+- **Sent once or not at all.** Each client stores a message with its queue and group state in one step. If that is refused, all of it is taken back. After it, the same packet goes out until the service confirms it, and the service takes a packet once. On Apple, a connection also stores what a group’s queue handed it, because the two are separate files. An item offered again after a crash is recognized.
+- **A refused save on Android** ends the open inbox until the app starts again. Nothing that was only in memory is sent. A recording under review is lost then.
+- **Written words** are message content. They are in the encrypted profile, in the search and in profile transfers. A recall, a deleted message and cleanup remove them.
+- **Kept messages** are stored as the service had them, still encrypted. The key is in the message inside the profile. Their number and size are visible to someone who can read the app’s files. On Android this includes hidden chats.
+- **Cleanup** removes the key and the kept copy. The service deletes its own file on its own schedule, and others keep theirs. Cleanup waits if this device’s clock is a day or more from the service’s. On Android, messages in hidden chats are cleaned only while their inbox is open.
+- **The microphone** stops when the reader leaves the chat, the app or the tab. Permission that arrives later starts nothing. A recording waits for review in memory, and a lock or another profile drops it. On Android and Apple it passes through a temporary file. One left by a crash is deleted at the next start.
+
 ## Quiet time, shared names and photos · 25 December 2026
 
 Internal review of the `feature/quiet-privacy` changes. It is no independent audit.

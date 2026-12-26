@@ -446,6 +446,9 @@ async function separateProfiles(alex,lea){
   const busy=await tab(alex.context())
   await busy.getByText('This inbox is open in another tab.').waitFor()
   await busy.close()
+  // Every page needs about 40 files, and everyone here shares one address. A new
+  // process counts from zero. The message shows that both are connected again.
+  await serve(current)
   await send(lea,'Hello work')
   await line(alex,'Hello work').waitFor()
   assert.equal(await line(personal,'Hello work').count(),0)

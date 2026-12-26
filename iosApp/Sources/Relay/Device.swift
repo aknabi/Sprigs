@@ -19,6 +19,7 @@ extension Data {
     self.init(base64Encoded: s + String(repeating: "=", count: (4 - s.count % 4) % 4))
   }
 }
+enum MediaIssue: Error { case gone, limited }
 enum DeviceError: Error { case invalid, pending, unavailable }
 struct DeviceProfile: Codable, Sendable {
   private(set) var name: String
@@ -107,6 +108,7 @@ actor DeviceAccess {
   private var expires = Date.distantPast
   private let network = URLSession(
     configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
+  nonisolated let clock = ServiceClock()
   init(_ profile: DeviceProfile) { current = CurrentProfile(profile) }
   private func post(_ path: String, _ fields: [String: String]) async throws -> [String: Any] {
     guard let url = URL(string: profile.origin + "/v3/" + path) else { throw DeviceError.invalid }
@@ -115,6 +117,7 @@ actor DeviceAccess {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = try JSONEncoder().encode(fields)
     let (data, reply) = try await network.data(for: request)
+    if let http = reply as? HTTPURLResponse { clock.note(http) }
     guard let http = reply as? HTTPURLResponse, [200, 202].contains(http.statusCode),
       let result = try JSONSerialization.jsonObject(with: data) as? [String: Any]
     else { throw DeviceError.unavailable }
@@ -362,6 +365,8 @@ extension DeviceAccess {
       throw DeviceError.invalid
     }
     if status == 401 { invalidate() }
+    if uploading == nil, status == 404 || status == 410 { throw MediaIssue.gone }
+    if uploading == nil, status == 429 { throw MediaIssue.limited }
     guard (200...204).contains(status) else { throw DeviceError.unavailable }
     return data
   }
@@ -378,7 +383,17 @@ extension DeviceAccess {
     return descriptor
   }
 
-  func download(_ descriptor: MediaDescriptor) async throws -> Data {
+  private func part(_ descriptor: MediaDescriptor, _ kept: KeptParts) async throws -> Data {
+    let here = try kept.read(descriptor.hash)
+    let data: Data
+    if let here { data = here } else { data = try await media(descriptor) }
+    guard data.count == descriptor.size + 28, MediaDescriptor.digest(data) == descriptor.hash else {
+      throw DeviceError.invalid
+    }
+    if kept.keep, here == nil { try kept.write(data, descriptor.hash) }
+    return data
+  }
+  func download(_ descriptor: MediaDescriptor, kept: KeptParts = .none) async throws -> Data {
     guard descriptor.valid else { throw DeviceError.invalid }
     if let chunks = descriptor.chunks {
       guard let key = Data(base64URL: descriptor.key) else { throw DeviceError.invalid }
@@ -386,10 +401,7 @@ extension DeviceAccess {
       for (i, id) in chunks.enumerated() {
         let n = min(MediaDescriptor.partSize, descriptor.size - result.count)
         let part = MediaDescriptor(hash: id, key: descriptor.key, type: descriptor.type, size: n)
-        let blob = try await media(part)
-        guard blob.count == n + 28, MediaDescriptor.digest(blob) == id else {
-          throw DeviceError.invalid
-        }
+        let blob = try await self.part(part, kept)
         let bytes = try AES.GCM.open(
           AES.GCM.SealedBox(combined: blob), using: SymmetricKey(data: key),
           authenticating: MLSUpload.aad(descriptor.type, descriptor.size, i))
@@ -397,9 +409,8 @@ extension DeviceAccess {
       }
       return result
     }
-    let data = try await media(descriptor)
-    guard data.count == descriptor.size + 28, MediaDescriptor.digest(data) == descriptor.hash,
-      let secret = Data(base64URL: descriptor.key), secret.count == 32
+    let data = try await part(descriptor, kept)
+    guard let secret = Data(base64URL: descriptor.key), secret.count == 32
     else { throw DeviceError.invalid }
     return try AES.GCM.open(
       AES.GCM.SealedBox(combined: data), using: SymmetricKey(data: secret),

@@ -58,6 +58,9 @@ import SwiftUI
       if let url = activity.webpageURL { delivery.open(url) }
     }
     .onChange(of: delivery.revision) { _, _ in
+      // A recording never follows its reader to another profile.
+      VoiceRecorder.shared.leave(locked: true)
+      VoicePlayer.shared.stop()
       // Each profile is a separate model. Never show one before unlocking.
       model = !enabled || authorized ? delivery.model() : nil
     }
@@ -66,6 +69,7 @@ import SwiftUI
         prompt?.invalidate()
         prompt = nil
         authorized = false
+        VoiceRecorder.shared.leave(locked: enabled)
         model?.selected = nil
         model?.endPresentation()
       } else if value == .active && !enabled && model == nil {
@@ -258,6 +262,12 @@ import SwiftUI
                       ).font(.footnote).foregroundStyle(.secondary)
                     } else if found == .note {
                       Text("found_note").font(.footnote).foregroundStyle(.secondary)
+                    } else if found == .voice {
+                      Text(
+                        verbatim: String(
+                          format: String(localized: "found_voice"),
+                          model.spoken(id, query).flatMap { model.voice(id, $0.id)?.words } ?? "")
+                      ).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                     }
                     if let k = model.draftTopic(id) {
                       Text(String(localized: "Draft") + " · " + model.draft(id, k))
@@ -266,7 +276,10 @@ import SwiftUI
                       !model.archived(id, $0.topic)
                     }) {
                       let caption =
-                        last.body.isEmpty ? String(localized: "Message recalled") : last.body
+                        last.body.isEmpty
+                        ? String(localized: "Message recalled")
+                        : last.isVoice || model.voice(id, last.id)?.cleaned == true
+                          ? String(localized: "Voice message") : last.body
                       let preview =
                         caption.hasPrefix("sprigs://relay/")
                         ? String(localized: "Invitation") : caption
@@ -323,7 +336,11 @@ import SwiftUI
             }
         } detail: {
           if let id = model.selected {
-            AppleConversation(model: model, id: id, covered: covered).id(id)
+            AppleConversation(
+              model: model, id: id, covered: covered,
+              sought: model.find(id, query, main: String(localized: "Main")) == .voice
+                ? model.spoken(id, query) : nil
+            ).id(id)
           } else {
             Text("Choose a conversation")
           }

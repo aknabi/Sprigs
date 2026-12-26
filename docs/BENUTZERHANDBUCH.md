@@ -147,9 +147,25 @@ Die Seite zeigt, was Kontakte und Dienst sehen, was auf dem Gerät bleibt und we
 
 Öffne die Details eines Kontakts und wähle **Private Notiz hinzufügen**. Nur dieses Profil auf diesem Gerät kann sie lesen. Sie wird nie gesendet. Auf Android schützt die PIN auch die Notizen verborgener Kontakte.
 
+## Sprachnachrichten
+
+Solange das Eingabefeld leer ist, nimmt der Knopf daneben auf. Tippe einmal und sprich, ohne ihn zu halten. Tippe auf **Stopp**, höre dir die Aufnahme an und sende oder verwirf sie. Nach zwei Minuten ist Schluss. Verlässt du den Chat, geht das Mikrofon aus und das Gesagte wartet dort auf dich. Eine Sperre oder ein anderes Profil verwirft es.
+
+**Senden** speichert eine Nachricht zuerst auf diesem Gerät. Danach geht sie genau einmal hinaus, auch wenn der Dienst gerade fehlt oder du die App schließt. Lehnt dein Gerät das Speichern ab, wurde nichts gesendet. Text oder Aufnahme bleiben, wo sie waren. Eine Aufnahme, die noch auf dich wartet, ist nicht gespeichert und verschwindet beim Schließen der App.
+
+Ziehe über die Balken, um an eine Stelle zu springen. **1×** wechselt zu anderthalbfachem und doppeltem Tempo.
+
+**Auf diesem Gerät verschriftlichen** macht aus Sprache Text, ohne etwas zu versenden. Es erscheint nur, wenn das System das offline in einer deiner Sprachen kann: auf den meisten neueren Apple-Geräten und in manchen Versionen von Chrome, dort in Echtzeit. Apple fragt erst nach Zugriff auf die Spracherkennung. Unter Android gibt es das nicht, weil die Spracherkennung dort stattdessen das Mikrofon öffnen kann. Der Text kann falsch sein. Nur du siehst ihn, und die Suche findet ihn.
+
+**Auf diesem Gerät behalten** im Menü einer Nachricht speichert sie hier. So bleibt sie abspielbar, wenn der Dienst seine Datei löscht, normalerweise nach sieben Tagen.
+
+**Sprachnachrichten von diesem Gerät entfernen** unter **Privatsphäre und Speicher** ist aus. Schaltest du es ein, verschwinden gelesene Nachrichten nach 7, 30 oder 90 Tagen. Vorher siehst du, wie viele sofort gehen. Behaltene und ungelesene bleiben. Das lässt sich nicht rückgängig machen.
+
+Manche Browser nehmen in einem Format auf, das iPhone, iPad und Mac nicht abspielen. Speichere die Datei dort und öffne sie in einer anderen App.
+
 ## Medien und Gerätewechsel
 
-Tippe neben dem Eingabefeld auf **+**. Wähle eine Datei, ein Bild oder Video, nimm ein kleines Kamerabild auf oder erstelle eine Sprachnachricht. Dateien dürfen bis zu 8 MiB groß sein. Aufnahmen enden nach spätestens zwei Minuten. Downloads laufen normalerweise nach sieben Tagen ab.
+Tippe neben dem Eingabefeld auf **+**. Wähle eine Datei, ein Bild oder Video oder nimm ein kleines Kamerabild auf. Dateien dürfen bis zu 8 MiB groß sein. Downloads laufen normalerweise nach sieben Tagen ab.
 
 Unter **Gerät wechseln** erhältst du eine verschlüsselte Datei und einmalig einen Schlüssel. Bewahre beides getrennt auf. Die Datei enthält private Schlüssel und verborgene Chats. Verwende dafür deine echte PIN. Wähle auf dem neuen Gerät **Gerät wiederherstellen**. Verwende danach das alte Profil nicht mehr. Die Gerätesperre muss erneut aktiviert werden.
 
@@ -219,4 +235,4 @@ Verwende nur erfundene Daten. Unter Android und im Browser kannst du in den Deta
 
 Ist ein Dienst ausgefallen, pausiere ihn. Für geeignete direkte Kontakte wählen beide Android-Nutzer denselben neuen Dienst und in den Kontaktdetails **Sicher neu verbinden**. Einer erstellt einen Code, der andere gibt ihn ein. Vergleicht alle acht Gruppen des Sicherheitscodes und bestätigt beide. Offene Sendungen, aktive Gruppenverbindungen oder Browserfreigaben verhindern den Wechsel.
 
-Im Browser bietet **+** Fotos, Dateien und Sprachnachrichten mit Vorschau. Hinweise und Zähler lassen sich in den Einstellungen einschalten. Der Tab muss geöffnet bleiben. Exportiere dein Browserprofil verschlüsselt und bewahre den Code getrennt auf. Schließe das alte Profil vor der Wiederherstellung auf derselben Website. Benutze nie beide Kopien gleichzeitig.
+Im Browser bietet **+** Fotos und Dateien mit Vorschau. Hinweise und Zähler lassen sich in den Einstellungen einschalten. Der Tab muss geöffnet bleiben. Exportiere dein Browserprofil verschlüsselt und bewahre den Code getrennt auf. Schließe das alte Profil vor der Wiederherstellung auf derselben Website. Benutze nie beide Kopien gleichzeitig.

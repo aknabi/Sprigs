@@ -527,6 +527,18 @@ private struct NotSaved: View {
         }
         if changed { Text("privacy_changed") }
         NotSaved(shown: refused)
+        VoiceCleanup(model: model, changed: { storage = model.storage() })
+        fact(
+          "voice_kept", String(storage.kept) + (storage.kept > 0 ? " · " + size(storage.keptBytes) : ""))
+        fact("voice_written", String(storage.written))
+        if storage.written > 0 {
+          Button("voice_forget_all", role: .destructive) {
+            do {
+              try model.forgetWords()
+              storage = model.storage()
+            } catch { refused = true }
+          }
+        }
       } header: {
         Text("privacy_storage")
       } footer: {

@@ -117,6 +117,21 @@ struct DirectHistory: Codable, Sendable {
     }
   }
 
+  /// Forgets the files of these messages. Their keys go from the stored events as well.
+  mutating func strip(_ ids: Set<String>) {
+    for i in messages.indices {
+      guard var e = try? JSONDecoder().decode(ChatEvent.self, from: Data(messages[i].body.utf8)),
+        ids.contains(e.id), e.file != nil
+      else { continue }
+      e.file = nil
+      guard let data = try? JSONEncoder().encode(e) else { continue }
+      messages[i] = PeerText(
+        outgoing: messages[i].outgoing, topic: messages[i].topic,
+        body: String(decoding: data, as: UTF8.self))
+    }
+    for i in lines.indices where ids.contains(lines[i].id) { lines[i].file = nil }
+  }
+
   private mutating func project(_ message: PeerText) {
     guard let e = try? JSONDecoder().decode(ChatEvent.self, from: Data(message.body.utf8)),
       e.group.isEmpty, e.file?.valid != false, UUID(uuidString: e.id) != nil

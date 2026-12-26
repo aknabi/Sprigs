@@ -160,6 +160,8 @@ class Post(
     internal var originalRelay: String? = null,
     internal var revision: Long = 0,
     var deliveryUnconfirmed: Boolean = false,
+    /** Local only. See [VoiceNote]. */
+    var voice: VoiceNote? = null,
 )
 
 class Topic(val id: String = MAIN, var title: String = "") {
@@ -294,7 +296,13 @@ class Request(
 )
 
 /** What the chats of one inbox take on this device. Another inbox is not mentioned. */
-class Storage(val total: Int = 0, val chats: List<Item> = emptyList()) {
+class Storage(
+    val total: Int = 0,
+    val chats: List<Item> = emptyList(),
+    val kept: Int = 0,
+    val keptBytes: Long = 0,
+    val written: Int = 0,
+) {
     class Item(val id: String, val bytes: Int, val messages: Int)
 }
 
@@ -314,6 +322,7 @@ class InboxView(
     val invites: List<InviteView> = emptyList(),
     val pendingInvites: List<Invitation> = emptyList(),
     val quiet: Quiet = Quiet(),
+    val voiceDays: Int = 0,
     val photo: String = "",
     /** Changes of names and photos, newest first. Hidden contacts keep theirs to themselves. */
     val history: List<Pair<String?, NameChange>> = emptyList(),
@@ -417,6 +426,9 @@ internal class Account {
 
     /** Something arrived in quiet time. One alert follows if it is still unread then. */
     var missed = false
+
+    /** One of [VOICE_DAYS], or 0 while cleanup is off. */
+    var voiceDays = 0
 
     /** Chosen for sharing. It goes to nobody until it is sent. */
     var photo = ""
