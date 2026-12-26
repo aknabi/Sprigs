@@ -285,7 +285,7 @@ require('./harness.cjs')(18876,async kit=>{
   await ann.getByRole('heading',{name:'What contacts can see'}).waitFor()
   const page=await ann.locator('#content').innerText()
   assert.match(page,/Name\s+cy/)
-  assert.match(page,/Photo\s+None chosen/)
+  assert.match(page,/Shared photo\s+None\. They see your initials\./)
   assert.match(page,/Contacts\s+1/)
   await kit.shot(ann,'privacy')
   await ann.locator('#content .choice').filter({hasText:'Ben'}).click()

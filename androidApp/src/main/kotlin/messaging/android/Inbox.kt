@@ -91,7 +91,18 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
             val label =
                 if (list.todo == 0) stringResource(R.string.pending_title)
                 else stringResource(R.string.pending_count, list.todo)
-            TextButton({ vm.page(Page.PENDING) }, enabled = !vm.busy) { Text(label) }
+            TextButton({ vm.page(Page.PENDING) }, enabled = !vm.busy) {
+                // Who or what waits for the reader, as this row stands for all of it.
+                Column(Modifier.fillMaxWidth()) {
+                    Text(label)
+                    val names = list.names()
+                    if (names.isNotEmpty())
+                        Small(
+                            names.take(2).joinToString(", ") +
+                                if (names.size > 2) " +" + (names.size - 2) else ""
+                        )
+                }
+            }
         }
         vm.guests?.let { (_, name) ->
             TextButton({ vm.guests = null }) {
@@ -135,10 +146,15 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
     }
     val query = vm.inboxQuery.trim()
     val main = stringResource(R.string.main)
+    // A hidden inbox has no such list, so there they stay here.
+    val elsewhere =
+        query.isEmpty() && vm.guests == null && vm.chatFilter == ChatFilter.ALL && !state.pending().empty
     val filtered =
         state.chats.filter { c ->
             vm.chatFilter.includes(c) &&
                 vm.guests?.let { (id, _) -> c.through(id) } != false &&
+                // Pending has it, with what it needs.
+                !(elsewhere && !c.joined && !c.closed) &&
                 (query.isEmpty() || c.find(query, main) != null)
         }
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 32.dp)) {
@@ -176,48 +192,6 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
             item {
                 Small(stringResource(R.string.private_empty), Modifier.padding(vertical = 26.dp))
             }
-        if (requests.isNotEmpty() && query.isEmpty() && vm.chatFilter == ChatFilter.ALL) {
-            item { Section(R.string.requests) }
-            items(requests, key = { it.id }) { request ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .clickable {
-                            vm.selection = request.id
-                            vm.page(Page.REQUEST)
-                        }
-                        .heightIn(min = 64.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (request.name.isNotEmpty()) Avatar(request.name)
-                    else
-                        Surface(
-                            Modifier.size(42.dp),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) { Text("+", fontSize = 24.sp) }
-                        }
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            request.name.ifBlank { stringResource(R.string.pending) },
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Small(
-                            when (request.phase) {
-                                Phase.VERIFY -> stringResource(R.string.verify_contact)
-                                Phase.WAITING -> stringResource(R.string.waiting)
-                                Phase.CLOSED -> stringResource(R.string.closed)
-                                else ->
-                                    request.invite?.let(::prettyCode)
-                                        ?: stringResource(R.string.waiting_invite)
-                            }
-                        )
-                    }
-                    Icon(painterResource(R.drawable.arrow), null, Modifier.size(18.dp))
-                }
-            }
-        }
         items(filtered, key = { it.id }) { chat -> Person(vm, chat) }
         if (filtered.isEmpty() && (query.isNotEmpty() || vm.chatFilter != ChatFilter.ALL))
             item {

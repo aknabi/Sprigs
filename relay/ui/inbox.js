@@ -142,7 +142,7 @@ async function loadLook(){
 function showSelf(){
   const text=el('span','','summary')
   text.append(el('strong',look.label||state.name,'clip'))
-  const hushed=own.quietText()
+  const hushed=own.quietText(state.quiet)
   if(look.label||hushed)text.append(el('small',[look.label&&state.name,hushed].filter(Boolean).join(' · '),'clip'))
   $('self').replaceChildren(portrait(state.name,look),text)
   $('self').setAttribute('aria-label',t('Profiles. Open now: ','Profile. Gerade offen: ')+state.name+(look.label?' · '+look.label:'')+(hushed?' · '+hushed:''))
@@ -151,7 +151,7 @@ function showSelf(){
 // The label is this device's own reminder and is never sent.
 function sender(c){
   const line=el('span','','sender'),name=shownAs(state,c)
-  line.append(portrait(name,look,'tiny'),el('span',t('as ','als ')+name+(look.label?' · '+look.label:''),'clip'))
+  line.append(portrait(name,look,'tiny'),el('span',t('as ','als ')+name+(look.label?' · '+look.label:'')))
   return line
 }
 let filter='all',unreadStart=''
@@ -394,8 +394,11 @@ function sidebar(){
     const clear=button(name+' ×',()=>{viaFilter=null;sidebar()},'directoryRow')
     clear.setAttribute('aria-label',t('Showing only: ','Nur gezeigt: ')+name+t('. Show all','. Alle zeigen'))
     list.append(clear)
-  }else if(!query&&filter==='all')contacts.row(list)
-  section(t('Requests','Anfragen'),items.filter(c=>!c.ended&&!chat.available(c)))
+  }
+  // Pending lists them all, with what each one needs. Where it isn't shown, they stay here.
+  const plain=!viaFilter&&!query&&filter==='all'
+  if(plain)contacts.row(list)
+  else section(t('Requests','Anfragen'),items.filter(c=>!c.ended&&!chat.available(c)))
   section('',items.filter(chat.available))
   section(t('Linked by phone','Über das Telefon verknüpft'),state.peers.map(p=>p.link).filter(Boolean))
   if(filter==='all')section(t('Ended','Beendet'),items.filter(c=>c.ended))
@@ -426,7 +429,7 @@ function render(scroll=false,anchor){
   $('newTopic').hidden=$('composer').hidden=!c||!chat.available(c)
   $('attach').hidden=!!c?.linked
   // What plays or is being written out belongs to this topic.
-  voices.only(new Set(c?c.lines.filter(l=>l.topic===branch&&isVoice(l)).map(l=>l.id):[]))
+  voices.only(new Set(c?c.lines.filter(l=>l.topic===branch&&isVoice(l)).map(l=>voices.key(c,l)):[]))
   const recording=voices.panel(c&&!c.linked&&chat.available(c)?c:null,branch)
   $('voice').replaceChildren(...(recording?[recording]:[]))
   $('voice').hidden=!recording
@@ -439,7 +442,11 @@ function render(scroll=false,anchor){
   $('heading').replaceChildren()
   $('heading').disabled=!c||(c.linked&&c.ended)
   $('heading').onclick=()=>chat.available(c)&&!c.linked?showTopics(c):info()
-  if(name)$('heading').append(face(c),el('span',name,'clip'))
+  if(name){
+    const text=el('span','','who')
+    text.append(el('span',name,'clip'))
+    $('heading').append(face(c),text)
+  }
   // A linked copy sends through the phone, as the phone's profile.
   const from=c&&!c.linked&&!c.ended?sender(c):''
   h.replaceChildren()
@@ -453,10 +460,10 @@ function render(scroll=false,anchor){
     }else box.append(icon,el('h2',welcome),el('p',t('Invite someone or use a code they shared with you.','Lade jemanden ein oder nutze einen erhaltenen Code.')),button(connect,openConnect,'primary'))
   }else if(c.ended)box.append(el('h2',t('Connection ended','Verbindung beendet')))
   else if(chat.available(c)){
-    const subtitle=el('small',title(c,branch),'clip')
-    if(!c.linked)subtitle.append(glyph('open'))
-    subtitle.className='where'
-    subtitle.append(from)
+    const subtitle=el('small','','where'),topicName=el('span','','topicName')
+    topicName.append(el('span',title(c,branch),'clip'))
+    if(!c.linked)topicName.append(glyph('open'))
+    subtitle.append(topicName,from)
     $('heading').lastChild.append(subtitle)
     const lines=c.lines.filter(l=>l.topic===branch)
     if(!lines.length)box.append(el('h2',title(c,branch)),el('p',t('Write the first message below.','Schreibe unten die erste Nachricht.')))
@@ -555,7 +562,7 @@ async function refresh(){
     if(current&&$('sheet').open&&$('sheet').dataset.topics===current.id)showTopics(current)
   }
   await tidy()
-  const hushed=own.quietText()
+  const hushed=own.quietText(state.quiet)
   if(hushed!==shownQuiet){shownQuiet=hushed;showSelf()}
   // Quiet time can end without a new message. One alert then, if still needed.
   if(state.missed&&state.alerts&&document.hidden&&!quietUntil(state.quiet)){
@@ -657,7 +664,7 @@ function startPeer(peer){
   actions=actions.then(refresh).catch(()=>notice(storageError))
 }
 let viaFilter=null
-const own=yours({media:()=>vault.media,sweep:()=>act.quiet(sweep),tidy:()=>{cleanedAt=0;actions=actions.then(tidy).catch(()=>notice(storageError));return actions},t,el,button,sheet,field,chat,net,get:()=>state,keep:fn=>keep(fn),notSaved,until:ms=>until(ms),face,notice,settings:()=>settings(),
+const own=yours({media:()=>vault.media,sweep:()=>act.quiet(sweep),tidy:()=>{cleanedAt=0;actions=actions.then(tidy).catch(()=>notice(storageError));return actions},t,el,button,sheet,field,chat,net,get:()=>state,keep:fn=>keep(fn),notSaved,until:ms=>until(ms),face,notice,settings:()=>settings(),picture:()=>!!look.photo,
   render:()=>{render();showSelf()},sync:()=>{actions=actions.then(refresh).then(checkEndings).catch(()=>notice(storageError))},whileValid:(...a)=>whileValid(...a),
   renamed:()=>void profiles.remember(profile,state.name,device).catch(()=>{})})
 // The very card its reader looked at, from someone who is still a contact here.
@@ -1046,9 +1053,12 @@ function messageMenu(c,l){
   }
   $('content').append(button(t('Delete for me','Für mich löschen'),()=>act(()=>chat.removeLine(c,l))))
 }
+// What one can do with the open topic and its chat. Clearing it is returned apart,
+// because it can't be undone.
 function topicOptions(c,k){
-  const options=$('content')
-  options.append(button(c.muted?.[k]?t('Unmute topic','Thema aktivieren'):t('Mute topic','Thema stummschalten'),()=>act(()=>{
+  const options=[]
+  let clear=null
+  options.push(button(c.muted?.[k]?t('Unmute topic','Thema aktivieren'):t('Mute topic','Thema stummschalten'),()=>act(()=>{
     c.muted??={}
     c.muted[k]=!c.muted[k]
     timers.stop(c,k)
@@ -1056,18 +1066,18 @@ function topicOptions(c,k){
   if(c.muted?.[k]&&!c.linked&&state.alerts){
     const until=timers.until(c,k)
     if(until){
-      options.append(el('small',t('Temporary alerts until ','Temporäre Hinweise bis ')+new Date(until).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})),
+      options.push(el('small',t('Temporary alerts until ','Temporäre Hinweise bis ')+new Date(until).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})),
         button(t('Turn off temporary alerts','Temporäre Hinweise ausschalten'),()=>{timers.stop(c,k);close()}))
     }else{
       const label=t('Temporary alerts','Temporäre Hinweise')
-      options.append(button(label,()=>sheet(label,el('p',t('Keep this tab open. No badge or message preview.','Tab geöffnet lassen. Kein Zähler und keine Vorschau.')),
+      options.push(button(label,()=>sheet(label,el('p',t('Keep this tab open. No badge or message preview.','Tab geöffnet lassen. Kein Zähler und keine Vorschau.')),
         ...[1,4,12,24].map(h=>button(t('For '+h+(h===1?' hour':' hours'),'Für '+h+(h===1?' Stunde':' Stunden')),()=>{timers.start(c,k,h);close()})))))
     }
   }
-  options.append(button(c.pinned?t('Unpin chat','Chat lösen'):t('Pin chat','Chat anheften'),()=>act(()=>{c.pinned=!c.pinned})))
+  options.push(button(c.pinned?t('Unpin chat','Chat lösen'):t('Pin chat','Chat anheften'),()=>act(()=>{c.pinned=!c.pinned})))
   const rename=t('Rename for me','Für mich umbenennen')
   if(k!=='main'){
-    options.append(button(rename,()=>{
+    options.push(button(rename,()=>{
       const input=field(t('Topic name','Themenname'))
       input.value=title(c,k)
       sheet(rename,input,el('p',t('Leave blank to restore the original name.','Leer lassen für den ursprünglichen Namen.')),
@@ -1081,18 +1091,27 @@ function topicOptions(c,k){
     }))
     if(chat.mayArchive(c,k)){
       const value=!c.archived?.[k]
-      options.append(button(value?t('Archive topic','Thema archivieren'):t('Restore topic','Thema wiederherstellen'),()=>act(()=>{
+      options.push(button(value?t('Archive topic','Thema archivieren'):t('Restore topic','Thema wiederherstellen'),()=>act(()=>{
         chat.archiveTopic(c,k,value)
         if(value)select(c,'main')
       })))
     }
   }
   if(c.lines.some(l=>l.topic===k)||c.drafts.some(d=>d.topic===k&&d.body)){
-    options.append(button(t('Clear this topic for me','Verlauf für mich löschen'),()=>{
+    clear=button(t('Clear this topic for me','Verlauf für mich löschen'),()=>{
       if(confirm(t('Delete all local messages and the draft in this topic? Others keep their copies.','Alle lokalen Nachrichten und den Entwurf in diesem Thema löschen? Andere behalten ihre Kopien.')))
         act(()=>{chat.clearTopic(state,c,k);select(c,k)})
-    }))
+    })
   }
+  return {options,clear}
+}
+// Actions that belong together, under a heading. Nothing at all without any.
+function actionGroup(name,nodes,cls=''){
+  const list=nodes.filter(Boolean)
+  if(!list.length)return []
+  const box=el('div','','actions'+(cls?' '+cls:''))
+  box.append(...list)
+  return [el('h3',name),box]
 }
 function info(){
   const c=current
@@ -1103,8 +1122,6 @@ function info(){
       button(t('Disconnect and erase this copy','Trennen und Kopie löschen'),()=>act(()=>{chat.unlink(state,c);back()})))
     return
   }
-  if(!c.group&&(net.ready(c)||c.identity))$('content').append(...contacts.details(c,()=>{if(current===c)info()}))
-  if(chat.available(c))topicOptions(c,branch)
   function remove(block){
     if(!confirm(t('Remove this chat and its local history?','Chat und lokalen Verlauf löschen?')))return
     act(async()=>{
@@ -1122,43 +1139,50 @@ function info(){
       back()
     })
   }
-  if(!c.group){
-    if(net.ready(c)||c.identity)contactNote(c)
-    if(mls.available()&&net.ready(c)&&!c.federated)$('content').append(
+  const known=!c.group&&(net.ready(c)||!!c.identity),again=()=>{if(current===c)info()}
+  const {options,clear}=chat.available(c)?topicOptions(c,branch):{options:[],clear:null}
+  const nodes=[],more=[],away=[clear]
+  if(known)nodes.push(...contacts.details(c,again),...actionGroup(t('Only you see this','Siehst nur du'),[...contactNote(c),...contacts.own(c,again)]))
+  if(c.group){
+    nodes.push(...actionGroup(t('Members','Mitglieder'),c.members.map(m=>{
+      const row=el('div','','bar'),friend=!c.host&&chat.contact(state,m.id),name=friend?.nick?friend.nick+' · '+m.name:m.name
+      row.append(el('span',name))
+      if(!c.host){
+        const drop=button(t('Remove','Entfernen'),()=>act(()=>chat.expel(state,c,m)))
+        drop.setAttribute('aria-label',t('Remove','Entfernen')+' · '+name)
+        row.append(drop)
+      }
+      return row
+    })))
+    if(!c.host&&!c.mls?.direct)more.push(...state.peers.filter(p=>net.ready(p)&&(!c.mls||!p.federated)&&!c.members.some(m=>m.id===p.id))
+      .map(p=>button(t('Invite ','Einladen ')+called(p),()=>act(()=>chat.invite(state,c,p)))))
+  }else{
+    if(mls.available()&&net.ready(c)&&!c.federated)more.push(
       button(t('Start MLS chat','MLS-Chat starten'),()=>{
         if(confirm(t('Start a separate encrypted chat? Both people need an up-to-date app on this service. You won’t be able to transfer your profile after this.','Beide benötigen diese Testversion. Der Profilexport wird deaktiviert.')))
           act(()=>select(mls.create(state,c.name+' · MLS',[c],true)))
       }))
     if(net.ready(c)&&(!c.link||c.link.ended)){
       if(c.offer&&c.offer.expires>Date.now()){
-        $('content').append(el('p',t('On your own Android phone, open this contact’s details and choose Link a browser topic. Enter this code within five minutes.','Öffne auf deinem Android-Telefon die Kontaktdetails, wähle Browser mit Thema verknüpfen und gib diesen Code innerhalb von fünf Minuten ein.')),el('code',c.offer.code.match(/.{4}/g).join(' ')))
+        more.push(el('p',t('On your own Android phone, open this contact’s details and choose Link a browser topic. Enter this code within five minutes.','Öffne auf deinem Android-Telefon die Kontaktdetails, wähle Browser mit Thema verknüpfen und gib diesen Code innerhalb von fünf Minuten ein.')),el('code',c.offer.code.match(/.{4}/g).join(' ')))
       }else{
-        $('content').append(button(t('Link to my Android phone','Mit meinem Android-Telefon verknüpfen'),async()=>{
+        more.push(button(t('Link to my Android phone','Mit meinem Android-Telefon verknüpfen'),async()=>{
           await act(()=>chat.offer(c,net.code()))
           if(current===c&&c.offer)info()
         }))
       }
     }
-    if(c.identity)$('content').append(button(t('Block','Blockieren'),()=>remove(true)))
-  }else{
-    for(const m of c.members){
-      const row=el('div','','bar')
-      const known=!c.host&&chat.contact(state,m.id)
-      row.append(el('span',known?.nick?known.nick+' · '+m.name:m.name))
-      if(!c.host)row.append(button(t('Remove','Entfernen'),()=>act(()=>chat.expel(state,c,m))))
-      $('content').append(row)
-    }
-    if(!c.host&&!c.mls?.direct)for(const p of state.peers.filter(p=>net.ready(p)&&(!c.mls||!p.federated)&&!c.members.some(m=>m.id===p.id))){
-      $('content').append(button(t('Invite ','Einladen ')+called(p),()=>act(()=>chat.invite(state,c,p))))
-    }
+    if(c.identity)away.push(button(t('Block','Blockieren'),()=>remove(true)))
   }
-  $('content').append(button(c.group?(c.host?t('Leave group','Gruppe verlassen'):t('Close group','Gruppe schließen')):t('Remove','Entfernen'),()=>remove(false)))
+  away.push(button(c.group?(c.host?t('Leave group','Gruppe verlassen'):t('Close group','Gruppe schließen')):t('Remove','Entfernen'),()=>remove(false)))
+  $('content').append(...nodes,...actionGroup(t('This chat','Dieser Chat')+(branch==='main'||!options.length?'':' · '+title(c,branch)),options),
+    ...actionGroup(c.group?t('Invite','Einladen'):t('Connect another way','Anders verbinden'),more),
+    ...actionGroup(c.group?t('Clear or leave','Löschen oder verlassen'):t('Remove or block','Entfernen oder blockieren'),away,'danger'))
 }
 // Notes live only in this profile's encrypted contact record. No event, name
 // card, linked browser copy or relay request reads this field.
 function contactNote(c){
-  if(c.note)$('content').append(el('p',c.note,'note'))
-  $('content').append(button(c.note?t('Edit private note','Private Notiz bearbeiten'):t('Add private note','Private Notiz hinzufügen'),()=>{
+  return [c.note?el('p',c.note,'note'):null,button(c.note?t('Edit private note','Private Notiz bearbeiten'):t('Add private note','Private Notiz hinzufügen'),()=>{
     const text=el('textarea')
     text.maxLength=2000;text.rows=5;text.value=c.note||''
     text.setAttribute('aria-label',t('Private note','Private Notiz'))
@@ -1173,7 +1197,7 @@ function contactNote(c){
         return ()=>{if(old)c.note=old;else delete c.note}
       }).then(()=>{if(text.isConnected&&$('sheet').open)close();sidebar()},()=>{hint.textContent=notSaved}),'primary'))
     text.focus()
-  }))
+  })]
 }
 function back(){current=null;$('app').classList.remove('chat');render()}
 const restoreLabel=t('Restore browser profile','Browserprofil wiederherstellen')
@@ -1275,7 +1299,7 @@ function settings(){
   const address=el('p',location.host)
   sheet(state.name,address,el('p',t('This browser has its own identity. Clearing site data removes its keys and conversation history. Use test data only.','Dieser Browser hat eine eigene Identität. Das Löschen der Websitedaten entfernt Schlüssel und Verlauf. Nur Testdaten verwenden.')))
   $('content').append(button(t('Profiles','Profile'),showProfiles),button(t('Your name and photo','Dein Name und Foto'),own.identity),
-    button(t('Quiet time','Ruhezeit')+(own.quietText()?' · '+own.quietText():''),own.quiet),button(t('Privacy and storage','Privatsphäre und Speicher'),()=>void own.privacy()))
+    button(t('Quiet time','Ruhezeit')+(own.quietText(state.quiet)?' · '+own.quietText(state.quiet):''),own.quiet),button(t('Privacy and storage','Privatsphäre und Speicher'),()=>void own.privacy()))
   $('content').append(button(t('End temporary alerts','Temporäre Hinweise beenden'),()=>{timers.stop();close()}))
   $('content').append(button(handles.labels.manage,handles.manage),button(handles.labels.requests,handles.requests))
   const notifications=state.alerts?t('Turn off alerts and badges','Hinweise und Zähler ausschalten'):t('Turn on alerts and badges','Hinweise und Zähler einschalten')
@@ -1353,7 +1377,7 @@ function facts(p){
   if(!mine&&!p.invites)return [t('Alerts and invitations unknown until you open it','Hinweise und Einladungen unbekannt, bis du es öffnest'),
     ...(p.unread?[p.unread+t(' unread',' ungelesen')]:[])].join(' · ')
   const count=(mine?activeInvites(state):p.invites.filter(end=>end>Date.now())).length
-  const hushed=own.quietText(mine?state.quiet:p.quiet)
+  const hushed=mine?own.quietText(state.quiet):p.quiet===undefined?t('Quiet time unknown until you open it','Ruhezeit unbekannt, bis du es öffnest'):own.quietText(p.quiet)
   const alerts=mine?!state.alerts?'off':state.webPush?'closed':'open':p.alerts
   return [{off:t('Alerts off','Hinweise aus'),open:t('Alerts while its tab is open','Hinweise bei offenem Tab'),closed:t('Alerts on','Hinweise an')}[alerts],hushed,
     count?(mine?'':t('up to ','bis zu '))+count+(count===1?t(' active invitation',' aktive Einladung'):t(' active invitations',' aktive Einladungen')):t('no active invitations','keine aktiven Einladungen'),

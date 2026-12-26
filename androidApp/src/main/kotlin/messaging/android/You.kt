@@ -299,7 +299,7 @@ internal fun IdentityScreen(vm: ClientModel, state: InboxView) {
             if (!vm.busy) scanner?.shared(draft.profile, draft.identity)
         }
         if (draft.photo.isNotEmpty() || draft.reading)
-            Option(R.string.look_photo_remove) { vm.dropCardPhoto() }
+            Option(R.string.identity_photo_remove) { vm.dropCardPhoto() }
         if (draft.broken)
             Text(stringResource(R.string.look_photo_bad), color = MaterialTheme.colorScheme.error)
         if (draft.reading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -523,6 +523,12 @@ internal fun PrivacyScreen(vm: ClientModel, state: InboxView) {
         }
         Section(R.string.privacy_here)
         Small(stringResource(R.string.privacy_here_info))
+        Fact(
+            R.string.privacy_picture,
+            stringResource(
+                if (vm.look.photo == null) R.string.privacy_picture_none else R.string.privacy_picture_own
+            ),
+        )
         Option(R.string.identity_history) { vm.page(Page.NAME_HISTORY) }
         Section(R.string.privacy_storage)
         if (changed) Said(R.string.privacy_changed)

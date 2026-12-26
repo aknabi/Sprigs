@@ -32,10 +32,16 @@ struct ProfileLook: Codable, Equatable, Sendable {
     }
     return out
   }
-  /// One character of the first two words. An emoji counts as one.
+  /// The first letter, number or emoji of the first two words that have one. All clients read
+  /// protocol/fixtures/initials.json.
   static func initials(_ name: String) -> String {
-    name.split(whereSeparator: \.isWhitespace).prefix(2).map { String($0.prefix(1)) }.joined()
-      .uppercased()
+    let shown: Set<Unicode.GeneralCategory> = [
+      .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+      .decimalNumber, .letterNumber, .otherNumber, .otherSymbol,
+    ]
+    return name.split(whereSeparator: \.isWhitespace).compactMap { word in
+      word.first { $0.unicodeScalars.contains { shown.contains($0.properties.generalCategory) } }
+    }.prefix(2).map { String($0) }.joined().uppercased()
   }
 
   private enum Keys: String, CodingKey { case label, accent, symbol, photo }

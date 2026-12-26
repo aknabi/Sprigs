@@ -1,5 +1,17 @@
 # Verification record
 
+## Screens with real content · 26 December 2026
+
+Screenshots of populated profiles at phone width led to these.
+
+- `node scripts/screens.cjs` runs seven browser scenarios. Three profiles with different quiet times are opened in turn, reloaded, moved through a weekly time by the clock, replaced and erased. An entry of an earlier release must say that it is unknown. The line that says who a message goes out as is measured at 390 to 195 pixels, with the longest German name and in a group with a long topic. A recording from someone else gets its bars, length and slider at its first play, also when storing them is refused, and shares nothing with a message of the same ID in another chat. Only a loaded recording has a slider. Chromium’s heap must not keep the players of earlier redraws.
+- The same suite opens every kind of pending work by keyboard, checks that the inbox repeats none of it, and reads the parts of the contact details, their contrast in both colour schemes, touch sizes and shared left edge.
+- `protocol/fixtures/initials.json` lists names and their initials. `chat-rules.mjs`, `InitialsTest` and the Swift rules read the same file.
+- `InvitationScreensTest` covers the Android equivalents, with a hidden inbox that has no Pending list. `PeopleJourney` covers what the Apple inbox leaves to Pending.
+- `node scripts/sending.cjs`, `OfflineTest` and `sendingJourney` also send without any connection. Texts must wait and arrive once. Photos, files and recordings must fail visibly and leave nothing behind.
+
+**Not tested:** the Apple screens are compiled and nobody has operated them. Text enlarged by the system was only simulated in the browser, by a narrower page. No phone was used.
+
 ## Voice messages · 25 December 2026
 
 - `protocol/fixtures/voice-peaks.json` holds sounds and the 40 bars that every client must draw for them. JavaScript, Kotlin and Swift read the same file.
@@ -15,14 +27,19 @@
 
 **On devices, check first:**
 
-1. Send a text, a photo and a recording in airplane mode. Close the app, open it, and turn the network on. Each arrives once.
-2. Switch the network off in the middle of a send, in a private chat and in both kinds of group.
-3. Tap Send twice quickly. No microphone indicator may appear.
-4. Record while a call comes in, with a headset, and across a screen lock.
-5. Play recordings from iPhone on the Pixel and the other way round, and both in a browser.
-6. On iPhone, write a message out and cancel it. The microphone indicator must stay off.
-7. Change your name without sending it. The line above each old chat keeps the earlier name.
-8. Record, review and send with VoiceOver and TalkBack.
+1. Send one text in airplane mode. Close the app, open it, and turn the network on. It arrives once. On iPhone, a second text in the same private chat must stay in the field until the first has gone. Android keeps several.
+2. Send a photo and a recording in airplane mode. Both must say that they weren’t sent. Keep the app open, turn the network on and send them again. Each arrives once. A recording that wasn’t sent is gone after the app was closed.
+3. Switch the network off in the middle of a send, in a private chat and in both kinds of group. The message arrives once or stays unsent, never twice.
+4. Tap Send twice quickly. No microphone indicator may appear.
+5. Record while a call comes in, with a headset, and across a screen lock.
+6. Play recordings from iPhone on the Pixel and the other way round, and both in a browser.
+7. On iPhone, write a message out and cancel it. The microphone indicator must stay off.
+8. Change your name without sending it. The line above each old chat keeps the earlier name.
+9. Record, review and send with VoiceOver and TalkBack.
+10. Open two profiles with different quiet times, and one without any. Each card shows its own time, whichever profile is open.
+11. Set the largest text size. The header of a chat still shows every word of who you write as.
+12. Play a recording from someone else for the first time. Its bars, length and position appear at once. Play another one, then go back.
+13. On iPhone, open a request from **Pending**. It must open, although the inbox no longer lists it.
 
 **Not tested:** any real speech recognizer. The browser suite uses a stand-in, and on Apple the code is only compiled. No real microphone, phone, Bluetooth headset, incoming call, TalkBack or VoiceOver was used. Recorder, decoder and player of Android and Apple were never run. Recordings were not exchanged between a browser, Android and Apple.
 

@@ -18,9 +18,7 @@
     <string name="enter_code">Einladungscode oder Link</string>
     <string name="request">Anfrage senden</string>
     <string name="request_hint">Die andere Person sieht deinen Anzeigenamen. Vergleicht vor dem Annehmen eure Codes.</string>
-    <string name="requests">Verbindungen</string>
     <string name="verify_contact">Verbindung prüfen</string>
-    <string name="pending">Offene Einladung</string>
     <string name="waiting">Warte auf Bestätigung</string>
     <string name="waiting_invite">Warte auf die andere Person</string>
     <string name="compare_code">Vergleicht alle Blöcke persönlich oder über einen vertrauten Anruf. Bei Abweichung abbrechen.</string>

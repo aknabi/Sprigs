@@ -241,4 +241,30 @@ import Foundation
   refusing.stop()
   try require("no group", ann.ids.count == groups)
   print("PASS Swift sends: stored once or not at all, through refusals, lost answers, crashes and restarts")
+
+  // Without a connection. A private chat holds one text that waits, and the next stays in its
+  // field. A group holds them all. Whatever has to be uploaded first is not sent.
+  route.fault = .away
+  for n in 1...3 {
+    let body = "Offline \(n)"
+    ann.edit(group, "main", body)
+    try await ann.sendDraft(group, "main", to: "main", "")
+  }
+  ann.edit(toBen, "main", "Offline private")
+  try await ann.sendDraft(toBen, "main", to: "main", "")
+  ann.edit(toBen, "main", "Too early")
+  try require("second waits", (try? await ann.sendDraft(toBen, "main", to: "main", "")) == nil)
+  try require("in its field", ann.draft(toBen, "main") == "Too early")
+  let before = ann.lines(toBen).count
+  let sent = try? await ann.attach(toBen, "main", "", "Voice.m4a", "audio/mp4", Data(count: 500))
+  try require("no file", sent == nil && ann.lines(toBen).count == before)
+  ann = try await person("Ann")
+  route.fault = .none
+  await sync(ann, ben, cy)
+  for n in 1...3 { try require("group \(n)", got(ben, group, "Offline \(n)") == 1) }
+  try require("private once", got(ben, fromAnn, "Offline private") == 1)
+  try await ann.sendDraft(toBen, "main", to: "main", "")
+  await sync(ann, ben)
+  try require("then the next", got(ben, fromAnn, "Too early") == 1)
+  print("PASS Swift sends without a connection: what waits, what stays and what fails")
 }

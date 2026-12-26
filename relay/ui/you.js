@@ -31,7 +31,8 @@ export function you(ui){
   // Monday first, in the reader's language.
   const dayNames=[0,1,2,3,4,5,6].map(d=>new Date(2024,0,1+d).toLocaleDateString(t('en-GB','de-DE'),{weekday:'short'}))
   const longDays=[0,1,2,3,4,5,6].map(d=>new Date(2024,0,1+d).toLocaleDateString(t('en-GB','de-DE'),{weekday:'long'}))
-  function quietText(quiet=get().quiet){
+  // Always of the quiet time it is given. A default would lend one profile another's.
+  function quietText(quiet){
     const end=quietUntil(quiet)
     return !end?'':end===Infinity?t('Quiet until you turn it off','Ruhe, bis du sie ausschaltest'):t('Quiet until ','Ruhe bis ')+
       (end-Date.now()<86400000?new Date(end).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):until(end))
@@ -39,7 +40,7 @@ export function you(ui){
   const valid=q=>(q?.plans||[]).filter(validPlan),samePlan=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
   const days=p=>p.days.length===7?t('Every day','Jeden Tag'):[...p.days].sort().map(d=>dayNames[d]).join(', ')
   function quiet(){
-    const s=get(),now=quietText(),hint=status(),plans=valid(s.quiet)
+    const s=get(),now=quietText(s.quiet),hint=status(),plans=valid(s.quiet)
     const start=(name,hours)=>{const b=button(name,()=>change(swap('quiet',q=>quietFor({plans:valid(q)},hours)),quiet,hint,b));return b}
     const rows=plans.map((p,i)=>{
       const b=button('',()=>plan(p),'choice'),text=el('span','','summary')
@@ -78,7 +79,7 @@ export function you(ui){
       label.prepend(input)
       set.append(label)
     }
-    const on=el('label',t('On','Ein')),toggle=el('input')
+    const on=el('label',t('On','Ein'),'check'),toggle=el('input')
     toggle.type='checkbox';toggle.checked=draft.on;toggle.onchange=()=>{draft.on=toggle.checked}
     on.prepend(toggle)
     const about=el('p'),hint=status()
@@ -113,7 +114,7 @@ export function you(ui){
     const heavy=chats.map(c=>({c,size:weight(c.lines)})).filter(x=>x.c.lines.length).sort((a,b)=>b.size-a.size).slice(0,8)
     sheet(t('Privacy and storage','Privatsphäre und Speicher'),el('p',t('Only for ','Nur für ')+s.name,'sharedName'),
       el('h3',t('What contacts can see','Was Kontakte sehen')),facts([t('Name','Name'),s.name],
-        [t('Photo','Foto'),!s.photo?t('None chosen','Keins gewählt'):known.length?[handed&&t('Sent to ','Gesendet an ')+handed,waits&&t('Waiting to be sent to ','Wartet auf Versand an ')+waits].filter(Boolean).join(' · '):t('Chosen, not sent to anyone','Gewählt, an niemanden gesendet')],
+        [t('Shared photo','Geteiltes Foto'),!s.photo?t('None. They see your initials.','Keins. Sie sehen deine Initialen.'):known.length?[handed&&t('Sent to ','Gesendet an ')+handed,waits&&t('Waiting to be sent to ','Wartet auf Versand an ')+waits].filter(Boolean).join(' · '):t('Chosen, not sent to anyone','Gewählt, an niemanden gesendet')],
         [t('Read receipts','Lesebestätigungen'),t('Never sent','Werden nie gesendet')]),
       button(t('Change name or photo','Name oder Foto ändern'),()=>identity()),
       el('h3',t('What the service can see','Was der Dienst sieht')),
@@ -122,6 +123,7 @@ export function you(ui){
         [t('Can be found by a handle','Über ein Handle auffindbar'),s.directory?yes:no],[t('Open invitations','Offene Einladungen'),activeInvites(s).length]),
       el('h3',t('Only on this device','Nur auf diesem Gerät')),
       el('p',t('Nicknames, notes, invitation labels, quiet time, your profile’s private look and the history of names.','Spitznamen, Notizen, Bezeichnungen von Einladungen, Ruhezeiten, das private Aussehen deines Profils und der Namensverlauf.')),
+      facts([t('Picture on your profile card','Bild auf deiner Profilkarte'),ui.picture()?t('Only you see it','Siehst nur du'):t('None','Keins')]),
       button(t('History of names and photos','Verlauf von Namen und Fotos'),()=>history(privacy)),
       el('h3',t('Storage','Speicher')),facts([t('This profile','Dieses Profil'),size(weight(s))],[t('Contacts','Kontakte'),people.length],[t('Blocked people','Blockierte Personen'),s.blocked.length],[t('Messages','Nachrichten'),messages],
         ...(space?.usage?[[t('All profiles in this browser','Alle Profile in diesem Browser'),size(space.usage)]]:[]),

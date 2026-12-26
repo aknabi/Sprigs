@@ -10,8 +10,8 @@
     <string name="look_label">Private label</string>
     <string name="look_accent">Colour</string>
     <string name="look_symbol">Symbol</string>
-    <string name="look_photo">Choose a photo</string>
-    <string name="look_photo_remove">Remove photo</string>
+    <string name="look_photo">Choose a private photo</string>
+    <string name="look_photo_remove">Remove private photo</string>
     <string name="look_photo_bad">This picture can’t be used. Try another one.</string>
     <string name="look_failed">Not saved. This profile may have been removed.</string>
     <string name="accent_orange">Orange</string>

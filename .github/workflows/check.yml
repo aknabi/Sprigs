@@ -78,6 +78,7 @@ jobs:
           node scripts/yours.cjs
           node scripts/voice.cjs
           node scripts/sending.cjs
+          node scripts/screens.cjs
           node scripts/operator.cjs
           node scripts/directory.cjs
 

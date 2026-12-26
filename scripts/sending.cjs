@@ -31,7 +31,7 @@ require('./harness.cjs')(18883,async kit=>{
   }
   const ann=await ready('Ann'),ben=await ready('Ben')
   await pair(ann,ben)
-  const chat=(p,name)=>p.locator('nav .contact').filter({has:p.getByText(name,{exact:true})}).locator('.row').first().click()
+  const chat=require('./open-chat.cjs')
   // An earlier notice must not pass for the next one.
   const refuse=(p,on)=>p.evaluate(on=>{window.refuse=Number(on);window.writes=0;if(on)document.getElementById('notice').textContent=''},on)
   const refusal=p=>p.getByText('Not sent. Your browser refused to store it. Try again.').waitFor()
@@ -323,4 +323,26 @@ require('./harness.cjs')(18883,async kit=>{
   await delay(2000)
   assert.equal(await ben.locator('.line.spoken').count(),heard+1)
   console.log('PASS a lost answer and a restart deliver one message, and an offline one waits without a second try')
+  // No connection at all. Texts wait and go out once. What has to be uploaded first
+  // fails in plain sight, stays for another try, and leaves nothing that waits.
+  const spokenBefore=await ben.locator('.line.spoken').count()
+  await ann.context().setOffline(true)
+  for(const text of ['Offline one','Offline two']){await ann.fill('#message',text);await ann.click('#send');await line(ann,text).waitFor()}
+  const kept=(await stored(ann)).peers.find(p=>p.name==='Ben').lines.length
+  const said=async()=>{await ann.locator('#notice:not([hidden])').waitFor();await ann.evaluate(()=>{document.getElementById('notice').hidden=true})}
+  await ann.evaluate(()=>{document.getElementById('notice').hidden=true})
+  await ann.locator('#file').setInputFiles({name:'offline.txt',mimeType:'text/plain',buffer:Buffer.from('x')});await said()
+  await record(ann);await send(ann).click();await said()
+  await review(ann).waitFor()
+  assert.equal((await stored(ann)).peers.find(p=>p.name==='Ben').lines.length,kept,'nothing uploaded, nothing stored')
+  await ann.context().setOffline(false)
+  await line(ben,'Offline two').waitFor()
+  await delay(1500)
+  for(const text of ['Offline one','Offline two'])assert.equal(await line(ben,text).count(),1)
+  assert.equal(await line(ben,'offline.txt').count(),0)
+  assert.equal(await ben.locator('.line.spoken').count(),spokenBefore)
+  await send(ann).click();await panel(ann).waitFor({state:'hidden'})
+  await ben.waitForFunction(n=>document.querySelectorAll('.line.spoken').length>n,spokenBefore);await delay(1000)
+  assert.equal(await ben.locator('.line.spoken').count(),spokenBefore+1)
+  console.log('PASS without a connection texts wait and arrive once, while a file and a recording say they were not sent')
 },{seconds:290})

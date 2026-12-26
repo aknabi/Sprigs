@@ -105,3 +105,28 @@ fun InboxView.pending(now: Long = System.currentTimeMillis()): Pending {
         over,
     )
 }
+
+/**
+ * The first letter, number or emoji of the first two words that have one. [characters] splits a word
+ * into what a reader sees as one character. All clients read protocol/fixtures/initials.json.
+ */
+fun initials(name: String, characters: (String) -> List<String>): String =
+    name.trim()
+        .split(Regex("\\s+"))
+        .mapNotNull { word ->
+            characters(word).find { c ->
+                c.codePoints().anyMatch {
+                    Character.isLetter(it) ||
+                        Character.getType(it).toByte() in
+                            listOf(
+                                Character.DECIMAL_DIGIT_NUMBER,
+                                Character.LETTER_NUMBER,
+                                Character.OTHER_NUMBER,
+                                Character.OTHER_SYMBOL,
+                            )
+                }
+            }
+        }
+        .take(2)
+        .joinToString("")
+        .uppercase()

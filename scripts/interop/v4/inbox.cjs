@@ -25,7 +25,7 @@ const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]()
     await approve.click()
     await p.waitForSelector('#message')
     console.log('ready')
-    await p.locator('nav .row').filter({hasText:'Weekend'}).click()
+    await require('../../open-chat.cjs')(p,'Weekend')
     await click('Join group')
     await p.waitForSelector('#message')
     if(mixed){

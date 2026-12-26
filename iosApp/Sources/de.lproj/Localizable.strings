@@ -274,8 +274,8 @@
 "look_label" = "Private Bezeichnung";
 "look_accent" = "Farbe";
 "look_symbol" = "Symbol";
-"look_photo" = "Foto auswählen";
-"look_photo_remove" = "Foto entfernen";
+"look_photo" = "Privates Foto auswählen";
+"look_photo_remove" = "Privates Foto entfernen";
 "look_photo_bad" = "Dieses Bild lässt sich nicht nutzen. Versuche ein anderes.";
 "accent_orange" = "Orange";
 "accent_rose" = "Rosa";
@@ -342,6 +342,7 @@
 "safety_code" = "Sicherheitscode";
 "show_safety_code" = "Sicherheitscode zeigen";
 "contact_details" = "Kontaktdetails";
+"contact_private" = "Siehst nur du";
 "not_saved" = "Nicht gespeichert. Der Speicher dieses Geräts hat es abgelehnt. Versuche es erneut.";
 "quiet_title" = "Ruhezeit";
 "quiet_open" = "Ruhe, bis du sie ausschaltest";
@@ -410,11 +411,12 @@
 "group_name_seen" = "Mitglieder sehen deinen Namen: %@";
 "privacy_title" = "Privatsphäre und Speicher";
 "privacy_contacts" = "Was Kontakte sehen";
-"privacy_photo" = "Foto";
-"privacy_photo_none" = "Keins gewählt";
+"privacy_photo" = "Geteiltes Foto";
+"privacy_photo_none" = "Keins. Sie sehen deine Initialen.";
 "privacy_photo_sent" = "Gesendet an %d";
 "privacy_photo_waits" = "Wartet auf Versand an %d";
 "privacy_photo_unsent" = "Gewählt, an niemanden gesendet";
+"identity_photo_remove" = "Foto entfernen";
 "privacy_receipts" = "Lesebestätigungen";
 "privacy_never" = "Werden nie gesendet";
 "privacy_service" = "Was der Dienst sieht";
@@ -425,6 +427,9 @@
 "privacy_open_invites" = "Offene Einladungen";
 "privacy_here" = "Nur auf diesem Gerät";
 "privacy_here_info" = "Spitznamen, Notizen, Bezeichnungen von Einladungen, Ruhezeiten, das private Aussehen deines Profils und der Namensverlauf.";
+"privacy_picture" = "Bild auf deiner Profilkarte";
+"privacy_picture_own" = "Siehst nur du";
+"privacy_picture_none" = "Keins";
 "privacy_storage" = "Speicher";
 "privacy_total" = "Dieses Profil";
 "privacy_people" = "Kontakte";

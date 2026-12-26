@@ -7,6 +7,7 @@ func checkRules(_ path: String) throws {
   try checkLinks(URL(fileURLWithPath: path).deletingLastPathComponent())
   try checkQuiet(URL(fileURLWithPath: path).deletingLastPathComponent())
   try checkVoice(URL(fileURLWithPath: path).deletingLastPathComponent())
+  try checkInitials(URL(fileURLWithPath: path).deletingLastPathComponent())
   try checkCards(URL(fileURLWithPath: path).deletingLastPathComponent())
   struct Example: Decodable { let input, expected: String }
   let examples = try JSONDecoder().decode(
@@ -261,4 +262,15 @@ private func checkQuiet(_ folder: URL) throws {
   try require("ended early", skipped.until(now.addingTimeInterval(60), madrid) == nil)
   try require("next night", skipped.until(at(2026, 12, 25, 22), madrid) == at(2026, 12, 26, 7))
   try require("bad plan", (try? Quiet().with([QuietPlan(days: [7])])) == nil)
+}
+
+/// The same examples as in the browser and Kotlin tests.
+private func checkInitials(_ folder: URL) throws {
+  struct Example: Decodable { let name, initials: String }
+  let all = try JSONDecoder().decode(
+    [Example].self, from: Data(contentsOf: folder.appendingPathComponent("initials.json")))
+  for item in all where ProfileLook.initials(item.name) != item.initials {
+    print("initials", item.name, ProfileLook.initials(item.name))
+    throw DeviceError.invalid
+  }
 }

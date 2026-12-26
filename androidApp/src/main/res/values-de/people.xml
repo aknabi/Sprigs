@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pending_title">Ausstehend</string>
+    <string name="contact_private">Siehst nur du</string>
+    <string name="contact_chat">Dieser Chat</string>
+    <string name="contact_connection">Verbindung</string>
+    <string name="contact_remove">Entfernen oder blockieren</string>
+    <string name="contact_leave">Löschen oder verlassen</string>
     <string name="pending_count">Ausstehend · %1$d für dich</string>
     <string name="pending_for">Nur für %1$s</string>
     <string name="pending_todo">Für dich</string>

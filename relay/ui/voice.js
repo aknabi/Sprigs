@@ -103,19 +103,24 @@ export function voice(ui){
   // One that has just ended is still being read, and nothing else is recorded there meanwhile.
   const drafts=new Map,ending=new Map,place=(c,k)=>(c.group?'g/':'p/')+c.id+'/'+k
   let take=null,speed=1
+  // A sender chooses the ID of a message, so it says nothing outside its own chat.
+  const key=(c,l)=>(c.group?'g/':'p/')+c.id+'/'+l.id
   const icon=(name,label)=>{const b=el('button','','icon round');b.type='button';b.append(glyph(name));b.setAttribute('aria-label',label);return b}
 
   // Drawn anew with every message, so it only shows what `sound` knows.
-  function wave(source,label,seek){
+  function wave(label,seek){
     const box=el('span','','wave'),strip=el('span','','bars'),range=el('input'),time=el('small','','time')
     strip.setAttribute('aria-hidden','true')
-    const digits=validWave(source.wave)?source.wave:'2'.repeat(bars)
-    for(const d of digits){const bar=el('i');bar.style.height=12+parseInt(d,16)*88/15+'%';strip.append(bar)}
+    for(let i=0;i<bars;i++)strip.append(el('i'))
     range.type='range';range.min=0;range.step=.1;range.setAttribute('aria-label',label)
     range.oninput=()=>seek(Number(range.value))
     box.append(strip,range)
-    return {box,time,paint(at,length){
-      range.max=length||1;range.value=at;range.disabled=!length
+    return {box,time,draw(digits){
+      const known=validWave(digits)?digits:'2'.repeat(bars)
+      ;[...strip.children].forEach((bar,i)=>{bar.style.height=12+parseInt(known[i],16)*88/15+'%'})
+    },paint(at,length,loaded){
+      // Without its sound there is nothing to move in, and a position set here would be lost.
+      range.max=length||1;range.value=at;range.disabled=!loaded
       const text=length?clock(at)+' / '+clock(length):''
       range.setAttribute('aria-valuetext',text)
       time.textContent=text
@@ -129,10 +134,20 @@ export function voice(ui){
   const audio=new Audio
   const paint=()=>{
     if(!sound)return
-    for(const view of [...views])if(!view.node.isConnected&&view.drawn)views.delete(view)
     for(const view of views)if(view.id===sound.id)view.paint()
   }
+  // What a chat drew before is let go after each redraw, also while nothing plays.
   const views=new Set
+  let tidying=false
+  function tidy(){
+    if(tidying)return
+    tidying=true
+    // By then everything that was just drawn is in its place.
+    queueMicrotask(()=>{
+      tidying=false
+      for(const view of views)if(!view.node.isConnected)views.delete(view)
+    })
+  }
   audio.addEventListener('timeupdate',paint)
   for(const kind of ['play','pause','ended'])audio.addEventListener(kind,()=>{if(kind==='ended')audio.currentTime=0;paint()})
   function stop(id){
@@ -157,7 +172,13 @@ export function voice(ui){
       const blob=await load()
       const known=about.seconds&&validWave(about.wave)?null:await decode(blob)
       if(sound!==mine)return
-      if(known){mine.seconds=known.seconds;about.learned?.(known)}
+      mine.known=known||{wave:about.wave,seconds:about.seconds}
+      if(known){
+        // Everything that shows this message learns it now, whatever is stored later.
+        mine.seconds=known.seconds
+        for(const view of views)if(view.id===id)view.learn(known)
+        about.learned?.(known)
+      }
       mine.loading=false
       mine.url=URL.createObjectURL(blob)
       audio.src=mine.url
@@ -174,26 +195,32 @@ export function voice(ui){
   function controls(id,about,load){
     const node=el('span','','voice'),toggle=icon('play',''),pace=el('button','','pace')
     pace.type='button'
-    const line=wave(about,t('Position in the voice message','Stelle in der Sprachnachricht'),at=>{if(sound?.id===id&&sound.url)audio.currentTime=at})
+    // Drawn again before it was stored.
+    if(sound?.id===id&&sound.known)Object.assign(about,sound.known)
+    const line=wave(t('Position in the voice message','Stelle in der Sprachnachricht'),at=>{if(sound?.id===id&&sound.url)audio.currentTime=at})
     toggle.onclick=()=>void play(id,load,about)
     pace.onclick=()=>{
       speed=speeds[(speeds.indexOf(speed)+1)%speeds.length]
       audio.playbackRate=speed
       for(const view of views)if(view.node.isConnected)view.paint()
     }
-    const view={id,node,drawn:false,paint(){
+    const view={id,node,learn({wave,seconds}){
+      Object.assign(about,{wave,seconds})
+      line.draw(wave)
+    },paint(){
       const here=sound?.id===id,playing=here&&!!sound.url&&!audio.paused
       toggle.replaceChildren(glyph(playing?'pause':'play'))
       toggle.setAttribute('aria-label',playing?t('Pause','Pause'):t('Play voice message','Sprachnachricht abspielen'))
       toggle.toggleAttribute('aria-busy',!!(here&&sound.loading))
       pace.textContent=String(speed).replace('.',t('.',','))+'×'
       pace.setAttribute('aria-label',t('Speed ','Tempo ')+pace.textContent)
-      line.paint(here&&sound.url?audio.currentTime:0,here?sound.seconds:about.seconds||0)
+      line.paint(here&&sound.url?audio.currentTime:0,here?sound.seconds:about.seconds||0,here&&!!sound.url)
     }}
     node.append(toggle,line.box,line.time,pace)
     views.add(view)
+    line.draw(about.wave)
     view.paint()
-    queueMicrotask(()=>{view.drawn=true})
+    tidy()
     return node
   }
 
@@ -343,20 +370,20 @@ export function voice(ui){
       Object.assign(l,{wave:known.wave,seconds:known.seconds})
       return ()=>Object.assign(l,old)
     }).catch(()=>{})}
-    node.append(controls(l.id,about,fetch))
+    node.append(controls(key(c,l),about,fetch))
     if(l.words){const p=el('p',l.words,'words');p.setAttribute('aria-label',t('Written out on this device: ','Auf diesem Gerät verschriftlicht: ')+l.words);node.append(p)}
-    const job=writing.get(l.id)
+    const job=writing.get(key(c,l))
     if(job){
       const p=el('p',t('Writing out on this device…','Wird auf diesem Gerät verschriftlicht …'));p.setAttribute('role','status')
       node.append(p,button(t('Cancel','Abbrechen'),()=>job.abort()))
     }else if(!l.words&&languages.length)for(const lang of languages)
-      node.append(button(t('Write out on this device','Auf diesem Gerät verschriftlichen')+(languages.length>1?' · '+languageName(lang):''),()=>void transcribe(l,lang),'quietButton'))
+      node.append(button(t('Write out on this device','Auf diesem Gerät verschriftlichen')+(languages.length>1?' · '+languageName(lang):''),()=>void transcribe(c,l,lang),'quietButton'))
     return node
   }
-  async function transcribe(l,lang){
+  async function transcribe(c,l,lang){
     if(writing.size)return notice(t('Another voice message is being written out.','Eine andere Sprachnachricht wird gerade verschriftlicht.'))
-    const job=new AbortController,mine=l.file
-    writing.set(l.id,job)
+    const job=new AbortController,mine=l.file,id=key(c,l)
+    writing.set(id,job)
     stop()
     ui.redraw()
     try{
@@ -371,12 +398,13 @@ export function voice(ui){
       })
     }catch{
       if(!job.signal.aborted)notice(t('This voice message couldn’t be written out on this device.','Diese Sprachnachricht ließ sich auf diesem Gerät nicht verschriftlichen.'))
-    }finally{if(writing.get(l.id)===job)writing.delete(l.id);ui.redraw()}
+    }finally{if(writing.get(id)===job)writing.delete(id);ui.redraw()}
   }
   // Something was recalled, deleted or left. Its sound goes with it.
   const only=ids=>{
+    tidy()
     if(sound&&!ids.has(sound.id)&&![...drafts.values()].some(d=>d.id===sound.id))stop()
     for(const [id,job] of writing)if(!ids.has(id))job.abort()
   }
-  return {supported,record,panel,block,stop,only,get canWrite(){return languages.length>0}}
+  return {supported,record,panel,block,stop,only,key,get canWrite(){return languages.length>0}}
 }

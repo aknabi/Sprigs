@@ -420,9 +420,11 @@ internal fun ProfilesScreen(vm: ClientModel, state: InboxView) {
 internal fun PrivateNote(vm: ClientModel, c: Chat) {
     var editing by remember(c.id) { mutableStateOf(false) }
     var text by remember(c.id, c.note) { mutableStateOf(c.note) }
-    Section(R.string.note)
     if (!editing) {
-        if (c.note.isNotEmpty()) Text(c.note)
+        if (c.note.isNotEmpty()) {
+            Small(stringResource(R.string.note))
+            Text(c.note)
+        }
         Option(if (c.note.isEmpty()) R.string.note_add else R.string.note_edit) { editing = true }
         return
     }

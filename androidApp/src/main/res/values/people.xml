@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pending_title">Pending</string>
+    <string name="contact_private">Only you see this</string>
+    <string name="contact_chat">This chat</string>
+    <string name="contact_connection">Connection</string>
+    <string name="contact_remove">Remove or block</string>
+    <string name="contact_leave">Clear or leave</string>
     <string name="pending_count">Pending · %1$d need you</string>
     <string name="pending_for">Only for %1$s</string>
     <string name="pending_todo">Needs you</string>

@@ -28,6 +28,8 @@ struct PendingWork: Equatable, Sendable {
   var expired = [String]()
   var ended = [ContactInvite]()
   var todo: Int { review.count + messages + checks.count + groups.count + cards.count }
+  /// Chats that aren't any yet. The inbox leaves them to this list.
+  var unready: Set<String> { Set(checks + groups + waiting + expired + codes.map(\.id)) }
   var isEmpty: Bool {
     todo + waiting.count + codes.count + invites.count + expired.count + ended.count == 0
   }

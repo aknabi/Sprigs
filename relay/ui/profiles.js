@@ -123,14 +123,16 @@ export const remember=(id,name,device)=>change(value=>{
   let item=value.profiles.find(p=>p.id===id)
   if(!item)value.profiles.push(item={id})
   // Another identity inherits neither the look nor the facts of the last one.
-  if(item.device&&item.device!==device)for(const key of ['look','styled','alerts','invites','unread'])delete item[key]
+  if(item.device&&item.device!==device)for(const key of ['look','styled','alerts','invites','quiet','unread'])delete item[key]
   Object.assign(item,{name,device})
   value.last=id
 })
 // What another profile's card may say while this one is closed. Never create an
 // entry here, because the profile may have been erased a moment ago.
 const update=(id,device,fields)=>change(value=>{Object.assign(seen(value,id,device),fields)})
-export const summarize=(id,device,{alerts,invites})=>update(id,device,{alerts,invites})
+// `quiet` is null for a profile without any. An entry of an earlier release has no
+// such field, which means unknown and never none.
+export const summarize=(id,device,{alerts,invites,quiet})=>update(id,device,{alerts,invites,quiet:quiet??null})
 // Saving can wait for a picture. A look chosen later, in any tab, must not give
 // way to it, so the time of the choice decides and not the time of the write.
 export const decorate=(id,device,look,at)=>change(value=>{

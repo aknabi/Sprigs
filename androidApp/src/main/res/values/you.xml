@@ -25,6 +25,7 @@
     <string name="quiet_delete">Delete this time</string>
     <string name="identity_title">Your name and photo</string>
     <string name="identity_photo">Choose a photo to share</string>
+    <string name="identity_photo_remove">Remove photo</string>
     <string name="identity_info">New contacts see this name, and so does someone you renew a connection with. Your photo goes to nobody until you send it. It isn’t the private picture on your profile card.</string>
     <string name="identity_bad">Choose a name with up to 40 characters.</string>
     <string name="identity_changed">Your name or photo was changed meanwhile. This is what is saved now.</string>
@@ -66,8 +67,8 @@
     <string name="group_name_seen">Members see your name: %1$s</string>
     <string name="privacy_title">Privacy and storage</string>
     <string name="privacy_contacts">What contacts can see</string>
-    <string name="privacy_photo">Photo</string>
-    <string name="privacy_photo_none">None chosen</string>
+    <string name="privacy_photo">Shared photo</string>
+    <string name="privacy_photo_none">None. They see your initials.</string>
     <string name="privacy_photo_sent">Sent to %1$d</string>
     <string name="privacy_photo_waits">Waiting to be sent to %1$d</string>
     <string name="privacy_photo_unsent">Chosen, not sent to anyone</string>
@@ -79,6 +80,9 @@
     <string name="privacy_open_invites">Open invitations</string>
     <string name="privacy_here">Only on this device</string>
     <string name="privacy_here_info">Nicknames, notes, invitation labels, quiet time, your profile’s private look and the history of names.</string>
+    <string name="privacy_picture">Picture on your profile card</string>
+    <string name="privacy_picture_own">Only you see it</string>
+    <string name="privacy_picture_none">None</string>
     <string name="privacy_storage">Storage</string>
     <string name="privacy_total">Chats in this inbox</string>
     <string name="privacy_people">Contacts</string>

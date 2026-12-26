@@ -8,7 +8,8 @@ import Foundation
 
 /// A loopback hop before the test relay that loses uploads of messages or their answers.
 final class FaultyRoute: @unchecked Sendable {
-  enum Fault { case none, refuse, loseAnswer }
+  /// `away` answers nothing at all, whatever is asked. The others concern only messages.
+  enum Fault { case none, refuse, loseAnswer, away }
   private let lock = NSLock()
   private var now = Fault.none
   private var seen = 0
@@ -134,9 +135,10 @@ final class FaultyRoute: @unchecked Sendable {
         request.starts(with: Data("PUT /v1/envelopes/".utf8))
         || request.starts(with: Data("POST /v4/group".utf8))
           && request.range(of: Data("\"action\":\"send\"".utf8)) != nil
-      let fault = upload ? self.fault : .none
+      let wanted = self.fault
+      let fault = upload || wanted == .away ? wanted : .none
       if upload { lock.withLock { seen += 1 } }
-      if fault != .refuse {
+      if fault != .refuse && fault != .away {
         guard write(request, server), let answer = message(server, &answered, bodyless: false)
         else { return }
         if fault == .none {

@@ -18,7 +18,7 @@ let browser,swift
 const button=(p,name)=>p.getByRole('button',{name,exact:true})
 const click=(p,name)=>button(p,name).click()
 const line=(p,body)=>p.locator('.line').filter({hasText:body})
-const nav=(p,name)=>p.locator('nav .row').filter({has:p.getByText(name,{exact:true})}).first().click()
+const nav=require('./open-chat.cjs')
 const chooseTopic=async(p,name)=>{
   await p.click('#heading')
   await p.locator('#content .choice').filter({hasText:name}).click()
