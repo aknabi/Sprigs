@@ -11,6 +11,7 @@ on:
       - 'scripts/*engine.sh'
       - 'scripts/apple-build.sh'
       - 'scripts/connected.cjs'
+      - 'scripts/sending.cjs'
       - 'scripts/*foundation*'
       - 'scripts/interop/v4/**'
       - '.github/workflows/foundation.yml'

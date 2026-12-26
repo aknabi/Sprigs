@@ -352,6 +352,7 @@ test('voice messages: the same bars everywhere, and cleanup only of what was rea
   const state={peers:[{id:'a',lines}],groups:[]},before=structuredClone(lines)
   assert.equal(clean(state,undefined,now).count,0)
   assert.equal(clean(state,1,now).count,0)
+  assert.equal(clean(structuredClone(state),30,now,l=>l.id==='old').count,1,'one that is being kept right now is spared')
   const {count,undo}=clean(state,30,now)
   assert.equal(count,2)
   assert.deepEqual(lines[0],{id:'old',topic:'main',body:'Voice.m4a',time:now-31*day,cleaned:true})
@@ -359,6 +360,28 @@ test('voice messages: the same bars everywhere, and cleanup only of what was rea
   assert.deepEqual([...keptParts(state)],['hkept'])
   undo()
   assert.deepEqual(lines,before)
+})
+
+test('taking back a refused change keeps everything else, also what changed meanwhile',()=>{
+  const line={id:'a',body:'Hi'},c={id:'c',lines:[line],drafts:[],replying:{main:'a'},mls:{checkpoint:'one',pending:[{id:1}]}},p={id:'p',out:[]}
+  const {lines,mls}=c,was=JSON.stringify([c,p])
+  const undo=chat.reversible([c,p],()=>{
+    c.lines.push({id:'b'})
+    c.mls.checkpoint='two'
+    c.mls.pending.push({id:2})
+    delete c.replying.main
+    p.out.push({id:'b'})
+    line.recalled=true
+    c.added=1
+  })
+  c.drafts=[{topic:'main',body:'typed meanwhile'}]
+  undo()
+  assert.ok(c.lines===lines&&c.mls===mls&&c.lines[0]===line,'the same objects')
+  assert.equal(c.drafts[0].body,'typed meanwhile')
+  c.drafts=[]
+  assert.equal(JSON.stringify([c,p]),was)
+  assert.throws(()=>chat.reversible([c,p],()=>{p.out.push(1);throw Error('no')}))
+  assert.equal(JSON.stringify([c,p]),was)
 })
 
 test('only small, complete cards with a real photo header are read',()=>{

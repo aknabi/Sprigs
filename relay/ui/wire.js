@@ -77,10 +77,17 @@ export async function storage(profile=''){
   const write=(changes,removed=[])=>new Promise((resolve,reject)=>{
     const tx=db.transaction('vault','readwrite',{durability:'strict'})
     tx.oncomplete=resolve
-    tx.onabort=()=>reject(tx.error)
+    tx.onabort=()=>reject(tx.error||Error('abort'))
     const vault=tx.objectStore('vault')
-    for(const id of removed)vault.delete(id)
-    for(const [id,value] of changes)vault.put(value,id)
+    // A call that throws doesn't end the transaction. What came before it would be
+    // stored alone, and a profile without its old rows can't be opened any more.
+    try{
+      for(const [id,value] of changes)vault.put(value,id)
+      for(const id of removed)vault.delete(id)
+    }catch(e){
+      reject(e)
+      tx.abort()
+    }
   })
   let key=await read('key')
   const data=await read('index'),aad=utf('profile/v4')

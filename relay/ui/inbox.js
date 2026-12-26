@@ -11,7 +11,7 @@ import {people,spoken,called,found,through,source} from './people.js'
 import {initials,portrait,cleanLook,editLook,present,presenting,recheck,stopPresenting} from './identity.js'
 import {attachmentMenu} from './capture.js'
 import {voice} from './voice.js'
-import {isVoice,clean,keptParts,clock as length} from './voice-rules.js'
+import {isVoice,clean,keptParts,partsOf,clock as length} from './voice-rules.js'
 import {directory} from './names.js'
 import * as net from './wire.js'
 import * as chat from './conversations.js'
@@ -72,15 +72,33 @@ function sheet(title,...nodes){
 const close=()=>$('sheet').close()
 // Every save writes the whole profile, so one that failed must not stop the next.
 function save(){
-  writing=writing.catch(()=>{}).then(()=>vault.save(state)).then(summarize)
+  writing=writing.catch(()=>{}).then(()=>vault.save(state)).catch(e=>{throw Object.assign(e,{notStored:true})}).then(()=>{
+    // It is stored by now, whatever the profile list says.
+    try{summarize()}catch{summary=''}
+  })
   return writing
 }
+// Stores all of a change or nothing. An earlier save that still waits would store half
+// of this one, so it goes first. A later one writes what is left after taking it back.
+async function commit(roots,change){
+  await settled()
+  const undo=chat.reversible(roots,change)
+  try{await save()}catch(e){undo();throw e}
+}
+async function settled(){
+  for(let last;last!==writing;){
+    last=writing
+    await last.catch(()=>{})
+  }
+}
+const notSent=t('Not sent. Your browser refused to store it. Try again.','Nicht gesendet. Dein Browser hat das Speichern abgelehnt. Versuche es erneut.')
 const notSaved=t('Not saved. Your browser refused to store it. Try again.','Nicht gespeichert. Dein Browser hat das Speichern abgelehnt. Versuche es erneut.')
 // A change that only this device sees. `apply` returns how to undo it, so nothing
 // on screen claims to be kept when it wasn't.
 // `apply` runs when its turn comes. What its reader saw may be gone by then, so
 // it answers false instead of changing anything else.
 const keep=apply=>act.quiet(async()=>{
+  await settled()
   const undo=apply()
   if(undo===false)return false
   try{await save()}catch(e){undo();throw e}
@@ -928,29 +946,52 @@ const has=l=>[...state.peers,...state.groups].some(c=>c.lines.includes(l))
 const voices=voice({t,el,button,glyph,notice,limited,keep:fn=>keep(fn),has,redraw:()=>{if(state?.registered)render()},
   focus:()=>{if(!$('sheet').open)($('voice').querySelector('.primary')||$('send')).focus({preventScroll:true})},
   load:l=>net.download(state,l.file,vault.media),
-  send:(c,k,draft)=>act.quiet(async()=>{
-    net.check([...state.peers,...state.groups].includes(c)&&chat.available(c)&&!c.linked&&chat.topics(c).has(k))
-    const id=crypto.randomUUID()
-    chat.send(state,c,k,draft.file.name,await net.upload(state,draft.file,c.mls,save),'text',id)
-    const line=c.lines.find(l=>l.id===id)
-    if(line)Object.assign(line,{wave:draft.wave,seconds:draft.seconds})
-    await save()
-    if(current===c&&k===branch)render(true)
-  }).then(()=>{actions=actions.then(refresh).catch(()=>notice(storageError));return true},()=>{notice(failed);return false})})
+  send:(c,k,draft)=>deliver(c,k,{id:draft.id,file:draft.file,name:draft.file.name,about:{wave:draft.wave,seconds:draft.seconds}})})
+// Sends one message, or changes nothing. True means it is stored for sending, once,
+// even if it was asked for again. The ID belongs to what its writer sees, so another
+// try is the same message.
+function deliver(c,k,{id,body='',file=null,name='',about,after}){
+  return act.quiet(async()=>{
+    net.check([...state.peers,...state.groups].includes(c)&&chat.available(c))
+    if(c.lines.some(l=>l.id===id))return
+    if(file)net.check(!c.linked&&chat.topics(c).has(k))
+    const media=file?await net.upload(state,file,c.mls,save):null
+    await commit([c,...state.peers],()=>{
+      chat.send(state,c,k,file?name:body,media,'text',id)
+      if(about)Object.assign(c.lines.find(l=>l.id===id),about)
+      after?.()
+    })
+  }).then(()=>{
+    // Nothing after this line may say that it wasn't sent.
+    actions=actions.then(()=>{if(current===c&&k===branch)render(true)}).then(refresh).catch(()=>notice(storageError))
+    return true
+  },e=>{notice(e?.notStored?notSent:failed);return false})
+}
+// Keeping takes a download. What its reader wants meanwhile, the newest wish of each.
+const wishes=new Map
+const keeps=l=>wishes.has(l)?wishes.get(l).on:!!l.keep
 // Only what a message still needs stays. Queued like every other change.
-const sweep=()=>vault.media.sweep(keptParts(state)).catch(()=>{})
-async function keepVoice(l){
+const sweep=()=>{
+  const needed=keptParts(state)
+  for(const wish of wishes.values())for(const part of wish.parts)needed.add(part)
+  return vault.media.sweep(needed).catch(()=>{})
+}
+async function keepVoice(l,on){
   close()
+  if(!isVoice(l)||keeps(l)===on)return
+  const file=l.file,wish={on,parts:on?partsOf(file):[]}
+  wishes.set(l,wish)
   try{
-    if(!l.keep)await net.download(state,l.file,vault.media,true)
+    if(on)await net.download(state,file,vault.media,true)
     await keep(()=>{
-      if(!has(l)||!isVoice(l))return false
-      if(l.keep)delete l.keep;else l.keep=true
-      return ()=>{if(l.keep)delete l.keep;else l.keep=true}
+      if(wishes.get(l)!==wish||!has(l)||l.file!==file||!!l.keep===on)return false
+      if(on)l.keep=true;else delete l.keep
+      return ()=>{if(on)delete l.keep;else l.keep=true}
     })
   }catch(e){
-    notice(e?.message==='404'||e?.message==='410'?t('The service no longer has this voice message.','Der Dienst hat diese Sprachnachricht nicht mehr.'):e?.message==='429'?limited:notSaved)
+    if(wishes.get(l)===wish)notice(e?.message==='404'||e?.message==='410'?t('The service no longer has this voice message.','Der Dienst hat diese Sprachnachricht nicht mehr.'):e?.message==='429'?limited:notSaved)
   }
+  finally{if(wishes.get(l)===wish)wishes.delete(l)}
   await act.quiet(sweep)
   render()
 }
@@ -959,7 +1000,8 @@ let cleanedAt=0
 async function tidy(){
   if(!state.voiceDays||!net.clockAgrees()||Date.now()-cleanedAt<3600000)return
   cleanedAt=Date.now()
-  const {count,undo}=clean(state)
+  await settled()
+  const {count,undo}=clean(state,state.voiceDays,Date.now(),l=>wishes.get(l)?.on)
   if(!count)return
   try{await save()}catch(e){undo();throw e}
   await sweep()
@@ -990,8 +1032,8 @@ function messageMenu(c,l){
     setTimeout(()=>URL.revokeObjectURL(url),20000)
   })))
   if(isVoice(l)&&!c.linked){
-    $('content').append(button(l.keep?t('Stop keeping it here','Hier nicht mehr behalten'):t('Keep on this device','Auf diesem Gerät behalten'),()=>void keepVoice(l)),
-      el('small',l.keep?t('Then it plays only while the service still has it, and cleanup can remove it.','Danach nur abspielbar, solange der Dienst sie noch hat. Das Aufräumen kann sie entfernen.'):t('Plays here even when the service has deleted it. Cleanup leaves it alone.','Hier auch abspielbar, wenn der Dienst sie gelöscht hat. Das Aufräumen lässt sie stehen.')))
+    $('content').append(button(keeps(l)?t('Stop keeping it here','Hier nicht mehr behalten'):t('Keep on this device','Auf diesem Gerät behalten'),(on=>()=>void keepVoice(l,on))(!keeps(l))),
+      el('small',keeps(l)?t('Then it plays only while the service still has it, and cleanup can remove it.','Danach nur abspielbar, solange der Dienst sie noch hat. Das Aufräumen kann sie entfernen.'):t('Plays here even when the service has deleted it. Cleanup leaves it alone.','Hier auch abspielbar, wenn der Dienst sie gelöscht hat. Das Aufräumen lässt sie stehen.')))
     if(l.words)$('content').append(button(t('Delete written text','Verschriftlichung löschen'),()=>{
       close()
       const words=l.words
@@ -999,8 +1041,8 @@ function messageMenu(c,l){
     }))
   }
   if(!c.linked&&!l.recalled&&l.mine&&chat.available(c)){
-    for(const [k] of chat.topics(c))if(k!==l.topic)$('content').append(button(t('Move to ','Verschieben nach ')+title(c,k),()=>act(()=>chat.send(state,c,k,'',null,'move',l.id))))
-    $('content').append(button(t('Recall for everyone','Für alle zurückrufen'),()=>act(()=>chat.send(state,c,l.topic,'',null,'recall',l.id))))
+    for(const [k] of chat.topics(c))if(k!==l.topic)$('content').append(button(t('Move to ','Verschieben nach ')+title(c,k),()=>act(()=>commit([c,...state.peers],()=>chat.send(state,c,k,'',null,'move',l.id)))))
+    $('content').append(button(t('Recall for everyone','Für alle zurückrufen'),()=>act(()=>commit([c,...state.peers],()=>chat.send(state,c,l.topic,'',null,'recall',l.id)))))
   }
   $('content').append(button(t('Delete for me','Für mich löschen'),()=>act(()=>chat.removeLine(c,l))))
 }
@@ -1440,30 +1482,34 @@ function inbox(){
   $('send').onclick=e=>{
     if(!canRecord())return
     e.preventDefault()
+    // The second half of a double tap on Send must not open the microphone.
+    if(performance.now()-sentAt<700)return
     void voices.record(current,branch)
   }
+  let sentAt=-Infinity
   $('composer').onsubmit=e=>{
     e.preventDefault()
     if(!msg.value.trim())return
     const c=current,k=branch,body=msg.value.trim()
+    sentAt=performance.now()
     msg.value=''
     msg.style.height='auto'
     unreadStart=''
-    act(()=>{
-      try{chat.send(state,c,k,body)}
-      catch(err){if(!msg.value&&current===c&&k===branch)msg.value=body;throw err}
+    void deliver(c,k,{id:crypto.randomUUID(),body,after:()=>{
       if(current===c&&k===branch&&msg.value)chat.draft(c,k,chat.topics(c).get(k),msg.value)
+    }}).then(sent=>{
+      // Nothing of it was sent, so its words come back.
+      if(sent||current!==c||k!==branch)return
+      msg.value=[body,msg.value].filter(Boolean).join('\n')
+      chat.draft(c,k,chat.topics(c).get(k),msg.value)
+      sendOrRecord()
     })
     msg.focus()
   }
   function sendFile(c,k,file){
     if(!file||!chat.available(c)||c.linked)return
     if(!file.size||file.size>8388608)return notice(t('Choose a file up to 8 MiB.','Wähle eine Datei bis 8 MiB.'))
-    act(async()=>{
-      net.check(c===current&&k===branch)
-      const name=file.name.replace(/[/\\\p{Cc}]/gu,'_').slice(0,96).trim()||'File'
-      chat.send(state,c,k,name,await net.upload(state,file,c.mls,save))
-    })
+    void deliver(c,k,{id:crypto.randomUUID(),file,name:file.name.replace(/[/\\\p{Cc}]/gu,'_').slice(0,96).trim()||'File'})
   }
   let target
   $('attach').onclick=()=>{

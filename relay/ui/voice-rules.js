@@ -21,8 +21,9 @@ export const cleanable=(l,days,now=Date.now())=>isVoice(l)&&!l.keep&&!l.unread&&
 export function strip(l){
   for(const k of ['file','keep','wave','seconds','words'])delete l[k]
 }
-export function clean(state,days=state.voiceDays,now=Date.now()){
-  const found=[...state.peers,...state.groups].flatMap(c=>c.linked?[]:c.lines).filter(l=>cleanable(l,days,now)),old=found.map(l=>({...l}))
+// `spared` are being kept right now.
+export function clean(state,days=state.voiceDays,now=Date.now(),spared=()=>false){
+  const found=[...state.peers,...state.groups].flatMap(c=>c.linked?[]:c.lines).filter(l=>cleanable(l,days,now)&&!spared(l)),old=found.map(l=>({...l}))
   for(const l of found){strip(l);l.cleaned=true}
   return {count:found.length,undo:()=>found.forEach((l,i)=>{delete l.cleaned;Object.assign(l,old[i])})}
 }

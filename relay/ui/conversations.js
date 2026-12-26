@@ -260,6 +260,32 @@ function applyLocally(c,e,author,writer,line,mine=false){
   if(early)applyLocally(c,early,author,writer,c.lines.at(-1),mine)
   return true
 }
+// Runs `change` on these objects and answers how to take exactly that back. They stay the
+// same objects, and what others changed in them meanwhile stays.
+export function reversible(roots,change){
+  const seen=new Map
+  const note=o=>{
+    if(!o||typeof o!=='object'||seen.has(o))return
+    seen.set(o,Array.isArray(o)?[...o]:{...o})
+    for(const v of Object.values(o))note(v)
+  }
+  roots.forEach(note)
+  const back=[]
+  const undo=()=>{for(const step of back)step()}
+  const compare=()=>{
+    for(const [o,old] of seen){
+      if(Array.isArray(o)){
+        if(o.length===old.length&&o.every((v,i)=>v===old[i]))continue
+        back.push(()=>{o.length=0;for(const v of old)o.push(v)})
+      }else for(const k of new Set([...Object.keys(old),...Object.keys(o)]))if(o[k]!==old[k]||k in o!==k in old){
+        back.push(()=>{if(k in old)o[k]=old[k];else delete o[k]})
+      }
+    }
+  }
+  try{change()}catch(e){compare();undo();throw e}
+  compare()
+  return undo
+}
 export function send(state,c,topic,body,file=null,action='text',id=uuid()){
   check(available(c))
   if(c.linked){

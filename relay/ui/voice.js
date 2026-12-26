@@ -13,9 +13,27 @@ async function decode(blob){
 // other way out of here: without `processLocally` a browser may send the audio to
 // its maker. A missing language is not downloaded either, because that asks someone.
 const Recognizer=()=>globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition
+// A browser that doesn't know `start(track)` ignores the track and opens the microphone.
+// One that does refuses anything else first. Asked in a page that is gone, where
+// nothing can be recorded either way.
+let handsOver
+function takesTrack(){
+  if(handsOver===undefined){
+    handsOver=false
+    const gone=document.createElement('iframe')
+    gone.hidden=true
+    document.body.append(gone)
+    try{
+      const S=gone.contentWindow.SpeechRecognition||gone.contentWindow.webkitSpeechRecognition,probe=S&&new S
+      gone.remove()
+      try{probe?.start({})}catch(e){handsOver=e.name==='TypeError'}
+    }catch{ /* Nothing to ask. */ }finally{gone.remove()}
+  }
+  return handsOver
+}
 const local=async lang=>{
   const S=Recognizer()
-  try{return !!S?.available&&'processLocally' in S.prototype&&await S.available({langs:[lang],processLocally:true})==='available'}catch{return false}
+  try{return !!S?.available&&'processLocally' in S.prototype&&takesTrack()&&await S.available({langs:[lang],processLocally:true})==='available'}catch{return false}
 }
 // The reader's own languages that are installed here.
 async function canWriteOut(){
@@ -23,26 +41,37 @@ async function canWriteOut(){
   for(const lang of [...new Set(navigator.languages||[navigator.language])].slice(0,6))if(out.length<3&&await local(lang))out.push(lang)
   return out
 }
-async function writeOut(blob,lang,signal){
-  if(!await local(lang))throw Error('local')
-  const S=Recognizer(),listener=new S,context=new AudioContext
-  listener.processLocally=true
-  if(listener.processLocally!==true)throw Error('local')
-  listener.lang=lang
-  listener.continuous=true
-  listener.interimResults=false
+// Ends with the signal, however long the work itself takes.
+const orAbort=(signal,work)=>new Promise((resolve,reject)=>{
+  const stop=()=>reject(signal.reason)
+  if(signal.aborted)return stop()
+  signal.addEventListener('abort',stop,{once:true})
+  Promise.resolve(work).then(resolve,reject).finally(()=>signal.removeEventListener('abort',stop))
+})
+async function writeOut(load,lang,signal){
+  const step=work=>orAbort(signal,work)
+  const blob=await step(load())
+  if(!await step(local(lang)))throw Error('local')
+  const data=await step(blob.arrayBuffer()),context=new AudioContext
+  let listener,source,out,late
   try{
-    const sound=await context.decodeAudioData(await blob.arrayBuffer())
-    if(signal.aborted)return ''
-    const source=context.createBufferSource(),out=context.createMediaStreamDestination()
+    const sound=await step(context.decodeAudioData(data))
+    source=context.createBufferSource()
+    out=context.createMediaStreamDestination()
     source.buffer=sound
     // Not connected to the speakers. It takes as long as the message lasts.
     source.connect(out)
-    await context.resume()
-    return await new Promise((resolve,reject)=>{
+    await step(context.resume())
+    signal.throwIfAborted()
+    listener=new (Recognizer())
+    listener.processLocally=true
+    if(listener.processLocally!==true)throw Error('local')
+    listener.lang=lang
+    listener.continuous=true
+    listener.interimResults=false
+    return await step(new Promise((resolve,reject)=>{
       const words=[]
       let over=false
-      signal.addEventListener('abort',()=>{listener.abort();resolve('')},{once:true})
       listener.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)words.push(e.results[i][0].transcript.trim())}
       listener.onerror=e=>{if(e.error!=='no-speech')reject(Error(e.error))}
       listener.onend=()=>{
@@ -50,18 +79,29 @@ async function writeOut(blob,lang,signal){
         // It ended by itself in a pause. Half a text would look like a whole one.
         reject(Error('ended'))
       }
-      source.onended=()=>{over=true;setTimeout(()=>listener.stop(),400)}
+      source.onended=()=>{over=true;late=setTimeout(()=>{listener.stop();late=setTimeout(()=>reject(Error('silent')),15000)},400)}
       listener.start(out.stream.getAudioTracks()[0])
       source.start()
-    })
-  }finally{void context.close().catch(()=>{})}
+    }))
+  }finally{
+    clearTimeout(late)
+    // Whatever ended it, nothing goes on listening or playing.
+    if(listener){
+      listener.onresult=listener.onerror=listener.onend=null
+      try{listener.abort()}catch{ /* It had ended. */ }
+    }
+    if(source){source.onended=null;try{source.stop()}catch{ /* It never began. */ }}
+    out?.stream.getTracks().forEach(track=>track.stop())
+    void context.close().catch(()=>{})
+  }
 }
 
 export function voice(ui){
   const {t,el,button,glyph,notice}=ui
   const supported=!!globalThis.MediaRecorder&&!!navigator.mediaDevices?.getUserMedia
   // One recording at a time. Finished ones wait in memory, each at its own chat and topic.
-  const drafts=new Map,place=(c,k)=>(c.group?'g/':'p/')+c.id+'/'+k
+  // One that has just ended is still being read, and nothing else is recorded there meanwhile.
+  const drafts=new Map,ending=new Map,place=(c,k)=>(c.group?'g/':'p/')+c.id+'/'+k
   let take=null,speed=1
   const icon=(name,label)=>{const b=el('button','','icon round');b.type='button';b.append(glyph(name));b.setAttribute('aria-label',label);return b}
 
@@ -163,15 +203,19 @@ export function voice(ui){
     if(!now)return
     take=null
     clearInterval(now.timer)
-    now.keep=keep
-    if(now.recorder?.state==='recording')now.recorder.stop()
-    else now.close?.()
+    if(now.recorder){
+      if(keep)ending.set(now.place,now)
+      if(now.recorder.state!=='inactive')now.recorder.stop()
+    }else now.close?.()
     ui.redraw()
   }
   async function record(c,k){
-    if(take)finish(true)
+    const here=place(c,k)
+    // Nothing replaces a recording that waits here.
+    if(take?.place===here||ending.has(here)||drafts.has(here))return
+    finish(true)
     stop()
-    const mine=take={place:place(c,k),state:'waiting',level:0,chunks:[]},here=()=>take===mine
+    const mine=take={place:here,state:'waiting',level:0,chunks:[]},live=()=>take===mine
     ui.redraw()
     let stream
     try{
@@ -179,28 +223,32 @@ export function voice(ui){
       const tracks=stream.getTracks(),context=new AudioContext
       mine.close=()=>{tracks.forEach(track=>track.stop());void context.close().catch(()=>{})}
       // Permission can come long after its question was left.
-      if(!here()||document.hidden){mine.close();if(here())take=null;ui.redraw();return}
+      if(!live()||document.hidden){mine.close();if(live())take=null;ui.redraw();return}
       const type=['audio/mp4','audio/webm;codecs=opus','audio/ogg;codecs=opus'].find(s=>MediaRecorder.isTypeSupported(s))
       if(!type)throw Error('type')
       const recorder=mine.recorder=new MediaRecorder(stream,{mimeType:type,audioBitsPerSecond:64000})
       const meter=context.createAnalyser(),samples=new Float32Array(meter.fftSize)
       context.createMediaStreamSource(stream).connect(meter)
       recorder.ondataavailable=e=>{if(e.data.size)mine.chunks.push(e.data)}
-      recorder.onerror=()=>{if(here())finish(true)}
+      recorder.onerror=()=>{if(live())finish(true)}
       recorder.onstop=async()=>{
         mine.close()
-        if(here()){take=null;mine.keep=true}
-        if(mine.keep===false)return ui.redraw()
+        // The browser ended it by itself.
+        if(live())finish(true)
+        if(ending.get(mine.place)!==mine)return ui.redraw()
         const mime=type.split(';')[0],file=new File(mine.chunks,'Voice.'+(mime==='audio/mp4'?'m4a':mime.split('/')[1]),{type:mime})
         let known
         try{known=file.size&&file.size<=8388608&&await decode(file)}catch{}
+        // Discarded while it was read.
+        if(ending.get(mine.place)!==mine)return
+        ending.delete(mine.place)
         if(!known||known.seconds<.3)notice(t('Nothing was recorded.','Es wurde nichts aufgenommen.'))
         else drafts.set(mine.place,{file,id:crypto.randomUUID(),wave:known.wave,seconds:known.seconds})
         ui.redraw()
         ui.focus()
       }
       // Another app or the system can take the microphone away.
-      for(const track of tracks)track.onended=()=>{if(here())finish(true)}
+      for(const track of tracks)track.onended=()=>{if(live())finish(true)}
       recorder.start(1000)
       mine.state='recording'
       mine.started=performance.now()
@@ -214,7 +262,8 @@ export function voice(ui){
       ui.focus()
     }catch{
       stream?.getTracks().forEach(track=>track.stop())
-      if(!here())return
+      mine.close?.()
+      if(!live())return
       clearInterval(mine.timer)
       take=null
       ui.redraw()
@@ -249,21 +298,37 @@ export function voice(ui){
       row.append(drop,dot,status,trail,time,end)
       return row
     }
+    if(ending.has(here)){
+      const p=el('p',t('Preparing the recording…','Aufnahme wird vorbereitet …'));p.setAttribute('role','status')
+      row.append(button(t('Discard','Verwerfen'),()=>{ending.delete(here);ui.redraw();ui.focus()}),p)
+      return row
+    }
     const draft=drafts.get(here)
     if(!draft)return null
     const drop=button(t('Discard','Verwerfen'),()=>{stop(draft.id);drafts.delete(here);ui.redraw();ui.focus()})
     const send=button(t('Send','Senden'),async()=>{
+      // This row is drawn anew meanwhile, so the recording itself remembers it.
+      if(draft.sending)return
+      draft.sending=true
       send.disabled=drop.disabled=true
       stop(draft.id)
-      // It stays here for another try unless it really was queued.
-      if(await ui.send(c,k,draft)&&drafts.get(here)===draft)drafts.delete(here)
+      // True only if it is stored for sending. Otherwise nothing of it is, and it stays here.
+      const sent=await ui.send(c,k,draft)
+      draft.sending=false
+      if(sent&&drafts.get(here)===draft)drafts.delete(here)
       ui.redraw()
     },'primary')
+    send.disabled=drop.disabled=!!draft.sending
     row.append(drop,controls(draft.id,draft,async()=>draft.file),send)
     return row
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&take)finish(true)})
-  window.addEventListener('pagehide',()=>{if(take)finish(false);stop()})
+  window.addEventListener('pagehide',()=>{
+    finish(false)
+    ending.clear()
+    stop()
+    for(const job of writing.values())job.abort()
+  })
 
   // A voice message in the history.
   let languages=[]
@@ -295,7 +360,7 @@ export function voice(ui){
     stop()
     ui.redraw()
     try{
-      const words=await writeOut(await ui.load(l),lang,job.signal)
+      const words=await writeOut(()=>ui.load(l),lang,job.signal)
       // It may have been recalled, deleted or cleaned while someone listened.
       if(job.signal.aborted)return
       if(!words)return notice(t('No words were recognized.','Es wurden keine Wörter erkannt.'))
@@ -306,7 +371,7 @@ export function voice(ui){
       })
     }catch{
       if(!job.signal.aborted)notice(t('This voice message couldn’t be written out on this device.','Diese Sprachnachricht ließ sich auf diesem Gerät nicht verschriftlichen.'))
-    }finally{writing.delete(l.id);ui.redraw()}
+    }finally{if(writing.get(l.id)===job)writing.delete(l.id);ui.redraw()}
   }
   // Something was recalled, deleted or left. Its sound goes with it.
   const only=ids=>{

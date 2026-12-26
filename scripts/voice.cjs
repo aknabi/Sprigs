@@ -4,27 +4,42 @@ require('./harness.cjs')(18879,async kit=>{
   const {assert,delay,click,button,person,stored,pair,say,line,sent,shot}=kit
   // Every microphone this page opened, and a recognizer that is made up. It answers
   // only if it is asked to stay on the device.
-  const setup=status=>`
+  const setup=(status,deaf)=>`
     window.mics=[]
     const real=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
     navigator.mediaDevices.getUserMedia=async o=>{if(window.slowMic)await window.slowMic;const s=await real(o);window.mics.push(s);return s}
     window.heard=[]
+    // Holds one step of the work until the test lets it go on.
+    window.stops={}
+    window.stopAt=name=>{window.stops[name]=new Promise(r=>{window.go=()=>{delete window.stops[name];r()}});window.reached=''}
+    const step=async name=>{if(window.stops[name]){window.reached=name;await window.stops[name]}}
+    window.contexts=[]
+    window.AudioContext=class extends AudioContext{
+      constructor(...a){super(...a);window.contexts.push(this)}
+      async decodeAudioData(d){await step('decode');return super.decodeAudioData(d)}
+      async resume(){await step('resume');return super.resume()}
+    }
+    const read=OfflineAudioContext.prototype.decodeAudioData
+    OfflineAudioContext.prototype.decodeAudioData=async function(d){const first=window.stops.review;if(first)await first;return read.call(this,d)}
     window.SpeechRecognition=class extends EventTarget{
-      static async available(o){window.heard.push(['available',o.processLocally]);return o.processLocally?${JSON.stringify(status)}:'available'}
+      static async available(o){window.heard.push(['available',o.processLocally]);await step('available');return o.processLocally?${JSON.stringify(status)}:'available'}
       static async install(){window.heard.push(['install']);return true}
       get processLocally(){return this.local||false}
       set processLocally(v){this.local=v}
       start(track){
+        // As a browser that takes a track refuses anything else.
+        if(${deaf}){window.heard.push(['microphone']);return}
+        if(!track?.kind)throw new TypeError('not a track')
         window.heard.push(['start',this.local,this.lang,track?.kind])
         if(!this.local)throw Error('would leave the device')
-        this.timer=setTimeout(()=>this.onresult({resultIndex:0,results:[Object.assign([{transcript:' Meet at the boathouse '}],{isFinal:true})]}),50)
+        this.timer=setTimeout(()=>this.onresult?.({resultIndex:0,results:[Object.assign([{transcript:' Meet at the boathouse '}],{isFinal:true})]}),50)
       }
-      stop(){this.onend()}
-      abort(){clearTimeout(this.timer);window.heard.push(['abort']);this.onend()}
+      stop(){this.onend?.()}
+      abort(){clearTimeout(this.timer);window.heard.push(['abort']);this.onend?.()}
     }`
-  const ready=async(name,status,options)=>{
+  const ready=async(name,status,options,deaf=false)=>{
     const p=await person(name,options)
-    await p.addInitScript(setup(status))
+    await p.addInitScript(setup(status,deaf))
     await p.reload()
     await p.waitForSelector('#app:not([hidden])')
     return p
@@ -97,6 +112,37 @@ require('./harness.cjs')(18879,async kit=>{
   assert.equal(await panel(ann).isVisible(),false)
   await chat(ann,'Ben')
   assert.equal(await panel(ann).isVisible(),false)
+  // A recording that is still being read is replaced by nothing, and can be discarded.
+  const take=async ms=>{
+    await send(ann).click()
+    await panel(ann).getByText('Recording',{exact:true}).waitFor()
+    await delay(ms)
+    await click(ann,'Stop')
+  }
+  await ann.evaluate(()=>window.stopAt('review'))
+  await take(700)
+  await panel(ann).getByText('Preparing the recording…').waitFor()
+  assert.equal(await send(ann).isVisible(),false,'nothing else can be recorded here')
+  await ann.evaluate(()=>window.go())
+  await review.waitFor()
+  await click(ann,'Discard')
+  await ann.evaluate(()=>{window.stopAt('review');window.goFirst=window.go})
+  await take(700)
+  await click(ann,'Discard')
+  await ann.evaluate(()=>{delete window.stops.review})
+  await take(2100)
+  await review.waitFor()
+  assert.match(await review.locator('.time').innerText(),/0:02$/)
+  await ann.evaluate(()=>window.goFirst())
+  await delay(500)
+  assert.match(await review.locator('.time').innerText(),/0:02$/,'the first one, read late, replaces nothing')
+  await click(ann,'Discard')
+  await ann.evaluate(()=>{window.stopAt('review');window.goFirst=window.go})
+  await take(700)
+  await click(ann,'Discard')
+  await ann.evaluate(()=>window.goFirst())
+  await delay(500)
+  assert.equal(await panel(ann).isVisible(),false,'and comes back from nowhere')
   // A refusal says so and leaves the message field.
   await ann.evaluate(()=>{const r=navigator.mediaDevices.getUserMedia;navigator.mediaDevices.getUserMedia=async()=>{navigator.mediaDevices.getUserMedia=r;throw new DOMException('no','NotAllowedError')}})
   await send(ann).click()
@@ -160,10 +206,29 @@ require('./harness.cjs')(18879,async kit=>{
   await more(ann)
   await click(ann,'Delete written text')
   await mine.getByText('Meet at the boathouse').waitFor({state:'detached'})
-  await click(ann,'Write out on this device')
-  await click(ann,'Cancel')
-  await button(ann,'Write out on this device').waitFor()
-  assert.equal((await voice(ann)).words,undefined)
+  // Cancelling works at every step, at once, and nothing starts or stays open after it.
+  let letGo=()=>{}
+  await ann.route('**/v3/media/*',async route=>{
+    if(await ann.evaluate(()=>window.stops.download&&(window.reached='download')))await new Promise(r=>{letGo=r})
+    return route.continue().catch(()=>{})
+  })
+  for(const at of ['download','available','decode','resume','listening']){
+    await ann.evaluate(at=>{document.getElementById('notice').hidden=true;window.heard=[];window.contexts=[];window.reached='';if(at!=='listening')window.stopAt(at)},at)
+    await click(ann,'Write out on this device')
+    await ann.waitForFunction(at=>at==='listening'?window.heard.some(h=>h[0]==='start'):window.reached===at,at)
+    await click(ann,'Cancel')
+    await button(ann,'Write out on this device').waitFor({timeout:1000})
+    await ann.evaluate(at=>{if(at!=='listening')window.go()},at)
+    letGo()
+    await delay(600)
+    const after=await ann.evaluate(()=>({heard:window.heard.map(h=>h[0]),open:window.contexts.filter(c=>c.state!=='closed').length}))
+    assert.equal(after.heard.filter(h=>h==='start').length,at==='listening'?1:0,at)
+    assert.equal(after.heard.includes('abort'),at==='listening',at)
+    assert.equal(after.open,0,at+': no audio stays open')
+    assert.equal((await voice(ann)).words,undefined,at)
+    assert.equal(await ann.locator('#notice').isVisible(),false,at)
+  }
+  await ann.unroute('**/v3/media/*')
   console.log('PASS words stay on the device, are found by the search and can be deleted')
 
   // Kept here, it outlives the service's copy.
@@ -178,6 +243,52 @@ require('./harness.cjs')(18879,async kit=>{
   await theirs.getByRole('button',{name:'Pause'}).waitFor()
   const copies=p=>p.evaluate(async()=>{const v=await (await import('/ui/wire.js')).storage();const n=await v.media.size();v.close();return n})
   assert.ok(await copies(ben)>1000)
+  await ben.unroute('**/v3/media/*')
+  await more(ben)
+  await click(ben,'Stop keeping it here')
+  await theirs.getByText(/^Kept · /).waitFor({state:'detached'})
+  // Wishes while its download is under way: the same one twice, and a change of mind.
+  const slow=async()=>{let go;const gate=new Promise(r=>{go=r});await ben.route('**/v3/media/*',async route=>{await gate;return route.continue()});return go}
+  let finish=await slow()
+  await more(ben)
+  await ben.evaluate(()=>{const b=[...document.querySelectorAll('#content button')].find(b=>b.textContent==='Keep on this device');b.click();b.click()})
+  await more(ben)
+  await button(ben,'Stop keeping it here').waitFor()
+  await ben.click('#close')
+  finish()
+  await theirs.getByText(/^Kept · /).waitFor()
+  await delay(500)
+  assert.equal((await voice(ben)).keep,true,'twice is still yes')
+  assert.ok(await copies(ben)>1000)
+  await ben.unroute('**/v3/media/*')
+  await more(ben)
+  await click(ben,'Stop keeping it here')
+  await theirs.getByText(/^Kept · /).waitFor({state:'detached'})
+  finish=await slow()
+  await more(ben)
+  await click(ben,'Keep on this device')
+  await more(ben)
+  await click(ben,'Stop keeping it here')
+  finish()
+  await delay(1500)
+  assert.equal((await voice(ben)).keep,undefined,'the last wish counts')
+  assert.equal(await copies(ben),0)
+  await ben.unroute('**/v3/media/*')
+  // Another change sweeps unneeded copies just when this one has arrived.
+  await say(ben,'Delete me')
+  await ben.evaluate(()=>{const e=crypto.subtle.encrypt.bind(crypto.subtle);window.held=new Promise(r=>{window.release=()=>{window.held=null;r()}});crypto.subtle.encrypt=async(...a)=>{if(window.held)await window.held;return e(...a)}})
+  await line(ben,'Delete me').click()
+  await click(ben,'Delete for me')
+  if(await ben.locator('#sheet').isVisible())await ben.click('#close')
+  await more(ben)
+  await click(ben,'Keep on this device')
+  for(let i=0;i<60&&!await copies(ben);i++)await delay(50)
+  assert.ok(await copies(ben)>1000)
+  await ben.evaluate(()=>window.release())
+  await theirs.getByText(/^Kept · /).waitFor()
+  await delay(800)
+  assert.equal((await voice(ben)).keep,true)
+  assert.ok(await copies(ben)>1000,'a sweep spares what is being kept')
   // Cleanup is off. Turned on, it says what goes, and Keep wins.
   const privacy=async p=>{
     if(await p.locator('#sheet').isVisible())await p.click('#close')
@@ -219,8 +330,13 @@ require('./harness.cjs')(18879,async kit=>{
   await click(ben,'Remove 1 now and turn on')
   await delay(2500)
   assert.ok(await voice(ben),'a doubtful clock removes nothing')
+  // Off again, so that only the next choice can remove it.
+  await privacy(ben)
+  await pick.selectOption('0')
+  await delay(300)
   await month(ben,true)
   await delay(2500)
+  assert.ok(await voice(ben))
   await privacy(ben)
   await pick.selectOption('30')
   await click(ben,'Remove 1 now and turn on')
@@ -244,6 +360,14 @@ require('./harness.cjs')(18879,async kit=>{
   assert.ok(!/boathouse/.test(JSON.stringify(await stored(ann))))
   assert.equal(await copies(ann),0)
   console.log('PASS a recall removes the words and the kept copy')
+
+  // A browser that would ignore the recording and open the microphone is never asked to write.
+  const deaf=await ready('Dora','available',{},true)
+  await deaf.reload()
+  await deaf.waitForSelector('#app:not([hidden])')
+  await delay(500)
+  assert.ok(await deaf.evaluate(async()=>{const {voice}=await import('/ui/voice.js');const v=voice({t:e=>e,el:t=>document.createElement(t),redraw(){}});await new Promise(r=>setTimeout(r,300));return v.canWrite===false}))
+  assert.ok(!(await deaf.evaluate(()=>window.heard)).some(h=>h[0]==='start'))
 
   const small=await ready('Jürgen','available',{locale:'de-DE',viewport:{width:320,height:640},colorScheme:'dark'})
 
@@ -271,4 +395,4 @@ require('./harness.cjs')(18879,async kit=>{
   assert.ok(await kit.fits(small))
   await shot(small,'voice-line-de')
   console.log('PASS German recording, review and player at 320 pixels in the dark')
-},{seconds:220})
+},{seconds:280})
