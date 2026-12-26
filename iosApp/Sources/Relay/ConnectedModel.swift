@@ -507,6 +507,7 @@ private struct AccountIndex: Codable {
       if let i = index.contacts.firstIndex(where: { $0.id == id }) {
         index.contacts[i].drafts = nil
         index.contacts[i].draftOrder = nil
+        index.contacts[i].attempts = nil
       }
     }
     rebuildGroups()
