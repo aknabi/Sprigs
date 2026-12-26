@@ -133,18 +133,6 @@ internal class ClientModel(application: Application, private val handle: SavedSt
 
     val voices = Voices(application, viewModelScope)
 
-    /** Languages this device writes out by itself. Asked once, when a voice message is shown. */
-    var languages by mutableStateOf(listOf<java.util.Locale>())
-        private set
-
-    private var asked = false
-
-    suspend fun findLanguages() {
-        if (asked) return
-        asked = true
-        languages = OfflineSpeech.languages(getApplication())
-    }
-
     suspend fun fetchVoice(chat: String, topic: String, post: String): ByteArray {
         val source = session
         return withContext(worker) {
@@ -155,20 +143,16 @@ internal class ClientModel(application: Application, private val handle: SavedSt
 
     suspend fun dueVoices(days: Int) = withContext(worker) { session.engine.dueVoices(days) }
 
-    /** It stays under review for another try unless it really was queued. */
+    /**
+     * Stores it for sending with its bars and length, or nothing of it. Its ID was given when it
+     * was recorded, so another try is the same message.
+     */
     fun sendVoice(place: Place, draft: VoiceDraft) {
         if (place.profile != profile) return
         voices.stop()
         runAction({
-            attach(place.chat, place.topic, "Voice.m4a", "audio/mp4", draft.data)
-            view().chats
-                .first { it.id == place.chat }
-                .topic(place.topic)
-                .posts
-                .lastOrNull { it.mine && it.isVoice }
-                ?.let { post ->
-                    noteVoice(place.chat, place.topic, post.id) { it.with(draft.wave, draft.seconds) }
-                }
+            val note = VoiceNote(draft.wave, draft.seconds)
+            attach(place.chat, place.topic, "Voice.m4a", "audio/mp4", draft.data, draft.id, note)
             // On the main thread, and also if its page was left meanwhile.
             viewModelScope.launch { if (voices.drafts[place] === draft) voices.drafts.remove(place) }
         }) {
@@ -1275,11 +1259,16 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         perform { draft(id, t, value) }
     }
 
+    /** When the button last sent something. It turns into the microphone then. */
+    var sentAt = -1000L
+        private set
+
     fun sendNow(body: String, title: String? = null) {
         val id = selection
         val t = branch
         var opened = ""
         runAction({ opened = send(id, t, body, title) }) {
+            sentAt = android.os.SystemClock.elapsedRealtime()
             if (page == Page.CHAT && selection == id && branch == t) {
                 val chat = current ?: return@runAction
                 if (title != null) open(chat, chat.topic(opened))

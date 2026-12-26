@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.*
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -122,7 +123,7 @@ internal class Voices(private val app: Application, private val scope: Coroutine
         heard.clear()
         levels = List(VOICE_BARS) { 0f }
         elapsed = 0.0
-        val begun = android.os.SystemClock.elapsedRealtime()
+        val begun = SystemClock.elapsedRealtime()
         timing =
             scope.launch {
                 while (isActive) {
@@ -130,7 +131,7 @@ internal class Voices(private val app: Application, private val scope: Coroutine
                     val level = (recorder ?: break).maxAmplitude / 32767f
                     heard.add(level)
                     levels = levels.drop(1) + level
-                    elapsed = (android.os.SystemClock.elapsedRealtime() - begun) / 1000.0
+                    elapsed = (SystemClock.elapsedRealtime() - begun) / 1000.0
                 }
             }
     }
@@ -293,53 +294,10 @@ internal class Voices(private val app: Application, private val scope: Coroutine
         player?.takeIf { it.isPlaying }?.let { it.playbackParams = it.playbackParams.setSpeed(speed) }
     }
 
-    // Writing out
-    var writing by mutableStateOf("")
-        private set
-
-    var unwritten by mutableStateOf("")
-        private set
-
-    private var scribe: Job? = null
-
-    fun write(
-        which: String,
-        language: Locale,
-        load: suspend () -> ByteArray,
-        done: (String) -> Unit,
-    ) {
-        if (writing.isNotEmpty()) return
-        stop()
-        writing = which
-        unwritten = ""
-        scribe =
-            scope.launch {
-                try {
-                    val data = load()
-                    val sound = withContext(Dispatchers.Default) { decodeSound(data) }
-                    val words = withTimeout(300_000) { OfflineSpeech.write(app, sound, language) }
-                    if (words.isEmpty()) unwritten = which else done(words.take(12000))
-                } catch (e: TimeoutCancellationException) {
-                    unwritten = which
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    unwritten = which
-                } finally {
-                    writing = ""
-                }
-            }
-    }
-
-    fun cancelWriting() {
-        scribe?.cancel()
-    }
-
     /** Another topic, page or app. What was recorded so far waits where it was made. */
     fun leave() {
         finish(true)
         stop()
-        cancelWriting()
         problem = 0
     }
 
@@ -347,7 +305,6 @@ internal class Voices(private val app: Application, private val scope: Coroutine
     fun forget() {
         finish(false)
         stop()
-        cancelWriting()
         drafts.clear()
         problem = 0
         trouble = null
@@ -473,6 +430,8 @@ internal fun RecordButton(vm: ClientModel, place: Place) {
         }
     FilledIconButton(
         {
+            // The second half of a double tap on Send must not open the microphone.
+            if (SystemClock.elapsedRealtime() - vm.sentAt < 400) return@FilledIconButton
             voices.ask(place)
             if (ctx.mayRecord()) voices.answered(place, true)
             else ask.launch(Manifest.permission.RECORD_AUDIO)
@@ -551,7 +510,6 @@ internal fun VoicePanel(vm: ClientModel, place: Place) {
 /** A voice message in the history. Nothing is fetched before someone plays it. */
 @Composable
 internal fun VoiceBubble(vm: ClientModel, c: Chat, t: Topic, m: Post) {
-    val ctx = LocalContext.current
     val voices = vm.voices
     val note = m.voice
     val load: suspend () -> ByteArray = { vm.fetchVoice(c.id, t.id, m.id) }
@@ -566,49 +524,12 @@ internal fun VoiceBubble(vm: ClientModel, c: Chat, t: Topic, m: Post) {
         },
         load,
     )
+    // Android writes nothing out. A recognizer is another app, and one that doesn't take a
+    // recording is documented to open the microphone instead. Nothing tells beforehand.
     val words = note?.words.orEmpty()
-    if (words.isNotEmpty()) {
-        val label = stringResource(R.string.voice_words, words)
-        Text(words, Modifier.semantics { contentDescription = label })
-        return
-    }
-    if (voices.writing == m.id) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.voice_writing),
-                Modifier.weight(1f, false).semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodySmall,
-            )
-            TextButton(voices::cancelWriting) { Text(stringResource(R.string.cancel)) }
-        }
-        return
-    }
-    // Once for the model. The answer takes a service of the system.
-    LaunchedEffect(Unit) { vm.findLanguages() }
-    fun write(language: Locale) =
-        voices.write(m.id, language, load) { said ->
-            vm.perform { noteVoice(c.id, t.id, m.id) { it.with(words = said) } }
-        }
-    var wanted by remember { mutableStateOf<Locale?>(null) }
-    val ask =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            if (it) wanted?.let(::write)
-        }
-    for (language in vm.languages)
-        TextButton({
-            // Android asks this of every recognizer, also of one that only gets a recording.
-            wanted = language
-            if (ctx.mayRecord()) write(language) else ask.launch(Manifest.permission.RECORD_AUDIO)
-        }) {
-            Text(
-                stringResource(R.string.voice_write) +
-                    if (vm.languages.size > 1) " · " + language.displayName else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = LocalContentColor.current,
-            )
-        }
-    if (voices.unwritten == m.id)
-        Text(stringResource(R.string.voice_unwritten), style = MaterialTheme.typography.bodySmall)
+    if (words.isEmpty()) return
+    val label = stringResource(R.string.voice_words, words)
+    Text(words, Modifier.semantics { contentDescription = label })
 }
 
 /** What the list and quotes say instead of a file name. */

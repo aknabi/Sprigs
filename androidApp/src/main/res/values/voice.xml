@@ -20,9 +20,6 @@
     <string name="voice_kept">Kept</string>
     <string name="voice_kept_here">Kept voice messages</string>
     <string name="voice_written">Written out here</string>
-    <string name="voice_write">Write out on this device</string>
-    <string name="voice_writing">Writing out on this device…</string>
-    <string name="voice_unwritten">This voice message couldn’t be written out on this device.</string>
     <string name="voice_words">Written out on this device: %1$s</string>
     <string name="voice_forget">Delete written text</string>
     <string name="voice_forget_all">Delete all written texts</string>

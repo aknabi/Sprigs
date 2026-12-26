@@ -404,8 +404,8 @@ class ConnectedInboxTest {
         ui.onNodeWithContentDescription("Written out on this device: Meet at the boathouse")
             .assertIsDisplayed()
         ui.onNodeWithText("Voice message · no longer on this device").assertIsDisplayed()
-        // Robolectric has no on-device recognizer, so nothing offers one.
-        ui.onNodeWithText("Write out on this device").assertDoesNotExist()
+        // Nothing on Android writes one out. See VoiceBubble.
+        ui.onNodeWithText("Write out", substring = true).assertDoesNotExist()
     }
 
     @Test

@@ -20,9 +20,6 @@
     <string name="voice_kept">Behalten</string>
     <string name="voice_kept_here">Behaltene Sprachnachrichten</string>
     <string name="voice_written">Hier verschriftlicht</string>
-    <string name="voice_write">Auf diesem Gerät verschriftlichen</string>
-    <string name="voice_writing">Wird auf diesem Gerät verschriftlicht …</string>
-    <string name="voice_unwritten">Diese Sprachnachricht ließ sich auf diesem Gerät nicht verschriftlichen.</string>
     <string name="voice_words">Auf diesem Gerät verschriftlicht: %1$s</string>
     <string name="voice_forget">Verschriftlichung löschen</string>
     <string name="voice_forget_all">Alle Verschriftlichungen löschen</string>

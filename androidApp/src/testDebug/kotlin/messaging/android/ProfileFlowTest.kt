@@ -1048,4 +1048,118 @@ class ProfileFlowTest {
         model.sendVoice(here, VoiceDraft(byteArrayOf(1), "", 1.0))
         assertFalse(model.busy)
     }
+
+    /** A group of this profile with one old voice message that was read. */
+    private fun oldRecording() {
+        val first = org.json.JSONObject(stored.getValue("account").decodeToString())
+        val service = first.getJSONArray("relays").getJSONObject(0).getString("origin")
+        // Nobody listens there, so nothing here reaches a real service.
+        val origin = "http://127.0.0.1:9"
+        val account =
+            org.json.JSONObject(first.toString().replace("\\/", "/").replace(service, origin))
+        val post =
+            """{"id":"old","text":"Voice.m4a","time":1000,"mine":true,"file":{"type":"audio/mp4","hash":"h","key":"k","size":9}}"""
+        val chat =
+            """{"id":"group","name":"Rowing","group":true,"joined":true,"me":"owner","origin":"$origin","topics":[{"id":"main","title":"","posts":[$post]}]}"""
+        account.getJSONArray("chats").put(org.json.JSONObject(chat))
+        stored["account"] = account.toString().encodeToByteArray()
+        onWorker { Delivery.reload("account") }
+    }
+
+    @Test
+    fun cleanupOfARealProfileStartsOnlyWhenConfirmed() {
+        profile("work", "Alex at work")
+        profile("account", "Alex")
+        oldRecording()
+        fun days() = org.json.JSONObject(stored.getValue("account").decodeToString()).optInt("voiceDays")
+        fun shown(text: String) = ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            fun <T> model(block: (ClientModel) -> T): T {
+                var result: T? = null
+                scenario.onActivity { result = block(ViewModelProvider(it)[ClientModel::class.java]) }
+                @Suppress("UNCHECKED_CAST")
+                return result as T
+            }
+            eventually("the inbox") { model { it.state?.chats?.isNotEmpty() == true } }
+            model { it.page(Page.PRIVACY) }
+            ui.waitForIdle()
+            ui.onNodeWithText("Never").performScrollTo().assertIsSelected()
+            // Asked, and thought better of it.
+            ui.onNodeWithText("After 30 days").performScrollTo().performClick()
+            eventually("the question") { shown("Now that old: 1") }
+            ui.onNodeWithText("Cancel").performClick()
+            ui.waitForIdle()
+            assertEquals(0, days())
+            ui.onNodeWithText("Never").assertIsSelected()
+            // Asked and confirmed.
+            ui.onNodeWithText("After 30 days").performScrollTo().performClick()
+            eventually("the question") { shown("Remove 1 now and turn on") }
+            assertEquals("asking stores nothing", 0, days())
+            ui.onNodeWithText("Remove 1 now and turn on").performClick()
+            eventually("the choice") { days() == 30 && model { it.state!!.voiceDays == 30 && !it.busy } }
+            ui.waitForIdle()
+            ui.onNodeWithText("After 30 days").performScrollTo().assertIsSelected()
+            // No service has said what time it is, so nothing is gone yet.
+            assertTrue(onWorker { Delivery.get(app, "account").view().chats.single().topic(MAIN).posts.single().isVoice })
+            assertEquals(0, onWorker { Delivery.get(app, "work").view().voiceDays })
+        }
+        onWorker { Delivery.reload("account") }
+        val again = loaded()
+        assertEquals(30, again.state!!.voiceDays)
+        // Turning it off asks nothing.
+        again.runAction({ setVoiceDays(0) })
+        eventually("off") { days() == 0 }
+    }
+
+    @Test
+    fun aRecordingThatWasNotStoredStaysAndNothingOfItLeaves() {
+        profile("account", "Alex")
+        oldRecording()
+        val model = loaded()
+        val here = Place("account", "group", MAIN)
+        val recording = VoiceDraft(ByteArray(2000) { 1 }, "f".repeat(VOICE_BARS), 2.0)
+        model.voices.drafts[here] = recording
+        // There is no such service, so its file can't even be uploaded.
+        model.sendVoice(here, recording)
+        // An impatient second press finds the first one under way.
+        model.sendVoice(here, recording)
+        eventually("the refusal") { !model.busy }
+        assertNotEquals(0, model.error)
+        assertSame(recording, model.voices.drafts[here])
+        assertEquals(1, onWorker { Delivery.get(app, "account").view().chats.single().topic(MAIN).posts.size })
+        // Refused storage ends this session. What starts next begins from what is stored.
+        broken.add("account")
+        model.runAction({ draft("group", MAIN, "Not stored") })
+        eventually("the refusal") { model.failed }
+        assertTrue(onWorker { !Delivery.get(app, "account").refused })
+        broken.clear()
+        assertEquals("", onWorker { Delivery.get(app, "account").view().chats.single().topic(MAIN).draft })
+    }
+
+    @Test
+    fun aDoubleTapOnSendOpensNoMicrophone() {
+        profile("account", "Alex")
+        oldRecording()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            fun <T> model(block: (ClientModel) -> T): T {
+                var result: T? = null
+                scenario.onActivity { result = block(ViewModelProvider(it)[ClientModel::class.java]) }
+                @Suppress("UNCHECKED_CAST")
+                return result as T
+            }
+            eventually("the inbox") { model { it.state?.chats?.isNotEmpty() == true } }
+            model {
+                it.open(it.state!!.chats.single())
+                it.sendNow("Hi all")
+            }
+            eventually("the message") { model { it.sentAt > 0 && !it.busy } }
+            ui.waitForIdle()
+            ui.onNodeWithContentDescription("Record voice message").performClick()
+            assertNull(model { it.voices.place })
+            ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(500))
+            ui.onNodeWithContentDescription("Record voice message").performClick()
+            assertNotNull(model { it.voices.place })
+            model { it.voices.forget() }
+        }
+    }
 }

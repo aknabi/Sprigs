@@ -40,6 +40,8 @@ internal object Delivery {
 
     fun get(source: Context, profile: String): Messenger {
         val context = source.applicationContext
+        // After a refused save it is ahead of its storage, so it is read again.
+        if (managers[profile]?.refused == true) reload(profile)
         return managers.getOrPut(profile) {
             val main = ClosableVault(vault(context, profile, ""))
             val windows = ClosableVault(vault(context, profile, "windows."))

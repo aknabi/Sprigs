@@ -7,10 +7,12 @@ import kotlin.test.*
 class VoiceTest {
     private class Store : Vault {
         var value: ByteArray? = null
+        var refuse = false
 
         override fun load() = value
 
         override fun save(bytes: ByteArray) {
+            check(!refuse)
             value = bytes
         }
     }
@@ -171,6 +173,45 @@ class VoiceTest {
             ben = open()
             assertTrue(ben.unlock("389901"))
             assertTrue(post(voice.id).voice!!.cleaned)
+        }
+    }
+
+    /** Stored for sending with its note in one step, or nothing of it, and never twice. */
+    @Test
+    fun aRecordingIsQueuedOnceWithItsNoteOrNotAtAll() = TestRelay().use { server ->
+        server.ready()
+        with(Two(server, folder)) {
+            val chat = link.second
+            val note = VoiceNote("a".repeat(VOICE_BARS), 3.5)
+            val id = java.util.UUID.randomUUID().toString()
+            fun send() = ben.attach(chat, MAIN, "Voice.m4a", "audio/mp4", audio, id, note)
+            fun arrived() =
+                ann.view().chats.single().topics.flatMap { it.posts }.count { it.isVoice }
+            store.refuse = true
+            assertFailsWith<VaultFailure> { send() }
+            // Whatever is left in memory goes nowhere, also once storage works again.
+            store.refuse = false
+            assertTrue(ben.refused)
+            assertFailsWith<VaultFailure> { ben.sync() }
+            assertFailsWith<VaultFailure> { ben.send(chat, MAIN, "Hi") }
+            assertFalse(store.value!!.decodeToString().contains(id))
+            ann.sync()
+            assertEquals(0, arrived())
+            ben = open()
+            assertEquals(0, posts().size)
+            // The same message again, by someone impatient, and after a restart in between.
+            assertEquals(id, send())
+            assertEquals(id, send())
+            ben = open()
+            assertEquals(id, send())
+            syncAll()
+            syncAll()
+            assertEquals(1, arrived())
+            assertEquals(1, posts().size)
+            val sent = post(id)
+            assertEquals(note.wave to note.seconds, sent.voice!!.wave to sent.voice!!.seconds)
+            // The bars and length stay here.
+            assertNull(ann.view().chats.single().topics.flatMap { it.posts }.single().voice)
         }
     }
 }

@@ -186,11 +186,20 @@ class Messenger(
         return target
     }
 
+    /**
+     * Storage refused a change. What is in memory may hold a message that a restart won't know, so
+     * nothing leaves here and nothing more is stored. A new one starts from what is stored.
+     */
+    var refused = false
+        private set
+
     private fun commit() {
+        if (refused) throw VaultFailure(IllegalStateException("refused before"))
         try {
             vault.save(json.toJson(snapshot()).encodeToByteArray())
             revision++
         } catch (e: Exception) {
+            refused = true
             throw VaultFailure(e)
         }
     }
@@ -1059,6 +1068,7 @@ class Messenger(
      * ACK.
      */
     fun sync() {
+        if (refused) throw VaultFailure(IllegalStateException("refused before"))
         for (peer in db.contacts) {
             val g = peer.grant ?: continue
             if (!permitted(peer, g)) {
@@ -1334,9 +1344,22 @@ class Messenger(
         commit()
     }
 
-    fun attach(chat: String, topic: String, filename: String, type: String, data: ByteArray) {
+    /**
+     * Returns once the message is stored for sending, together with its [voice] note. Asked again
+     * for the same [post] it changes nothing.
+     */
+    fun attach(
+        chat: String,
+        topic: String,
+        filename: String,
+        type: String,
+        data: ByteArray,
+        post: String = id(),
+        voice: VoiceNote? = null,
+    ): String {
         val c = chat(chat)
         check(allowed(c) && visible(c, c.topic(topic)))
+        if (c.topics.any { t -> t.posts.any { it.id == post && it.mine } }) return post
         val relay = route(c.origin)
         val label =
             filename
@@ -1352,7 +1375,8 @@ class Messenger(
                     Attachment.uploadParts(relay, relay.token(db), data, type, temporary) {}
                 } else Attachment.uploadParts(relay, relay.token(db), data, type, it, ::commit)
             } ?: Attachment.upload(relay, relay.token(db), data, type)
-        sendEvent(chat, topic, label, null, media)
+        sendEvent(chat, topic, label, null, media, post, voice)
+        return post
     }
 
     fun download(chat: String, topic: String, id: String): ByteArray {
@@ -1474,6 +1498,8 @@ class Messenger(
         body: String,
         newTitle: String?,
         attachment: Attachment?,
+        post: String = id(),
+        voice: VoiceNote? = null,
     ): String {
         val c = chat(chat)
         check(allowed(c))
@@ -1493,7 +1519,7 @@ class Messenger(
             Event(
                 "text",
                 if (c.group) c.id else "",
-                id(),
+                post,
                 if (newTitle == null) t.id else id(),
                 name,
                 body.trim(),
@@ -1509,6 +1535,7 @@ class Messenger(
         )
         if (c.mls != null) distribute(c, event)
         check(messages.apply(c, event, c.me, db.nameIn(c), true))
+        if (voice != null) c.topic(event.topic).posts.first { it.id == post }.voice = voice
         if (newTitle == null && attachment == null && !body.startsWith("sprigs://relay/")) {
             t.draft = ""
             t.edited = 0
