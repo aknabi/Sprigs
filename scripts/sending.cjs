@@ -31,7 +31,7 @@ require('./harness.cjs')(18883,async kit=>{
   }
   const ann=await ready('Ann'),ben=await ready('Ben')
   await pair(ann,ben)
-  const chat=(p,name)=>p.locator('nav .contact').filter({has:p.getByText(name,{exact:true})}).locator('.row').first().click()
+  const chat=require('./open-chat.cjs')
   // An earlier notice must not pass for the next one.
   const refuse=(p,on)=>p.evaluate(on=>{window.refuse=Number(on);window.writes=0;if(on)document.getElementById('notice').textContent=''},on)
   const refusal=p=>p.getByText('Not sent. Your browser refused to store it. Try again.').waitFor()

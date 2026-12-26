@@ -1,5 +1,6 @@
 // Browser side of a cross-client invitation test. A native client drives it over
 // stdin. Creates one reusable invitation and opens the other client's link.
+const open=require('./open-chat.cjs')
 const {chromium}=require('playwright')
 const {createInterface}=require('node:readline')
 const assert=require('node:assert/strict')
@@ -39,18 +40,18 @@ async function run(){
   say('asked')
   const codes=[]
   for(const name of ['Alex','Lea']){
-    await page.locator('nav .row').filter({hasText:name}).first().click()
+    await open(page,name)
     await page.getByRole('button',{name:accept,exact:true}).waitFor()
     codes.push(await page.locator('#history code').innerText())
   }
   say(codes.sort().join('|'))
   assert.equal((await lines.next()).value,'accept')
   for(const name of ['Alex','Lea']){
-    await page.locator('nav .row').filter({hasText:name}).first().click()
+    await open(page,name)
     await click(page,accept)
   }
   for(const name of ['Alex','Lea']){
-    await page.locator('nav .row').filter({hasText:name}).first().click()
+    await open(page,name)
     await page.waitForSelector('#composer:not([hidden])')
     await page.click('#info')
     await click(page,'Add private note')
@@ -62,7 +63,7 @@ async function run(){
   }
   say('sent')
   for(const name of ['Alex','Lea']){
-    await page.locator('nav .row').filter({hasText:name}).first().click()
+    await open(page,name)
     await page.locator('.line').filter({hasText:'From Kotlin'}).waitFor()
   }
   say('complete')

@@ -17,7 +17,9 @@ const symbols={
 // What a reader sees as one character. An emoji can be many code units.
 const segmenter=globalThis.Intl?.Segmenter&&new Intl.Segmenter
 const characters=text=>segmenter?Array.from(segmenter.segment(text),s=>s.segment):Array.from(text)
-export const initials=name=>name.trim().split(/\s+/).slice(0,2).map(s=>characters(s)[0]||'').join('').toUpperCase()
+// The first letter, number or emoji of the first two words that have one. All
+// clients read protocol/fixtures/initials.json.
+export const initials=name=>name.trim().split(/\s+/).map(s=>characters(s).find(c=>/[\p{L}\p{N}\p{So}]/u.test(c))).filter(Boolean).slice(0,2).join('').toUpperCase()
 // At most this many code units, and never half a character.
 export function clip(text,limit){
   let out=''
@@ -101,7 +103,7 @@ export function editLook({t,el,button,sheet,name,look,styled=0,save,back}){
   // Reading a picture takes a moment. Only the last choice counts, whether that
   // is another picture or none, and saving waits for it.
   let turn=0,reading=null
-  const remove=button(t('Remove photo','Foto entfernen'),()=>{turn++;reading=null;hint.textContent='';draft.photo='';remove.hidden=true;show()})
+  const remove=button(t('Remove private photo','Privates Foto entfernen'),()=>{turn++;reading=null;hint.textContent='';draft.photo='';remove.hidden=true;show()})
   remove.hidden=!draft.photo
   pick.onchange=()=>{
     const file=pick.files[0],mine=++turn
@@ -141,7 +143,7 @@ export function editLook({t,el,button,sheet,name,look,styled=0,save,back}){
   sheet(t('Edit look','Aussehen bearbeiten'),preview,
     el('p',t('Only on this device. Contacts still see “','Nur auf diesem Gerät. Kontakte sehen weiterhin „')+name+t('” and never this label, colour, symbol or photo.','“ und nie Bezeichnung, Farbe, Symbol oder Foto.')),
     labelRow,options(t('Colour','Farbe'),'accent',accents),options(t('Symbol','Symbol'),'symbol',['',...Object.keys(symbols)]),
-    button(t('Choose a photo','Foto auswählen'),()=>pick.click()),remove,pick,hint,
+    button(t('Choose a private photo','Privates Foto auswählen'),()=>pick.click()),remove,pick,hint,
     store,button(t('Back','Zurück'),back))
 }
 

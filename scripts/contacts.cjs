@@ -29,7 +29,7 @@ async function serve(binary){
 const button=(p,name)=>p.getByRole('button',{name,exact:true})
 const click=(p,name)=>button(p,name).click()
 const line=(p,text)=>p.locator('.line').filter({hasText:text})
-const nav=(p,name)=>p.locator('nav .row').filter({has:p.getByText(name,{exact:true})}).first().click()
+const nav=require('./open-chat.cjs')
 const send=async(p,text)=>{await p.fill('#message',text);await p.click('#send');await line(p,text).waitFor()}
 const accept='Codes match · Accept'
 const state=(p,id='')=>p.evaluate(async id=>{
@@ -426,7 +426,7 @@ async function separateProfiles(alex,lea){
   await alex.getByRole('heading',{name:'Review invitation'}).waitFor()
   await click(alex,'Request connection')
   await menu(lea)
-  await lea.locator('nav .row').filter({hasText:'A. Work'}).first().click()
+  await nav(lea,'A. Work')
   await approve(lea,alex)
   await send(alex,'From work')
   const id=await alex.evaluate(()=>sessionStorage.getItem('sprigs-profile'))

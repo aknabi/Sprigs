@@ -251,6 +251,7 @@ test('labels and initials keep whole characters',()=>{
   assert.equal(initials(family+' '+flag),family+flag)
   assert.equal(initials('e\u0301mile alba'),'E\u0301A')
   assert.equal(initials('  '),'')
+  for(const {name,initials:want} of examples('initials'))assert.equal(initials(name),want,name)
   assert.equal(cleanLook({label:'x'.repeat(20)+family}).label,'x'.repeat(20))
   assert.equal(cleanLook({label:'x'.repeat(20)+flag+'y'}).label,'x'.repeat(20)+flag)
 })

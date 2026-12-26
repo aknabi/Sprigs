@@ -187,6 +187,16 @@ require('./harness.cjs')(18881,async kit=>{
   await maya.waitForFunction(()=>[...document.querySelectorAll('.line.spoken .bars i')].filter(b=>b.classList.contains('played')).length>=15)
   const played=await got.locator('.bars i.played').count()
   assert.ok(played>=17&&played<=23,'half is half: '+played)
+  // Only the loaded recording can be moved in. Anywhere else a position would be lost
+  // at the next press of Play, so there is no slider to set one with.
+  const slider=n=>maya.locator('.line.spoken').nth(n).getByRole('slider',{name:'Position in the voice message'})
+  await range.focus();await maya.keyboard.press('Home')
+  assert.equal(await maya.evaluate(()=>document.activeElement.value),'0')
+  await maya.keyboard.press('ArrowRight');await maya.keyboard.press('ArrowRight');await delay(100)
+  const chosen=await range.evaluate(n=>Number(n.value));assert.ok(chosen>.05,'keys move a paused one')
+  await got.getByRole('button',{name:'Play voice message'}).click();await got.getByRole('button',{name:'Pause'}).waitFor()
+  assert.ok(await range.evaluate(n=>Number(n.value))>=chosen,'and Play goes on from there')
+  await got.getByRole('button',{name:'Play voice message'}).waitFor();assert.ok(await range.isEnabled(),'ended, still loaded')
   // Drawn again while it is still being stored, or if storing it is refused.
   await maya.reload();await maya.waitForSelector('#app:not([hidden])');if(await maya.locator('nav .contact').first().isVisible())await maya.locator('nav .contact').first().locator('.row').first().click()
   await got.waitFor();assert.equal(await shape(maya),heard,'kept for next time')
@@ -194,15 +204,25 @@ require('./harness.cjs')(18881,async kit=>{
   await maya.evaluate(()=>{const put=IDBObjectStore.prototype.put;window.allow=()=>{IDBObjectStore.prototype.put=put};IDBObjectStore.prototype.put=function(){throw new DOMException('no','QuotaExceededError')}})
   await got.getByRole('button',{name:'Play voice message'}).click();await maya.waitForFunction(()=>new Set([...document.querySelectorAll('.line.spoken')].at(-1).querySelectorAll('.bars i').values().map(b=>b.style.height)).size>1)
   await maya.evaluate(()=>window.allow())
+  // The other clip is loaded now. The first one, its length known, waits for Play.
+  assert.deepEqual([await slider(0).isEnabled(),await slider(1).isEnabled()],[false,true])
+  assert.match(await maya.locator('.line.spoken').first().locator('.time').innerText(),/^0:00 \/ 0:02$/)
+  await maya.locator('.line.spoken').first().getByRole('button',{name:'Play voice message'}).click()
+  await maya.locator('.line.spoken').first().getByRole('button',{name:'Pause'}).waitFor()
+  assert.deepEqual([await slider(0).isEnabled(),await slider(1).isEnabled()],[true,false])
+  await maya.locator('.line.spoken').last().getByRole('button',{name:'Play voice message'}).click()
+  await maya.locator('.line.spoken').last().getByRole('button',{name:'Pause'}).waitFor()
   await say(jonas,'Drawn again');await line(maya,'Drawn again').waitFor()
   assert.ok(!flat(await shape(maya)),'also when it could not be stored')
 
-  // A sender chooses the ID of a message. The same one in another chat shares nothing.
+  // A sender chooses the ID of a message. The same one in another chat shares nothing,
+  // also where one tap leads straight from chat to chat.
   const kim=await person('Kim',{permissions:['microphone']})
   await pair(maya,kim)
   const taken=(await stored(maya)).peers.find(p=>p.name==='Jonas').lines.find(l=>l.file).id
   await speak(kim,1200,taken);await maya.locator('.line.spoken').waitFor()
-  const open=async name=>{await away(maya);await maya.locator('nav .contact').filter({hasText:name}).first().locator('.row').first().click();await maya.locator('.line.spoken').first().waitFor()}
+  await maya.setViewportSize({width:1000,height:844})
+  const open=async name=>{await maya.locator('nav .contact').filter({hasText:name}).first().locator('.row').first().click();await maya.locator('.line.spoken').first().waitFor()}
   await open('Jonas')
   await maya.locator('.line.spoken').first().getByRole('button',{name:'Play voice message'}).click()
   await maya.locator('.line.spoken').first().getByRole('button',{name:'Pause'}).waitFor()
@@ -217,4 +237,122 @@ require('./harness.cjs')(18881,async kit=>{
   })
   assert.equal(new Set(twin.flatMap(t=>t[1])).size,2,'two chats really hold the same ID')
   console.log('PASS a received voice message shows its bars, length and position at its first play, stored or not')
-},{seconds:170})
+
+  // One list for what isn't a chat yet. The inbox names who waits and repeats nobody.
+  // Left and opened many times without playing anything. What was drawn before is let go.
+  const cdp=await maya.context().newCDPSession(maya)
+  const sliders=async()=>{
+    await cdp.send('HeapProfiler.collectGarbage')
+    const {result}=await cdp.send('Runtime.evaluate',{expression:'HTMLInputElement.prototype',objectGroup:'count'})
+    const {objects}=await cdp.send('Runtime.queryObjects',{prototypeObjectId:result.objectId,objectGroup:'count'})
+    const {result:n}=await cdp.send('Runtime.callFunctionOn',{objectId:objects.objectId,functionDeclaration:'function(){return this.filter(x=>x.type==="range").length}',returnByValue:true})
+    await cdp.send('Runtime.releaseObjectGroup',{objectGroup:'count'})
+    return n.value
+  }
+  await open('Jonas');const few=await sliders()
+  for(let i=0;i<12;i++){await open('Kim');await open('Jonas')}
+  assert.ok(await sliders()<=few+1,'detached players stay: '+few+' → '+await sliders())
+  console.log('PASS only the loaded recording has a position to move, and old players are let go while idle')
+  await maya.setViewportSize({width:390,height:844})
+  await away(maya)
+  await maya.click('#connect');await click(maya,'Reusable invitations');await click(maya,'Create invitation');await maya.getByLabel('Label, only for you').fill('Garden club');await click(maya,'Create')
+  const shared=(await maya.locator('#content code').innerText()).replaceAll(' ','')
+  const guests=[]
+  for(const name of ['Lena','Olu','Tom']){const p=await person(name);guests.push(p);await request(p,shared)}
+  await away(maya)
+  const row=maya.locator('.directoryRow').filter({hasText:'Pending'})
+  await row.locator('.count').getByText('3',{exact:true}).waitFor()
+  assert.match(await row.innerText(),/^Pending\s+\S+, \S+ \+1\s+3$/)
+  assert.match(await row.getAttribute('aria-label'),/^Pending, 3 need you: \S+, \S+ \+1$/)
+  for(const name of ['Lena','Olu','Tom'])assert.equal(await maya.locator('nav .contact').filter({hasText:name}).count(),0,name+' is listed twice')
+  assert.equal(await maya.locator('nav h3').getByText('Requests').count(),0)
+  // Still found by a search, and among the guests of the invitation.
+  await maya.fill('#search','olu');await maya.locator('nav .contact').filter({hasText:'Olu'}).waitFor();await maya.fill('#search','')
+  await row.click();await maya.locator('#content .choice').filter({hasText:'Garden club'}).last().click();await click(maya,'Show who used it · 3')
+  assert.equal(await maya.locator('nav .contact').count(),3)
+  await maya.getByRole('button',{name:'Showing only: Garden club. Show all'}).click()
+  // Every action is one step behind the row, by keyboard too.
+  await row.focus();await maya.keyboard.press('Enter');await maya.getByRole('heading',{name:'Pending'}).waitFor()
+  await maya.locator('#content .choice').filter({hasText:'Olu'}).focus();await maya.keyboard.press('Enter')
+  await click(maya,'Codes match · Accept');await click(guests[1],'Codes match · Accept');await maya.waitForSelector('#composer:not([hidden])')
+  await away(maya);await maya.locator('nav .contact').filter({hasText:'Olu'}).waitFor()
+  assert.match(await row.getAttribute('aria-label'),/^Pending, 2 need you: /)
+  // A group invitation counts as well, and its filter still shows it.
+  await guests[1].click('#connect');await click(guests[1],'New group');await guests[1].getByLabel('Group name').fill('Compost');const mls=guests[1].getByLabel('Chat while the owner is offline');if(await mls.count()&&await mls.isChecked())await mls.uncheck()
+  await guests[1].locator('#content label').filter({hasText:'Ada'}).locator('input').check();await click(guests[1],'Invite')
+  await row.locator('.count').getByText('3',{exact:true}).waitFor()
+  assert.equal(await maya.locator('nav .contact').filter({hasText:'Compost'}).count(),0)
+  await maya.locator('#filters').getByRole('button',{name:'Groups'}).click();await maya.locator('nav .contact').filter({hasText:'Compost'}).waitFor()
+  await maya.locator('#filters').getByRole('button',{name:'All'}).click()
+  console.log('PASS Pending names who waits, the inbox repeats nobody, and every request stays within reach')
+
+  // Contact details: what only the reader sees, what is ordinary, and apart from both what is lost.
+  await maya.locator('nav .contact').filter({hasText:'Jonas'}).first().locator('.row').first().click()
+  await maya.click('#info');await click(maya,'Add nickname');await maya.getByRole('textbox',{name:'Nickname'}).fill('Jonas (allotment)');await click(maya,'Save')
+  await click(maya,'Add private note');await maya.getByLabel('Private note').fill('Has the spare shed key.');await click(maya,'Save')
+  await maya.locator('#sheet').waitFor({state:'hidden'});await maya.click('#info')
+  const parts=p=>p.locator('#content').evaluate(n=>[...n.querySelectorAll('h3')].map(h=>[h.textContent,[...h.nextElementSibling.querySelectorAll('button')].map(b=>b.textContent),h.nextElementSibling.classList.contains('danger')]))
+  const seen=await parts(maya)
+  assert.deepEqual(seen.map(s=>s[0]).filter(s=>s!=='Connect another way'),['Only you see this','This chat','Remove or block'])
+  assert.deepEqual(seen[0][1],['Edit private note','Edit nickname'])
+  assert.deepEqual(seen[1][1],['Mute topic','Pin chat'])
+  assert.deepEqual(seen.at(-1),['Remove or block',['Clear this topic for me','Block','Remove'],true])
+  assert.equal(seen.filter(s=>s[2]).length,1)
+  assert.equal(await maya.locator('#content .actions').first().locator('.note').innerText(),'Has the spare shed key.')
+  assert.equal(await maya.locator('#heading>.avatar').innerText(),'JA')
+  // Tab reaches the ordinary actions first, the destructive ones last, and shows where it is.
+  const order=await maya.locator('#content button').evaluateAll(b=>b.map(x=>!!x.closest('.danger')))
+  assert.equal(order.lastIndexOf(false)<order.indexOf(true),true)
+  const contrast=p=>p.locator('#content').evaluate(n=>{
+    const c=document.createElement('canvas').getContext('2d',{willReadFrequently:true}),rgb=v=>{c.fillStyle='#000';c.fillStyle=v;c.fillRect(0,0,1,1);return [...c.getImageData(0,0,1,1).data].slice(0,3)}
+    const light=v=>rgb(v).map(x=>{x/=255;return x<=.03928?x/12.92:((x+.055)/1.055)**2.4}).reduce((s,x,i)=>s+x*[.2126,.7152,.0722][i],0)
+    return [...n.querySelectorAll('.actions button')].map(b=>{const [x,y]=[light(getComputedStyle(b).color),light(getComputedStyle(b.closest('.danger')||document.querySelector('#sheet')).backgroundColor)].sort((a,b)=>b-a);return (x+.05)/(y+.05)})
+  })
+  for(const colorScheme of ['light','dark']){
+    await maya.emulateMedia({colorScheme});await delay(100)
+    assert.ok((await contrast(maya)).every(r=>r>=4.5),colorScheme)
+    await kit.shot(maya,'contact-'+colorScheme)
+  }
+  await maya.emulateMedia({colorScheme:'light'})
+  for(const width of [390,320,260,195]){
+    await maya.setViewportSize({width,height:844});await delay(100)
+    assert.ok(await kit.fits(maya),'details at '+width)
+    assert.ok((await maya.locator('#content .actions button').evaluateAll(b=>b.map(x=>x.offsetHeight))).every(h=>h>=44),'touch size at '+width)
+  }
+  await maya.setViewportSize({width:390,height:844})
+  // A group has no single safety code, but the same order.
+  await away(maya);await maya.locator('nav .contact').filter({hasText:'Nachbarschaft'}).first().locator('.row').first().click();await maya.click('#info')
+  const crew=await parts(maya)
+  assert.deepEqual([crew[0][0],crew.at(-1)[0],crew.at(-1)[1].at(-1),crew.at(-1)[2]],['Members','Clear or leave','Leave group',true])
+  console.log('PASS contact details in three parts, with what can be lost last and apart: keyboard, contrast, narrow and enlarged')
+
+  // Text and headings share one edge, and a week is one row of days.
+  const edges=p=>p.locator('#content').evaluate(n=>{
+    const left=e=>{const r=document.createRange();r.selectNodeContents(e);return Math.round(r.getBoundingClientRect().left)}
+    return [...new Set([...n.querySelectorAll(':scope>h3,:scope>p,:scope>.choice>.summary>strong,:scope>dl>dt')].filter(e=>e.textContent&&e.offsetHeight&&!e.closest('.choice')?.querySelector('.avatar')).map(left))]
+  })
+  await away(maya);await row.click();assert.equal((await edges(maya)).length,1,'Pending')
+  await setting(maya,'Quiet time');await click(maya,'Add a time')
+  const days=maya.locator('#content .days label')
+  const rows=async()=>new Set(await days.evaluateAll(d=>d.map(x=>Math.round(x.getBoundingClientRect().top)))).size
+  for(const [width,want] of [[390,1],[320,1],[260,2],[195,2]]){
+    await maya.setViewportSize({width,height:844});await delay(100)
+    assert.equal(await rows(),want,'rows at '+width)
+    assert.ok(await kit.fits(maya))
+    assert.ok(await days.evaluateAll(d=>d.every(x=>x.scrollWidth<=x.clientWidth+1&&x.offsetHeight>=44&&x.offsetWidth>=24)),'days at '+width)
+  }
+  await maya.setViewportSize({width:390,height:844})
+  await maya.getByRole('checkbox',{name:'Saturday'}).focus();await maya.keyboard.press('Space');await maya.keyboard.press('Tab');await maya.keyboard.press('Space')
+  assert.equal(await maya.getByRole('checkbox',{name:'Saturday'}).isChecked(),false);assert.equal(await maya.getByRole('checkbox',{name:'Sunday'}).isChecked(),false)
+  await click(maya,'Save');await maya.locator('#content .choice').filter({hasText:'Mon, Tue, Wed, Thu, Fri'}).waitFor()
+  assert.equal((await edges(maya)).length,1,'Quiet time')
+  // The private picture of a card and the photo others get are told apart.
+  const art=Buffer.from(await maya.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=300;const g=c.getContext('2d');g.fillStyle='#27a';g.fillRect(0,0,300,300);return c.toDataURL('image/jpeg').split(',')[1]}),'base64')
+  await cards(maya);await maya.getByRole('button',{name:'Edit look · Friends and family'}).click();await button(maya,'Choose a private photo').waitFor()
+  await maya.locator('#content input[type=file]').setInputFiles({name:'a.jpg',mimeType:'image/jpeg',buffer:art});await maya.locator('.lookPreview img').waitFor();await click(maya,'Save');await maya.locator('#self img').waitFor()
+  await setting(maya,'Privacy and storage');await maya.getByRole('heading',{name:'What contacts can see'}).waitFor()
+  const page=await maya.locator('#content').innerText()
+  assert.match(page,/Shared photo\s+None\. They see your initials\./);assert.match(page,/Picture on your profile card\s+Private\. Only you see it\./)
+  assert.equal((await edges(maya)).length,1,'Privacy and storage')
+  console.log('PASS aligned headings, a readable week and a private picture that isn’t taken for the shared one')
+},{seconds:280})

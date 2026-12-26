@@ -118,8 +118,9 @@ export function voice(ui){
     return {box,time,draw(digits){
       const known=validWave(digits)?digits:'2'.repeat(bars)
       ;[...strip.children].forEach((bar,i)=>{bar.style.height=12+parseInt(known[i],16)*88/15+'%'})
-    },paint(at,length){
-      range.max=length||1;range.value=at;range.disabled=!length
+    },paint(at,length,loaded){
+      // Without its sound there is nothing to move in, and a position set here would be lost.
+      range.max=length||1;range.value=at;range.disabled=!loaded
       const text=length?clock(at)+' / '+clock(length):''
       range.setAttribute('aria-valuetext',text)
       time.textContent=text
@@ -133,10 +134,20 @@ export function voice(ui){
   const audio=new Audio
   const paint=()=>{
     if(!sound)return
-    for(const view of [...views])if(!view.node.isConnected&&view.drawn)views.delete(view)
     for(const view of views)if(view.id===sound.id)view.paint()
   }
+  // What a chat drew before is let go after each redraw, also while nothing plays.
   const views=new Set
+  let tidying=false
+  function tidy(){
+    if(tidying)return
+    tidying=true
+    // By then everything that was just drawn is in its place.
+    queueMicrotask(()=>{
+      tidying=false
+      for(const view of views)if(!view.node.isConnected)views.delete(view)
+    })
+  }
   audio.addEventListener('timeupdate',paint)
   for(const kind of ['play','pause','ended'])audio.addEventListener(kind,()=>{if(kind==='ended')audio.currentTime=0;paint()})
   function stop(id){
@@ -161,9 +172,9 @@ export function voice(ui){
       const blob=await load()
       const known=about.seconds&&validWave(about.wave)?null:await decode(blob)
       if(sound!==mine)return
+      mine.known=known||{wave:about.wave,seconds:about.seconds}
       if(known){
         // Everything that shows this message learns it now, whatever is stored later.
-        mine.known=known
         mine.seconds=known.seconds
         for(const view of views)if(view.id===id)view.learn(known)
         about.learned?.(known)
@@ -193,7 +204,7 @@ export function voice(ui){
       audio.playbackRate=speed
       for(const view of views)if(view.node.isConnected)view.paint()
     }
-    const view={id,node,drawn:false,learn({wave,seconds}){
+    const view={id,node,learn({wave,seconds}){
       Object.assign(about,{wave,seconds})
       line.draw(wave)
     },paint(){
@@ -203,13 +214,13 @@ export function voice(ui){
       toggle.toggleAttribute('aria-busy',!!(here&&sound.loading))
       pace.textContent=String(speed).replace('.',t('.',','))+'×'
       pace.setAttribute('aria-label',t('Speed ','Tempo ')+pace.textContent)
-      line.paint(here&&sound.url?audio.currentTime:0,here?sound.seconds:about.seconds||0)
+      line.paint(here&&sound.url?audio.currentTime:0,here?sound.seconds:about.seconds||0,here&&!!sound.url)
     }}
     node.append(toggle,line.box,line.time,pace)
     views.add(view)
     line.draw(about.wave)
     view.paint()
-    queueMicrotask(()=>{view.drawn=true})
+    tidy()
     return node
   }
 
@@ -391,6 +402,7 @@ export function voice(ui){
   }
   // Something was recalled, deleted or left. Its sound goes with it.
   const only=ids=>{
+    tidy()
     if(sound&&!ids.has(sound.id)&&![...drafts.values()].some(d=>d.id===sound.id))stop()
     for(const [id,job] of writing)if(!ids.has(id))job.abort()
   }

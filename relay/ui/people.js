@@ -67,10 +67,11 @@ export function people(ui){
     b.append(...(who?[typeof who==='string'?avatar(who):face(who)]:[]),text)
     return b
   }
+  const entryName=x=>x.kind==='review'?t('Review an invitation','Einladung prüfen'):called(x.c)
   const entry=x=>{
     const c=x.c
     switch(x.kind){
-      case 'review':return row('',t('Review an invitation','Einladung prüfen'),t('Someone invited you. Nothing has been sent.','Jemand lädt dich ein. Es wurde nichts gesendet.'),()=>ui.review(x.code))
+      case 'review':return row('',entryName(x),t('Someone invited you. Nothing has been sent.','Jemand lädt dich ein. Es wurde nichts gesendet.'),()=>ui.review(x.code))
       case 'check':return row(called(c),called(c),t('Compare the code, then accept','Code vergleichen, dann annehmen')+(c.via?' · '+c.via:''),()=>ui.select(c))
       case 'card':return row(c,called(c),t('Wants to change their name or photo','Möchte Namen oder Foto ändern'),()=>review(c,open))
       case 'join':return row(c.name,c.name,t('Group invitation from ','Gruppeneinladung von ')+called(chat.contact(state(),c.host)),()=>ui.select(c))
@@ -186,20 +187,30 @@ export function people(ui){
         el('p',t('Compare all eight groups again whenever you doubt who you are talking to.','Vergleicht alle acht Gruppen erneut, wenn du zweifelst, mit wem du schreibst.')))
       nodes.push(code)
     }
-    nodes.push(button(c.nick?t('Edit nickname','Spitznamen bearbeiten'):t('Add nickname','Spitznamen hinzufügen'),()=>nickname(c,back)))
+    return nodes
+  }
+  // What only this reader decides about a contact.
+  function own(c,back){
+    const nodes=[button(c.nick?t('Edit nickname','Spitznamen bearbeiten'):t('Add nickname','Spitznamen hinzufügen'),()=>nickname(c,back))]
     if(c.inviteId){
       const same=state().peers.filter(p=>!p.ended&&through(p,c.inviteId)).length
       if(same>1)nodes.push(button(t('Show everyone from this invitation','Alle aus dieser Einladung zeigen')+' · '+same,()=>{ui.filter({id:c.inviteId,label:c.via||''});close()}))
     }
     return nodes
   }
-  return {open,count,details,drop:c=>quiet(()=>drop([c])),
+  return {open,count,details,own,drop:c=>quiet(()=>drop([c])),
     row(list){
       const all=pending(state(),views),n=count()
       if(!n&&!all.waiting.length&&!all.open.length&&!all.ended.length)return
-      const b=button(t('Pending','Ausstehend'),open,'directoryRow')
+      // Who or what waits for the reader, as this row stands for all of it.
+      const names=[...all.todo.map(x=>entryName(x)),...(ui.requests.count()?[ui.requests.label]:[])]
+      const short=names.slice(0,2).join(', ')+(names.length>2?' +'+(names.length-2):'')
+      const b=button('',open,'directoryRow'),text=el('span','','summary')
+      text.append(el('strong',t('Pending','Ausstehend')))
+      if(short)text.append(el('small',short,'clip'))
+      b.append(text)
       if(n)b.append(el('span',n,'count'))
-      b.setAttribute('aria-label',t('Pending','Ausstehend')+(n?', '+n+t(' need you',' für dich'):''))
+      b.setAttribute('aria-label',t('Pending','Ausstehend')+(n?', '+n+t(' need you',' für dich')+': '+short:''))
       list.append(b)
     }}
 }

@@ -34,7 +34,7 @@ require('./harness.cjs')(18874,async kit=>{
   await ann.getByRole('heading',{name:'Review invitation'}).waitFor()
   await ann.click('#close')
   await row.locator('.count').getByText('2',{exact:true}).waitFor()
-  assert.equal(await row.getAttribute('aria-label'),'Pending, 2 need you')
+  assert.equal(await row.getAttribute('aria-label'),'Pending, 2 need you: Review an invitation, Cy')
   await open()
   assert.deepEqual(await under('Needs you'),['Review an invitation','Cy'])
   assert.deepEqual(await under('Active invitations'),['One-time code','Garden club'])
@@ -62,7 +62,10 @@ require('./harness.cjs')(18874,async kit=>{
   assert.deepEqual(await under('Active invitations'),['Garden club'])
   assert.deepEqual(await under('Ended'),['One-time code'])
   await ann.click('#close')
+  // Its own page, as someone finds it who searches the inbox.
+  await ann.fill('#search','invitation')
   await ann.locator('nav .contact').filter({hasText:'Invitation'}).first().click()
+  await ann.fill('#search','')
   await ann.getByText('This code has expired').waitFor()
   assert.equal(await ann.locator('#history .qr').count(),0)
   await open()
@@ -111,7 +114,7 @@ require('./harness.cjs')(18874,async kit=>{
   }
   release()
   await eva.locator('#close').click().catch(()=>{})
-  await eva.locator('nav .contact').filter({hasText:'Dee'}).first().click()
+  await require('./open-chat.cjs')(eva,'Dee')
   for(const p of [eva,dee])await click(p,'Codes match · Accept')
   await eva.waitForSelector('#composer:not([hidden])')
   console.log('PASS a code used just in time survives a late return, a missing answer and a removal queued behind its request')
@@ -150,7 +153,7 @@ require('./harness.cjs')(18874,async kit=>{
   await fay.click('#close')
   // The introduction was kept, so the name can still follow.
   await gus.context().unroute('**/v1/envelopes/*')
-  await fay.locator('nav .contact').filter({hasText:'Gus'}).waitFor({timeout:30000})
+  await fay.locator('.directoryRow').filter({hasText:'Gus'}).waitFor({timeout:30000})
   // A timer can be late. The button asks again by itself.
   const fresh=await oneTime(fay)
   await click(fay,'Copy link')
