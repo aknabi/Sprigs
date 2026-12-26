@@ -27,13 +27,24 @@ internal fun Details(vm: ClientModel, state: InboxView) {
             Avatar(c.called, 56, c.photo)
             Title(c.called)
         }
-        if (!c.group) ContactFacts(vm, state, c)
+        if (!c.group) {
+            ContactFacts(vm, state, c)
+            if (c.safety.isNotEmpty()) {
+                Section(R.string.safety_code)
+                SafetyCode(c.safety)
+            }
+            if (c.local || vm.hidden == c.hidden) {
+                Section(R.string.contact_private)
+                if (c.local) Nickname(vm, c)
+                if (vm.hidden == c.hidden) PrivateNote(vm, c)
+            }
+        }
+        Section(R.string.contact_chat)
+        if (t.id != MAIN) Text(t.label(), fontWeight = FontWeight.Bold)
         Option(R.string.search_text) {
             vm.page(Page.CHAT)
             vm.searching = true
         }
-        HorizontalDivider()
-        Text(t.label(), fontWeight = FontWeight.Bold)
         TopicOptions(vm, c, t)
         Option(if (t.muted) R.string.unmute else R.string.mute) { vm.perform { mute(c.id, t.id) } }
         if (c.hidden) TimerOption(vm, c, null)
@@ -79,27 +90,34 @@ internal fun Details(vm: ClientModel, state: InboxView) {
                 }
             }
             Small(stringResource(if (c.isMls) R.string.mls_join_hint else R.string.group_info))
-            Option(if (c.owner) R.string.end_group else R.string.leave, true) {
-                vm.popup = Popup.LEAVE
-            }
-        } else {
-            if (vm.hidden == c.hidden) PrivateNote(vm, c)
-            if (c.safety.isNotEmpty()) {
-                Section(R.string.safety_code)
-                SafetyCode(c.safety)
-            }
-            if (!vm.hidden) {
-                if (!c.closed) Renewal(vm, state, c)
-                BrowserLink(vm, state, c)
-                if (!c.closed && !c.deliveryPaused)
-                    Option(R.string.sponsor) {
-                        vm.sponsorID = c.id
-                        vm.page(Page.RELAYS)
-                    }
-                Option(R.string.block, true) { vm.popup = Popup.BLOCK }
-                Option(R.string.remove, true) { vm.popup = Popup.REMOVE }
-            }
+        } else if (!vm.hidden) {
+            Section(R.string.contact_connection)
+            if (!c.closed) Renewal(vm, state, c)
+            BrowserLink(vm, state, c)
+            if (!c.closed && !c.deliveryPaused)
+                Option(R.string.sponsor) {
+                    vm.sponsorID = c.id
+                    vm.page(Page.RELAYS)
+                }
         }
+        Losses(vm, c, t)
+    }
+}
+
+/** Last and apart from everything ordinary, because it takes something away. */
+@Composable
+private fun Losses(vm: ClientModel, c: Chat, t: Topic) {
+    val clearable =
+        (t.posts.isNotEmpty() || t.draft.isNotEmpty()) && t.posts.none { it.pending }
+    if (!c.group && vm.hidden && !clearable) return
+    HorizontalDivider(Modifier.padding(top = 20.dp), color = MaterialTheme.colorScheme.error)
+    Section(if (c.group) R.string.contact_leave else R.string.contact_remove)
+    if (clearable) ClearTopic(vm, c, t)
+    if (c.group)
+        Option(if (c.owner) R.string.end_group else R.string.leave, true) { vm.popup = Popup.LEAVE }
+    else if (!vm.hidden) {
+        Option(R.string.block, true) { vm.popup = Popup.BLOCK }
+        Option(R.string.remove, true) { vm.popup = Popup.REMOVE }
     }
 }
 
@@ -380,7 +398,6 @@ internal fun PopupScreen(vm: ClientModel, state: InboxView) {
 @Composable
 private fun TopicOptions(vm: ClientModel, c: Chat, t: Topic) {
     var rename by remember(c.id, t.id) { mutableStateOf(false) }
-    var clear by remember(c.id, t.id) { mutableStateOf(false) }
     if (t.id != MAIN) {
         Option(R.string.rename_topic) { rename = true }
         if (t.archived || (t.draft.isBlank() && t.unread == 0)) {
@@ -388,9 +405,6 @@ private fun TopicOptions(vm: ClientModel, c: Chat, t: Topic) {
                 vm.runAction({ archiveTopic(c.id, t.id, !t.archived) }) { vm.home() }
             }
         }
-    }
-    if ((t.posts.isNotEmpty() || t.draft.isNotEmpty()) && t.posts.none { it.pending }) {
-        Option(R.string.clear_history, true) { clear = true }
     }
     if (rename) {
         var label by remember { mutableStateOf(t.title) }
@@ -417,6 +431,12 @@ private fun TopicOptions(vm: ClientModel, c: Chat, t: Topic) {
             },
         )
     }
+}
+
+@Composable
+private fun ClearTopic(vm: ClientModel, c: Chat, t: Topic) {
+    var clear by remember(c.id, t.id) { mutableStateOf(false) }
+    Option(R.string.clear_history, true) { clear = true }
     if (clear) {
         AlertDialog(
             onDismissRequest = { clear = false },

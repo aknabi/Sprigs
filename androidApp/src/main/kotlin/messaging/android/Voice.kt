@@ -201,6 +201,8 @@ internal class Voices(private val app: Application, private val scope: Coroutine
         playing = false
         loading = false
         position = 0.0
+        // The length of this one is not the length of the next.
+        seconds = 0.0
     }
 
     fun toggle(next: String, learn: (String, Double) -> Unit, load: suspend () -> ByteArray) {
@@ -378,7 +380,8 @@ internal fun VoiceControls(
                         stateDescription = spoken
                         progressBarRangeInfo =
                             ProgressBarRangeInfo(at.toFloat(), 0f..total.toFloat().coerceAtLeast(.1f))
-                        if (here)
+                        // Only the loaded recording has a position to move.
+                        if (here && !voices.loading)
                             setProgress {
                                 voices.seek(it.toDouble())
                                 true

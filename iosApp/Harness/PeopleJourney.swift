@@ -43,11 +43,13 @@ import Foundation
   try require("open codes", work.codes.map(\.id) == [quick] && work.invites.map(\.id) == [invite])
   try ann.release(ann.held[0].item)
   let benID = work.checks[0]
+  try require("left to Pending", work.unready.contains(benID))
   try await ann.approve(benID)
   try require("now Ben has to", ann.pending.todo == 0 && ann.pending.waiting == [benID])
   try await ben.approve(ben.ids[0])
   await sync(ben, ann)
   try require("connected", ann.pending.waiting.isEmpty && ann.views[benID]?.ready == true)
+  try require("back in the inbox", !ann.pending.unready.contains(benID) && ann.ids.contains(benID))
   let filter = GuestFilter(id: invite, label: "Garden club")
   try require(
     "origins", ann.source(benID) == .invite && ann.through(benID, filter)

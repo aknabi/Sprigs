@@ -38,6 +38,15 @@ private struct WaitingRow: View {
   }
 }
 
+extension PendingWork {
+  /// What needs the reader, by name where there is one.
+  @MainActor func names(_ model: ConnectedModel) -> [String] {
+    review.map { _ in String(localized: "review_invite") }
+      + (checks + groups + cards).compactMap(model.called)
+      + (messages > 0 ? [String(localized: "first_contacts")] : [])
+  }
+}
+
 /// One list for everything of this profile that isn't a chat yet.
 @MainActor struct PendingForm: View {
   @ObservedObject var model: ConnectedModel
@@ -212,6 +221,8 @@ extension ContactInvite {
         }
         Section {
           TextField(text: $nick, prompt: Text(verbatim: name)) { Text("nick") }
+        } header: {
+          Text("contact_private")
         } footer: {
           Text("nick_hint")
         }

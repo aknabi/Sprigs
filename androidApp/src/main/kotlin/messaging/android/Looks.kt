@@ -140,10 +140,7 @@ private fun characters(text: String): List<String> {
     }
 }
 
-internal fun initials(name: String) =
-    name.trim().split(Regex("\\s+")).take(2).joinToString("") {
-        characters(it).firstOrNull().orEmpty()
-    }.uppercase()
+internal fun initials(name: String) = initials(name, ::characters)
 
 /** At most [limit] code units, and never half a character. */
 internal fun String.clip(limit: Int): String {
@@ -263,16 +260,14 @@ internal fun Look.beside(name: String) = if (label.isEmpty()) name else "$name Â
 @Composable
 internal fun Sender(name: String, look: Look) {
     Row(
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Portrait(name, look, 18)
+        // Never cut. It says who a message goes out as, and both names have a limit.
         Text(
             stringResource(R.string.sender, look.beside(name)),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = .74f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

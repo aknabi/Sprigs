@@ -258,6 +258,8 @@ struct VoiceDraft {
     playing = false
     loading = false
     position = 0
+    // The length of this one is not the length of the next.
+    seconds = 0
   }
   func toggle(_ next: String, learn: @escaping (String, Double) -> Void, load: @escaping () async throws -> Data)
   {

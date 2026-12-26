@@ -25,6 +25,7 @@
     <string name="quiet_delete">Diese Zeit löschen</string>
     <string name="identity_title">Dein Name und Foto</string>
     <string name="identity_photo">Foto zum Teilen auswählen</string>
+    <string name="identity_photo_remove">Foto entfernen</string>
     <string name="identity_info">Neue Kontakte sehen diesen Namen, ebenso jemand, mit dem du die Verbindung erneuerst. Dein Foto bekommt niemand, bis du es sendest. Es ist nicht das private Bild auf deiner Profilkarte.</string>
     <string name="identity_bad">Wähle einen Namen mit bis zu 40 Zeichen.</string>
     <string name="identity_changed">Dein Name oder Foto wurde inzwischen geändert. Das hier ist jetzt gespeichert.</string>
@@ -66,8 +67,8 @@
     <string name="group_name_seen">Mitglieder sehen deinen Namen: %1$s</string>
     <string name="privacy_title">Privatsphäre und Speicher</string>
     <string name="privacy_contacts">Was Kontakte sehen</string>
-    <string name="privacy_photo">Foto</string>
-    <string name="privacy_photo_none">Keins gewählt</string>
+    <string name="privacy_photo">Geteiltes Foto</string>
+    <string name="privacy_photo_none">Keins. Sie sehen deine Initialen.</string>
     <string name="privacy_photo_sent">Gesendet an %1$d</string>
     <string name="privacy_photo_waits">Wartet auf Versand an %1$d</string>
     <string name="privacy_photo_unsent">Gewählt, an niemanden gesendet</string>
@@ -79,6 +80,9 @@
     <string name="privacy_open_invites">Offene Einladungen</string>
     <string name="privacy_here">Nur auf diesem Gerät</string>
     <string name="privacy_here_info">Spitznamen, Notizen, Bezeichnungen von Einladungen, Ruhezeiten, das private Aussehen deines Profils und der Namensverlauf.</string>
+    <string name="privacy_picture">Bild auf deiner Profilkarte</string>
+    <string name="privacy_picture_own">Privat. Nur du siehst es.</string>
+    <string name="privacy_picture_none">Keins</string>
     <string name="privacy_storage">Speicher</string>
     <string name="privacy_total">Chats in diesem Posteingang</string>
     <string name="privacy_people">Kontakte</string>

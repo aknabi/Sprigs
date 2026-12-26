@@ -117,10 +117,11 @@ private func beside(_ name: String, _ look: ProfileLook) -> String {
   let name: String
   @ObservedObject private var delivery = AppleDelivery.shared
   var body: some View {
-    HStack(spacing: 6) {
+    HStack(alignment: .top, spacing: 6) {
       Portrait(name: name, look: delivery.look, size: 18)
       Text(verbatim: String(format: String(localized: "sender"), beside(name, delivery.look)))
-        .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+        // Never cut. It says who a message goes out as, and both names have a limit.
+        .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       Spacer(minLength: 0)
     }.accessibilityElement(children: .combine)
   }

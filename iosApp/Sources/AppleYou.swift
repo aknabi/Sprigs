@@ -208,7 +208,7 @@ private struct NotSaved: View {
         TextField("identity_name", text: $name)
         PhotosPicker("identity_photo", selection: $picked, matching: .images)
         if photo != nil || loading {
-          Button("look_photo_remove") {
+          Button("identity_photo_remove") {
             // Ends the reading of a chosen one, which would otherwise come back.
             picked = nil
             loading = false
@@ -500,6 +500,11 @@ private struct NotSaved: View {
         Text(verbatim: String(format: String(localized: "privacy_service_info"), model.serviceOrigin))
       }
       Section {
+        LabeledContent("privacy_picture") {
+          Text(
+            AppleDelivery.shared.look.photo == nil
+              ? LocalizedStringKey("privacy_picture_none") : LocalizedStringKey("privacy_picture_own"))
+        }
         NavigationLink("identity_history") { HistoryForm(model: model) }
       } header: {
         Text("privacy_here")

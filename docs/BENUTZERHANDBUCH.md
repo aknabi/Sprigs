@@ -113,7 +113,7 @@ Jede Einladung hat einen QR-Code, einen HTTPS-Link und einen Code zum Eintippen.
 
 Jedes Profil hat eigenen Namen, Schlüssel, Kontakte, Notizen, Dienste und Hinweise. Kontakte sehen keinen Zusammenhang. Möglich sind bis zu acht. Wähle im Browser deinen Namen unter dem Postfach, auf Android deine Initialen → **Profile** und auf Apple-Geräten das Profilmenü → **Profile**. Ein Dienst kann dennoch bemerken, dass Profile dasselbe Gerät oder Netz nutzen. Mit Push von Apple oder Firebase teilen sie sich eine Zustelladresse.
 
-**Profile unterscheiden.** Wähle in **Profile** auf einer Karte **Aussehen**. Lege eine private Bezeichnung, eine Farbe und ein Symbol oder Foto fest. Nur dieses Gerät speichert sie. Kontakte sehen weiterhin den Namen des Profils. Auf Android zeigt ein Profil mit Gerätesperre davon nichts, bis es offen ist. Die Karte zeigt auch Hinweise und aktive Einladungen. Bei einem geschlossenen Profil ist die Zahl eine Obergrenze. Im Chat steht neben dem Thema, als welches Profil du schreibst.
+**Profile unterscheiden.** Wähle in **Profile** auf einer Karte **Aussehen**. Lege eine private Bezeichnung, eine Farbe und ein Symbol oder Foto fest. Nur dieses Gerät speichert sie. Kontakte sehen weiterhin den Namen des Profils. Auf Android zeigt ein Profil mit Gerätesperre davon nichts, bis es offen ist. Die Karte zeigt auch Hinweise, aktive Einladungen und die Ruhezeit dieses Profils. Bei einem geschlossenen Profil ist die Zahl der Einladungen eine Obergrenze. Nach einem Update kann im Browser etwas unbekannt sein, bis du das Profil einmal öffnest. Im Chat steht immer ganz, als welches Profil du schreibst.
 
 **Einen einzelnen Code zeigen.** Wähle auf der Karte **QR zeigen**. Ein anderes Profil öffnet sich dafür zuerst. Erst deine Auswahl erstellt eine Einladung. Der Bildschirm zeigt dann nur den Code, den Namen, den die andere Person sieht, und die Grenzen der Einladung. Sobald der Code benutzt oder abgelaufen ist, verschwindet er.
 
@@ -123,11 +123,11 @@ Eine unberührte Einrichtung wird beim nächsten neuen Profil wieder angeboten. 
 
 ## Ausstehendes und Kontaktdetails
 
-**Ausstehend** oben im Postfach sammelt alles, was noch kein Chat ist. Die Zahl zählt nur, was dich braucht: Einladungen zum Prüfen, Codes zum Vergleichen, Gruppeneinladungen und Nachrichtenanfragen. Darunter stehen wartende Personen sowie aktive und beendete Einladungen. Die Liste gehört zum offenen Profil. Ein verborgenes Postfach zeigt keine.
+**Ausstehend** oben im Postfach sammelt alles, was noch kein Chat ist. Die Zahl zählt nur, was dich braucht: Einladungen zum Prüfen, Codes zum Vergleichen, Gruppeneinladungen und Nachrichtenanfragen. Darunter stehen die ersten Namen. In der Liste findest du auch wartende Personen sowie aktive und beendete Einladungen. Das Postfach wiederholt sie nicht. Die Suche und der Gruppenfilter finden sie weiterhin. Die Liste gehört zum offenen Profil. Ein verborgenes Postfach zeigt keine.
 
 Ein abgelaufener Code verschwindet, sobald der Dienst bestätigt, dass ihn niemand rechtzeitig genutzt hat. Im Browser entfernst du ihn selbst, nach derselben Prüfung.
 
-In den **Kontaktdetails** siehst du, wie und wann der Kontakt entstand, wann du den Sicherheitscode angenommen hast und den Code selbst. Ein Spitzname hilft bei gleichen Namen. Nur dieses Profil sieht ihn. Die Suche findet Personen über Spitznamen, eigenen Namen, Notiz oder die Bezeichnung deiner Einladung.
+In den **Kontaktdetails** siehst du, wie und wann der Kontakt entstand, wann du den Sicherheitscode angenommen hast und den Code selbst. Ein Spitzname hilft bei gleichen Namen. Nur dieses Profil sieht ihn. Die Suche findet Personen über Spitznamen, eigenen Namen, Notiz oder die Bezeichnung deiner Einladung. Zuerst steht, was nur du siehst, dann, was du mit dem Chat tun kannst. Löschen, Blockieren und Entfernen stehen zuletzt in einem eigenen Teil.
 
 ## Name und Foto ändern
 
@@ -151,7 +151,11 @@ Die Seite zeigt, was Kontakte und Dienst sehen, was auf dem Gerät bleibt und we
 
 Solange das Eingabefeld leer ist, nimmt der Knopf daneben auf. Tippe einmal und sprich, ohne ihn zu halten. Tippe auf **Stopp**, höre dir die Aufnahme an und sende oder verwirf sie. Nach zwei Minuten ist Schluss. Verlässt du den Chat, geht das Mikrofon aus und das Gesagte wartet dort auf dich. Eine Sperre oder ein anderes Profil verwirft es.
 
-**Senden** speichert eine Nachricht zuerst auf diesem Gerät. Danach geht sie genau einmal hinaus, auch wenn der Dienst gerade fehlt oder du die App schließt. Lehnt dein Gerät das Speichern ab, wurde nichts gesendet. Text oder Aufnahme bleiben, wo sie waren. Eine Aufnahme, die noch auf dich wartet, ist nicht gespeichert und verschwindet beim Schließen der App.
+**Senden** speichert einen Text zuerst auf diesem Gerät. Danach geht er genau einmal hinaus, auch wenn der Dienst gerade fehlte oder du die App geschlossen hast. Lehnt dein Gerät das Speichern ab, wurde nichts gesendet. Der Text bleibt im Feld.
+
+**Fotos, Dateien und Aufnahmen brauchen den Dienst in diesem Moment.** Zuerst wird der Inhalt hochgeladen, erst dann wird die Nachricht gespeichert. Ohne Verbindung wird nichts gesendet, und nichts wartet im Hintergrund. Sprigs sagt dir das. Eine Aufnahme bleibt für einen neuen Versuch offen. Sie ist nicht gespeichert und verschwindet beim Schließen der App. Wähle ein Foto oder eine Datei erneut aus, falls sie nicht mehr angezeigt wird.
+
+Mehrere Texte warten im Browser und unter Android. Auf iPhone, iPad und Mac wartet in einem Zweierchat nur der erste. Der nächste bleibt im Feld, bis der erste gesendet ist. In Gruppen warten alle. Im Browser und auf Apple-Geräten gehen wartende Texte nur hinaus, solange die Seite oder App offen ist. Die Browserseite selbst lässt sich ohne ihren Dienst nicht öffnen.
 
 Ziehe über die Balken, um an eine Stelle zu springen. **1×** wechselt zu anderthalbfachem und doppeltem Tempo.
 

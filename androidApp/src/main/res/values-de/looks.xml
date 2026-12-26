@@ -10,8 +10,8 @@
     <string name="look_label">Private Bezeichnung</string>
     <string name="look_accent">Farbe</string>
     <string name="look_symbol">Symbol</string>
-    <string name="look_photo">Foto auswählen</string>
-    <string name="look_photo_remove">Foto entfernen</string>
+    <string name="look_photo">Privates Foto auswählen</string>
+    <string name="look_photo_remove">Privates Foto entfernen</string>
     <string name="look_photo_bad">Dieses Bild lässt sich nicht nutzen. Versuche ein anderes.</string>
     <string name="look_failed">Nicht gespeichert. Das Profil wurde vielleicht entfernt.</string>
     <string name="accent_orange">Orange</string>

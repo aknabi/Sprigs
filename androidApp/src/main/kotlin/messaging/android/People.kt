@@ -31,6 +31,14 @@ internal fun clockUntil(until: Long): Long {
     return now
 }
 
+/** What needs the reader, by name where there is one. */
+@Composable
+internal fun Pending.names() =
+    review.map { stringResource(R.string.review_invite) } +
+        checks.map { it.name } +
+        (groups + cards).map { it.called } +
+        if (messages > 0) listOf(stringResource(R.string.first_contacts)) else emptyList()
+
 /** One list for everything of this profile that isn't a chat yet. */
 @Composable
 internal fun PendingScreen(vm: ClientModel, state: InboxView) {
@@ -153,7 +161,6 @@ internal fun ContactFacts(vm: ClientModel, state: InboxView, c: Chat) {
     if (c.nick.isNotEmpty()) Small(stringResource(R.string.contact_calls, c.name))
     if (!c.local) return
     if (c.offered != null) Option(R.string.card_review) { vm.reviewCard(c) }
-    Nickname(vm, c)
     val unknown = stringResource(R.string.contact_unknown)
     Known(R.string.contact_added, if (c.added > 0) ctx.moment(c.added) else unknown)
     Known(
@@ -190,7 +197,7 @@ private fun Known(label: Int, value: String) {
 }
 
 @Composable
-private fun Nickname(vm: ClientModel, c: Chat) {
+internal fun Nickname(vm: ClientModel, c: Chat) {
     var editing by remember(c.id) { mutableStateOf(false) }
     var text by remember(c.id, c.nick) { mutableStateOf(c.nick) }
     if (!editing) {

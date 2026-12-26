@@ -274,8 +274,8 @@
 "look_label" = "Private label";
 "look_accent" = "Colour";
 "look_symbol" = "Symbol";
-"look_photo" = "Choose a photo";
-"look_photo_remove" = "Remove photo";
+"look_photo" = "Choose a private photo";
+"look_photo_remove" = "Remove private photo";
 "look_photo_bad" = "This picture can’t be used. Try another one.";
 "accent_orange" = "Orange";
 "accent_rose" = "Rose";
@@ -342,6 +342,7 @@
 "safety_code" = "Safety code";
 "show_safety_code" = "Show safety code";
 "contact_details" = "Contact details";
+"contact_private" = "Only you see this";
 "not_saved" = "Not saved. The storage on this device refused it. Try again.";
 "quiet_title" = "Quiet time";
 "quiet_open" = "Quiet until you turn it off";
@@ -410,11 +411,12 @@
 "group_name_seen" = "Members see your name: %@";
 "privacy_title" = "Privacy and storage";
 "privacy_contacts" = "What contacts can see";
-"privacy_photo" = "Photo";
-"privacy_photo_none" = "None chosen";
+"privacy_photo" = "Shared photo";
+"privacy_photo_none" = "None. They see your initials.";
 "privacy_photo_sent" = "Sent to %d";
 "privacy_photo_waits" = "Waiting to be sent to %d";
 "privacy_photo_unsent" = "Chosen, not sent to anyone";
+"identity_photo_remove" = "Remove photo";
 "privacy_receipts" = "Read receipts";
 "privacy_never" = "Never sent";
 "privacy_service" = "What the service can see";
@@ -425,6 +427,9 @@
 "privacy_open_invites" = "Open invitations";
 "privacy_here" = "Only on this device";
 "privacy_here_info" = "Nicknames, notes, invitation labels, quiet time, your profile’s private look and the history of names.";
+"privacy_picture" = "Picture on your profile card";
+"privacy_picture_own" = "Private. Only you see it.";
+"privacy_picture_none" = "None";
 "privacy_storage" = "Storage";
 "privacy_total" = "This profile";
 "privacy_people" = "Contacts";

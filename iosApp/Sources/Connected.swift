@@ -221,7 +221,21 @@ import SwiftUI
               Button {
                 page = .pending
               } label: {
-                Label("pending_title", systemImage: "tray.full")
+                Label {
+                  VStack(alignment: .leading) {
+                    Text("pending_title")
+                    // Who or what waits for the reader, as this row stands for all of it.
+                    let names = work.names(model)
+                    if !names.isEmpty {
+                      Text(
+                        verbatim: names.prefix(2).joined(separator: ", ")
+                          + (names.count > 2 ? " +" + String(names.count - 2) : "")
+                      ).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                  }
+                } icon: {
+                  Image(systemName: "tray.full")
+                }
               }.badge(work.todo)
             }
             if let filter = model.guests {
@@ -238,8 +252,13 @@ import SwiftUI
                 }
               }
             }
+            // Pending has them, with what each one needs. One that is open stays selected here.
+            let elsewhere =
+              query.isEmpty && model.guests == nil
+              ? work.unready.subtracting([model.selected].compactMap { $0 }) : []
             ForEach(
               model.ids.filter { id in
+                if elsewhere.contains(id) { return false }
                 if let filter = model.guests, !model.through(id, filter) { return false }
                 return query.isEmpty
                   || model.find(id, query, main: String(localized: "Main")) != nil

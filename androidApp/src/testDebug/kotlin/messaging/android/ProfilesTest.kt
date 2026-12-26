@@ -246,7 +246,10 @@ class InvitationScreensTest {
             source = Source.INVITE
             via = "Gardeners"
         }
-        show { ContactFacts(it, view(), chat) }
+        show {
+            ContactFacts(it, view(), chat)
+            Nickname(it, chat)
+        }
         ui.onNodeWithText("Calls themselves Lea").assertIsDisplayed()
         ui.onNodeWithText("Your invitation · Gardeners").assertIsDisplayed()
         ui.onNodeWithText("Not recorded").assertIsDisplayed()
@@ -265,6 +268,74 @@ class InvitationScreensTest {
             )
         }
         ui.onNodeWithText("Review invitation", substring = true).assertDoesNotExist()
+    }
+
+    /** The inbox leaves to Pending what isn't a chat yet, and a hidden one has no Pending. */
+    @Test
+    fun whatWaitsIsListedOnceAndNeverLost() {
+        val soon = System.currentTimeMillis() + 60000
+        val access = mutableStateOf(Access.NORMAL)
+        val chats =
+            listOf(Chat("jonas", "Jonas (allotment)"), Chat("compost", "Compost", true).apply { joined = false })
+        show {
+            val normal = access.value == Access.NORMAL
+            Inbox(
+                it,
+                InboxView("Alex", chats,
+                    if (normal) listOf(Request("a", "Lea", Phase.VERIFY, "safety", null, soon)) else emptyList(),
+                    true, false, access.value, false, 1),
+            )
+        }
+        ui.onNodeWithText("Lea, Compost").assertIsDisplayed()
+        ui.onNodeWithText("Pending · 2", substring = true).assertIsDisplayed()
+        ui.onNodeWithText("Jonas (allotment)").assertIsDisplayed()
+        ui.onNodeWithText("JA", useUnmergedTree = true).assertExists()
+        ui.onNodeWithText("Lea").assertDoesNotExist()
+        ui.onNodeWithText("Compost").assertDoesNotExist()
+        ui.onNodeWithText("Groups").performClick()
+        ui.onNodeWithText("Compost").assertIsDisplayed()
+        ui.onNodeWithText("All").performClick()
+        ui.onNodeWithText("Compost").assertDoesNotExist()
+        ui.runOnIdle { access.value = Access.HIDDEN }
+        ui.onNodeWithText("Pending", substring = true).assertDoesNotExist()
+        ui.onNodeWithText("Compost").assertIsDisplayed()
+        ui.onNodeWithText("Jonas (allotment)").assertIsDisplayed()
+    }
+
+    /** Ordinary actions first. What removes something comes last, in a part of its own. */
+    @Test
+    fun contactDetailsKeepWhatRemovesSomethingApart() {
+        val lea = Chat("lea", "Lea").apply { note = "Has the shed key" }
+        val secret = Chat("secret", "Sam").apply { hidden = true; note = "Met at the lake" }
+        val views =
+            mapOf(false to Access.NORMAL, true to Access.HIDDEN).mapValues { (_, access) ->
+                InboxView("Alex", listOf(if (access == Access.NORMAL) lea else secret), emptyList(), true, false,
+                    access, false, 1, relays = listOf(active))
+            }
+        val shown = mutableStateOf(false)
+        show { if (it.current != null) Column { Details(it, views.getValue(shown.value)) } }
+        fun open(hidden: Boolean) =
+            ui.runOnIdle {
+                val model = ViewModelProvider(ui.activity)[ClientModel::class.java]
+                // Only the model sets this otherwise.
+                ClientModel::class.java.getDeclaredMethod("setState", InboxView::class.java)
+                    .apply { isAccessible = true }
+                    .invoke(model, views.getValue(hidden))
+                model.open(views.getValue(hidden).chats.single())
+                shown.value = hidden
+            }
+        fun order(vararg texts: String) {
+            val top = texts.associateWith { ui.onNodeWithText(it).fetchSemanticsNode().positionInRoot.y }
+            assertEquals(texts.toList(), texts.sortedBy { top.getValue(it) })
+        }
+        open(false)
+        order("ONLY YOU SEE THIS", "Edit private note", "THIS CHAT", "Mute", "REMOVE OR BLOCK",
+            "Block contact", "Remove contact")
+        open(true)
+        // A hidden contact keeps its note, and offers nothing that ends the connection.
+        ui.onNodeWithText("Met at the lake").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Block contact").assertDoesNotExist()
+        ui.onNodeWithText("REMOVE OR BLOCK").assertDoesNotExist()
     }
 
     @Test

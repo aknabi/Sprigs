@@ -94,7 +94,7 @@ Keep separate identities, for example for family and work. Each profile has its 
 - **Android** · Tap your initials → **Profiles**. Existing personal and work profiles are listed there.
 - **iPhone, iPad and Mac** · Open the profile menu → **Profiles**. Each profile belongs to one service.
 
-**Tell them apart.** In **Profiles**, choose **Edit look** on a card. Set a private label, a colour, and a symbol or photo. Only this device keeps them. Contacts still see the profile’s name, and a transfer file leaves the look behind. On Android, a profile with a device lock shows none of this until it is open. The card also shows alerts and active invitations. For a profile that isn’t open the number is an upper limit, because a code may have been used since. An open chat names the profile you write as, next to the topic.
+**Tell them apart.** In **Profiles**, choose **Edit look** on a card. Set a private label, a colour, and a symbol or photo. Only this device keeps them. Contacts still see the profile’s name, and a transfer file leaves the look behind. On Android, a profile with a device lock shows none of this until it is open. The card also shows alerts, active invitations and the quiet time of that profile. For a profile that isn’t open the number of invitations is an upper limit, because a code may have been used since. After an update the browser may say that something is unknown until you open that profile once. An open chat always names the profile you write as.
 
 **Show one code.** Choose **Show QR** on a card. Another profile opens first. Nothing is created until you choose a new or existing invitation. The screen then shows only the code, the name the other person will see, and its limits. It closes the code as soon as someone uses it or it expires.
 
@@ -106,11 +106,11 @@ A service can still notice that profiles connect from the same device or network
 
 ## Keep a private note
 
-**See what waits.** Choose **Pending** at the top of the inbox. The number counts only what needs you: invitations to review, codes to compare, group invitations and message requests. Below are people you wait for, active invitations, and ones that ended. The list belongs to the open profile. A hidden inbox has none.
+**See what waits.** Choose **Pending** at the top of the inbox. The number counts only what needs you: invitations to review, codes to compare, group invitations and message requests. The first names stand below it. Inside are also people you wait for, active invitations, and ones that ended. The inbox doesn’t repeat them. A search and the groups filter still find them. The list belongs to the open profile. A hidden inbox has none.
 
 **An expired code** disappears once the service confirms that nobody used it. Someone may have used it in time while your app was closed. In the browser you remove it yourself, after the same check.
 
-**Know who is who.** Open a contact’s details for how and when you were connected, when you accepted the safety code, and the code itself. Give them a nickname if two people share a name. Only this profile sees it. Your contact and your groups keep seeing the name they chose. Search finds people by nickname, their own name, your note, or the label of your invitation. An invitation can list who used it.
+**Know who is who.** Open a contact’s details for how and when you were connected, when you accepted the safety code, and the code itself. Give them a nickname if two people share a name. Only this profile sees it. Your contact and your groups keep seeing the name they chose. Search finds people by nickname, their own name, your note, or the label of your invitation. An invitation can list who used it. In the details, what only you see comes first, then what you can do with the chat. Clearing, blocking and removing are last, in a part of their own.
 
 Open a contact’s details and choose **Add private note**. Only this profile on this device can read it. It is never sent to your contact or the service. Removing the contact deletes the note. On Android, the note of a hidden contact is locked with your hidden chats PIN.
 
@@ -121,7 +121,7 @@ Open **Your name and photo** in the settings of a profile. Saving tells nobody. 
 - New contacts see your current name. So does someone you renew a connection with.
 - Everyone else keeps the name they know, also in messages and existing groups. The line **as …** above a chat shows the name your messages carry there. When you make a group, Sprigs shows which name its members will see.
 - You can’t take back what you sent. A contact with an older app keeps your earlier name.
-- The shared photo is separate from the private picture on your profile card. Sprigs shrinks it to 128 pixels and drops its location and other details.
+- The shared photo is separate from the private picture on your profile card. **Privacy and storage** lists both. Without a shared photo contacts see your initials. Sprigs shrinks it to 128 pixels and drops its location and other details.
 
 **When a contact changes theirs**, compare it with the old name first. Sprigs warns you if another contact goes by the same name. It can’t recognize letters that only look alike. The safety code stays the same. A name or photo never proves who someone is.
 
@@ -214,9 +214,20 @@ Files must be between 1 byte and 8 MiB. Downloads expire with the service’s re
 
 While the message field is empty, its button is a microphone. Tap it once and speak. You don’t have to hold it. Tap **Stop**, listen, then send or discard. A recording ends after two minutes. If you leave the chat, the microphone stops and what you said waits there for review. A locked app or another profile discards it.
 
-**Send** stores a message on this device before anything else. From then on it goes out once, also if the service is away or the app is closed. If your device refuses to store it, nothing was sent. The text or recording stays where it was, and you can try again or discard it. A recording that waits for review isn’t stored, so it is gone when you close the app.
+**Send** stores a text on this device first. From then on it goes out once, also if the service was away or you closed the app meanwhile. If your device refuses to store it, nothing was sent. The text stays in the field and you can try again.
 
-Drag along the bars to move within a message. Tap **1×** for one and a half or double speed.
+**Photos, files and recordings need the service at that moment.** Their contents are uploaded first, and only then is the message stored. Without a connection nothing is sent and nothing waits in the background. Sprigs says so. A recording stays open for another try. It isn’t stored, so it is gone when you close the app. Choose a photo or file again if it is no longer shown.
+
+| Without a connection | Browser | Android | iPhone, iPad, Mac |
+| --- | --- | --- | --- |
+| Texts in a private chat | All wait | All wait | The first one waits. The next stays in the field until it has gone. |
+| Texts in a group | All wait | All wait | All wait |
+| Photos, files, recordings | Don’t wait | Don’t wait | Don’t wait |
+| Waiting texts go out | While the tab is open | By themselves, once Android allows it | While the app is open |
+
+The browser page itself can’t be opened while its service is away.
+
+Someone else’s message shows its bars and length once you have played it. After that you can drag along the bars. Only the message that is loaded can be moved in. Tap **1×** for one and a half or double speed.
 
 **Write out on this device** turns speech into text without sending it anywhere. It appears only if the system can do that offline in one of your languages: on most recent Apple devices, and in some versions of Chrome, where it takes as long as the message. Apple asks for speech access first. Android doesn’t offer it, because its speech recognizers may listen to the microphone instead. The text can be wrong. Only you see it, and the search finds it.
 
