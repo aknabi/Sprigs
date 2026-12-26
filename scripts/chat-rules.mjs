@@ -363,25 +363,104 @@ test('voice messages: the same bars everywhere, and cleanup only of what was rea
 })
 
 test('taking back a refused change keeps everything else, also what changed meanwhile',()=>{
-  const line={id:'a',body:'Hi'},c={id:'c',lines:[line],drafts:[],replying:{main:'a'},mls:{checkpoint:'one',pending:[{id:1}]}},p={id:'p',out:[]}
-  const {lines,mls}=c,was=JSON.stringify([c,p])
-  const undo=chat.reversible([c,p],()=>{
+  const line={id:'a',body:'Hi'},c={id:'c',lines:[line],drafts:[],mls:{checkpoint:'one',pending:[{id:1}]}},p={id:'p',out:[]}
+  const {lines,mls}=c,was=JSON.stringify([c,p]),all=[c,c.lines,c.mls,c.mls.pending,line,p.out,undefined]
+  const change=()=>{
     c.lines.push({id:'b'})
     c.mls.checkpoint='two'
     c.mls.pending.push({id:2})
-    delete c.replying.main
     p.out.push({id:'b'})
     line.recalled=true
     c.added=1
-  })
+    c.drafts=[{topic:'x',body:''}]
+  }
+  const undo=chat.reversible(all,change)
   c.drafts=[{topic:'main',body:'typed meanwhile'}]
   undo()
   assert.ok(c.lines===lines&&c.mls===mls&&c.lines[0]===line,'the same objects')
   assert.equal(c.drafts[0].body,'typed meanwhile')
   c.drafts=[]
   assert.equal(JSON.stringify([c,p]),was)
-  assert.throws(()=>chat.reversible([c,p],()=>{p.out.push(1);throw Error('no')}))
+  assert.throws(()=>chat.reversible(all,()=>{change();throw Error('no')}))
   assert.equal(JSON.stringify([c,p]),was)
+})
+
+test('a refused send, move or recall is taken back from exactly what it can change',()=>{
+  const state={name:'Ann',peers:[],groups:[]}
+  const ben=endpoint(state,{name:'Ben'}),cy=endpoint(state,{name:'Cy'}),dee=endpoint(state,{name:'Dee'})
+  for(const p of [ben,cy,dee])Object.assign(p,{lines:[],drafts:[]})
+  const own=chat.group(state,'Own',[ben,cy])
+  for(const m of own.members)m.active=true
+  const theirs={id:crypto.randomUUID(),group:true,host:cy.id,me:crypto.randomUUID(),name:'Theirs',joined:true,members:[],lines:[],drafts:[]}
+  state.groups.push(theirs)
+  for(const c of [ben,own,theirs]){
+    chat.send(state,c,'main','First')
+    const line=c.lines.at(-1),topic=crypto.randomUUID()
+    chat.draft(c,topic,'Boats','')
+    c.archived={main:line.id}
+    c.replying={main:line.id}
+    for(const [id,change] of [[undefined,()=>chat.send(state,c,'main','Second',null,'text',undefined,'')],
+      [line.id,()=>chat.send(state,c,topic,'',null,'move',line.id)],[line.id,()=>chat.send(state,c,'main','',null,'recall',line.id)]]){
+      const was=structuredClone(state),objects=chat.touches(state,c,id)
+      assert.ok(!objects.has(dee.lines)&&!objects.has(dee.out),'nothing of someone else')
+      assert.ok(c===ben?!objects.has(cy.lines)&&!objects.has(cy.out):!objects.has(ben.lines),'and no other history')
+      const undo=chat.reversible(objects,change)
+      assert.notDeepEqual(state,was)
+      undo()
+      assert.deepEqual(state,was)
+    }
+  }
+})
+
+test('words on their way are no draft, come back in order if refused, and take nothing written since',()=>{
+  const state={name:'Ann',peers:[],groups:[]},ben=endpoint(state,{name:'Ben'})
+  Object.assign(ben,{lines:[],drafts:[]})
+  chat.send(state,ben,'main','Question')
+  chat.send(state,ben,'main','Other question')
+  const [q,other]=ben.lines
+  const write=(body,to)=>{chat.draft(ben,'main','',body);if(to)chat.reply(ben,'main',to.id)}
+  const clock=Date.now
+  let now=clock()
+  Date.now=()=>++now
+  try{
+    write('once',q)
+    const one=chat.hold(ben,'main',crypto.randomUUID(),'once')
+    assert.equal(chat.drafted(ben,'main'),undefined)
+    assert.equal(chat.replying(ben,'main'),undefined)
+    assert.equal(chat.preferred(ben),'main')
+    write('newer',other)
+    chat.send(state,ben,'main','once',null,'text',one.sending,one.replyTo)
+    assert.equal(ben.lines.at(-1).replyTo,q.id)
+    chat.settle(ben,one)
+    chat.settle(ben,one)
+    assert.deepEqual([ben.drafts.map(d=>d.body),chat.replying(ben,'main')],[['newer'],other])
+    // Refused, with and without something newer.
+    const two=chat.hold(ben,'main',crypto.randomUUID(),'newer')
+    chat.settle(ben,two)
+    assert.deepEqual([ben.drafts.map(d=>[d.body,d.sending]),chat.replying(ben,'main')],[[['newer',undefined]],other])
+    const three=chat.hold(ben,'main',crypto.randomUUID(),'newer')
+    write('newest',q)
+    const four=chat.hold(ben,'main',crypto.randomUUID(),'newest')
+    write('and more')
+    chat.settle(ben,three)
+    chat.settle(ben,four)
+    assert.deepEqual(chat.drafted(ben,'main').body.split('\n').sort(),['and more','newer','newest'])
+    assert.equal(chat.replying(ben,'main'),other)
+    // A topic that only its first words hold stays a topic.
+    const topic=crypto.randomUUID()
+    chat.draft(ben,topic,'Boats','ahoy')
+    const five=chat.hold(ben,topic,crypto.randomUUID(),'ahoy')
+    assert.equal(chat.topics(ben).get(topic),'Boats')
+    // A restart in the middle. What was stored as a message is one, and the rest is a draft.
+    const stored=structuredClone(state)
+    assert.ok(chat.settleAll(stored))
+    assert.equal(chat.drafted(stored.peers[0],topic).body,'ahoy')
+    chat.send(state,ben,topic,'ahoy',null,'text',five.sending,'')
+    const later=structuredClone(state)
+    assert.ok(chat.settleAll(later)&&!chat.settleAll(later))
+    assert.equal(chat.drafted(later.peers[0],topic),undefined)
+    assert.equal(later.peers[0].lines.filter(l=>l.body==='ahoy').length,1)
+  }finally{Date.now=clock}
 })
 
 test('only small, complete cards with a real photo header are read',()=>{

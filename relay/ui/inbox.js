@@ -80,9 +80,9 @@ function save(){
 }
 // Stores all of a change or nothing. An earlier save that still waits would store half
 // of this one, so it goes first. A later one writes what is left after taking it back.
-async function commit(roots,change){
+async function commit(objects,change){
   await settled()
-  const undo=chat.reversible(roots,change)
+  const undo=chat.reversible(objects(),change)
   try{await save()}catch(e){undo();throw e}
 }
 async function settled(){
@@ -246,7 +246,7 @@ function select(c,k=chat.preferred(c),forceUnread=false,targetId){
   $('app').classList.add('chat')
   const pending=c.lines.filter(l=>l.topic===k&&l.unread)
   $('message').style.height='auto'
-  $('message').value=c.drafts.find(d=>d.topic===k)?.body||''
+  $('message').value=chat.drafted(c,k)?.body||''
   unreadStart=pending[0]?.id||''
   const anchor=targetId||(forceUnread||!$('message').value.trim()?pending.at(-1)?.id:'')
   render(true,anchor)
@@ -273,7 +273,7 @@ function showTopics(c){
 function rowPreview(c){
   if(c.ended)return t('Connection ended','Verbindung beendet')
   if(!chat.available(c))return c.group?t('Group invitation','Gruppeneinladung'):c.identity&&!c.approved?t('Review connection','Kontakt prüfen'):wait
-  const d=c.drafts.findLast(d=>d.body.trim())
+  const d=chat.drafts(c).findLast(d=>d.body.trim())
   const l=c.lines.findLast(l=>l.unread)||c.lines.findLast(l=>!c.archived?.[l.topic])
   const k=d?.topic||l?.topic||'main'
   const prefix=k!=='main'||c.linked?title(c,k)+' · ':''
@@ -300,7 +300,7 @@ function appendContact(c,query){
   const stamp=chat.activity(c)
   if(stamp)heading.append(el('time',day(stamp)===day(Date.now())?time(stamp):dateLabel(stamp)))
   const preview=el('span',query&&match==='via'?t('Through your invitation · ','Über deine Einladung · ')+c.via:query&&match==='note'?t('In your private note','In deiner privaten Notiz'):heard?t('Voice message · ','Sprachnachricht · ')+said.words:rowPreview(c),'clip preview')
-  if(c.drafts.some(d=>d.body.trim()))preview.classList.add('editing')
+  if(chat.drafts(c).some(d=>d.body.trim()))preview.classList.add('editing')
   middle.append(heading,preview)
   row.append(face(c),middle)
   row.setAttribute('aria-label',name+', '+preview.textContent)
@@ -325,7 +325,7 @@ function appendContact(c,query){
   if(multiple&&open)for(const k of shown){
     const sub=button('',()=>select(c,k),'row topic'+(chosen&&branch===k?' active':''))
     sub.append(el('span',title(c,k),'clip'))
-    if(c.drafts.some(d=>d.topic===k&&d.body.trim()))sub.append(el('small',draft))
+    if(chat.drafted(c,k)?.body.trim())sub.append(el('small',draft))
     const n=c.lines.filter(l=>l.topic===k&&l.unread).length
     if(n)sub.append(el('span',n,'count'))
     $('list').append(sub)
@@ -380,7 +380,7 @@ function sidebar(){
   for(const b of $('filters').children)b.setAttribute('aria-pressed',String(filter===b.dataset.filter))
   $('filters').hidden=$('searchBox').hidden=!items.length
   const accepts=c=>(!viaFilter||!c.group&&!c.linked&&through(c,viaFilter.id))&&(filter==='all'||(filter==='groups'&&c.group)||
-    (filter==='unread'&&c.lines.some(l=>l.unread))||(filter==='drafts'&&c.drafts.some(d=>d.body.trim())))
+    (filter==='unread'&&c.lines.some(l=>l.unread))||(filter==='drafts'&&chat.drafts(c).some(d=>d.body.trim())))
   const section=(name,rows)=>{
     const label=el('h3',name)
     if(name)list.append(label)
@@ -950,16 +950,15 @@ const voices=voice({t,el,button,glyph,notice,limited,keep:fn=>keep(fn),has,redra
 // Sends one message, or changes nothing. True means it is stored for sending, once,
 // even if it was asked for again. The ID belongs to what its writer sees, so another
 // try is the same message.
-function deliver(c,k,{id,body='',file=null,name='',about,after}){
+function deliver(c,k,{id,body='',file=null,name='',about,quote=chat.replying(c,k)?.id||''}){
   return act.quiet(async()=>{
     net.check([...state.peers,...state.groups].includes(c)&&chat.available(c))
     if(c.lines.some(l=>l.id===id))return
     if(file)net.check(!c.linked&&chat.topics(c).has(k))
     const media=file?await net.upload(state,file,c.mls,save):null
-    await commit([c,...state.peers],()=>{
-      chat.send(state,c,k,file?name:body,media,'text',id)
+    await commit(()=>chat.touches(state,c),()=>{
+      chat.send(state,c,k,file?name:body,media,'text',id,quote)
       if(about)Object.assign(c.lines.find(l=>l.id===id),about)
-      after?.()
     })
   }).then(()=>{
     // Nothing after this line may say that it wasn't sent.
@@ -1041,8 +1040,8 @@ function messageMenu(c,l){
     }))
   }
   if(!c.linked&&!l.recalled&&l.mine&&chat.available(c)){
-    for(const [k] of chat.topics(c))if(k!==l.topic)$('content').append(button(t('Move to ','Verschieben nach ')+title(c,k),()=>act(()=>commit([c,...state.peers],()=>chat.send(state,c,k,'',null,'move',l.id)))))
-    $('content').append(button(t('Recall for everyone','Für alle zurückrufen'),()=>act(()=>commit([c,...state.peers],()=>chat.send(state,c,l.topic,'',null,'recall',l.id)))))
+    for(const [k] of chat.topics(c))if(k!==l.topic)$('content').append(button(t('Move to ','Verschieben nach ')+title(c,k),()=>act(()=>commit(()=>chat.touches(state,c,l.id),()=>chat.send(state,c,k,'',null,'move',l.id)))))
+    $('content').append(button(t('Recall for everyone','Für alle zurückrufen'),()=>act(()=>commit(()=>chat.touches(state,c,l.id),()=>chat.send(state,c,l.topic,'',null,'recall',l.id)))))
   }
   $('content').append(button(t('Delete for me','Für mich löschen'),()=>act(()=>chat.removeLine(c,l))))
 }
@@ -1490,19 +1489,27 @@ function inbox(){
   $('composer').onsubmit=e=>{
     e.preventDefault()
     if(!msg.value.trim())return
-    const c=current,k=branch,body=msg.value.trim()
+    const c=current,k=branch,body=msg.value.trim(),id=crypto.randomUUID()
     sentAt=performance.now()
+    // Out of the field and out of the drafts now, not when its turn comes. Whoever comes
+    // back meanwhile finds an empty field, or what was written there since.
+    const words=chat.hold(c,k,id,body)
     msg.value=''
     msg.style.height='auto'
     unreadStart=''
-    void deliver(c,k,{id:crypto.randomUUID(),body,after:()=>{
-      if(current===c&&k===branch&&msg.value)chat.draft(c,k,chat.topics(c).get(k),msg.value)
-    }}).then(sent=>{
-      // Nothing of it was sent, so its words come back.
-      if(sent||current!==c||k!==branch)return
-      msg.value=[body,msg.value].filter(Boolean).join('\n')
-      chat.draft(c,k,chat.topics(c).get(k),msg.value)
-      sendOrRecord()
+    showReply()
+    sendOrRecord()
+    sidebar()
+    void deliver(c,k,{id,body,quote:words.replyTo}).then(sent=>{
+      chat.settle(c,words)
+      // If this isn't stored now, the next save or start does it.
+      save().catch(()=>{})
+      if(!sent&&current===c&&k===branch){
+        msg.value=chat.drafted(c,k)?.body||''
+        showReply()
+        sendOrRecord()
+      }
+      sidebar()
     })
     msg.focus()
   }
@@ -1530,7 +1537,7 @@ function inbox(){
     }
   }
   void act.quiet(sweep)
-  if(chat.expireLinks(state))save().catch(()=>notice(storageError))
+  if([chat.expireLinks(state),chat.settleAll(state)].some(Boolean))save().catch(()=>notice(storageError))
   render()
   let polling=false
   async function checkMail(){

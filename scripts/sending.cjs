@@ -204,6 +204,90 @@ require('./harness.cjs')(18883,async kit=>{
   await ann.fill('#message','')
   console.log('PASS an older save stores nothing of a newer message that is refused')
 
+  // Going to another chat and back while a send still waits for its turn. Its words are in no
+  // field and no draft meanwhile, and what is written next is its own, whatever becomes of them.
+  const cy=await ready('Cy')
+  await pair(ann,cy)
+  await chat(ann,'Ben')
+  const field=()=>ann.inputValue('#message'),answer=async text=>{await line(ann,text).first().click();await click(ann,'Reply')}
+  const quoted=()=>ann.locator('#reply').innerText()
+  const wait=async()=>{await ann.evaluate(()=>window.hold());await ann.evaluate(()=>document.getElementById('message').dispatchEvent(new Event('input')))}
+  const away=async()=>{await chat(ann,'Cy');assert.equal(await field(),'');await chat(ann,'Ben')}
+  const drafted=async()=>(await stored(ann)).peers[0].drafts.map(d=>[d.body,!!d.sending])
+  for(const refused of [false,true]){
+    const words=refused?'Refused once':'Just once'
+    await wait()
+    await answer('Words for Ben')
+    await ann.fill('#message',words)
+    await ann.click('#send')
+    assert.equal(await field(),'')
+    await away()
+    assert.equal(await field(),'','sent words are not loaded again')
+    assert.equal(await ann.locator('#reply').isVisible(),false)
+    // A second press finds nothing to send.
+    await ann.evaluate(()=>document.getElementById('composer').requestSubmit())
+    // The next message, left behind before the first one has its turn.
+    await answer('plan-Ben.txt')
+    await ann.fill('#message','Written since')
+    await away()
+    assert.equal(await field(),'Written since')
+    if(refused){
+      // All that was typed is stored. The message itself is not.
+      await ann.evaluate(()=>{
+        const put=IDBObjectStore.prototype.put
+        IDBObjectStore.prototype.put=function(value,key){
+          if(key==='index'&&!window.waiting)window.refuse=true
+          return put.call(this,value,key)
+        }
+      })
+      await ann.evaluate(()=>{document.getElementById('notice').textContent='';window.writes=0;window.release()})
+      await refusal(ann)
+      await ann.waitForFunction(()=>document.getElementById('message').value==='Refused once\nWritten since')
+      await ann.evaluate(()=>{window.waiting=true;window.refuse=false})
+      assert.equal(await line(ann,words).count(),0)
+    }else{
+      await ann.evaluate(()=>window.release())
+      await line(ben,words).waitFor()
+      assert.equal(await field(),'Written since')
+      assert.equal(await line(ann,words).count(),1)
+      assert.match(await line(ben,words).innerText(),/Words for Ben/,'it answers what its writer chose')
+    }
+    assert.match(await quoted(),/plan-Ben/,'the next answer is its own too')
+    await ann.locator('#message').press('End')
+    await ann.locator('#message').press('!')
+    await quiet(ann)
+    await delay(400)
+    const text=refused?'Refused once\nWritten since!':'Written since!'
+    assert.deepEqual(await drafted(),[[text,false]])
+    await restart(ann)
+    await chat(ann,'Ben')
+    assert.equal(await field(),text)
+    assert.match(await quoted(),/plan-Ben/)
+    await delay(1500)
+    assert.equal(await line(ben,words).count(),refused?0:1)
+    await ann.fill('#message','')
+    await ann.locator('#reply button').click()
+  }
+  // Refused while its writer is elsewhere, in a chat that has words of its own.
+  await wait()
+  await ann.fill('#message','From here')
+  await ann.click('#send')
+  await chat(ann,'Cy')
+  await ann.fill('#message','For Cy')
+  await ann.evaluate(()=>{window.waiting=false;const put=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(value,key){if(key==='index'&&!window.waiting)window.refuse=true;return put.call(this,value,key)};document.getElementById('notice').textContent='';window.writes=0;window.release()})
+  await refusal(ann)
+  await ann.evaluate(()=>{window.waiting=true;window.refuse=false})
+  assert.equal(await field(),'For Cy')
+  await chat(ann,'Ben')
+  assert.equal(await field(),'From here')
+  await ann.click('#send')
+  await line(ben,'From here').waitFor()
+  await chat(ann,'Cy')
+  assert.equal(await field(),'For Cy')
+  await ann.fill('#message','')
+  await chat(ann,'Ben')
+  console.log('PASS leaving and coming back while a message waits: it goes once, and newer words and answers stay, also after a refusal')
+
   // The service got it, but its answer never came. The page is closed, and the same packet goes again.
   let lost=0
   await ann.route('**/v1/envelopes/*',async route=>{
@@ -239,4 +323,4 @@ require('./harness.cjs')(18883,async kit=>{
   await delay(2000)
   assert.equal(await ben.locator('.line.spoken').count(),heard+1)
   console.log('PASS a lost answer and a restart deliver one message, and an offline one waits without a second try')
-},{seconds:270})
+},{seconds:290})
