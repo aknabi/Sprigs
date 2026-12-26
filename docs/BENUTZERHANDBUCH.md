@@ -151,9 +151,11 @@ Die Seite zeigt, was Kontakte und Dienst sehen, was auf dem Gerät bleibt und we
 
 Solange das Eingabefeld leer ist, nimmt der Knopf daneben auf. Tippe einmal und sprich, ohne ihn zu halten. Tippe auf **Stopp**, höre dir die Aufnahme an und sende oder verwirf sie. Nach zwei Minuten ist Schluss. Verlässt du den Chat, geht das Mikrofon aus und das Gesagte wartet dort auf dich. Eine Sperre oder ein anderes Profil verwirft es.
 
+**Senden** speichert eine Nachricht zuerst auf diesem Gerät. Danach geht sie genau einmal hinaus, auch wenn der Dienst gerade fehlt oder du die App schließt. Lehnt dein Gerät das Speichern ab, wurde nichts gesendet. Text oder Aufnahme bleiben, wo sie waren. Eine Aufnahme, die noch auf dich wartet, ist nicht gespeichert und verschwindet beim Schließen der App.
+
 Ziehe über die Balken, um an eine Stelle zu springen. **1×** wechselt zu anderthalbfachem und doppeltem Tempo.
 
-**Auf diesem Gerät verschriftlichen** macht aus Sprache Text, ohne etwas zu versenden. Es erscheint nur, wenn das System das offline in einer deiner Sprachen kann: ab Android 13 mit installierter Sprache, auf den meisten neueren Apple-Geräten und in manchen Versionen von Chrome, dort in Echtzeit. Android und Apple fragen eventuell erst nach Mikrofon oder Spracherkennung. Der Text kann falsch sein. Nur du siehst ihn, und die Suche findet ihn.
+**Auf diesem Gerät verschriftlichen** macht aus Sprache Text, ohne etwas zu versenden. Es erscheint nur, wenn das System das offline in einer deiner Sprachen kann: auf den meisten neueren Apple-Geräten und in manchen Versionen von Chrome, dort in Echtzeit. Apple fragt erst nach Zugriff auf die Spracherkennung. Unter Android gibt es das nicht, weil die Spracherkennung dort stattdessen das Mikrofon öffnen kann. Der Text kann falsch sein. Nur du siehst ihn, und die Suche findet ihn.
 
 **Auf diesem Gerät behalten** im Menü einer Nachricht speichert sie hier. So bleibt sie abspielbar, wenn der Dienst seine Datei löscht, normalerweise nach sieben Tagen.
 

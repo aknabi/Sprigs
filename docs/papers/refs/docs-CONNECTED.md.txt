@@ -214,9 +214,11 @@ Files must be between 1 byte and 8 MiB. Downloads expire with the service’s re
 
 While the message field is empty, its button is a microphone. Tap it once and speak. You don’t have to hold it. Tap **Stop**, listen, then send or discard. A recording ends after two minutes. If you leave the chat, the microphone stops and what you said waits there for review. A locked app or another profile discards it.
 
+**Send** stores a message on this device before anything else. From then on it goes out once, also if the service is away or the app is closed. If your device refuses to store it, nothing was sent. The text or recording stays where it was, and you can try again or discard it. A recording that waits for review isn’t stored, so it is gone when you close the app.
+
 Drag along the bars to move within a message. Tap **1×** for one and a half or double speed.
 
-**Write out on this device** turns speech into text without sending it anywhere. It appears only if the system can do that offline in one of your languages: on Android 13 or later with that language installed, on most recent Apple devices, and in some versions of Chrome, where it takes as long as the message. Android and Apple may ask for microphone or speech access first. The text can be wrong. Only you see it, and the search finds it.
+**Write out on this device** turns speech into text without sending it anywhere. It appears only if the system can do that offline in one of your languages: on most recent Apple devices, and in some versions of Chrome, where it takes as long as the message. Apple asks for speech access first. Android doesn’t offer it, because its speech recognizers may listen to the microphone instead. The text can be wrong. Only you see it, and the search finds it.
 
 **Keep on this device** in a message’s menu stores it here, so that it still plays when the service has deleted its file, normally after seven days.
 

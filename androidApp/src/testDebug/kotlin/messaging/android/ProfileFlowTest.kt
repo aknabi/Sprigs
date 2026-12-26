@@ -37,6 +37,7 @@ import org.robolectric.shadows.ShadowSystemClock
 
 private const val CODE = "ABCDEFGHJKLMNPQRSTUV"
 private const val SERVICE = "https://chat.example.org"
+private const val GROUP = "7d1f6a52-3f0e-4a86-9c55-0d5b1c0f9a11"
 
 /** Several real profiles on one device. Only the Keystore is replaced, by memory. */
 @RunWith(RobolectricTestRunner::class)
@@ -1060,7 +1061,7 @@ class ProfileFlowTest {
         val post =
             """{"id":"old","text":"Voice.m4a","time":1000,"mine":true,"file":{"type":"audio/mp4","hash":"h","key":"k","size":9}}"""
         val chat =
-            """{"id":"group","name":"Rowing","group":true,"joined":true,"me":"owner","origin":"$origin","topics":[{"id":"main","title":"","posts":[$post]}]}"""
+            """{"id":"$GROUP","name":"Rowing","group":true,"joined":true,"me":"owner","origin":"$origin","topics":[{"id":"main","title":"","posts":[$post]}]}"""
         account.getJSONArray("chats").put(org.json.JSONObject(chat))
         stored["account"] = account.toString().encodeToByteArray()
         onWorker { Delivery.reload("account") }
@@ -1116,7 +1117,7 @@ class ProfileFlowTest {
         profile("account", "Alex")
         oldRecording()
         val model = loaded()
-        val here = Place("account", "group", MAIN)
+        val here = Place("account", GROUP, MAIN)
         val recording = VoiceDraft(ByteArray(2000) { 1 }, "f".repeat(VOICE_BARS), 2.0)
         model.voices.drafts[here] = recording
         // There is no such service, so its file can't even be uploaded.
@@ -1129,7 +1130,7 @@ class ProfileFlowTest {
         assertEquals(1, onWorker { Delivery.get(app, "account").view().chats.single().topic(MAIN).posts.size })
         // Refused storage ends this session. What starts next begins from what is stored.
         broken.add("account")
-        model.runAction({ draft("group", MAIN, "Not stored") })
+        model.runAction({ draft(GROUP, MAIN, "Not stored") })
         eventually("the refusal") { model.failed }
         assertTrue(onWorker { !Delivery.get(app, "account").refused })
         broken.clear()
@@ -1153,6 +1154,7 @@ class ProfileFlowTest {
                 it.sendNow("Hi all")
             }
             eventually("the message") { model { it.sentAt > 0 && !it.busy } }
+            assertEquals("", model { it.draft })
             ui.waitForIdle()
             ui.onNodeWithContentDescription("Record voice message").performClick()
             assertNull(model { it.voices.place })

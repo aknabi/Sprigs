@@ -126,6 +126,7 @@ import Foundation
       if way.name == "text" { ann.edit(chat, "main", "") }
     }
 
+    print("PASS Swift " + kind + "sends with storage that refuses")
     // The service can't be reached, or took it and its answer is lost.
     for fault in [FaultyRoute.Fault.refuse, .loseAnswer] {
       for way in ways(kind + "\(fault)") {
@@ -151,6 +152,7 @@ import Foundation
         if let line = ann.lines(chat).last { try require(step + " done", !ann.waits(chat, line)) }
       }
     }
+    print("PASS Swift " + kind + "sends without a service or its answer")
   }
 
   // The service has it, and storing that fails. The same packet goes again, and is one message.
@@ -182,6 +184,7 @@ import Foundation
   try require("left behind once", got(ben, fromAnn, "Left behind") == 1)
   try require("then a new one", got(ben, fromAnn, "Another one") == 1)
 
+  print("PASS Swift sends whose last write fails")
   // A group's queue. The connection took an item, and this ends before the queue is stored. What
   // the receiver counts are packets, because it would ignore the second of a message anyway.
   func packets(_ p: ConnectedModel, _ chat: String, _ body: String) -> Int {
