@@ -235,6 +235,7 @@ dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 #content .days input{margin:0}
 .days legend{padding:0}
 @media(max-width:359px){.days{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:230px){.days{grid-template-columns:repeat(3,minmax(0,1fr))}}
 #content label.check{display:flex;align-items:center;gap:10px;min-height:44px;margin:0}
 .entry{overflow-wrap:anywhere}
 .entry small{display:block}

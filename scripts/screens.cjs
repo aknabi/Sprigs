@@ -335,7 +335,7 @@ require('./harness.cjs')(18881,async kit=>{
   await setting(maya,'Quiet time');await click(maya,'Add a time')
   const days=maya.locator('#content .days label')
   const rows=async()=>new Set(await days.evaluateAll(d=>d.map(x=>Math.round(x.getBoundingClientRect().top)))).size
-  for(const [width,want] of [[390,1],[360,1],[320,2],[260,2],[195,2]]){
+  for(const [width,want] of [[390,1],[360,1],[320,2],[260,2],[195,3]]){
     await maya.setViewportSize({width,height:844});await delay(100)
     assert.equal(await rows(),want,'rows at '+width)
     assert.ok(await kit.fits(maya))
