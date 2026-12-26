@@ -428,7 +428,7 @@
 "privacy_here" = "Only on this device";
 "privacy_here_info" = "Nicknames, notes, invitation labels, quiet time, your profile’s private look and the history of names.";
 "privacy_picture" = "Picture on your profile card";
-"privacy_picture_own" = "Private. Only you see it.";
+"privacy_picture_own" = "Only you see it";
 "privacy_picture_none" = "None";
 "privacy_storage" = "Storage";
 "privacy_total" = "This profile";

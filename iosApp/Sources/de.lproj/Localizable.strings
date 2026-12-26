@@ -428,7 +428,7 @@
 "privacy_here" = "Nur auf diesem Gerät";
 "privacy_here_info" = "Spitznamen, Notizen, Bezeichnungen von Einladungen, Ruhezeiten, das private Aussehen deines Profils und der Namensverlauf.";
 "privacy_picture" = "Bild auf deiner Profilkarte";
-"privacy_picture_own" = "Privat. Nur du siehst es.";
+"privacy_picture_own" = "Siehst nur du";
 "privacy_picture_none" = "Keins";
 "privacy_storage" = "Speicher";
 "privacy_total" = "Dieses Profil";

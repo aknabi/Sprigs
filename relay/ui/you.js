@@ -123,7 +123,7 @@ export function you(ui){
         [t('Can be found by a handle','Über ein Handle auffindbar'),s.directory?yes:no],[t('Open invitations','Offene Einladungen'),activeInvites(s).length]),
       el('h3',t('Only on this device','Nur auf diesem Gerät')),
       el('p',t('Nicknames, notes, invitation labels, quiet time, your profile’s private look and the history of names.','Spitznamen, Notizen, Bezeichnungen von Einladungen, Ruhezeiten, das private Aussehen deines Profils und der Namensverlauf.')),
-      facts([t('Picture on your profile card','Bild auf deiner Profilkarte'),ui.picture()?t('Private. Only you see it.','Privat. Nur du siehst es.'):t('None','Keins')]),
+      facts([t('Picture on your profile card','Bild auf deiner Profilkarte'),ui.picture()?t('Only you see it','Siehst nur du'):t('None','Keins')]),
       button(t('History of names and photos','Verlauf von Namen und Fotos'),()=>history(privacy)),
       el('h3',t('Storage','Speicher')),facts([t('This profile','Dieses Profil'),size(weight(s))],[t('Contacts','Kontakte'),people.length],[t('Blocked people','Blockierte Personen'),s.blocked.length],[t('Messages','Nachrichten'),messages],
         ...(space?.usage?[[t('All profiles in this browser','Alle Profile in diesem Browser'),size(space.usage)]]:[]),

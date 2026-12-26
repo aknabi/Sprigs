@@ -335,10 +335,12 @@ require('./harness.cjs')(18881,async kit=>{
   await setting(maya,'Quiet time');await click(maya,'Add a time')
   const days=maya.locator('#content .days label')
   const rows=async()=>new Set(await days.evaluateAll(d=>d.map(x=>Math.round(x.getBoundingClientRect().top)))).size
-  for(const [width,want] of [[390,1],[320,1],[260,2],[195,2]]){
+  for(const [width,want] of [[390,1],[360,1],[320,2],[260,2],[195,2]]){
     await maya.setViewportSize({width,height:844});await delay(100)
     assert.equal(await rows(),want,'rows at '+width)
     assert.ok(await kit.fits(maya))
+    // The name of a day keeps clear of its border.
+    assert.ok(await days.evaluateAll(d=>d.every(x=>{const r=document.createRange();r.selectNode(x.lastChild);const t=r.getBoundingClientRect(),b=x.getBoundingClientRect();return t.left-b.left>=2.5&&b.right-t.right>=2.5})),'room at '+width)
     assert.ok(await days.evaluateAll(d=>d.every(x=>x.scrollWidth<=x.clientWidth+1&&x.offsetHeight>=44&&x.offsetWidth>=24)),'days at '+width)
   }
   await maya.setViewportSize({width:390,height:844})
@@ -352,7 +354,7 @@ require('./harness.cjs')(18881,async kit=>{
   await maya.locator('#content input[type=file]').setInputFiles({name:'a.jpg',mimeType:'image/jpeg',buffer:art});await maya.locator('.lookPreview img').waitFor();await click(maya,'Save');await maya.locator('#self img').waitFor()
   await setting(maya,'Privacy and storage');await maya.getByRole('heading',{name:'What contacts can see'}).waitFor()
   const page=await maya.locator('#content').innerText()
-  assert.match(page,/Shared photo\s+None\. They see your initials\./);assert.match(page,/Picture on your profile card\s+Private\. Only you see it\./)
+  assert.match(page,/Shared photo\s+None\. They see your initials\./);assert.match(page,/Picture on your profile card\s+Only you see it/)
   assert.equal((await edges(maya)).length,1,'Privacy and storage')
   console.log('PASS aligned headings, a readable week and a private picture that isn’t taken for the shared one')
 },{seconds:280})

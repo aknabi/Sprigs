@@ -81,7 +81,7 @@
     <string name="privacy_here">Nur auf diesem Gerät</string>
     <string name="privacy_here_info">Spitznamen, Notizen, Bezeichnungen von Einladungen, Ruhezeiten, das private Aussehen deines Profils und der Namensverlauf.</string>
     <string name="privacy_picture">Bild auf deiner Profilkarte</string>
-    <string name="privacy_picture_own">Privat. Nur du siehst es.</string>
+    <string name="privacy_picture_own">Siehst nur du</string>
     <string name="privacy_picture_none">Keins</string>
     <string name="privacy_storage">Speicher</string>
     <string name="privacy_total">Chats in diesem Posteingang</string>
