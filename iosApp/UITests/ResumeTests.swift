@@ -352,6 +352,41 @@ import XCTest
         note("nav=\(nav) \(way): \(first ? "OPENED" : "DEAD") \(seen)before=[\(before)]\(end)")
       }
     }
+    // Made-up words of this test only.
+    app.terminate()
+    app.launchArguments = []
+    app.launch()
+    if await until(20, { row.exists && row.isHittable }) {
+      note("row before: \(row.label) value=\(String(describing: row.value))")
+      row.tap()
+      _ = await until(6) { chatOpen }
+      note("draft at first=\(draft)")
+      type("Unsent")
+      note("draft typed=\(draft)")
+      for round in 1...4 {
+        await leave(2)
+        note("draft \(round) row=\(row.label)")
+        row.tap()
+        _ = await until(6) { chatOpen }
+        note("draft \(round) kept=\(draft)")
+        type("x")
+        await pause(1)
+        note("draft \(round) edited=\(draft)")
+      }
+      empty()
+      await pause(1)
+      note("draft emptied=\(draft)")
+      await leave(1)
+      XCUIDevice.shared.press(.home)
+      if let ben = Self.ben {
+        do { try await ben.send(ben.ids[0], "main", "", "Away words") } catch { note("send failed: \(error)") }
+        await ben.poll()
+        note("ben has \(ben.lines(ben.ids[0]).count) lines, failed=\(ben.failed)")
+      }
+      await pause(3)
+      app.activate()
+      for _ in 0..<4 { await pause(4); note("arrival row=\(row.label) value=\(String(describing: row.value)) badge=\(badge ?? "none")") }
+    }
     // What the unlock screen really shows. Fixed system words only.
     app.terminate()
     app.launchArguments = ["-appLock", "<true/>"]
