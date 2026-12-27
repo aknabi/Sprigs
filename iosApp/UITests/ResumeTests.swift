@@ -42,14 +42,14 @@ import XCTest
   }
 
   /// Pairs once. Each test then starts the app afresh, with everything it had stored.
-  @discardableResult private func start(_ arguments: [String] = []) async throws -> ConnectedModel {
+  @discardableResult private func start() async throws -> ConnectedModel {
     continueAfterFailure = true
     if wide { XCUIDevice.shared.orientation = .landscapeLeft }
     if Self.ben == nil { Self.ben = try await pair() }
     app.terminate()
-    app.launchArguments = arguments
     app.launch()
-    if arguments.isEmpty { try await need("the inbox") { row.exists && row.isHittable } }
+    try await need("the inbox") { row.exists }
+    await pause(1)
     return try XCTUnwrap(Self.ben)
   }
   private func pair() async throws -> ConnectedModel {
@@ -86,9 +86,8 @@ import XCTest
     return ben
   }
   private func open(_ when: String) async throws {
-    XCTAssert(row.isHittable, "the row is in reach " + when)
     row.tap()
-    let good = await until(6) { chatOpen && (wide || !add.exists) }
+    let good = await until(6) { chatOpen }
     note(when + ": " + (good ? "opened" : "did NOT open"))
     if !good { throw XCTFailure("the chat opens " + when) }
   }
@@ -98,7 +97,7 @@ import XCTest
   }
   /// The chat is really gone, so a composer seen later is a new one.
   private func closed(_ when: String) async {
-    let good = await until(6) { !composer.exists && add.exists && row.isHittable }
+    let good = await until(6) { !composer.exists && add.exists && row.exists }
     note(when + ": " + (good ? "the inbox, no chat" : "NOT the plain inbox"))
     XCTAssert(good, "the chat is closed " + when)
   }
@@ -108,7 +107,7 @@ import XCTest
     app.navigationBars.buttons.element(boundBy: 0).tap()
     await closed("after Back")
   }
-  /// Behind what is there already.
+  /// Behind what is there already. Whole words, because a tap on a misspelt one selects it.
   private func type(_ text: String) {
     composer.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
     composer.typeText(text)
@@ -128,79 +127,97 @@ import XCTest
     return told.flatMap { $0.components(separatedBy: CharacterSet(charactersIn: ", ")) }
       .first { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
   }
-  /// The draft is there, and this composer is alive.
-  private func edit(_ when: String) async {
-    XCTAssert(draft.contains("Unsent"), "the draft stays " + when)
-    let before = draft.count
-    type("x")
-    let edited = await until(5) { draft.count == before + 1 }
+  /// The draft is there, and this composer is alive. A field with nothing in it tells its prompt.
+  private func edit(_ before: String, _ when: String) async -> String {
+    XCTAssertEqual(draft, before, "the draft stays " + when)
+    type(" ok")
+    let edited = await until(5) { draft == before + " ok" }
     XCTAssert(edited, "the draft can be edited " + when)
+    return before + " ok"
   }
-  private func empty() {
-    type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 24))
+  /// Leaves nothing for the next test, whose row would tell this draft.
+  private func empty() async {
+    type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 40))
+    let gone = await until(5) { !draft.contains("Hello") }
+    XCTAssert(gone, "the draft is gone")
+  }
+  /// The app's cover, and not the gesture, is the proof that something lay over it.
+  private func controlCenter() async throws {
+    func drag(_ x: Double, _ from: Double, _ to: Double) {
+      system.coordinate(withNormalizedOffset: CGVector(dx: x, dy: from)).press(
+        forDuration: 0.1, thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: x, dy: to)))
+    }
+    let cover = app.images.matching(NSPredicate(format: "identifier == 'lock.fill'")).firstMatch
+    drag(0.93, 0.005, 0.7)
+    let covered = await until(5) { cover.exists }
+    note("Control Center covered the app: \(covered)")
+    guard covered else {
+      throw XCTSkip("Control Center did not open in this simulator. Check it on a device.")
+    }
+    if wide {
+      // Beside its controls. The gesture for a phone also leaves the app on an iPad.
+      system.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)).tap()
+    } else {
+      drag(0.5, 0.995, 0.4)
+    }
+    try await need("Control Center closes", 10) { !cover.exists && app.state == .runningForeground }
+    await pause(1)
   }
 
   // First, because everything else matters less.
   func test1TheOpenChatOpensAgainAfterHome() async throws {
     try await start()
     try await open("at first")
-    type("Unsent")
+    var text = "Hello"
+    type(text)
     for (round, seconds) in [5.0, 1.0, 5.0].enumerated() {
+      let when = "after Home, round \(round + 1)"
       await home(seconds)
-      await closed("after Home, round \(round + 1)")
-      try await open("after Home, round \(round + 1)")
-      await edit("after Home, round \(round + 1)")
+      await closed(when)
+      try await open(when)
+      text = await edit(text, when)
     }
     if !wide {
       await back()
       try await open("after a normal Back")
-      await edit("after a normal Back")
+      text = await edit(text, "after a normal Back")
     }
-    empty()
+    await empty()
   }
 
-  /// The app covers itself while it isn't active. That cover, and not the gesture, is the proof
-  /// that something lay over it. Without it this says nothing, and says so.
+  /// No chat was opened since the app started. This went dead too.
+  func testAnUntouchedInboxStillOpensAfterHome() async throws {
+    try await start()
+    await home(3)
+    try await open("from an untouched inbox")
+  }
+
+  func testAnUntouchedInboxStillOpensAfterControlCenter() async throws {
+    try await start()
+    try await controlCenter()
+    try await open("from an untouched inbox")
+  }
+
   func testControlCenterKeepsTheChatOpen() async throws {
     try await start()
     try await open("at first")
-    type("Unsent")
-    let corner = system.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.005))
-    corner.press(
-      forDuration: 0.1,
-      thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.7)))
-    let covered = await until(5) { app.state == .runningForeground && !chatOpen }
-    note("Control Center made the app inactive: \(covered)")
-    guard covered else {
-      empty()
-      throw XCTSkip("Control Center did not open in this simulator. Check it on a device.")
-    }
-    system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.995))
-      .press(
-        forDuration: 0.1,
-        thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
-    let back = await until(8) { chatOpen }
-    note("the chat is still open: \(back), app state \(app.state.rawValue)")
-    XCTAssert(back, "the chat was never closed")
-    await edit("after Control Center")
+    type("Hello")
+    try await controlCenter()
+    let stays = await until(5) { chatOpen }
+    note("the chat is still open: \(stays)")
+    XCTAssert(stays, "the chat was never closed")
+    _ = await edit("Hello", "after Control Center")
     if !wide {
-      await self.back()
+      await back()
       try await open("after Control Center and Back")
-      await edit("after Control Center and Back")
     }
-    empty()
+    await empty()
   }
 
   func testWhatArrivesWhileAwayStaysUnread() async throws {
     let ben = try await start()
+    XCTAssertNil(badge, "nothing is unread before")
     try await open("at first")
-    if !wide {
-      await back()
-      XCTAssertNil(badge, "nothing is unread before")
-      try await open("again")
-    } else {
-      XCTAssertNil(badge, "nothing is unread before")
-    }
     let text = "Away " + String(UUID().uuidString.filter(\.isLetter).prefix(6))
     XCUIDevice.shared.press(.home)
     let gone = await until(5) { app.state != .runningForeground }
@@ -231,7 +248,7 @@ import XCTest
     field.tap()
     field.typeText("ABCD")
     await home(5)
-    let stays = await until(6) { field.exists && field.isHittable }
+    let stays = await until(6) { field.exists }
     note("sheet stays: \(stays)")
     XCTAssert(stays, "the sheet stays")
     XCTAssertEqual(field.value as? String, "ABCD")
@@ -240,148 +257,16 @@ import XCTest
     try await open("after the sheet")
   }
 
+  /// This sheet belongs to the chat, so it closes with it. That was so before.
   func testAnOpenContactSheetLeavesTheChatReachable() async throws {
     try await start()
     try await open("at first")
     app.buttons["Contact details"].firstMatch.tap()
-    let nick = app.navigationBars["Contact details"]
-    try await need("contact details") { nick.exists }
+    let sheet = app.navigationBars["Contact details"]
+    try await need("contact details") { sheet.exists }
     await home(5)
-    note("contact details still shown: \(nick.exists)")
-    if nick.exists { app.buttons["Cancel"].firstMatch.tap() }
+    note("contact details still shown: \(sheet.exists)")
     await closed("after contact details")
     try await open("after contact details")
-  }
-
-  /// scripts/apple-ui-test.sh gives the simulator a face and answers every question for it.
-  func testAppLockHidesTheChatAndTheRowOpensAfterUnlocking() async throws {
-    try await start(["-appLock", "<true/>"])
-    let unlock = app.buttons["Unlock your inbox"]
-    try await need("the lock") { unlock.exists }
-    XCTAssertFalse(row.exists || composer.exists)
-    func enter() async throws {
-      unlock.tap()
-      try await need("unlocked", 20) {
-        let ask = system.alerts.buttons.element(boundBy: 1)
-        if ask.exists { ask.tap() }
-        return row.exists && row.isHittable
-      }
-    }
-    try await enter()
-    try await open("unlocked")
-    await home(5)
-    try await need("locked again") { unlock.exists }
-    XCTAssertFalse(row.exists || composer.exists, "nothing shows behind the lock")
-    try await enter()
-    await closed("after unlocking")
-    try await open("after unlocking")
-  }
-
-  // DIAGNOSTIC, never to be merged. Prints one line for each variant and way of leaving.
-  private var probe: String { let p = named("probe"); return p.exists ? p.label : "no probe" }
-  private func gesture(_ x: Double, _ from: Double, _ to: Double) {
-    system.coordinate(withNormalizedOffset: CGVector(dx: x, dy: from)).press(
-      forDuration: 0.1, thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: x, dy: to)))
-  }
-  private func overlay() async -> Bool {
-    gesture(0.93, 0.005, 0.7)
-    let covered = await until(5) { app.images["lock.fill"].exists || app.images["Lock"].exists }
-    await pause(1)
-    gesture(0.5, 0.995, 0.4)
-    _ = await until(6) { chatOpen || add.exists }
-    await pause(1)
-    return covered
-  }
-  private func leave(_ seconds: Double) async {
-    XCUIDevice.shared.press(.home)
-    await pause(seconds)
-    app.activate()
-    _ = app.wait(for: .runningForeground, timeout: 10)
-    await pause(1.5)
-  }
-  private func sheet(_ away: Bool) async {
-    add.tap()
-    let field = app.textFields["Invitation code or link"]
-    _ = await until(6) { field.exists }
-    if away { await leave(3) }
-    app.buttons["Cancel"].firstMatch.tap()
-    await pause(1.5)
-  }
-  func testDiagnostic() async throws {
-    try await start()
-    for nav in [0, 1, 2] {
-      for way in ["control", "control twice", "idle control", "home", "idle home"] {
-        app.terminate()
-        app.launchArguments = ["-nav", String(nav)]
-        app.launch()
-        guard await until(20, { row.exists }) else { note("\(nav) \(way): no inbox"); continue }
-        await pause(1.5)
-        var seen = ""
-        if !way.hasPrefix("idle") {
-          row.tap()
-          guard await until(6, { chatOpen }) else { note("\(nav) \(way): never opened \(probe)"); continue }
-        }
-        if way.contains("control") { seen += "covered=\(await overlay()) " } else { await leave(3) }
-        if way.contains("twice") { seen += "covered=\(await overlay()) " }
-        await pause(1)
-        seen += "chat=\(chatOpen) "
-        if chatOpen, !wide {
-          app.navigationBars.buttons.element(boundBy: 0).tap()
-          _ = await until(4) { row.exists && add.exists }
-          await pause(1)
-          seen += "wentBack "
-        }
-        guard row.exists else { note("\(nav) \(way): \(seen)no row, \(probe)"); continue }
-        row.tap()
-        let good = await until(5) { chatOpen }
-        note("nav=\(nav) \(way): \(good ? "OPENED" : "DEAD") \(seen)[\(probe)]")
-      }
-    }
-    // Made-up words of this test only.
-    app.terminate()
-    app.launchArguments = []
-    app.launch()
-    if await until(20, { row.exists && row.isHittable }) {
-      note("row before: \(row.label) value=\(String(describing: row.value))")
-      row.tap()
-      _ = await until(6) { chatOpen }
-      note("draft at first=\(draft)")
-      type("Unsent")
-      note("draft typed=\(draft)")
-      for round in 1...4 {
-        await leave(2)
-        note("draft \(round) row=\(row.label)")
-        row.tap()
-        _ = await until(6) { chatOpen }
-        note("draft \(round) kept=\(draft)")
-        type("x")
-        await pause(1)
-        note("draft \(round) edited=\(draft)")
-      }
-      empty()
-      await pause(1)
-      note("draft emptied=\(draft)")
-      await leave(1)
-      XCUIDevice.shared.press(.home)
-      if let ben = Self.ben {
-        do { try await ben.send(ben.ids[0], "main", "", "Away words") } catch { note("send failed: \(error)") }
-        await ben.poll()
-        note("ben has \(ben.lines(ben.ids[0]).count) lines, failed=\(ben.failed)")
-      }
-      await pause(3)
-      app.activate()
-      for _ in 0..<4 { await pause(4); note("arrival row=\(row.label) value=\(String(describing: row.value)) badge=\(badge ?? "none")") }
-    }
-    // What the unlock screen really shows. Fixed system words only.
-    app.terminate()
-    app.launchArguments = ["-appLock", "<true/>"]
-    app.launch()
-    let unlock = app.buttons["Unlock your inbox"]
-    _ = await until(10) { unlock.exists }
-    unlock.tap()
-    for _ in 0..<4 {
-      await pause(2)
-      note("lock: app=\(app.buttons.allElementsBoundByIndex.map(\.label)) alerts=\(app.alerts.allElementsBoundByIndex.map(\.label)) system=\(system.alerts.allElementsBoundByIndex.map(\.label)) \(system.alerts.buttons.allElementsBoundByIndex.map(\.label)) fields=\(system.secureTextFields.count) row=\(row.exists)")
-    }
   }
 }

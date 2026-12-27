@@ -1,5 +1,30 @@
 # Verification record
 
+## Returning to the iPhone inbox · 27 December 2026
+
+On an iPhone with iOS 27.2, the inbox ignored taps on a chat after the app had been left. The tap did select the chat, but once the app had been inactive iOS no longer moved from the inbox to it. An inbox where no chat had been opened was affected too. On iOS 27, going back after Control Center also left the chat selected. The inbox now keeps the selected chat and the visible column together, in both directions.
+
+`bash scripts/apple-ui-test.sh [iPhone|iPad] [iOS version]` needs a Mac with Xcode, XcodeGen, Go and JDK 17. It builds the real app, starts a disposable relay on this Mac and a new simulator, pairs two made-up people, and deletes the relay’s data and the simulator afterwards. The **Apple UI** workflow runs it on several systems.
+
+- A chat with a draft is left with Home for 5, 1 and 5 seconds, then with Back. Each time the chat must first be gone and then open from the same row, with a draft that can be edited.
+- An untouched inbox must open a chat after Home and after Control Center.
+- Behind Control Center the chat must stay open. The test is skipped if the app’s own cover doesn’t show that Control Center opened.
+- A message that arrives while the app is away must stay unread until its chat is opened.
+- A sheet over the inbox must keep what was typed in it.
+
+**On an iPhone and an iPad, check:**
+
+1. Open a chat, type a draft, go Home for five seconds and return without closing the app. The inbox shows. Tap the same chat. It opens with the draft. Repeat three times, and once after five minutes.
+2. Open a chat, then open and close Control Center. The chat stays. Go back and tap the same chat. It opens. Repeat with airplane mode turned on and off there.
+3. Start the app, open no chat, go Home and return. The first tap on a chat opens it.
+4. Turn on app lock and repeat step 1. Nothing shows before Face ID, and the chat opens after it.
+5. Open a chat from a notification, also while the app is locked. It opens that chat, and going back shows the inbox.
+6. On an iPad, open a chat beside the inbox, rotate, and make the window narrow and wide again. The chat stays open.
+
+Leaving the app with a chat’s contact details open closes them with the chat, as before. What wasn’t saved there is lost.
+
+**Not tested:** app lock, notifications, changing window sizes and a real phone.
+
 ## Screens with real content · 26 December 2026
 
 Screenshots of populated profiles at phone width led to these.

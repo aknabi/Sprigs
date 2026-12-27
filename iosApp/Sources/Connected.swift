@@ -109,9 +109,6 @@ import SwiftUI
   @State private var pageAfterDismiss: InvitePage?
   @State private var requestsAfter = false
   @State private var column: NavigationSplitViewColumn = .sidebar
-  // DIAGNOSTIC, never to be merged. The order of what the system and the app do. No names or ids.
-  private var nav: Int { UserDefaults.standard.integer(forKey: "nav") }
-  @State private var trace = ""
   /// Something lies over the open chat, so nothing in it counts as read.
   private var covered: Bool {
     page != nil || add || handlePage != nil || showService || credits
@@ -369,24 +366,13 @@ import SwiftUI
             Text("Choose a conversation")
           }
         }
-        // Once the app was inactive, iOS selects a tapped row but stays on the inbox. Say which
-        // column to show. This does nothing where both are visible.
+        // Once the app was inactive, iOS no longer keeps these two together in a narrow window. A
+        // tapped row was selected but the inbox stayed, and on iOS 27 going back left the chat
+        // selected. Where both columns are visible, the system doesn't change this value.
         .onChange(of: model.selected, initial: true) { _, id in
-          trace += id == nil ? " sel0" : " sel1"
           column = id == nil ? .sidebar : .detail
         }
-        .onChange(of: column) { _, now in
-          trace += now == .sidebar ? " colS" : now == .detail ? " colD" : " col?"
-          if nav == 2, now == .sidebar { model.selected = nil }
-        }
-        .onChange(of: phase) { _, now in
-          trace += now == .active ? " act" : now == .inactive ? " ina" : " bg"
-          if nav == 1, now == .active, model.selected != nil, column == .sidebar { column = .detail }
-        }
-        .overlay(alignment: .bottom) {
-          Text(verbatim: "trace" + trace).font(.system(size: 5)).allowsHitTesting(false)
-            .accessibilityIdentifier("probe")
-        }
+        .onChange(of: column) { _, now in if now == .sidebar { model.selected = nil } }
         .sheet(isPresented: $credits) {
           VStack {
             HStack {
