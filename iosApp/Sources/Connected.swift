@@ -50,7 +50,8 @@ import SwiftUI
       }
     }.overlay {
       if phase != .active {
-        Rectangle().fill(.background).ignoresSafeArea().overlay(Image(systemName: "lock.fill"))
+        Rectangle().fill(.background).ignoresSafeArea().overlay(
+          Image(systemName: "lock.fill").accessibilityIdentifier("privacyCover"))
       }
     }
     .onOpenURL { delivery.open($0) }
@@ -64,17 +65,13 @@ import SwiftUI
       // Each profile is a separate model. Never show one before unlocking.
       model = !enabled || authorized ? delivery.model() : nil
     }
-    .onChange(of: phase, initial: true) { old, value in
-      #if os(iOS)
-        // Not after Control Center or an alert. The app never went away then.
-        if old == .background, value != .background { model?.comeBack() }
-      #endif
+    .onChange(of: phase, initial: true) { _, value in
       if value == .background {
         prompt?.invalidate()
         prompt = nil
         authorized = false
         VoiceRecorder.shared.leave(locked: enabled)
-        model?.leave()
+        model?.selected = nil
         model?.endPresentation()
       } else if value == .active && !enabled && model == nil {
         model = AppleDelivery.shared.model()
@@ -112,6 +109,7 @@ import SwiftUI
   @State private var page: InvitePage?
   @State private var pageAfterDismiss: InvitePage?
   @State private var requestsAfter = false
+  @State private var column: NavigationSplitViewColumn = .sidebar
   /// Something lies over the open chat, so nothing in it counts as read.
   private var covered: Bool {
     page != nil || add || handlePage != nil || showService || credits
@@ -217,7 +215,7 @@ import SwiftUI
       } else if let code = model.presented {
         PresentedInvitation(model: model, code: code)
       } else {
-        NavigationSplitView {
+        NavigationSplitView(preferredCompactColumn: $column) {
           List(selection: $model.selected) {
             OwnProfile(name: model.display, quiet: model.quiet) { page = .profiles }
             let work = model.pending
@@ -318,10 +316,7 @@ import SwiftUI
               }.badge(model.unread(id).count)
                 .accessibilityIdentifier("chat")
             }
-          }
-          // Only the list. Its search, the open chat's column and every sheet stay.
-          .id(model.returns)
-          .navigationTitle("Inbox")
+          }.navigationTitle("Inbox")
             .searchable(text: $query, prompt: "Search chats and topics")
             .toolbar {
               Menu {
@@ -371,6 +366,11 @@ import SwiftUI
           } else {
             Text("Choose a conversation")
           }
+        }
+        // After Control Center, iOS can select a row without bringing its chat forward.
+        // Drive the compact column from selection for both taps and programmatic opens.
+        .onChange(of: model.selected, initial: true) { _, id in
+          column = id == nil ? .sidebar : .detail
         }
         .sheet(isPresented: $credits) {
           VStack {

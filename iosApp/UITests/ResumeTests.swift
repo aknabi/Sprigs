@@ -140,7 +140,31 @@ import XCTest
     type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 24))
   }
 
-  // First, because everything else matters less.
+  // Start with no selection. A highlighted row alone does not mean the chat opened.
+  func test0InboxOpensOnFirstTapAfterControlCenter() async throws {
+    try await start()
+    await closed("before Control Center")
+    try await controlCenter()
+    await closed("after Control Center")
+    try await open("from the inbox after Control Center")
+    type("Unsent")
+    try await need("the reopened composer accepts input", 6) { draft == "Unsent" }
+    empty()
+    if !wide {
+      await back()
+      try await controlCenter()
+      await closed("after Control Center a second time")
+      try await open("after Back and a second visit to Control Center")
+    }
+  }
+
+  func testInboxOpensOnFirstTapAfterHome() async throws {
+    try await start()
+    await home(5)
+    await closed("after leaving from the inbox")
+    try await open("after leaving from the inbox")
+  }
+
   func test1TheOpenChatOpensAgainAfterHome() async throws {
     try await start()
     try await open("at first")
@@ -159,29 +183,32 @@ import XCTest
     empty()
   }
 
-  /// The app covers itself while it isn't active. That cover, and not the gesture, is the proof
-  /// that something lay over it. Without it this says nothing, and says so.
-  func testControlCenterKeepsTheChatOpen() async throws {
-    try await start()
-    try await open("at first")
-    type("Unsent")
+  /// Prove the inactive transition even when there was no composer to begin with.
+  private func controlCenter() async throws {
+    let cover = named("privacyCover")
+    XCTAssertFalse(cover.exists)
     let corner = system.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.005))
     corner.press(
       forDuration: 0.1,
       thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.7)))
-    let covered = await until(5) { app.state == .runningForeground && !chatOpen }
-    note("Control Center made the app inactive: \(covered)")
-    guard covered else {
-      empty()
-      throw XCTSkip("Control Center did not open in this simulator. Check it on a device.")
+    try await need("Control Center covered the app", 6) {
+      app.state == .runningForeground && cover.exists
     }
     system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.995))
       .press(
         forDuration: 0.1,
         thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
-    let back = await until(8) { chatOpen }
-    note("the chat is still open: \(back), app state \(app.state.rawValue)")
-    XCTAssert(back, "the chat was never closed")
+    try await need("Control Center dismissed", 8) {
+      app.state == .runningForeground && !cover.exists
+    }
+  }
+
+  func testControlCenterKeepsTheChatOpen() async throws {
+    try await start()
+    try await open("at first")
+    type("Unsent")
+    try await controlCenter()
+    try await need("the chat is still open", 8) { chatOpen }
     await edit("after Control Center")
     if !wide {
       await self.back()
