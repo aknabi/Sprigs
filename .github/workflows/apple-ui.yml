@@ -1,8 +1,5 @@
 name: Apple UI
 on:
-  push:
-    branches-ignore: [main]
-    paths: ['iosApp/**', 'scripts/apple-ui-test.sh', '.github/workflows/apple-ui.yml']
   pull_request:
     paths: ['iosApp/**', 'scripts/apple-ui-test.sh', '.github/workflows/apple-ui.yml']
   workflow_dispatch:

@@ -4,11 +4,11 @@
 
 On an iPhone with iOS 27.2, the inbox ignored taps on a chat after the app had been left. The tap did select the chat, but once the app had been inactive iOS no longer moved from the inbox to it. An inbox where no chat had been opened was affected too. On iOS 27, going back after Control Center also left the chat selected. The inbox now keeps the selected chat and the visible column together, in both directions.
 
-`bash scripts/apple-ui-test.sh [iPhone|iPad] [iOS version]` needs a Mac with Xcode, XcodeGen, Go and JDK 17. It builds the real app, starts a disposable relay on this Mac and a new simulator, pairs two made-up people, and deletes the relay’s data and the simulator afterwards. The **Apple UI** workflow runs it on several systems.
+`bash scripts/apple-ui-test.sh [iPhone|iPad] [iOS version]` needs a Mac with Xcode, XcodeGen, Go and JDK 17. It builds the real app, starts a disposable relay on this Mac and a new simulator, pairs two made-up people, and deletes the relay’s data and the simulator afterwards. The **Apple UI** workflow runs it on several systems for each pull request that changes the app.
 
 - A chat with a draft is left with Home for 5, 1 and 5 seconds, then with Back. Each time the chat must first be gone and then open from the same row, with a draft that can be edited.
 - An untouched inbox must open a chat after Home and after Control Center.
-- Behind Control Center the chat must stay open. The test is skipped if the app’s own cover doesn’t show that Control Center opened.
+- Behind Control Center the chat must stay open. The test is skipped if the app’s own cover doesn’t show that Control Center opened, and on an iPad.
 - A message that arrives while the app is away must stay unread until its chat is opened.
 - A sheet over the inbox must keep what was typed in it.
 
@@ -23,7 +23,7 @@ On an iPhone with iOS 27.2, the inbox ignored taps on a chat after the app had b
 
 Leaving the app with a chat’s contact details open closes them with the chat, as before. What wasn’t saved there is lost.
 
-**Not tested:** app lock, notifications, changing window sizes and a real phone.
+**Not tested:** app lock, notifications, Control Center on an iPad, changing window sizes and a real phone.
 
 ## Screens with real content · 26 December 2026
 
