@@ -50,8 +50,7 @@ import SwiftUI
       }
     }.overlay {
       if phase != .active {
-        Rectangle().fill(.background).ignoresSafeArea().overlay(
-          Image(systemName: "lock.fill").accessibilityIdentifier("privacyCover"))
+        Rectangle().fill(.background).ignoresSafeArea().overlay(Image(systemName: "lock.fill"))
       }
     }
     .onOpenURL { delivery.open($0) }
@@ -367,11 +366,13 @@ import SwiftUI
             Text("Choose a conversation")
           }
         }
-        // After Control Center, iOS can select a row without bringing its chat forward.
-        // Drive the compact column from selection for both taps and programmatic opens.
+        // Once the app was inactive, iOS no longer keeps these two together in a narrow window. A
+        // tapped row was selected but the inbox stayed, and on iOS 27 going back left the chat
+        // selected. Where both columns are visible, the system doesn't change this value.
         .onChange(of: model.selected, initial: true) { _, id in
           column = id == nil ? .sidebar : .detail
         }
+        .onChange(of: column) { _, now in if now == .sidebar { model.selected = nil } }
         .sheet(isPresented: $credits) {
           VStack {
             HStack {

@@ -60,7 +60,9 @@ import XCTest
     app.launch()
     let name = app.textFields["Your name"]
     try await need("setup") { name.exists }
+    try await need("the name field is ready") { name.isHittable }
     name.tap()
+    await pause(0.5)
     name.typeText("Ann")
     app.buttons["Create profile"].tap()
     let connect = app.buttons["Connect with someone"]
@@ -128,18 +130,20 @@ import XCTest
     return told.flatMap { $0.components(separatedBy: CharacterSet(charactersIn: ", ")) }
       .first { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
   }
-  /// The draft is there, and this composer is alive.
-  private func edit(_ when: String) async {
-    XCTAssert(draft.contains("Unsent"), "the draft stays " + when)
-    let before = draft.count
-    type("x")
-    let edited = await until(5) { draft.count == before + 1 }
+  /// The draft is there, and this composer is alive. A field with nothing in it tells its prompt.
+  private func edit(_ before: String, _ when: String) async -> String {
+    XCTAssertEqual(draft, before, "the draft stays " + when)
+    type(" ok")
+    let edited = await until(5) { draft == before + " ok" }
     XCTAssert(edited, "the draft can be edited " + when)
+    return before + " ok"
   }
-  private func empty() {
-    type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 24))
+  /// Leaves nothing for the next test, whose row would tell this draft.
+  private func empty() async {
+    type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 40))
+    let gone = await until(5) { !draft.contains("Hello") }
+    XCTAssert(gone, "the draft is gone")
   }
-
   // Start with no selection. A highlighted row alone does not mean the chat opened.
   func test0InboxOpensOnFirstTapAfterControlCenter() async throws {
     try await start()
@@ -147,9 +151,9 @@ import XCTest
     try await controlCenter()
     await closed("after Control Center")
     try await open("from the inbox after Control Center")
-    type("Unsent")
-    try await need("the reopened composer accepts input", 6) { draft == "Unsent" }
-    empty()
+    type("Hello")
+    try await need("the reopened composer accepts input", 6) { draft == "Hello" }
+    await empty()
     if !wide {
       await back()
       try await controlCenter()
@@ -168,54 +172,62 @@ import XCTest
   func test1TheOpenChatOpensAgainAfterHome() async throws {
     try await start()
     try await open("at first")
-    type("Unsent")
+    var text = "Hello"
+    type(text)
     for (round, seconds) in [5.0, 1.0, 5.0].enumerated() {
+      let when = "after Home, round \(round + 1)"
       await home(seconds)
-      await closed("after Home, round \(round + 1)")
-      try await open("after Home, round \(round + 1)")
-      await edit("after Home, round \(round + 1)")
+      await closed(when)
+      try await open(when)
+      text = await edit(text, when)
     }
     if !wide {
       await back()
       try await open("after a normal Back")
-      await edit("after a normal Back")
+      text = await edit(text, "after a normal Back")
     }
-    empty()
+    await empty()
   }
 
   /// Prove the inactive transition even when there was no composer to begin with.
   private func controlCenter() async throws {
-    let cover = named("privacyCover")
-    XCTAssertFalse(cover.exists)
+    func covered() -> Bool { app.images["lock.fill"].exists || app.images["Lock"].exists }
+    XCTAssertFalse(covered())
     let corner = system.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.005))
     corner.press(
       forDuration: 0.1,
       thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.7)))
     try await need("Control Center covered the app", 6) {
-      app.state == .runningForeground && cover.exists
+      app.state == .runningForeground && covered()
     }
-    system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.995))
-      .press(
-        forDuration: 0.1,
-        thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
+    if wide {
+      system.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)).tap()
+    } else {
+      system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.995))
+        .press(
+          forDuration: 0.1,
+          thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
+    }
     try await need("Control Center dismissed", 8) {
-      app.state == .runningForeground && !cover.exists
+      app.state == .runningForeground && !covered()
     }
   }
 
   func testControlCenterKeepsTheChatOpen() async throws {
     try await start()
     try await open("at first")
-    type("Unsent")
+    type("Hello")
     try await controlCenter()
-    try await need("the chat is still open", 8) { chatOpen }
-    await edit("after Control Center")
+    let stays = await until(5) { chatOpen }
+    note("the chat is still open: \(stays)")
+    XCTAssert(stays, "the chat was never closed")
+    let text = await edit("Hello", "after Control Center")
     if !wide {
-      await self.back()
+      await back()
       try await open("after Control Center and Back")
-      await edit("after Control Center and Back")
+      _ = await edit(text, "after Control Center and Back")
     }
-    empty()
+    await empty()
   }
 
   func testWhatArrivesWhileAwayStaysUnread() async throws {
@@ -289,7 +301,7 @@ import XCTest
     func enter() async throws {
       unlock.tap()
       try await need("unlocked", 20) {
-        let ask = system.alerts.buttons.element(boundBy: 1)
+        let ask = system.alerts.buttons["Allow"].firstMatch
         if ask.exists { ask.tap() }
         return row.exists && row.isHittable
       }
