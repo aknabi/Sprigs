@@ -22,7 +22,7 @@ import XCTest
   private var row: XCUIElement { named("chat") }
   private var composer: XCUIElement { named("composer") }
   private var add: XCUIElement { app.buttons["Add"].firstMatch }
-  private var chatOpen: Bool { composer.exists && composer.isHittable }
+  private var chatOpen: Bool { composer.exists && (wide || !add.exists) }
 
   private func note(_ text: String) { print("RESUME " + text) }
   private func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
@@ -285,10 +285,10 @@ import XCTest
   }
   private func overlay() async -> Bool {
     gesture(0.93, 0.005, 0.7)
-    let covered = await until(5) { !(add.exists && add.isHittable) && !chatOpen }
+    let covered = await until(5) { app.images["lock.fill"].exists || app.images["Lock"].exists }
     await pause(1)
     gesture(0.5, 0.995, 0.4)
-    _ = await until(6) { chatOpen || (add.exists && add.isHittable) }
+    _ = await until(6) { chatOpen || add.exists }
     await pause(1)
     return covered
   }
@@ -309,47 +309,32 @@ import XCTest
   }
   func testDiagnostic() async throws {
     try await start()
-    for nav in [0, 1, 2, 3, 4, 5, 6] {
-      for way in ["home", "control", "sheet+home", "sheet", "idle control", "idle home"] {
+    for nav in [0, 1, 2] {
+      for way in ["control", "control twice", "idle control", "home", "idle home"] {
         app.terminate()
         app.launchArguments = ["-nav", String(nav)]
         app.launch()
-        guard await until(20, { row.exists && row.isHittable }) else { note("\(nav) \(way): no inbox"); continue }
-        await pause(1)
+        guard await until(20, { row.exists }) else { note("\(nav) \(way): no inbox"); continue }
+        await pause(1.5)
         var seen = ""
-        switch way {
-        case "home", "control":
+        if !way.hasPrefix("idle") {
           row.tap()
-          guard await until(6, { chatOpen }) else { note("\(nav) \(way): never opened"); continue }
-          if way == "home" { await leave(3) } else {
-            seen = "covered=\(await overlay()) stayed=\(chatOpen) "
-            if chatOpen { app.navigationBars.buttons.element(boundBy: 0).tap(); await pause(1.5) }
-          }
-        case "sheet+home": await sheet(true)
-        case "sheet": await sheet(false)
-        case "idle control": seen = "covered=\(await overlay()) "
-        default: await leave(3)
+          guard await until(6, { chatOpen }) else { note("\(nav) \(way): never opened \(probe)"); continue }
         }
-        let before = probe
-        guard row.exists, row.isHittable else { note("\(nav) \(way): \(seen)row out of reach, \(before)"); continue }
+        if way.contains("control") { seen += "covered=\(await overlay()) " } else { await leave(3) }
+        if way.contains("twice") { seen += "covered=\(await overlay()) " }
+        await pause(1)
+        seen += "chat=\(chatOpen) "
+        if chatOpen, !wide {
+          app.navigationBars.buttons.element(boundBy: 0).tap()
+          _ = await until(4) { row.exists && add.exists }
+          await pause(1)
+          seen += "wentBack "
+        }
+        guard row.exists else { note("\(nav) \(way): \(seen)no row, \(probe)"); continue }
         row.tap()
-        let first = await until(4) { chatOpen }
-        var end = ""
-        if !first {
-          end = " after=[\(probe)]"
-          row.tap()
-          end += " second=\(await until(3) { chatOpen })"
-          if !chatOpen { row.press(forDuration: 0.15); end += " press=\(await until(3) { chatOpen })" }
-          if !chatOpen {
-            add.tap()
-            let cancel = app.buttons["Cancel"].firstMatch
-            end += " plus=\(await until(4) { cancel.exists })"
-            if cancel.exists { cancel.tap(); await pause(1.5) }
-            row.tap()
-            end += " third=\(await until(3) { chatOpen })"
-          }
-        }
-        note("nav=\(nav) \(way): \(first ? "OPENED" : "DEAD") \(seen)before=[\(before)]\(end)")
+        let good = await until(5) { chatOpen }
+        note("nav=\(nav) \(way): \(good ? "OPENED" : "DEAD") \(seen)[\(probe)]")
       }
     }
     // Made-up words of this test only.

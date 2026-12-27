@@ -16,6 +16,7 @@ jobs:
         # Apple changes how lists and split views restore, so test more than one system.
         include:
           - { runner: xcode-27, family: iPhone }
+          - { runner: xcode-27, family: iPad }
           - { runner: macos-15, family: iPhone }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
