@@ -854,7 +854,39 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     }
 
     /** A profile with its client. Only the worker replaces it, so the two never disagree there. */
-    private class Session(val id: String, val engine: Messenger)
+    private class Session(val id: String, val engine: Messenger) {
+        val photos = PhotoCache()
+    }
+
+    private fun canLoadPhotos(source: Session) =
+        session === source && source.id == profile && foreground && !hidden && !locked &&
+            !obscured && !moving && !failed
+
+    suspend fun photo(chat: String, topic: String, post: String, file: Attachment): ByteArray {
+        val source = session
+        check(canLoadPhotos(source))
+        val bytes = source.photos.load(file) {
+            check(canLoadPhotos(source))
+            val transfer = withContext(worker) {
+                check(session === source)
+                source.engine.preparePhoto(chat, topic, post, file)
+            }
+            withContext(Dispatchers.IO) { transfer() }
+        }
+        check(canLoadPhotos(source))
+        return bytes
+    }
+
+    fun cachedPhoto(file: Attachment): ByteArray? =
+        if (canLoadPhotos(session)) session.photos.get(file) else null
+
+    fun sentPhoto(id: String, bytes: ByteArray) {
+        if (canLoadPhotos(session)) {
+            currentTopic?.posts?.firstOrNull { it.id == id && it.mine }?.file?.let {
+                session.photos.put(it, bytes)
+            }
+        }
+    }
 
     @Volatile private lateinit var session: Session
     private var polling: Job? = null
@@ -1487,6 +1519,7 @@ private fun Root(vm: ClientModel, auth: (() -> Unit) -> Unit) {
                 vm.presented != null ->
                     PresentScreen(state, vm.presented!!) { vm.presented = null }
                 else -> {
+                    if (vm.foreground && !vm.hidden) IncomingPhotos(vm, state)
                     if (vm.error != 0 && vm.popup == null) ErrorLine(vm)
                     BoxWithConstraints(
                         Modifier.fillMaxSize(),

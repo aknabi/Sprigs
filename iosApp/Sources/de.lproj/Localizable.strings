@@ -471,3 +471,4 @@
 "voice_cleanup_info" = "Danach sind sie hier nicht mehr abspielbar. Auch die Verschriftlichung verschwindet. Behaltene und ungelesene bleiben. Andere behalten ihre.";
 "found_voice" = "In einer Sprachnachricht · %@";
 "line_waiting" = "Wartet auf den Versand";
+"photo_unavailable" = "Vorschau nicht verfügbar";

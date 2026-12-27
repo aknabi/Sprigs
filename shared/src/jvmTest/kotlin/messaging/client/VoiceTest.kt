@@ -60,6 +60,25 @@ class VoiceTest {
     }
 
     @Test
+    fun photoTransferChecksThePostAndUsesTheVerifiedMediaPath() = TestRelay().use { server ->
+        server.ready()
+        with(Two(server, folder)) {
+            val chat = link.second
+            val photo = send(name = "photo.jpg", type = "image/jpeg")
+            val file = checkNotNull(photo.file)
+            val transfer = ben.preparePhoto(chat, MAIN, photo.id, file)
+            assertContentEquals(audio, transfer())
+            val other = send(name = "other.jpg", type = "image/jpeg")
+            assertFails { ben.preparePhoto(chat, MAIN, other.id, file) }
+            val vector = send(name = "file.jpg", type = "image/svg+xml")
+            assertFails { ben.preparePhoto(chat, MAIN, vector.id, vector.file!!) }
+            ben.setPin("389901")
+            ben.hide(chat)
+            assertFails { ben.preparePhoto(chat, MAIN, photo.id, file) }
+        }
+    }
+
+    @Test
     fun aKeptMessagePlaysWithoutTheServiceAndGoesWithItsMessage() = TestRelay().use { server ->
         server.ready()
         with(Two(server, folder)) {

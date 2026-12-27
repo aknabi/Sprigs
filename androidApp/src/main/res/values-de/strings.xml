@@ -41,4 +41,6 @@
 <string name="sync">Abrufen</string>
 <string name="approve_peer">Codes gleich · Bestätigen</string>
 <string name="optional_topic">Thema (leer für Allgemein)</string>
+<string name="photo_retry">Foto erneut laden</string>
+<string name="photo_unavailable">Vorschau nicht verfügbar</string>
 </resources>

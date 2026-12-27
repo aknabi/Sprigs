@@ -81,6 +81,13 @@ private struct AccountIndex: Codable {
   private var files: ProfileGate?
   @Published private var index = AccountIndex()
   private var access: DeviceAccess?
+  private let photos: NSCache<NSString, NSData> = {
+    let cache = NSCache<NSString, NSData>()
+    cache.totalCostLimit = 16 * 1024 * 1024
+    cache.countLimit = 64
+    return cache
+  }()
+  private var transfers = [String: Task<Data, Error>]()
   private var peers = [String: RelayPeer]()
   @Published private(set) var views = [String: PeerView]()
   @Published private(set) var ids = [String]()
@@ -908,6 +915,8 @@ private struct AccountIndex: Codable {
   /// Nothing can read or save through this model afterwards.
   func close() {
     files?.close()
+    for transfer in transfers.values { transfer.cancel() }
+    photos.removeAllObjects()
     selected = nil
     endPresentation()
   }
@@ -1240,11 +1249,31 @@ private struct AccountIndex: Codable {
     } else {
       descriptor = try await access.upload(data, type: type)
     }
-    return try await send(id, topic, title, name, file: descriptor, as: key)
+    let sent = try await send(id, topic, title, name, file: descriptor, as: key)
+    if let photo = descriptor.photoKey {
+      photos.setObject(data as NSData, forKey: photo as NSString, cost: data.count)
+    }
+    return sent
   }
   func download(_ file: MediaDescriptor) async throws -> Data {
     guard let access else { throw DeviceError.invalid }
-    return try await access.download(file, kept: kept())
+    let parts = kept()
+    guard let key = file.photoKey else { return try await access.download(file, kept: parts) }
+    if let data = photos.object(forKey: key as NSString) { return data as Data }
+    if let transfer = transfers[key] { return try await transfer.value }
+    // A row, the inbox and an explicit save share one authenticated download.
+    let transfer = Task {
+      let data = try await access.download(file, kept: parts)
+      try Task.checkCancellation()
+      return data
+    }
+    transfers[key] = transfer
+    defer { transfers[key] = nil }
+    let data = try await transfer.value
+    if !transfer.isCancelled {
+      photos.setObject(data as NSData, forKey: key as NSString, cost: data.count)
+    }
+    return data
   }
   func change(_ id: String, _ line: Line, to topic: String? = nil, title: String = "") async throws
   {

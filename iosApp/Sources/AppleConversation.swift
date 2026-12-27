@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -145,7 +146,13 @@ import UniformTypeIdentifiers
         VoiceBubble(model: model, id: id, line: line)
       } else if model.voice(id, line.id)?.cleaned == true {
         Text("voice_cleaned").foregroundStyle(.secondary)
-      } else if let file = line.file {
+      } else if !line.body.isEmpty, let file = line.file {
+        if file.photoKey != nil {
+          InlinePhoto(
+            model: model, file: file, name: line.body,
+            active: phase == .active && !covered && !noting
+          ).id(line.id)
+        }
         Button {
           save(file, line.body)
         } label: {
@@ -461,5 +468,71 @@ private struct AppleDocument: FileDocument {
   }
   func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
     FileWrapper(regularFileWithContents: bytes)
+  }
+}
+
+@MainActor private struct InlinePhoto: View {
+  let model: ConnectedModel
+  let file: MediaDescriptor
+  let name: String
+  let active: Bool
+  @State private var image: CGImage?
+  @State private var attempt = 0
+  @State private var failed = false
+  @State private var unsupported = false
+
+  var body: some View {
+    ZStack {
+      if let image {
+        Image(image, scale: 1, orientation: .up, label: Text(verbatim: name))
+          .resizable().scaledToFit()
+          .clipShape(RoundedRectangle(cornerRadius: 10))
+          .accessibilityIdentifier("inline-photo")
+      } else if unsupported {
+        Image(systemName: "photo.badge.exclamationmark")
+          .accessibilityLabel("photo_unavailable")
+      } else if failed {
+        Button { attempt += 1 } label: { Label("Retry", systemImage: "arrow.clockwise") }
+      } else if active {
+        ProgressView()
+      }
+    }
+    // Reserve room before the transfer finishes so the reader's scroll position stays put.
+    .frame(width: 208, height: 156)
+    .task(id: active ? attempt : nil) {
+      guard active, image == nil, !unsupported else { return }
+      failed = false
+      do {
+        let data = try await model.download(file)
+        try Task.checkCancellation()
+        let thumbnail = await Self.thumbnail(data)
+        try Task.checkCancellation()
+        image = thumbnail
+        unsupported = thumbnail == nil
+      } catch {
+        if !Task.isCancelled { failed = true }
+      }
+    }
+  }
+
+  /// Never render documents or vector content based on a sender's MIME label. Inspect the
+  /// actual raster format and dimensions first, then downsample and orient only frame zero.
+  nonisolated private static func thumbnail(_ data: Data) async -> CGImage? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+      let type = CGImageSourceGetType(source),
+      ["public.jpeg", "public.png", "org.webmproject.webp", "com.compuserve.gif",
+       "public.heic", "public.heif", "public.avif"].contains(type as String),
+      let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      let width = info[kCGImagePropertyPixelWidth] as? Int,
+      let height = info[kCGImagePropertyPixelHeight] as? Int,
+      (1...16000).contains(width), (1...16000).contains(height), width * height <= 64_000_000
+    else { return nil }
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceShouldCacheImmediately: true,
+      kCGImageSourceThumbnailMaxPixelSize: 640,
+    ]
+    return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
   }
 }

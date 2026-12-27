@@ -41,4 +41,6 @@
 <string name="sync">Sync</string>
 <string name="approve_peer">Codes match · Approve</string>
 <string name="optional_topic">Topic (blank for Main)</string>
+<string name="photo_retry">Retry photo</string>
+<string name="photo_unavailable">Preview unavailable</string>
 </resources>

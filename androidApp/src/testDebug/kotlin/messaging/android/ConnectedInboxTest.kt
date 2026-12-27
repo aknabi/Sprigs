@@ -381,6 +381,43 @@ class ConnectedInboxTest {
     }
 
     @Test
+    fun anIncomingPhotoRetriesAndReopensWithoutAnotherTransfer() {
+        val png = java.io.ByteArrayOutputStream().apply {
+            Bitmap.createBitmap(1600, 800, Bitmap.Config.ARGB_8888)
+                .compress(Bitmap.CompressFormat.PNG, 100, this)
+        }.toByteArray()
+        val file = Attachment("a".repeat(64), "b".repeat(43), "image/png", png.size)
+        val cache = PhotoCache()
+        var attempts = 0
+        val open = androidx.compose.runtime.mutableStateOf(true)
+        screen {
+            if (open.value) InlinePhoto("Garden.png", true) {
+                cache.load(file) {
+                    if (++attempts == 1) throw java.io.IOException()
+                    png
+                }
+            }
+        }
+        ui.onNodeWithText("Retry photo").performClick()
+        fun shown() {
+            ui.waitUntil(10000) {
+                ui.onAllNodesWithContentDescription("Garden.png").fetchSemanticsNodes().isNotEmpty()
+            }
+            ui.onNodeWithContentDescription("Garden.png").assertIsDisplayed()
+        }
+        shown()
+        ui.runOnIdle { open.value = false }
+        ui.onNodeWithContentDescription("Garden.png").assertDoesNotExist()
+        ui.runOnIdle { open.value = true }
+        shown()
+        assertEquals(2, attempts)
+        val small = checkNotNull(photoBitmap(png, 640))
+        assertEquals(400, small.width)
+        assertEquals(200, small.height)
+        assertEquals(null, photoBitmap(byteArrayOf(1, 2, 3), 640))
+    }
+
+    @Test
     fun aVoiceMessageHasLabelledControlsAndShowsItsWords() {
         val post =
             Post(

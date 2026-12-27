@@ -1379,6 +1379,25 @@ class Messenger(
         return post
     }
 
+    /**
+     * Resolve access on the client worker. Only immutable attachment data and the current
+     * credential cross to the IO dispatcher, so slow photo transfers never queue up ahead
+     * of reads, sends or sync. The UI can only ask for a post still in the ordinary inbox.
+     */
+    fun preparePhoto(chat: String, topic: String, id: String, expected: Attachment): () -> ByteArray {
+        requireNormal()
+        val c = chat(chat)
+        val t = c.topic(topic)
+        check(visible(c, t) && c.joined)
+        val post = t.posts.first { it.id == id && !it.recalled && !it.isVoice }
+        val file = checkNotNull(post.file)
+        check(file.photoKey != null && file.photoKey == expected.photoKey)
+        val relay = route(post.originalRelay ?: c.origin)
+        val origin = relay.origin
+        val credential = relay.token(db)
+        return { file.download(origin, { credential }, NoParts, false) }
+    }
+
     fun download(chat: String, topic: String, id: String): ByteArray {
         val c = chat(chat)
         val t = c.topic(topic)
@@ -1394,7 +1413,7 @@ class Messenger(
             relay.requireEnabled()
             relay.token(db)
         }
-        return post.file!!.download(relay, token, kept, keep)
+        return post.file!!.download(relay.origin, token, kept, keep)
     }
 
     // Voice messages

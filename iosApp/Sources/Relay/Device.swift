@@ -337,6 +337,16 @@ struct MediaDescriptor: Codable, Sendable {
       && key.utf8.count == 43 && Data(base64URL: key)?.base64URL == key && type.utf8.count <= 120
       && type.wholeMatch(of: try! Regex("[A-Za-z0-9._+-]+/[A-Za-z0-9._+-]+")) != nil
   }
+  /// Include every authenticated field. A different key or chunk order must miss the cache.
+  var photoKey: String? {
+    switch type.lowercased() {
+    case "image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif",
+      "image/avif":
+      guard valid else { return nil }
+      return "\(type):\(size):\(key):\(hash):" + (chunks ?? []).joined(separator: ",")
+    default: return nil
+    }
+  }
   static func digest(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
   }

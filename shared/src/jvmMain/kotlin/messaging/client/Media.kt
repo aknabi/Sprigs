@@ -41,6 +41,16 @@ internal class PendingFile(
     val chunks: MutableList<String> = mutableListOf(),
 )
 
+private val photoTypes =
+    setOf("image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif", "image/avif")
+
+/** Bind a memory-only cache hit to every authenticated descriptor field, including chunk order. */
+val Attachment.photoKey: String?
+    get() =
+        if (type.lowercase() in photoTypes && valid())
+            "$type:$size:$key:$hash:" + chunks.orEmpty().joinToString()
+        else null
+
 class Attachment(
     val hash: String = "",
     val key: String = "",
@@ -63,13 +73,13 @@ class Attachment(
         get() = chunks ?: listOf(hash)
 
     /** [kept] holds parts on this device. With [keep] it gets every one that isn't there yet. */
-    internal fun download(relay: Relay, token: () -> String, kept: Parts, keep: Boolean): ByteArray {
+    internal fun download(origin: String, token: () -> String, kept: Parts, keep: Boolean): ByteArray {
         require(valid())
         val out = ByteArrayOutputStream(size)
         for ((index, id) in parts.withIndex()) {
             val length = if (chunks == null) size else minOf(PART_SIZE, size - index * PART_SIZE)
             val here = kept.read(id)
-            val payload = here ?: exchange(relay, token(), null, id, length + 28)
+            val payload = here ?: exchange(origin, token(), null, id, length + 28)
             require(payload.size == length + 28 && digest(payload) == id)
             if (keep && here == null) kept.write(id, payload)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -87,14 +97,14 @@ class Attachment(
     }
 
     private fun exchange(
-        relay: Relay,
+        origin: String,
         token: String,
         payload: ByteArray?,
         hash: String = this.hash,
         limit: Int = LIMIT + 28,
     ): ByteArray {
         val connection =
-            URL(relayOrigin(relay.origin) + "/v3/media/" + hash).openConnection(Proxy.NO_PROXY)
+            URL(relayOrigin(origin) + "/v3/media/" + hash).openConnection(Proxy.NO_PROXY)
                 as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false
@@ -152,7 +162,7 @@ class Attachment(
                     nonce + cipher.doFinal(data, offset, minOf(PART_SIZE, data.size - offset))
                 val chunk = Attachment(digest(payload), pending.key, type, payload.size - 28)
                 require(chunk.valid())
-                chunk.exchange(relay, token, payload)
+                chunk.exchange(relay.origin, token, payload)
                 pending.chunks.add(chunk.hash)
                 save()
             }
@@ -179,7 +189,7 @@ class Attachment(
             val payload = nonce + cipher.doFinal(data)
             val meta = Attachment(digest(payload), encode(key), type, data.size)
             require(meta.valid())
-            meta.exchange(relay, token, payload)
+            meta.exchange(relay.origin, token, payload)
             return meta
         }
     }

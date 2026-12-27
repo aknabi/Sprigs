@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Leaving the app and coming back, with the real app, a disposable relay on this machine and
@@ -212,6 +213,21 @@ import XCTest
       try await open("after Control Center and Back")
     }
     await empty()
+  }
+
+  func testIncomingPhotoAppearsWithoutTappingDownload() async throws {
+    let ben = try await start()
+    try await open("before an incoming photo")
+    let renderer = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 80))
+    let png = renderer.pngData { context in
+      UIColor.systemGreen.setFill()
+      context.fill(CGRect(x: 0, y: 0, width: 120, height: 80))
+    }
+    try await ben.attach(ben.ids[0], "main", "", "Garden.png", "image/png", png)
+    await ben.poll()
+    try await need("the decoded photo in the thread") { named("inline-photo").exists }
+    XCTAssertTrue(chatOpen)
+    XCTAssertTrue(app.buttons["Garden.png"].firstMatch.exists)
   }
 
   func testWhatArrivesWhileAwayStaysUnread() async throws {

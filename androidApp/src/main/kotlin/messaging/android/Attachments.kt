@@ -1,6 +1,5 @@
 package messaging.android
 
-import android.graphics.BitmapFactory
 import android.media.*
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -88,21 +87,11 @@ private class Selection(val data: ByteArray, val name: String, val mime: String)
 private fun Preview(item: Selection) {
     Text(item.name, style = MaterialTheme.typography.titleMedium)
     Small(item.mime + " · " + ((item.data.size + 1023) / 1024) + " KiB")
-    if (item.mime.startsWith("image/")) {
-        val image =
-            remember(item) {
-                val opt = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(item.data, 0, item.data.size, opt)
-                if (opt.outWidth in 1..16000 && opt.outHeight in 1..16000) {
-                    opt.inJustDecodeBounds = false
-                    while (
-                        maxOf(opt.outHeight, opt.outWidth) / opt.inSampleSize.coerceAtLeast(1) > 960
-                    ) opt.inSampleSize = opt.inSampleSize.coerceAtLeast(1) * 2
-                    BitmapFactory.decodeByteArray(item.data, 0, item.data.size, opt)
-                        ?.asImageBitmap()
-                } else null
-            }
-        if (image != null) Image(image, null, Modifier.fillMaxWidth().heightIn(max = 210.dp))
+    if (item.mime.startsWith("image/", ignoreCase = true)) {
+        val image by produceState<android.graphics.Bitmap?>(null, item) {
+            value = withContext(Dispatchers.Default) { photoBitmap(item.data, 960) }
+        }
+        image?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().heightIn(max = 210.dp)) }
     } else if (item.mime.startsWith("audio/")) Play(item.data)
 }
 
@@ -110,7 +99,9 @@ private fun Preview(item: Selection) {
 internal fun FileActions(vm: ClientModel, c: Chat, t: Topic, m: Post) {
     val ctx = LocalContext.current
     val meta = m.file ?: return
-    var item by remember(m.id) { mutableStateOf<Selection?>(null) }
+    var item by remember(vm.profile, c.id, t.id, m.id, meta.photoKey) {
+        mutableStateOf(vm.cachedPhoto(meta)?.let { Selection(it, m.text, meta.type) })
+    }
     val save =
         rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -256,7 +247,9 @@ internal fun Attach(vm: ClientModel, c: Chat, t: Topic) {
             confirmButton = {
                 TextButton(
                     {
-                        vm.runAction({ attach(c.id, t.id, file.name, file.mime, file.data) }) {
+                        var sent = ""
+                        vm.runAction({ sent = attach(c.id, t.id, file.name, file.mime, file.data) }) {
+                            vm.sentPhoto(sent, file.data)
                             draft = null
                         }
                     },

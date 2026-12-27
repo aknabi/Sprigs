@@ -234,6 +234,14 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                                             color = LocalContentColor.current.copy(alpha = .22f),
                                         )
                                     }
+                                val photo = message.file
+                                if (!vm.hidden && !message.recalled && photo?.photoKey != null) {
+                                    key(vm.profile, chat.id, topic.id, message.id, photo.photoKey) {
+                                        InlinePhoto(message.text, vm.reading) {
+                                            vm.photo(chat.id, topic.id, message.id, photo)
+                                        }
+                                    }
+                                }
                                 if (message.isVoice) VoiceBubble(vm, chat, topic, message)
                                 else Text(
                                     if (message.recalled || message.voice?.cleaned == true) message.shown()

@@ -546,6 +546,9 @@ import SwiftUI
         // A finished setup gets its alerts at once.
         if !name.isEmpty { AppleDelivery.shared.renew() }
       }
+      .background {
+        if phase == .active { IncomingPhotos(model: model) }
+      }
       .task(id: phase) {
         guard phase == .active else { return }
         AppleDelivery.shared.activate()
@@ -555,6 +558,34 @@ import SwiftUI
           do { try await Task.sleep(for: .seconds(3)) } catch { return }
         }
       }
+  }
+}
+
+/// Only the unlocked inbox runs this task. Keep a cold start bounded. Conversation rows
+/// also request photos as they appear, including messages already read on an earlier visit.
+@MainActor private struct IncomingPhotos: View {
+  @ObservedObject var model: ConnectedModel
+
+  private var recent: [MediaDescriptor] {
+    var files = [MediaDescriptor]()
+    for id in model.ids where model.views[id]?.ready == true {
+      for line in model.unread(id).reversed() {
+        guard let file = line.file, file.photoKey != nil else { continue }
+        files.append(file)
+        if files.count == 4 { return files }
+      }
+    }
+    return files
+  }
+
+  var body: some View {
+    let files = recent
+    Color.clear.task(id: files.map(\.photoKey)) {
+      for file in files {
+        if Task.isCancelled { return }
+        _ = try? await model.download(file)
+      }
+    }.allowsHitTesting(false)
   }
 }
 
