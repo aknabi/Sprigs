@@ -108,6 +108,7 @@ import SwiftUI
   @State private var page: InvitePage?
   @State private var pageAfterDismiss: InvitePage?
   @State private var requestsAfter = false
+  @State private var column: NavigationSplitViewColumn = .sidebar
   /// Something lies over the open chat, so nothing in it counts as read.
   private var covered: Bool {
     page != nil || add || handlePage != nil || showService || credits
@@ -213,7 +214,7 @@ import SwiftUI
       } else if let code = model.presented {
         PresentedInvitation(model: model, code: code)
       } else {
-        NavigationSplitView {
+        NavigationSplitView(preferredCompactColumn: $column) {
           List(selection: $model.selected) {
             OwnProfile(name: model.display, quiet: model.quiet) { page = .profiles }
             let work = model.pending
@@ -312,6 +313,7 @@ import SwiftUI
                   if model.group(id) != nil { Image(systemName: "person.2") }
                 }
               }.badge(model.unread(id).count)
+                .accessibilityIdentifier("chat")
             }
           }.navigationTitle("Inbox")
             .searchable(text: $query, prompt: "Search chats and topics")
@@ -364,6 +366,13 @@ import SwiftUI
             Text("Choose a conversation")
           }
         }
+        // Once the app was inactive, iOS no longer keeps these two together in a narrow window. A
+        // tapped row was selected but the inbox stayed, and on iOS 27 going back left the chat
+        // selected. Where both columns are visible, the system doesn't change this value.
+        .onChange(of: model.selected, initial: true) { _, id in
+          column = id == nil ? .sidebar : .detail
+        }
+        .onChange(of: column) { _, now in if now == .sidebar { model.selected = nil } }
         .sheet(isPresented: $credits) {
           VStack {
             HStack {

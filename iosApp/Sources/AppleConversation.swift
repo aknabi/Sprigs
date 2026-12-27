@@ -255,6 +255,7 @@ import UniformTypeIdentifiers
         axis: .vertical
       )
       .textFieldStyle(.roundedBorder).lineLimit(1...5)
+      .accessibilityIdentifier("composer")
       // One button, for whichever makes sense.
       if !adding, model.draft(id, draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         Button {
