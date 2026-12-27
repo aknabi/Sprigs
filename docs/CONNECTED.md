@@ -206,6 +206,10 @@ Use **+** beside the message field for photos and files. On iPhone, camera captu
 
 ### Send photos and files
 
+When Sprigs is open and unlocked on iPhone or Android, supported photos download automatically and appear in the conversation. Sprigs fetches up to four unread photos in advance and loads others as you scroll. This uses mobile data when you’re away from Wi-Fi and counts toward the service’s download limit. Android keeps downloads manual in hidden chats.
+
+If a download fails, reconnect and tap **Retry** on iPhone or **Retry photo** on Android. Recent photos may still appear offline until Sprigs frees the memory or the app closes. To keep a copy, tap the filename on iPhone or open the message actions on Android and choose **Save a copy**. Sprigs never adds photos to your gallery automatically.
+
 On Android tap **+** beside the message field. Select a photo or video, choose an audio file or document, or take a quick camera picture. Camera capture requests a full JPEG. Choose a smaller image if it exceeds 8 MiB. Photos may include location metadata.
 
 Files must be between 1 byte and 8 MiB. Downloads expire with the service’s retention period, normally seven days. In a browser, choose **+** and select a photo or file, or use the camera on supported phones. If the service reaches its monthly download limit, text still works. Ask your operator about availability before a file expires. Only download files you trust. Saving a copy places it outside the app’s privacy controls.

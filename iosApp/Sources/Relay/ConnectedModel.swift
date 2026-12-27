@@ -1259,21 +1259,24 @@ private struct AccountIndex: Codable {
     guard let access else { throw DeviceError.invalid }
     let parts = kept()
     guard let key = file.photoKey else { return try await access.download(file, kept: parts) }
-    if let data = photos.object(forKey: key as NSString) { return data as Data }
-    if let transfer = transfers[key] { return try await transfer.value }
     // A row, the inbox and an explicit save share one authenticated download.
+    // Wait outside the transfer table so rows scrolled away can drop out before starting.
+    while true {
+      try Task.checkCancellation()
+      if let data = photos.object(forKey: key as NSString) { return data as Data }
+      if let transfer = transfers[key] { return try await transfer.value }
+      guard transfers.count >= 2, let current = transfers.values.first else { break }
+      _ = await current.result
+    }
     let transfer = Task {
+      defer { self.transfers[key] = nil }
       let data = try await access.download(file, kept: parts)
       try Task.checkCancellation()
+      self.photos.setObject(data as NSData, forKey: key as NSString, cost: data.count)
       return data
     }
     transfers[key] = transfer
-    defer { transfers[key] = nil }
-    let data = try await transfer.value
-    if !transfer.isCancelled {
-      photos.setObject(data as NSData, forKey: key as NSString, cost: data.count)
-    }
-    return data
+    return try await transfer.value
   }
   func change(_ id: String, _ line: Line, to topic: String? = nil, title: String = "") async throws
   {

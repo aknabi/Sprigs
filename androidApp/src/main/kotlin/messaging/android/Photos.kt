@@ -48,7 +48,7 @@ private class Incoming(val chat: String, val topic: String, val id: String, val 
 internal fun IncomingPhotos(vm: ClientModel, state: InboxView) {
     // Limit automatic work on a cold inbox. Visible rows fetch anything older on demand.
     val photos = remember(state) {
-        state.chats.asSequence().filter { it.joined && !it.closed }.flatMap { chat ->
+        state.chats.asSequence().filter { it.joined && !it.closed && !it.deliveryPaused }.flatMap { chat ->
             chat.topics.asSequence().flatMap { topic ->
                 topic.posts.asReversed().asSequence().mapNotNull { post ->
                     val file = post.file

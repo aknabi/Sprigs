@@ -235,7 +235,7 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                                         )
                                     }
                                 val photo = message.file
-                                if (!vm.hidden && !message.recalled && photo?.photoKey != null) {
+                                if (!vm.hidden && !chat.deliveryPaused && !message.recalled && photo?.photoKey != null) {
                                     key(vm.profile, chat.id, topic.id, message.id, photo.photoKey) {
                                         InlinePhoto(message.text, vm.reading) {
                                             vm.photo(chat.id, topic.id, message.id, photo)

@@ -305,4 +305,22 @@ import Foundation
   try require("nothing waiting", queued.allSatisfy { !ann.waits(toBen, $0) })
   try require("draft preserved", ann.draft(toBen, "main") == "Still a draft")
   print("PASS Swift offline queue, refused append, restarts, lost answer, ordered delivery and draft")
+
+  // Originals stay with the open profile, including when a later save cannot reach the relay.
+  let png = Data(base64Encoded:
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")!
+  try await ann.attach(toBen, "main", "", "Garden.png", "image/png", png)
+  await sync(ann, ben)
+  guard let file = ben.lines(fromAnn).last?.file, file.photoKey != nil else {
+    throw Failed(step: "incoming photo")
+  }
+  let renamed = MediaDescriptor(hash: file.hash, key: file.key, type: "image/svg+xml", size: file.size)
+  try require("exclude vectors", renamed.photoKey == nil)
+  try require("receive original", try await ben.download(file) == png)
+  route.fault = .away
+  try require("offline photo", try await ben.download(file) == png)
+  let fresh = try await person("Ben")
+  try require("no persisted copy", (try? await fresh.download(file)) == nil)
+  route.fault = .none
+  print("PASS Swift incoming photo, offline reuse and fresh session")
 }

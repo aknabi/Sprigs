@@ -75,6 +75,7 @@ class VoiceTest {
             ben.setPin("389901")
             ben.hide(chat)
             assertFails { ben.preparePhoto(chat, MAIN, photo.id, file) }
+            assertTrue(parts.list().isEmpty())
         }
     }
 

@@ -169,6 +169,10 @@ Manche Browser nehmen in einem Format auf, das iPhone, iPad und Mac nicht abspie
 
 ## Medien und Gerätewechsel
 
+Wenn Sprigs auf dem iPhone oder auf Android geöffnet und entsperrt ist, lädt die App unterstützte Fotos automatisch und zeigt eine Vorschau im Chat. Sprigs lädt bis zu vier ungelesene Fotos im Voraus. Weitere Bilder lädt die App beim Scrollen. Das verbraucht unterwegs mobile Daten und zählt zum Downloadlimit des Dienstes. In verborgenen Android-Chats lädst du Fotos weiterhin von Hand.
+
+Wenn der Download fehlschlägt, stelle die Verbindung wieder her und versuche es erneut. Zuletzt geladene Fotos sind eventuell auch offline sichtbar, bis die App den Speicher freigibt oder beendet wird. Um eine Kopie zu behalten, tippe auf dem iPhone auf den Dateinamen oder wähle auf Android im Nachrichtenmenü die Option zum Speichern. Sprigs legt keine Fotos automatisch in deiner Galerie ab.
+
 Tippe neben dem Eingabefeld auf **+**. Wähle eine Datei, ein Bild oder Video oder nimm ein kleines Kamerabild auf. Dateien dürfen bis zu 8 MiB groß sein. Downloads laufen normalerweise nach sieben Tagen ab.
 
 Unter **Gerät wechseln** erhältst du eine verschlüsselte Datei und einmalig einen Schlüssel. Bewahre beides getrennt auf. Die Datei enthält private Schlüssel und verborgene Chats. Verwende dafür deine echte PIN. Wähle auf dem neuen Gerät **Gerät wiederherstellen**. Verwende danach das alte Profil nicht mehr. Die Gerätesperre muss erneut aktiviert werden.
