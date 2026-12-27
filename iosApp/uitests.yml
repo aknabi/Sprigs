@@ -1,0 +1,25 @@
+# The sample app with its UI tests. scripts/apple-ui-test.sh generates and runs this.
+include:
+  - project.yml
+name: MessengerUITests
+targets:
+  MessengerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    # The other person is the app's own client, running in the test process.
+    sources: [UITests, Sources/Relay]
+    dependencies:
+      - target: Messenger
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.example.messaging.preview.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Messenger
+schemes:
+  MessengerUITests:
+    build:
+      targets:
+        Messenger: all
+        MessengerUITests: [test]
+    test:
+      targets: [MessengerUITests]
