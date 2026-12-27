@@ -13,11 +13,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Apple changes how split views restore, so test an older and the present system.
+        # Apple changes how lists and split views restore, so test more than one system.
         include:
           - { runner: xcode-27, family: iPhone }
           - { runner: xcode-27, family: iPad }
           - { runner: macos-15, family: iPhone }
+          - { runner: macos-15, family: iPhone, version: '18' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
@@ -32,4 +33,4 @@ jobs:
           cache: false
       - uses: gradle/actions/setup-gradle@v4
       - run: command -v xcodegen || brew install xcodegen
-      - run: bash scripts/apple-ui-test.sh ${{ matrix.family }}
+      - run: bash scripts/apple-ui-test.sh ${{ matrix.family }} ${{ matrix.version }}

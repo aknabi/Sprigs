@@ -102,13 +102,15 @@ import XCTest
     note(when + ": " + (good ? "the inbox, no chat" : "NOT the plain inbox"))
     XCTAssert(good, "the chat is closed " + when)
   }
+  /// Compact only. In a wide window there is nothing to go back from.
   private func back() async {
-    guard !wide else { return }
+    XCTAssertFalse(wide)
     app.navigationBars.buttons.element(boundBy: 0).tap()
     await closed("after Back")
   }
+  /// Behind what is there already.
   private func type(_ text: String) {
-    composer.tap()
+    composer.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
     composer.typeText(text)
   }
   private func home(_ seconds: Double) async {
@@ -120,8 +122,26 @@ import XCTest
     XCTAssert(app.wait(for: .runningForeground, timeout: 10))
   }
   private var draft: String { composer.value as? String ?? "" }
+  /// The number beside Ben, wherever this system tells it.
+  private var badge: String? {
+    let told = [row.label, row.value as? String ?? ""] + row.staticTexts.allElementsBoundByIndex.map(\.label)
+    return told.flatMap { $0.components(separatedBy: CharacterSet(charactersIn: ", ")) }
+      .first { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+  }
+  /// The draft is there, and this composer is alive.
+  private func edit(_ when: String) async {
+    XCTAssert(draft.contains("Unsent"), "the draft stays " + when)
+    let before = draft.count
+    type("x")
+    let edited = await until(5) { draft.count == before + 1 }
+    XCTAssert(edited, "the draft can be edited " + when)
+  }
+  private func empty() {
+    type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 24))
+  }
 
-  func testTheOpenChatOpensAgainAfterHome() async throws {
+  // First, because everything else matters less.
+  func test1TheOpenChatOpensAgainAfterHome() async throws {
     try await start()
     try await open("at first")
     type("Unsent")
@@ -129,54 +149,77 @@ import XCTest
       await home(seconds)
       await closed("after Home, round \(round + 1)")
       try await open("after Home, round \(round + 1)")
-      // The draft is there, and this composer is alive.
-      XCTAssert(draft.contains("Unsent"), "the draft stays")
-      let before = draft.count
-      type("x")
-      let edited = await until(5) { draft.count == before + 1 }
-      XCTAssert(edited, "the draft can be edited")
+      await edit("after Home, round \(round + 1)")
     }
-    await back()
-    try await open("after a normal Back")
-    composer.tap()
-    composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 24))
+    if !wide {
+      await back()
+      try await open("after a normal Back")
+      await edit("after a normal Back")
+    }
+    empty()
   }
 
-  func testControlCenterLeavesTheChatOpen() async throws {
+  /// The app covers itself while it isn't active. That cover, and not the gesture, is the proof
+  /// that something lay over it. Without it this says nothing, and says so.
+  func testControlCenterKeepsTheChatOpen() async throws {
     try await start()
     try await open("at first")
-    let top = system.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.005))
-    top.press(
-      forDuration: 0.1, thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.7)))
-    await pause(2)
-    note("covered by the system: \(!composer.isHittable)")
+    type("Unsent")
+    let corner = system.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.005))
+    corner.press(
+      forDuration: 0.1,
+      thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.7)))
+    let covered = await until(5) { app.state == .runningForeground && !chatOpen }
+    note("Control Center made the app inactive: \(covered)")
+    guard covered else {
+      empty()
+      throw XCTSkip("Control Center did not open in this simulator. Check it on a device.")
+    }
     system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.995))
-      .press(forDuration: 0.1, thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
-    await pause(2)
-    note("state afterwards: \(app.state.rawValue), chat open: \(chatOpen)")
-    app.activate()
-    if await until(3, { chatOpen }) { await back() }
-    try await open("after Control Center")
+      .press(
+        forDuration: 0.1,
+        thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
+    let back = await until(8) { chatOpen }
+    note("the chat is still open: \(back), app state \(app.state.rawValue)")
+    XCTAssert(back, "the chat was never closed")
+    await edit("after Control Center")
+    if !wide {
+      await self.back()
+      try await open("after Control Center and Back")
+      await edit("after Control Center and Back")
+    }
+    empty()
   }
 
   func testWhatArrivesWhileAwayStaysUnread() async throws {
     let ben = try await start()
     try await open("at first")
+    if !wide {
+      await back()
+      XCTAssertNil(badge, "nothing is unread before")
+      try await open("again")
+    } else {
+      XCTAssertNil(badge, "nothing is unread before")
+    }
+    let text = "Away " + String(UUID().uuidString.filter(\.isLetter).prefix(6))
     XCUIDevice.shared.press(.home)
-    try await ben.send(ben.ids[0], "main", "", "While you were away")
+    let gone = await until(5) { app.state != .runningForeground }
+    XCTAssert(gone, "the app left the screen")
+    try await ben.send(ben.ids[0], "main", "", text)
     await ben.poll()
     await pause(3)
     app.activate()
     await closed("after Home")
-    try await need("it arrives", 20) { row.label.contains("While you were away") }
+    try await need("it arrives", 20) { row.label.contains(text) }
     // Several polls later nobody has read it, because no chat is open.
     await pause(7)
-    let badge = row.label + " " + (row.value as? String ?? "") + " "
-      + row.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ")
-    note("badge shown: \(badge.contains("1"))")
-    XCTAssert(badge.contains("1"), "it is still unread")
+    note("unread after return: " + (badge ?? "none told"))
+    XCTAssertEqual(badge, "1", "it is still unread")
     try await open("with something unread")
-    XCTAssert(app.staticTexts["While you were away"].firstMatch.waitForExistence(timeout: 5))
+    XCTAssert(app.staticTexts[text].firstMatch.waitForExistence(timeout: 5))
+    if !wide { await back() }
+    let read = await until(8) { badge == nil }
+    XCTAssert(read, "opening it reads it")
   }
 
   func testASheetAndWhatWasTypedInItStay() async throws {
