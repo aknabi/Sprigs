@@ -36,7 +36,7 @@ func TestCapabilitiesDescribeOnlyConfiguredDeliveryAndLivePeers(t *testing.T) {
 	if len(s.access.challenges) != 0 {
 		t.Fatal("check allocated an enrollment")
 	}
-	for _, request := range [][2]string{{"GET", "?handle=hans"}, {"POST", ""}} {
+	for _, request := range [][2]string{{"GET", "?handle=petra"}, {"POST", ""}} {
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, httptest.NewRequest(request[0], "/v3/capabilities"+request[1], nil))
 		if w.Code != 400 {

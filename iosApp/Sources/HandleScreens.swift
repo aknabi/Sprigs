@@ -143,7 +143,7 @@ extension HandleMode {
   }
 
   private var field: some View {
-    TextField("handle_field", text: $name, prompt: Text(verbatim: "@hans"))
+    TextField("handle_field", text: $name, prompt: Text(verbatim: "@petra"))
       .autocorrectionDisabled()
       #if os(iOS)
         .textInputAutocapitalization(.never)

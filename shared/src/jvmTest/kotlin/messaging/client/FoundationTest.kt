@@ -22,15 +22,15 @@ class FoundationTest {
                 Messenger(store, relay.port).apply { profile(name) }
             val ownerStore = Storage()
             val owner = person("Owner", ownerStore)
-            val hans = person("Hans", Storage())
+            val petra = person("Petra", Storage())
             val joVault = Storage()
             var jo = person("Jo", joVault)
-            val h = pair(owner, hans).first
+            val h = pair(owner, petra).first
             val j = pair(owner, jo).first
             val g = owner.createGroup("Gardeners", setOf(h, j))
             assertTrue(owner.view().chats.single { it.id == g }.isMls)
             owner.sync()
-            for (p in listOf(hans, jo)) {
+            for (p in listOf(petra, jo)) {
                 p.sync()
                 p.join(g)
                 repeat(3) {
@@ -40,9 +40,9 @@ class FoundationTest {
                 p.sync()
                 assertTrue(p.view().chats.single { it.id == g }.joined)
             }
-            hans.sync()
-            hans.send(g, MAIN, "Meet at seven 🍊")
-            hans.sync()
+            petra.sync()
+            petra.send(g, MAIN, "Meet at seven 🍊")
+            petra.sync()
             jo.sync()
             jo = Messenger(joVault, relay.port)
             fun history(p: Messenger) = p.view().chats.single { it.id == g }.topic(MAIN).posts
@@ -51,33 +51,33 @@ class FoundationTest {
             assertFails { jo.exportDevice() }
             jo.send(g, MAIN, "Yes")
             jo.sync()
-            hans.sync()
-            assertEquals("Yes", history(hans).last().text)
+            petra.sync()
+            assertEquals("Yes", history(petra).last().text)
             val bytes = ByteArray(640000) { (it % 213).toByte() }
-            hans.attach(g, MAIN, "sample.bin", "application/octet-stream", bytes)
-            hans.sync()
+            petra.attach(g, MAIN, "sample.bin", "application/octet-stream", bytes)
+            petra.sync()
             jo.sync()
             assertContentEquals(bytes, jo.download(g, MAIN, history(jo).last().id))
             owner.sync()
-            hans.send(g, MAIN, "Queued under previous membership")
+            petra.send(g, MAIN, "Queued under previous membership")
             owner.expel(g, j)
             owner.sync()
             jo.sync()
-            hans.sync()
+            petra.sync()
             assertTrue(jo.view().chats.single { it.id == g }.closed)
-            assertTrue(history(hans).last().deliveryUnconfirmed)
-            hans.send(g, MAIN, "New membership")
-            hans.sync()
+            assertTrue(history(petra).last().deliveryUnconfirmed)
+            petra.send(g, MAIN, "New membership")
+            petra.sync()
             owner.sync()
             assertEquals("New membership", history(owner).last().text)
             assertFalse(history(owner).any { it.text == "Queued under previous membership" })
-            assertEquals(2, hans.view().chats.size)
+            assertEquals(2, petra.view().chats.size)
             assertFalse(owner.view().canTransfer)
             owner.setPin("123456")
             owner.hide(g)
             val before = owner.view()
-            hans.send(g, MAIN, "Private meeting after work")
-            hans.sync()
+            petra.send(g, MAIN, "Private meeting after work")
+            petra.sync()
             owner.sync()
             assertNull(owner.view().newAlertSince(before, h, MAIN))
             assertTrue(owner.view().chats.none { it.id == g })
@@ -150,8 +150,8 @@ class FoundationTest {
             val swift = checkNotNull(System.getenv("SPRIGS_SWIFT_PEER"))
             val web = checkNotNull(System.getenv("SPRIGS_MLS_BROWSER"))
             Remote(swift, "mls-group", relay.origin).use { apple ->
-                val hans = apple.pairWith(phone)
-                val group = phone.createGroup("Weekend", setOf(hans))
+                val petra = apple.pairWith(phone)
+                val group = phone.createGroup("Weekend", setOf(petra))
                 val chat = phone.view().chats.single { it.id == group }
                 assertTrue(chat.isMls && !chat.mlsDirect)
                 assertEquals("joined", apple.next(phone))
@@ -170,7 +170,7 @@ class FoundationTest {
                         listOf("Park at ten?", "Yes, by the fountain.", "See you there 🍊"),
                         posts.map { it.text },
                     )
-                    assertEquals(listOf("Hans", "Jo"), posts.drop(1).map { it.writer })
+                    assertEquals(listOf("Petra", "Jo"), posts.drop(1).map { it.writer })
                     assertEquals(posts.first().id, posts[1].replyTo)
                     resumed.send(group, MAIN, "All set")
                     assertEquals("complete", browser.next(resumed))
@@ -186,8 +186,8 @@ class FoundationTest {
             relay.ready()
             val phone = Messenger(Storage(), relay.port).apply { profile("Pat") }
             Remote(program, argument, relay.origin).use { remote ->
-                val hans = remote.pairWith(phone)
-                val g = phone.createGroup("Weekend", setOf(hans), mls = true, direct = true)
+                val petra = remote.pairWith(phone)
+                val g = phone.createGroup("Weekend", setOf(petra), mls = true, direct = true)
                 fun posts() = phone.view().chats.first { it.id == g }.topic(MAIN).posts
                 remote.waitFor(phone) { posts().any { it.text == "How about Friday?" } }
                 val data = ByteArray(600000) { (it % 223).toByte() }

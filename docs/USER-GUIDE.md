@@ -18,7 +18,7 @@ Use invented names and messages. The two test phones must reach the same [local 
 
 ### Check delivery
 
-Open **Delivery services** to check push for this device and see which relays share contact requests. [Check a relay before joining](CONNECTED.md#check-a-relay-before-joining) explains how to reach a friend on another service. If the lookup says you can keep your own relays, ask to connect to **@hans**. Hans chooses **Invite to private chat**. Open the invitation within 15 minutes, compare the safety code and both approve. [Follow the illustrated steps](CONNECTED.md#chat-with-hans-on-another-relay). The code exercise below uses a single relay.
+Open **Delivery services** to check push for this device and see which relays share contact requests. [Check a relay before joining](CONNECTED.md#check-a-relay-before-joining) explains how to reach a friend on another service. If the lookup says you can keep your own relays, ask to connect to **@petra**. Petra chooses **Invite to private chat**. Open the invitation within 15 minutes, compare the safety code and both approve. [Follow the illustrated steps](CONNECTED.md#chat-with-petra-on-another-relay). The code exercise below uses a single relay.
 
 ### Connect with someone
 
@@ -63,7 +63,7 @@ The left sidebar has **Connection requests**, **People** and **Groups**. On a ph
 
 The highlighted row and the title above the messages show which conversation you are reading. Your messages appear on the right in dark brown. Replies appear on the left on a light background.
 
-Each person or group appears once. **Main** is for everyday conversation. A **topic** keeps its own messages, draft and unread count. With Hans you might use Main to say hello, Drinks next week to pick a time and Job hunting to share a lead.
+Each person or group appears once. **Main** is for everyday conversation. A **topic** keeps its own messages, draft and unread count. With Petra you might use Main to say hello, Drinks next week to pick a time and Job hunting to share a lead.
 
 In a group, the same members can see Main and every topic. To speak privately with one member, connect with that person separately.
 
@@ -74,11 +74,11 @@ In a group, the same members can see Main and every topic. To speak privately wi
 - The **number beside the name** totals unread messages. Tap it to jump straight to the newest one while keeping all drafts. Opening a conversation clears its unread count in this demo. Other topics keep theirs.
 - Select the **Main** row to go there directly, even if another topic has a draft or new messages.
 
-## Try two topics with Hans
+## Try two topics with Petra
 
 1. Start as Alex in **Drinks next week**. Type a sentence without sending it.
-2. Select **Job hunting** and send “I got an interview!” On a phone, open the menu each time you switch topics. Tap **Hans Weber** to return to your draft. Then tap the unread number beside his name to catch up without sending the draft.
-3. Open **More** (the three dots), choose **Demo settings**, then **Viewing as Alex**. Choose **Hans Weber**. Expand Alex in the sidebar, select Job hunting and reply.
+2. Select **Job hunting** and send “I got an interview!” On a phone, open the menu each time you switch topics. Tap **Petra Weber** to return to your draft. Then tap the unread number beside her name to catch up without sending the draft.
+3. Open **More** (the three dots), choose **Demo settings**, then **Viewing as Alex**. Choose **Petra Weber**. Expand Alex in the sidebar, select Job hunting and reply.
 4. Switch back to Alex and choose **Job hunting** to see the reply. Tap the bell to mute the topic. Muted messages still count beside the name. The demo sends no device notifications.
 
 Choose **New topic** under a name in the sidebar or from **More**. Name it, write the first message and tap **Send**. The topic appears below Main for the same people.
@@ -86,9 +86,9 @@ Choose **New topic** under a name in the sidebar or from **More**. Name it, writ
 ## Invite Jo to Book club
 
 1. As Alex, open **Connection requests** in the sidebar and accept Jo’s sample request.
-2. Open **Book club → More → Invite member** and select Jo. Alex owns the group. Hans and Mina have no approval step.
+2. Open **Book club → More → Invite member** and select Jo. Alex owns the group. Petra and Mina have no approval step.
 3. Switch to Jo, open **Connection requests** and tap **Join**. You see the topic names and can send new messages. Earlier group messages stay private to existing members.
-4. Switch to Hans. Read Jo’s group message. There is no private conversation with Jo. For a private chat, use **Connection requests** to request Jo separately, then switch to Jo and accept. The sample list stands in for exchanging a private invitation.
+4. Switch to Petra. Read Jo’s group message. There is no private conversation with Jo. For a private chat, use **Connection requests** to request Jo separately, then switch to Jo and accept. The sample list stands in for exchanging a private invitation.
 5. To start a group, tap **+** beside **Groups**. Name it, then invite an approved contact. Each guest decides whether to join. Existing members never vote.
 
 ## Message actions and privacy
@@ -96,7 +96,7 @@ Choose **New topic** under a name in the sidebar or from **More**. Name it, writ
 - Tap a bubble. **Delete for me** removes it from the selected person’s view. **Recall for everyone** replaces your own message in the local simulation. A real recipient could keep a copy.
 - To move a message you sent, tap it and choose **Move to**, then select Main or another topic with the same person or group. This option appears when another destination exists.
 - From a private conversation, **More → Block contact** closes that conversation and freezes shared groups in the demo. Refresh to reset.
-- **Demo settings** switches between Personal and Work. The work inbox contains a separate conversation with Hans. The globe changes the interface between English and German. Messages and names stay as written.
+- **Demo settings** switches between Personal and Work. The work inbox contains a separate conversation with Petra. The globe changes the interface between English and German. Messages and names stay as written.
 
 ## Native demo
 

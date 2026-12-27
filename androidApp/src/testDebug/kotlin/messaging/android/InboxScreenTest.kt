@@ -24,20 +24,20 @@ class InboxScreenTest {
     }
 
     @Test fun expandAndCountShortcutsKeepDraftsSeparate() {
-        ui.onNodeWithContentDescription("Hide topics · Hans Weber").performClick()
+        ui.onNodeWithContentDescription("Hide topics · Petra Weber").performClick()
         ui.onNodeWithText("Job hunting").assertDoesNotExist()
-        ui.onNodeWithContentDescription("Show topics · Hans Weber").performClick()
+        ui.onNodeWithContentDescription("Show topics · Petra Weber").performClick()
         ui.onNodeWithText("Drinks next week").performClick()
         ui.onNode(hasSetTextAction()).performTextInput("Keep this for later")
-        ui.onNodeWithContentDescription("Hans Weber, 4, Newest unread message").performClick()
+        ui.onNodeWithContentDescription("Petra Weber, 4, Newest unread message").performClick()
         ui.onNodeWithText("Job hunting").assertExists()
-        ui.onNodeWithText("Hans Weber").performClick()
+        ui.onNodeWithText("Petra Weber").performClick()
         ui.onNodeWithText("Keep this for later").assertExists()
     }
 
     @Test fun createTopicAndResumeThePreviousDraft() {
         capture("inbox")
-        ui.onNodeWithText("Hans Weber").performClick()
+        ui.onNodeWithText("Petra Weber").performClick()
         ui.onNodeWithText("Job hunting").assertExists()
         capture("topic")
         ui.onNode(hasSetTextAction()).performTextInput("Still writing")
@@ -50,7 +50,7 @@ class InboxScreenTest {
         ui.onNodeWithText("Walk on Sunday?").assertExists()
         ui.onNodeWithContentDescription("Mute").performClick()
         ui.onNodeWithContentDescription("Unmute").assertExists()
-        ui.onNodeWithText("Hans Weber").performClick()
+        ui.onNodeWithText("Petra Weber").performClick()
         ui.onNodeWithText("Still writing").assertExists()
         ui.onNodeWithText("Job hunting").assertExists()
     }
@@ -80,7 +80,7 @@ class InboxScreenTest {
     @Config(qualifiers = "de-w360dp-h800dp-port")
     fun germanMainIsReserved() {
         ui.onNodeWithText("Personen").assertExists()
-        ui.onNodeWithText("Hans Weber").performClick()
+        ui.onNodeWithText("Petra Weber").performClick()
         ui.onNodeWithText("Neues Thema").performClick()
         ui.onNodeWithText("Name des Themas").performTextInput("Allgemein")
         ui.onNodeWithText("Erste Nachricht").performTextInput("Hallo")

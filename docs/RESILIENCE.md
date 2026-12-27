@@ -37,7 +37,7 @@ This is a defensive design and implementation assessment of the managed Go relay
    offline custodians ── signed policy ──► writer and mirrors
                                                 │ public bindings
                                                 ▼
-   Alex's device ──► Makers relay ══ sealed mail ══► Hans's relay ──► Hans's device
+   Alex's device ──► Makers relay ══ sealed mail ══► Petra's relay ──► Petra's device
                         │      ◄── signed receipt ──────┘      │
                  private owner console                  optional wake
                                                                ▼
@@ -112,11 +112,11 @@ Start with two controlled services and invented names. Apply a backup, upgrade a
 4. **Recover deliberately.** Verify the latest policy and the intended node key before removing a pause. A resumed peer may immediately receive previously queued mail. Keep the pause if that transfer is unsafe. Validate ordinary messages, a sample file and the queue count. Recheck all separate services after a restore.
 5. **Review.** Compare first and last observed effects, delivery gaps and expiry against retention. Keep evidence private. Record the cause, owner, changes and next rehearsal. A receipt provides no basis for claiming the other operator destroyed a copy.
 
-![Two independent homes in the operator console. Hans’s route is paused while the other mirror remains allowed.](screens/relay-isolation.png){width=6in}
+![Two independent homes in the operator console. Petra’s route is paused while the other mirror remains allowed.](screens/relay-isolation.png){width=6in}
 
 ## Evidence and remaining gates
 
-In the three-home rehearsal, Alex’s owner paused Hans’s relay and restarted the service. Bea’s message still arrived. Hans’s queued message arrived once after the owner resumed delivery. The same scenario passed with Go’s race detector. A separate local exercise with 100 simulated devices delivered and acknowledged 100 envelopes, leaving the queue empty. All 35 JVM and 14 Android unit tests passed. These checks do not measure resistance to network saturation.
+In the three-home rehearsal, Alex’s owner paused Petra’s relay and restarted the service. Bea’s message still arrived. Petra’s queued message arrived once after the owner resumed delivery. The same scenario passed with Go’s race detector. A separate local exercise with 100 simulated devices delivered and acknowledged 100 envelopes, leaving the queue empty. All 35 JVM and 14 Android unit tests passed. These checks do not measure resistance to network saturation.
 
 The [test record](TESTING.md#resilience-and-isolation) distinguishes tested local behavior from outstanding deployment gates. The implementation is in [peer controls](../relay/peers.go), [owner changes](../relay/peer_admin.go), [scheduler](../relay/federation_queue.go), [mail](../relay/federation.go), [media](../relay/media.go), [transfer ledger](../relay/transfer.go), [directory](../relay/names.go) and [gateway grants](../relay/push/clients.go). No public load testing, device forensics, external penetration assessment or provider account configuration was performed.
 

@@ -2,7 +2,7 @@ A directory that can move
 Implemented recovery protocol
 When the project loses its last domain, how does a new phone discover the real public directory? The answer depends on what the phone already trusts.
 A signed policy binds the public keys of participating operators to their current addresses. The offline custodians can change those addresses. The primary signs a separate, short-lived book of names. A working mirror can deliver both. A replacement website alone has no authority to alter either.
-The signing authority and the servers distributing records have different roles. A mirror can disappear without changing the owner of @hans.
+The signing authority and the servers distributing records have different roles. A mirror can disappear without changing the owner of @petra.
 A root needs a durable cryptographic identity. Its network address should be replaceable without reinstalling Sprigs.
 
 Where DNS fits

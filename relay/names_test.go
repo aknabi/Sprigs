@@ -111,8 +111,8 @@ func TestDirectoryOwnershipAndSnapshot(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	first, key := makeNameCard(t, d, "one", "hans")
-	for _, invalid := range []string{"Hans", "hаns", "hans.org", "a@b", "admin", "hello/", "__ok", "éric", "h1", "1234", strings.Repeat("x", 25)} {
+	first, key := makeNameCard(t, d, "one", "petra")
+	for _, invalid := range []string{"Petra", "petrа", "petra.org", "a@b", "admin", "hello/", "__ok", "éric", "h1", "1234", strings.Repeat("x", 25)} {
 		if validName(invalid) {
 			t.Fatal(invalid)
 		}
@@ -126,7 +126,7 @@ func TestDirectoryOwnershipAndSnapshot(t *testing.T) {
 		t.Fatal("idempotent claim")
 	}
 	prev := d.snapshot
-	other, _ := makeNameCard(t, d, "two", "hans")
+	other, _ := makeNameCard(t, d, "two", "petra")
 	if d.register(other) != 409 {
 		t.Fatal("claim collision")
 	}
@@ -167,7 +167,7 @@ func TestDirectoryOwnershipAndSnapshot(t *testing.T) {
 	if tamper.validate(d.trusted) == nil {
 		t.Fatal("forged sequence")
 	}
-	tamper.Book.Cards = map[string]nameCard{"hans": other}
+	tamper.Book.Cards = map[string]nameCard{"petra": other}
 	tamper.Signature = nameSign(d.key, "book", tamper.Book)
 	if tamper.follows(latest) {
 		t.Fatal("higher revision replaced a pinned owner")
@@ -203,7 +203,7 @@ func TestSingleReplySurvivesRetryAndRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	recipient, dest := makeNameCard(t, d, "one", "hans")
+	recipient, dest := makeNameCard(t, d, "one", "petra")
 	sender, src := makeNameCard(t, d, "two", "alex")
 	if d.register(recipient) != 200 {
 		t.Fatal("register")
@@ -256,7 +256,7 @@ func TestDirectoryMessageGuards(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	recipient, _ := makeNameCard(t, d, "one", "hans")
+	recipient, _ := makeNameCard(t, d, "one", "petra")
 	sender, key := makeNameCard(t, d, "two", "alex")
 	if d.register(recipient) != 200 {
 		t.Fatal("register")
@@ -311,7 +311,7 @@ func TestDirectoryConcurrentClaims(t *testing.T) {
 	start := make(chan struct{})
 	result := make(chan int, 8)
 	for i := 0; i < 8; i++ {
-		card, _ := makeNameCard(t, d, token(), "hans")
+		card, _ := makeNameCard(t, d, token(), "petra")
 		go func() {
 			<-start
 			code, _ := d.action(nil, nameRequest{Action: "claim", Card: card}, card.Account)
@@ -361,7 +361,7 @@ func TestLocalSendCommitsOnlyOnDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	target, _ := makeNameCard(t, d, "one", "pat")
-	from, key := makeNameCard(t, d, "two", "hans")
+	from, key := makeNameCard(t, d, "two", "petra")
 	if d.register(target) != 200 {
 		t.Fatal("registration")
 	}

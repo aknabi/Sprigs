@@ -24,11 +24,20 @@ if [[ ${1:-} == --federation-demo ]]; then
     unset RELAY_ADMIN
     demo=${SPRIGS_DEMO_HOME:-"$HOME/.sprigs/federation-demo"}
     mkdir -p "$demo"
+    # Keep an existing demo's signed directory paired with its original second home.
+    second=petra
     network="$demo/network.json"
+    if [[ -e "$network" && ! -e "$demo/$second.key" ]]; then
+        for key in "$demo"/*.key; do
+            [[ -d "${key%.key}" && "$key" != "$demo/makers.key" ]] || continue
+            second=$(basename "$key" .key)
+            break
+        done
+    fi
     if [[ ! -e "$network" ]]; then
         rootKey=$("$relay" directory key -key "$demo/custodian.key")
         a=$("$relay" directory key -key "$demo/makers.key")
-        b=$("$relay" directory key -key "$demo/hans.key")
+        b=$("$relay" directory key -key "$demo/petra.key")
         "$relay" directory create -file "$demo/proposal.json" -federation -roots "$rootKey" -primary "$a" \
             -nodes "$a=http://127.0.0.1:8792,$b=http://127.0.0.1:8794"
         "$relay" directory sign -file "$demo/proposal.json" -key "$demo/custodian.key"
@@ -58,10 +67,10 @@ if [[ ${1:-} == --federation-demo ]]; then
     trap stop_demo EXIT
     trap 'exit 0' INT TERM
     start_home makers Makers 8792
-    start_home hans Hans 8794
+    start_home "$second" Petra 8794
     printf '%s\n' 'Local demo only. Registration is open to users on this computer. Use invented details.' \
-        'Hans    http://127.0.0.1:8794/ui/   Choose Settings, My handle and allow requests at @hans.' \
-        'Alex    http://127.0.0.1:8792/ui/   Choose Connect, Find by handle and enter @hans.' \
+        'Petra   http://127.0.0.1:8794/ui/   Choose Settings, My handle and allow requests at @petra.' \
+        'Alex    http://127.0.0.1:8792/ui/   Choose Connect, Find by handle and enter @petra.' \
         'Use Message requests to invite and accept. Compare codes, then both approve.' \
         "Press Ctrl+C to stop both relays. Demo data stays in $demo."
     while kill -0 "${children[0]}" 2>/dev/null && kill -0 "${children[1]}" 2>/dev/null; do sleep 1; done

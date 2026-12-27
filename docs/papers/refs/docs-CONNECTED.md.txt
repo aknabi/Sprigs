@@ -1,6 +1,6 @@
 # Sprigs 0.4.0-alpha.1 · Getting started
 
-**Testing MLS with Hans?** Follow the [0.4 private test guide](FOUNDATION.md). Choose an MLS build on each side and a fresh profile on the same relay. Complete normal approval first. Creating or accepting an MLS chat disables device transfer. The ordinary conversations described below use the original pair protocol.
+**Testing MLS with Petra?** Follow the [0.4 private test guide](FOUNDATION.md). Choose an MLS build on each side and a fresh profile on the same relay. Complete normal approval first. Creating or accepting an MLS chat disables device transfer. The ordinary conversations described below use the original pair protocol.
 
 **16 December 2026 · Test build**
 
@@ -14,7 +14,7 @@ On two Android devices, use **Reconnect securely** in an existing contact’s de
 
 ## Check a relay before joining
 
-Suppose a friend runs the Makers relay and Hans uses the service that came with Sprigs. Check two things separately. Can this phone receive push from Makers? Can you start a private chat with Hans and keep the Makers relay?
+Suppose a friend runs the Makers relay and Petra uses the service that came with Sprigs. Check two things separately. Can this phone receive push from Makers? Can you start a private chat with Petra and keep the Makers relay?
 
 | Where | How to check |
 | --- | --- |
@@ -24,41 +24,41 @@ Suppose a friend runs the Makers relay and Hans uses the service that came with 
 
 **Notifications.** Available means the relay offers a compatible option. Registered means the relay currently has a registration for this device. A provider can still delay a wake. Android can check periodically when background notifications are enabled. Without Web Push keep the inbox tab open. Without Apple push open the app to check for messages. A simulated provider can only exercise the test system.
 
-**Finding Hans.** Choose **See other relays** to check whether the directory includes his service. Sprigs compares the list locally with the starter address in configured mobile builds. This check never sends his name to the listed services. **Find by handle** searches the selected directory only. Check the address shown with the result before sending anything. A relay reports its own membership and addresses. Confirm the person separately.
+**Finding Petra.** Choose **See other relays** to check whether the directory includes her service. Sprigs compares the list locally with the starter address in configured mobile builds. This check never sends her name to the listed services. **Find by handle** searches the selected directory only. Check the address shown with the result before sending anything. A relay reports its own membership and addresses. Confirm the person separately.
 
 | What you see | What you can do |
 | --- | --- |
 | Same relay | Send what the recipient allows. If they invite you to chat, compare safety codes and both approve. |
-| Another relay · you can keep your own relays | Ask to connect. Hans can invite you to a private chat. Neither person needs to register anywhere else. |
+| Another relay · you can keep your own relays | Ask to connect. Petra can invite you to a private chat. Neither person needs to register anywhere else. |
 | Another relay · one reply | You can exchange an introduction and one reply. For continuing chat, choose a service you both use or ask your operators about federation. |
 | Local requests only or a different directory | Use a relay you both trust. On Android add that service and make it the default for new chats. Existing chats keep their delivery service. |
 | Could not check or temporarily unavailable | Check the address and retry later. An older relay may still deliver messages. A missing result can also mean the person has closed their inbox. |
 
-## Chat with Hans on another relay
+## Chat with Petra on another relay
 
-**Try it locally.** On a Mac or Linux computer, extract the relay package and run `bash start-relay.sh --federation-demo`. Open the two printed inbox addresses in separate tabs on that computer. Use Hans at port 8794 and Alex at 8792. They have separate browser storage. Registration is open to other users of that computer, so use invented details. Stop both with Ctrl+C. Restarting keeps the demo data.
+**Try it locally.** On a Mac or Linux computer, extract the relay package and run `bash start-relay.sh --federation-demo`. Open the two printed inbox addresses in separate tabs on that computer. Use Petra at port 8794 and Alex at 8792. They have separate browser storage. Registration is open to other users of that computer, so use invented details. Stop both with Ctrl+C. Restarting keeps the demo data.
 
-1. Hans opens **My handle** on his own service, claims **@hans** and allows connection requests. You can leave your own handle blank.
-2. On your relay choose **Find by handle**, enter **@hans** and check the service shown. Look for the message saying you can keep your own relays. Select **Ask to connect**. If Hans allows a public first message, send a short introduction.
-3. Hans opens **Message requests** and chooses **Invite to private chat**. A plain reply uses up the one reply. If that happens, send a fresh request.
+1. Petra opens **My handle** on her own service, claims **@petra** and allows connection requests. You can leave your own handle blank.
+2. On your relay choose **Find by handle**, enter **@petra** and check the service shown. Look for the message saying you can keep your own relays. Select **Ask to connect**. If Petra allows a public first message, send a short introduction.
+3. Petra opens **Message requests** and chooses **Invite to private chat**. A plain reply uses up the one reply. If that happens, send a fresh request.
 4. Within 15 minutes, open the invitation in **Message requests**. Choose **Use invitation** in the browser or **Review invitation** on mobile. Compare all eight groups of the safety code in person or on a trusted call. Stop if anything differs. Each of you must approve.
 5. Open **Main** or start **Drinks next week** as a topic. Attachments, replies and recall work in the same conversation. Each device checks its own relay for messages and push support.
 
-![Alex looks up Hans and checks the address before sending a request.](screens/federated-lookup.png){width=3.45in}
+![Alex looks up Petra and checks the address before sending a request.](screens/federated-lookup.png){width=3.45in}
 
-![Alex and Hans arrange a meeting through two different services.](screens/federation-chat.png){width=5.6in}
+![Alex and Petra arrange a meeting through two different services.](screens/federation-chat.png){width=5.6in}
 
-**If delivery pauses**, keep the original chat. Your relay holds accepted messages while the other relay is offline, up to its retention limit. Sent means your relay accepted the message. It does not confirm that Hans received or opened it. An invitation needs both relays reachable to set up the connection. For a sustained outage, check with your operator.
+**If delivery pauses**, keep the original chat. Your relay holds accepted messages while the other relay is offline, up to its retention limit. Sent means your relay accepted the message. It does not confirm that Petra received or opened it. An invitation needs both relays reachable to set up the connection. For a sustained outage, check with your operator.
 
 **If one relay is paused**, conversations with people elsewhere can still work. Messages to that home may wait on the device or relay, then arrive after service resumes. Expired messages may never arrive. Avoid creating a second profile or sharing an invitation code to work around a pause. Check with your own operator through a trusted channel. If lookup is unavailable, existing conversations can continue when both homes still trust each other.
 
-**If you only have a code or link**, use it on the service where it was created. For another service, start from the handle as described above. No central Sprigs account is needed. Independent directories can have different people called @hans.
+**If you only have a code or link**, use it on the service where it was created. For another service, start from the handle as described above. No central Sprigs account is needed. Independent directories can have different people called @petra.
 
 ## Start with two people
 
-A profile lives on a device. You can call yourself Hans even if someone else already uses that name. No public handle, phone number or central password account is required. Signing in to an organization gives that device permission to use its delivery service. It never gives coworkers permission to send you private messages.
+A profile lives on a device. You can call yourself Petra even if someone else already uses that name. No public handle, phone number or central password account is required. Signing in to an organization gives that device permission to use its delivery service. It never gives coworkers permission to send you private messages.
 
-1. Open the private simulator and choose **Phone A**. Tap **Your name**, type Alex in the bar below the phone and tap **Insert**. Allow a few seconds. Tap **Create profile**. Repeat on **Phone B** as Hans. Both phones already have a test delivery service.
+1. Open the private simulator and choose **Phone A**. Tap **Your name**, type Alex in the bar below the phone and tap **Insert**. Allow a few seconds. Tap **Create profile**. Repeat on **Phone B** as Petra. Both phones already have a test delivery service.
 2. On A choose **Invite someone**. Make a note of the 12 characters. The two simulated phones have separate clipboards. After the first connection you can invite people using **+**. A code is good for one person for 15 minutes.
 3. On B choose **Enter a code**. Enter the code, then tap **Request connection**. On a real Android installation you can also open a shared invitation link. The code only works on the same delivery service.
 4. Compare **all eight groups** of the longer safety code on both screens. With a friend, do this in person or on a trusted call. If anything differs, decline. Each person must select **Codes match · Accept**.
@@ -80,18 +80,18 @@ You can exchange invitation codes without ever choosing a handle. Use invented n
 
 The Apple interface still needs testing with Xcode. On Android the empty inbox also has **Find by handle**. On Apple choose **Connect with someone** in the empty inbox.
 
-1. As Hans, open **My handle**. Check the service address. Android uses the current default delivery service. Changing services changes which names and pending requests you see. Switch back to see the original ones.
-2. Enter **@hans**. Use 3–24 letters from A to Z, numbers or underscores, starting with a letter. Case does not matter. Your display name can use other languages. Choose carefully. The name cannot be renamed, released or reclaimed after losing the keys. Each device account can reserve one name per directory.
+1. As Petra, open **My handle**. Check the service address. Android uses the current default delivery service. Changing services changes which names and pending requests you see. Switch back to see the original ones.
+2. Enter **@petra**. Use 3–24 letters from A to Z, numbers or underscores, starting with a letter. Case does not matter. Your display name can use other languages. Choose carefully. The name cannot be renamed, released or reclaimed after losing the keys. Each device account can reserve one name per directory.
 3. Check who can see it before tapping **Reserve handle**. A private directory belongs to one service. A shared directory copies the name and public keys to public mirrors even with a closed inbox.
 4. **Nobody** reserves the name and keeps it out of lookup results. **Requests only** permits an introduction with the sender’s display name. **Anyone can send a first message** also allows short text from other members of that directory. The browser calls these choices **Closed**, **Connection requests only** and **Public inbox**. You can change this setting later. Closing stops new requests and keeps earlier ones until dismissal or expiry.
-5. As Alex, open **Find by handle** and enter **@hans**. You need no handle of your own. Two independent directories can each have an @hans. Confirm the person through another trusted channel. If lookup fails, check the service and spelling, or ask Hans for a private invitation. If a key or directory changes unexpectedly, stop and check with the operator.
+5. As Alex, open **Find by handle** and enter **@petra**. You need no handle of your own. Two independent directories can each have an @petra. Confirm the person through another trusted channel. If lookup fails, check the service and spelling, or ask Petra for a private invitation. If a key or directory changes unexpectedly, stop and check with the operator.
 6. Send a request or a short message. Your display name goes with it. Check **Message requests** for the reply. The app keeps this count separate from ordinary unread messages. Introductions produce no phone notifications.
 
 ![Choosing Requests only on Android](screens/android-handles.png){width=2.2in}
 
 If a handle changes its contact settings while you are writing, look it up again. Review what the person allows before sending. A connection request carries your display name without a message.
 
-**Receiving a request.** A display name is supplied by the sender. Anyone can call themselves Hans. Each request expires within 24 hours. Reply once, dismiss it, or block further requests from this profile. A reply expires separately. Blocking requests has no undo control in this build. Manage existing conversations separately. Someone with another profile can contact you again.
+**Receiving a request.** A display name is supplied by the sender. Anyone can call themselves Petra. Each request expires within 24 hours. Reply once, dismiss it, or block further requests from this profile. A reply expires separately. Blocking requests has no undo control in this build. Manage existing conversations separately. Someone with another profile can contact you again.
 
 **If a reply is interrupted.** Refresh or reopen **Message requests**. Choose **Retry saved reply** to try the same reply and invitation again. If you see **Finish removing request**, the reply was sent. That button only finishes the remaining steps. Do this before the request expires.
 

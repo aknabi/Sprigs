@@ -55,8 +55,8 @@ class MessengerTest {
     @Test
     fun signedIdentityAndRecovery() {
         val key = SigningKey.generate()
-        val card = key.card("a", "slot", "Hans")
-        assertEquals(key.pub to "Hans", checkCard(card, "a", "slot"))
+        val card = key.card("a", "slot", "Petra")
+        assertEquals(key.pub to "Petra", checkCard(card, "a", "slot"))
         assertFails { checkCard(card, "b", "slot") }
         assertFails { checkCard(card, "a", "wrong") }
         assertFails {
@@ -67,7 +67,7 @@ class MessengerTest {
             )
         }
         val original = Messenger(Memory())
-        original.profile("Hans")
+        original.profile("Petra")
         val backup = original.exportDevice()
         val fresh = Messenger(Memory())
         assertFails { fresh.restoreDevice(backup.file, encode(random(32))) }
@@ -231,7 +231,7 @@ class MessengerTest {
             val csave = Memory()
             var c = Messenger(csave, port)
             a.profile("Alex")
-            b.profile("Hans")
+            b.profile("Petra")
             c.profile("Mina")
             val cancelled = a.invite()
             val oldCode = a.view().requests.single().invite!!
@@ -264,13 +264,13 @@ class MessengerTest {
                 assertTrue(a.view().chats.any { it.id == x })
                 return x to y
             }
-            val (hans, alex) = pair(b)
+            val (petra, alex) = pair(b)
             val home = server.origin
             TestRelay("open,trusted").use { second ->
                 second.ready()
                 val secondOrigin = second.origin
                 assertEquals("active", a.enroll(secondOrigin, "open").status)
-                a.sponsor(hans, secondOrigin)
+                a.sponsor(petra, secondOrigin)
                 a.sync()
                 b.sync()
                 val ticket =
@@ -292,8 +292,8 @@ class MessengerTest {
             // relay.
             a.selectRelay(home)
             b.selectRelay(home)
-            a.draft(hans, MAIN, "An unfinished reply")
-            val t = a.send(hans, MAIN, "Meet by the canal?", "Next week")
+            a.draft(petra, MAIN, "An unfinished reply")
+            val t = a.send(petra, MAIN, "Meet by the canal?", "Next week")
             a = Messenger(asave, port)
             assertEquals("An unfinished reply", a.view().chats.single().preferred().draft)
             a.sync()
@@ -318,29 +318,29 @@ class MessengerTest {
             val before = a.view()
             b.sync()
             a.sync()
-            assertEquals(hans to t, a.view().newAlertSince(before, hans, MAIN))
-            a.mute(hans, t)
-            assertNull(a.view().newAlertSince(before, hans, MAIN))
-            a.mute(hans, t)
+            assertEquals(petra to t, a.view().newAlertSince(before, petra, MAIN))
+            a.mute(petra, t)
+            assertNull(a.view().newAlertSince(before, petra, MAIN))
+            a.mute(petra, t)
             val discussion = a.view().chats.single().topic(t)
             assertEquals(original, discussion.quoted(discussion.posts.last().replyTo)?.id)
             val post = discussion.posts.first()
-            a.manage(hans, t, post.id, "move", MAIN)
+            a.manage(petra, t, post.id, "move", MAIN)
             a.sync()
             b.sync()
             assertNull(b.view().chats.single().topic(t).quoted(original))
             assertEquals(post.id, b.view().chats.single().topic(MAIN).posts.last().id)
-            a.manage(hans, MAIN, post.id, "recall")
+            a.manage(petra, MAIN, post.id, "recall")
             a.sync()
             b.sync()
             assertTrue(b.view().chats.single().topic(MAIN).posts.last().recalled)
             a.setPin("123456")
-            a.hide(hans, t)
+            a.hide(petra, t)
             val visible = a.view()
             b.send(alex, t, "Invisible")
             b.sync()
             a.sync()
-            assertNull(a.view().newAlertSince(visible, hans, MAIN))
+            assertNull(a.view().newAlertSince(visible, petra, MAIN))
             assertEquals(0, a.view().chats.single().unread)
             assertFalse(a.view().chats.single().topics.any { it.id == t })
             assertTrue(a.unlock("123456"))
@@ -352,7 +352,7 @@ class MessengerTest {
             a.lock()
             assertTrue(a.unlock("123456"))
             assertEquals("Invisible", a.view().chats.single().topic(t).posts.last().text)
-            a.hide(hans, t)
+            a.hide(petra, t)
             a.lock()
             val (mina, phone) = pair(c)
             // Treat the third installation as a browser and speak the real wire events.
@@ -373,18 +373,18 @@ class MessengerTest {
             val code = "ABCD2345EFGJ"
             fromBrowser(Event("linkOffer", body = code))
             assertTrue(a.view().chats.first { it.id == mina }.canLink)
-            assertFails { a.linkTopic(mina, hans, t, "ABCD2345EFGK") }
-            a.linkTopic(mina, hans, t, code)
+            assertFails { a.linkTopic(mina, petra, t, "ABCD2345EFGK") }
+            a.linkTopic(mina, petra, t, code)
             val start = queued().single()
             assertEquals("linkStart", start.type)
             assertEquals("Next week", start.body)
             val scope = start.topic
             a = Messenger(asave, port)
             assertFalse(a.view().chats.first { it.id == mina }.canLink)
-            assertTrue(a.view().chats.first { it.id == mina }.linkedLabel.contains("Hans"))
-            a.send(hans, MAIN, "Private main")
+            assertTrue(a.view().chats.first { it.id == mina }.linkedLabel.contains("Petra"))
+            a.send(petra, MAIN, "Private main")
             assertEquals(1, queued().size)
-            a.send(hans, t, "Future only")
+            a.send(petra, t, "Future only")
             assertEquals("Future only", queued().last().body)
             a.sync()
             c.sync()
@@ -392,7 +392,7 @@ class MessengerTest {
             assertTrue(
                 a.view()
                     .chats
-                    .first { it.id == hans }
+                    .first { it.id == petra }
                     .topic(t)
                     .posts
                     .none { it.text == "Wrong scope" }
@@ -411,20 +411,20 @@ class MessengerTest {
                     .posts
                     .count { it.text == "Browser reply" },
             )
-            a.send(hans, t, "Pending before hide")
-            a.hide(hans, t)
+            a.send(petra, t, "Pending before hide")
+            a.hide(petra, t)
             assertEquals("linkEnd", queued().single().type)
             fromBrowser(Event("linkSend", topic = scope, id = id(), body = "After revoke"))
             assertTrue(a.unlock("123456"))
             assertTrue(
                 a.view()
                     .chats
-                    .first { it.id == hans }
+                    .first { it.id == petra }
                     .topic(t)
                     .posts
                     .none { it.text == "After revoke" }
             )
-            a.hide(hans, t)
+            a.hide(petra, t)
             a.lock()
             println(
                 "PASS explicit browser link, scope restriction, repeated send, hiding and revocation"
@@ -457,7 +457,7 @@ class MessengerTest {
                     web.outputStream.flush()
                     val offer = next()
                     a.sync()
-                    a.linkTopic(laptop, hans, t, offer)
+                    a.linkTopic(laptop, petra, t, offer)
                     a.sync()
                     b.send(alex, t, "Which day?")
                     b.sync()
@@ -468,7 +468,7 @@ class MessengerTest {
                         "Friday works",
                         b.view().chats.first { it.id == alex }.topic(t).posts.last().text,
                     )
-                    a.hide(hans, t)
+                    a.hide(petra, t)
                     b.send(alex, t, "Private after hiding")
                     b.sync()
                     a.sync()
@@ -482,12 +482,12 @@ class MessengerTest {
                 }
             }
             val bytes = random(160000)
-            a.attach(hans, MAIN, "notes.pdf", "application/pdf", bytes)
+            a.attach(petra, MAIN, "notes.pdf", "application/pdf", bytes)
             a.sync()
             b.sync()
             val received = b.view().chats.first { it.id == alex }.topic(MAIN).posts.last()
             assertContentEquals(bytes, b.download(alex, MAIN, received.id))
-            val group = a.createGroup("Friends", setOf(hans, mina), mls = false)
+            val group = a.createGroup("Friends", setOf(petra, mina), mls = false)
             a.sync()
             b.sync()
             c.sync()
@@ -506,7 +506,7 @@ class MessengerTest {
             a.sync()
             c.sync()
             assertEquals(
-                "Hans",
+                "Petra",
                 c.view().chats.single { it.group }.topic(MAIN).posts.single().writer,
             )
             assertEquals(1, c.view().chats.count { !it.group })
@@ -514,12 +514,12 @@ class MessengerTest {
             a.sync()
             c.sync()
             assertFails { c.send(group, MAIN, "No longer a member") }
-            a.remove(hans, true)
+            a.remove(petra, true)
             a.sync()
             b.sync()
             assertTrue(b.view().chats.first { it.id == alex }.closed)
             assertFails { b.send(alex, MAIN, "Blocked") }
-            assertEquals(Phase.BLOCKED, a.view().requests.single { it.id == hans }.phase)
+            assertEquals(Phase.BLOCKED, a.view().requests.single { it.id == petra }.phase)
             val repeatInvite = b.invite()
             val repeatCode = b.view().requests.single { it.id == repeatInvite }.invite!!
             val rejected = a.connect(repeatCode)
@@ -530,10 +530,10 @@ class MessengerTest {
             assertTrue(a.view().chats.none { it.id == rejected })
             assertTrue(a.view().requests.none { it.id == rejected })
             assertFails { a.approve(rejected) }
-            a.unblock(hans)
-            assertTrue(a.view().requests.none { it.id == hans })
+            a.unblock(petra)
+            assertTrue(a.view().requests.none { it.id == petra })
             val spool = server.spool()
-            for (text in listOf("Hans", "Invisible", "A group message", "Next week")) assertFalse(
+            for (text in listOf("Petra", "Invisible", "A group message", "Next week")) assertFalse(
                 spool.contains(text)
             )
             println(

@@ -2,7 +2,7 @@
 
 14 December 2026 · Connected alpha · Compared with Git `1f20240`
 
-Suppose Alex posts a picnic location, Pat owns the group, and Hans is the third participant. Pat deletes the local copy. When Alex recalls it, Hans should still receive the recall. Sending that recall through Pat's device used to depend on whether Pat could still see the post. That coupling caused the failure.
+Suppose Alex posts a picnic location, Pat owns the group, and Petra is the third participant. Pat deletes the local copy. When Alex recalls it, Petra should still receive the recall. Sending that recall through Pat's device used to depend on whether Pat could still see the post. That coupling caused the failure.
 
 ## What changed
 

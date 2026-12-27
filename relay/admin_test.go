@@ -110,7 +110,7 @@ func TestOperatorIsolationAndPolicy(t *testing.T) {
 	command(adminCommand{Action: "policy", Version: before["version"].(string), Policy: p}, 200)
 	command(adminCommand{Action: "policy", Version: before["version"].(string), Policy: p}, 409)
 	command(adminCommand{Action: "invite", Hours: 169}, 400)
-	command(adminCommand{Action: "invite", Email: "hans@example.test"}, 409)
+	command(adminCommand{Action: "invite", Email: "petra@example.test"}, 409)
 	command(adminCommand{Action: "invite", Label: "bad\u202ename"}, 400)
 	inv := command(adminCommand{Action: "invite", Hours: 1}, 201)
 	id := inv["id"].(string)

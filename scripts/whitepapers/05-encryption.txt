@@ -1,7 +1,7 @@
 Following an encrypted message
 Experimental protocol
 What does a delivery service learn when two people exchange a message? The useful answer starts before the first byte leaves a phone.
-Alex and Hans hold the keys that protect their conversation. The service admits their devices, accepts sealed messages into mailboxes and waits for collection. It can observe when someone connects and how large a delivery is. It can also delay, discard or replay data. The design has to tolerate more than a curious observer.
+Alex and Petra hold the keys that protect their conversation. The service admits their devices, accepts sealed messages into mailboxes and waits for collection. It can observe when someone connects and how large a delivery is. It can also delay, discard or replay data. The design has to tolerate more than a curious observer.
 The sender seals an event locally. The receiver verifies and saves it before acknowledging. Only ciphertext belongs in the relay’s message queue.
 A successful upload establishes acceptance by the relay. The other person may still be offline, and there is no evidence that they have read it.
 

@@ -84,21 +84,21 @@ class ConnectedInboxTest {
         ui.onNodeWithText("Nobody").assertIsSelected()
         ui.onNodeWithText("Other services", substring = true).assertIsDisplayed()
         ui.onNodeWithText("Reserve handle").assertIsNotEnabled()
-        ui.onNode(hasSetTextAction()).performTextInput("@Ha")
+        ui.onNode(hasSetTextAction()).performTextInput("@Pe")
         ui.onNodeWithText("Reserve handle").assertIsNotEnabled()
-        ui.onNode(hasSetTextAction()).performTextInput("ns")
+        ui.onNode(hasSetTextAction()).performTextInput("tra")
         ui.onNodeWithText("Reserve handle").performScrollTo().performClick()
-        ui.runOnIdle { assertEquals("hans/closed", saved) }
+        ui.runOnIdle { assertEquals("petra/closed", saved) }
         ui.onNodeWithText("Requests only").performClick().assertIsSelected()
         ui.onNodeWithText("Reserve handle").performClick()
-        ui.runOnIdle { assertEquals("hans/requests", saved) }
+        ui.runOnIdle { assertEquals("petra/requests", saved) }
         val image = ui.runOnIdle { ui.activity.window.decorView.drawToBitmap() }
         File("build/handles.png").outputStream().use {
             image.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         ui.onNodeWithText("Anyone can send a first message").performClick().assertIsSelected()
         ui.onNodeWithText("Reserve handle").performClick()
-        ui.runOnIdle { assertEquals("hans/public", saved) }
+        ui.runOnIdle { assertEquals("petra/public", saved) }
     }
 
     @Test
@@ -246,9 +246,9 @@ class ConnectedInboxTest {
     @Test
     fun filtersAndUnreadShortcutUseTheConnectedInbox() {
         val now = System.currentTimeMillis()
-        val hans = Chat("h", "Hans Weber")
-        hans.topic(MAIN).posts.add(Post("m", text = "Hello!", time = now, unread = true))
-        hans.topics.add(
+        val petra = Chat("h", "Petra Weber")
+        petra.topic(MAIN).posts.add(Post("m", text = "Hello!", time = now, unread = true))
+        petra.topics.add(
             Topic("jobs", "Jobs").apply {
                 draft = "Any news?"
                 edited = now
@@ -259,7 +259,7 @@ class ConnectedInboxTest {
         val view =
             InboxView(
                 "Alex",
-                listOf(hans, club),
+                listOf(petra, club),
                 emptyList(),
                 false,
                 false,
@@ -286,11 +286,11 @@ class ConnectedInboxTest {
             image.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         ui.onNodeWithText("Groups").performClick()
-        ui.onNodeWithText("Hans Weber").assertDoesNotExist()
+        ui.onNodeWithText("Petra Weber").assertDoesNotExist()
         ui.onNodeWithText("Book club").assertIsDisplayed()
         ui.onNodeWithText("Drafts").performClick()
         ui.onNodeWithText("Book club").assertDoesNotExist()
-        ui.onNodeWithText("Hans Weber").performClick()
+        ui.onNodeWithText("Petra Weber").performClick()
         ui.runOnIdle { assertEquals("jobs", vm.branch) }
         ui.onNodeWithText("Unread").performClick()
         ui.onNodeWithContentDescription("Newest unread message").performClick()

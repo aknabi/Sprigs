@@ -117,7 +117,7 @@ async function apple(a){
   await send(a,'See you then')
   await until(v=>v[4]==='See you then')
   await a.reload()
-  await nav(a,'Hans')
+  await nav(a,'Petra')
   await chooseTopic(a,'Drinks')
   await line(a,'See you then').waitFor()
   assert.equal((await ask('restart'))[4],'See you then')

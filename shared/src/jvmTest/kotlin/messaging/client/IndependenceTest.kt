@@ -398,11 +398,11 @@ class IndependenceTest {
                 var alex = Messenger(store, original.port)
                 alex.profile("Alex")
                 val identity = alex.identity
-                val hans = Messenger(Store(), original.port).apply { profile("Hans") }
-                val (old, remote) = pair(alex, hans)
+                val petra = Messenger(Store(), original.port).apply { profile("Petra") }
+                val (old, remote) = pair(alex, petra)
                 alex.send(old, MAIN, "Keep on this device")
                 alex.sync()
-                hans.sync()
+                petra.sync()
                 alex.enroll(community.origin, "open")
                 alex.selectRelay(community.origin)
                 val mina = Messenger(Store(), community.port).apply { profile("Mina") }
@@ -498,10 +498,10 @@ class IndependenceTest {
                 original.restart()
                 alex.pauseRelay(original.origin, false)
                 alex.sync()
-                // Hans also needs a fresh service session after the restart.
-                hans.enroll(original.origin, "resume")
-                hans.sync()
-                val restored = hans.view().chats.single { it.id == remote }
+                // Petra also needs a fresh service session after the restart.
+                petra.enroll(original.origin, "resume")
+                petra.sync()
+                val restored = petra.view().chats.single { it.id == remote }
                 assertEquals(
                     1,
                     restored.topic(MAIN).posts.count { it.text == "Awaiting the old service" },

@@ -1,7 +1,7 @@
 When a relay loses trust
 Security and resilience · tested alpha
-Hans and Bea use different services. Alex’s operator needs to pause contact with Hans’s service. Can Alex still talk to Bea?
-In a private rehearsal, an owner paused one relay, restarted the local service and checked the decision again. A message from Bea still arrived. Hans’s message waited until the owner removed the pause. It arrived once. Both changes appeared in the activity log.
+Petra and Bea use different services. Alex’s operator needs to pause contact with Petra’s service. Can Alex still talk to Bea?
+In a private rehearsal, an owner paused one relay, restarted the local service and checked the decision again. A message from Bea still arrived. Petra’s message waited until the owner removed the pause. It arrived once. Both changes appeared in the activity log.
 The owner makes one local decision. Other operators can reach their own conclusions while the network’s custodians review the incident.
 A signed key identifies a participating relay. Its operator can still make mistakes, withhold messages or lose control of that key.
 

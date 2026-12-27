@@ -53,22 +53,22 @@ func checkGroups() throws {
   var group = AppleGroup(
     id: UUID().uuidString.lowercased(), name: "Book club", owner: nil, me: "owner", joined: true)
   let alex = UUID().uuidString
-  let hans = UUID().uuidString
+  let petra = UUID().uuidString
   try group.invite(alex, name: "Alex")
-  try group.invite(hans, name: "Hans")
+  try group.invite(petra, name: "Petra")
   func receive(_ event: ChatEvent, _ sender: String) {
-    group.receive(event, from: sender, name: sender == alex ? "Alex" : "Hans", display: "Pat")
+    group.receive(event, from: sender, name: sender == alex ? "Alex" : "Petra", display: "Pat")
   }
-  var event = ChatEvent(group: group.id, body: "test", author: hans)
+  var event = ChatEvent(group: group.id, body: "test", author: petra)
   receive(event, alex)
   guard group.lines.isEmpty else { throw DeviceError.invalid }
-  for id in [alex, hans] { receive(ChatEvent(type: "join", group: group.id), id) }
+  for id in [alex, petra] { receive(ChatEvent(type: "join", group: group.id), id) }
   receive(event, alex)
-  guard group.lines.first?.author == alex, group.outbox.last?.to == hans else {
+  guard group.lines.first?.author == alex, group.outbox.last?.to == petra else {
     throw DeviceError.invalid
   }
   event.type = "recall"
-  receive(event, hans)
+  receive(event, petra)
   guard group.lines.first?.body == "test" else { throw DeviceError.invalid }
   receive(event, alex)
   guard group.lines.first?.body == "" else { throw DeviceError.invalid }

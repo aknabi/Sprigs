@@ -42,7 +42,7 @@ class RelayScreenTest {
 
     @Test fun pairCompareApproveChatAndForget() {
         val (left, right) = File(System.getenv("SPRIGS_UI_CODES")!!).readLines()
-        ui.onNodeWithText("HW").assertIsDisplayed()
+        ui.onNodeWithText("PW").assertIsDisplayed()
         capture("inbox-night")
         ui.onNodeWithText("Relay test").performClick()
         connect(left)

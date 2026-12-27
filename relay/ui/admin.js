@@ -535,11 +535,11 @@ const explanation={
 const requestRef=id=>id.slice(0,8).toUpperCase().match(/.{4}/g).join(' ')
 const groupCode=id=>id.toUpperCase().match(/.{4}/g).join(' ')
 const cleanCode=value=>value.replace(/\s/g,'').toLowerCase()
-const nicknameHelp=t('Optional. A reminder for the admin team, like “Hans’s phone”. People using the chat won’t see it.',
-  'Optional. Eine Merkhilfe für das Verwaltungsteam, etwa „Hans’ Handy“. Im Chat ist sie nicht sichtbar.')
+const nicknameHelp=t('Optional. A reminder for the admin team, like “Petra’s phone”. People using the chat won’t see it.',
+  'Optional. Eine Merkhilfe für das Verwaltungsteam, etwa „Petras Handy“. Im Chat ist sie nicht sichtbar.')
 function nickname(m){
   const field=input('privateLabel',words.label,'text',m.label||'')
-  field.placeholder=t('e.g. Hans’s phone','z. B. Hans’ Handy')
+  field.placeholder=t('e.g. Petra’s phone','z. B. Petras Handy')
   return field
 }
 function deviceInfo(m){
@@ -912,8 +912,8 @@ function servicePage(){
     el('details','',el('summary','',t('What can people do here?','Was ist hier möglich?')),
       para(s.federation?t('People can request a private chat across approved services. Both people still have to agree.','Private Chats sind zwischen zugelassenen Diensten möglich. Beide Personen müssen zustimmen.'):
         t('People need to use this service to chat with each other. You can still invite someone to join.','Für gemeinsame Chats brauchen beide diesen Dienst. Du kannst andere dazu einladen.')),
-      para(t('A handle is a name like @hans. A shared directory helps people find names on other services. Finding a name never grants access to a chat.',
-        'Ein Nutzername wie @hans kann über ein gemeinsames Verzeichnis auch auf anderen Diensten gefunden werden. Das gibt keinen Zugang zum Chat.')),
+      para(t('A handle is a name like @petra. A shared directory helps people find names on other services. Finding a name never grants access to a chat.',
+        'Ein Nutzername wie @petra kann über ein gemeinsames Verzeichnis auch auf anderen Diensten gefunden werden. Das gibt keinen Zugang zum Chat.')),
       para(t('HTTPS protects the connection to this server. Only share an address that opens with https:// and shows no security warning.',
         'HTTPS schützt die Verbindung zum Server. Teile nur Adressen, die mit https:// beginnen und ohne Sicherheitswarnung geöffnet werden.'))),
     info([[t('Handles','Nutzernamen'),directory[s.directory]||words.none],s.directoryExpiry&&[t('Directory policy expires','Verzeichnisrichtlinie endet'),date(s.directoryExpiry)],s.directoryExpiry&&[t('Directory version / revision','Verzeichnisversion / Stand'),s.checkpoint],s.publicURL&&[t('Relay address','Relay-Adresse'),s.publicURL],[t('Started','Gestartet'),date(s.started)],[t('Last refresh','Letzte Aktualisierung'),date(s.now)],
