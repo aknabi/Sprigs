@@ -34,6 +34,8 @@ struct PeerView: Codable, Sendable {
   var sending: String?
   /// What waits for the service, by the token it was handed over with.
   var waiting: String?
+  // Derived when taking a view. Only the peer persists the queued packets and their tokens.
+  var queuedTokens = Set<String>()
   private var history = DirectHistory()
   private enum CodingKeys: String, CodingKey {
     case fingerprint, name, identity, ended, approved, confirmed, pending
@@ -110,6 +112,11 @@ private struct Upload: Codable, Sendable {
   let packet: Packet
   var text: PeerText?
   var approval = false
+}
+
+private struct QueuedText: Codable, Sendable {
+  let packet: Packet
+  let token: String
 }
 
 private struct Mailboxes: Sendable {
@@ -193,6 +200,8 @@ private struct SavedConversation: Codable {
   let key: Data
   let remote: Data?
   let pending: Upload?
+  // Older saves have just the head in pending and its token in state.waiting.
+  var queued: [QueuedText]?
   let accepted: [String: Data]
   let state: PeerView
   let introduced: Bool
@@ -204,6 +213,7 @@ actor RelayPeer {
   private var shared: SharedSecret?
   private var salt = Data()
   private var pending: Upload?
+  private var queued = [QueuedText]()
   private var accepted: [String: Data] = [:]
   private var state = PeerView()
   private var busy = false
@@ -218,7 +228,8 @@ actor RelayPeer {
     try persist(
       JSONEncoder().encode(
         SavedConversation(
-          key: key.rawRepresentation, remote: remote, pending: pending, accepted: accepted,
+          key: key.rawRepresentation, remote: remote, pending: pending,
+          queued: queued.isEmpty ? nil : queued, accepted: accepted,
           state: state, introduced: introduced, taken: taken)))
   }
 
@@ -233,6 +244,7 @@ actor RelayPeer {
       key = try P256.KeyAgreement.PrivateKey(rawRepresentation: record.key)
       state = record.state
       pending = record.pending
+      queued = record.queued ?? []
       accepted = record.accepted
       introduced = record.introduced
       taken = record.taken ?? []
@@ -250,7 +262,11 @@ actor RelayPeer {
     }
   }
 
-  func view() -> PeerView { state }
+  func view() -> PeerView {
+    var view = state
+    view.queuedTokens = Set(queued.map(\.token))
+    return view
+  }
 
   private static func newID() -> String {
     SymmetricKey(size: .bits128).withUnsafeBytes { hex(Data($0)) }
@@ -299,34 +315,52 @@ actor RelayPeer {
 
   // Stores a packet for sending, or changes nothing. Whatever the service answers later, it goes
   // out exactly as it is here, and the service takes the same packet only once.
-  private func commit(_ upload: Upload, _ change: () -> Void = {}) throws {
-    let old = (pending, state, taken)
-    pending = upload
-    state.pending = true
+  private func commit(_ upload: Upload, token: String? = nil, _ change: () -> Void = {}) throws {
+    let old = (pending, queued, state, taken)
+    if pending != nil {
+      guard let token else { throw PeerError.busy }
+      queued.append(QueuedText(packet: upload.packet, token: token))
+    } else {
+      pending = upload
+      state.pending = true
+      state.waiting = token
+    }
     change()
     do { try checkpoint() } catch {
-      (pending, state, taken) = old
+      (pending, queued, state, taken) = old
       throw error
     }
   }
   private func flush() async throws {
-    guard let upload = pending else { return }
+    guard pending != nil else { return }
     try checkpoint()
+    while let upload = pending {
+      try await deliver(upload)
+    }
+  }
+
+  private func deliver(_ upload: Upload) async throws {
     let packet = upload.packet
     try await boxes.request("PUT", "envelopes/" + packet.id, packet: packet)
-    let old = (state, introduced)
+    let old = (state, introduced, queued)
     if upload.card { introduced = true }
     if upload.approval { state.approved = true }
     // Only one stored by an earlier version still waits to be shown.
     if let message = upload.text { state.record(message) }
-    pending = nil
-    state.pending = false
     state.sending = nil
-    state.waiting = nil
+    if queued.isEmpty {
+      pending = nil
+      state.pending = false
+      state.waiting = nil
+    } else {
+      let next = queued.removeFirst()
+      pending = Upload(packet: next.packet)
+      state.waiting = next.token
+    }
     do { try checkpoint() } catch {
       // The next try offers the same packet again.
       pending = upload
-      (state, introduced) = old
+      (state, introduced, queued) = old
       throw error
     }
   }
@@ -344,28 +378,35 @@ actor RelayPeer {
 
   /// Returns once the message is stored for sending, so an unreachable service is no failure here.
   /// If it throws, nothing of it exists. The same `token` is taken only once, also after a restart.
-  func send(topic: String, body: String, media: String? = nil, token: String? = nil) async throws {
+  func send(
+    topic: String, body: String, media: String? = nil, token: String? = nil,
+    queueText: Bool = false
+  ) async throws {
     // A mail check or another send can be under way. It ends by itself.
     for _ in 0..<500 where busy { try await Task.sleep(for: .milliseconds(20)) }
     // Only now, because it may have been the same message.
-    if let token, taken.contains(token) { return }
+    if let token, taken.contains(token) || state.waiting == token || queued.contains(where: { $0.token == token }) {
+      return
+    }
     guard !busy else { throw PeerError.busy }
     busy = true
     defer { busy = false }
     try check(state.ready)
     try check(topic.utf8.count <= 128 && (1...16384).contains(body.utf8.count))
     try check(!body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-    // One packet at a time. An earlier one goes first.
-    try await flush()
+    // Texts can wait behind an earlier packet. Finish any legacy upload whose text
+    // still needs to enter the history before recording the new message.
+    if !queueText || pending?.text != nil { try await flush() }
+    let behind = pending != nil
     let payload = Data([2, UInt8(topic.utf8.count)]) + Data(topic.utf8) + Data(body.utf8)
     var packet = try seal(payload)
     packet.media = media
-    try commit(Upload(packet: packet)) {
+    try commit(Upload(packet: packet), token: token) {
       state.record(PeerText(outgoing: true, topic: topic, body: body))
-      state.waiting = token
       if let token { taken = (taken + [token]).suffix(256) }
     }
-    try? await flush()
+    // A previous attempt already failed. Let the normal poll retry the queue in order.
+    if !behind { try? await flush() }
   }
 
   /// Hands over one card. It returns once the card is stored for upload, so an unreachable service

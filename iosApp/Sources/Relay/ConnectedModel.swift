@@ -636,7 +636,8 @@ private struct AccountIndex: Codable {
       return group.mls?.pending.contains { $0.localMessage == line.id }
         ?? group.outbox.contains { $0.event.id == line.id }
     }
-    return views[id]?.waiting == Self.token(ChatEvent(id: line.id))
+    let token = Self.token(ChatEvent(id: line.id))
+    return views[id]?.waiting == token || views[id]?.queuedTokens.contains(token) == true
   }
   private static func token(_ event: ChatEvent) -> String {
     [event.type, event.id, String(event.revision ?? 0)].joined(separator: "/")
@@ -1266,7 +1267,8 @@ private struct AccountIndex: Codable {
     guard let peer = peers[id] else { throw DeviceError.invalid }
     do {
       try await peer.send(
-        topic: "", body: event.encoded(), media: event.file?.hash, token: Self.token(event))
+        topic: "", body: event.encoded(), media: event.file?.hash, token: Self.token(event),
+        queueText: event.type == "text" && event.file == nil)
     } catch {
       views[id] = await peer.view()
       throw error

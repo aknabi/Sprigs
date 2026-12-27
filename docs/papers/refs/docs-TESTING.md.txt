@@ -52,7 +52,7 @@ Screenshots of populated profiles at phone width led to these.
 
 **On devices, check first:**
 
-1. Send one text in airplane mode. Close the app, open it, and turn the network on. It arrives once. On iPhone, a second text in the same private chat must stay in the field until the first has gone. Android keeps several.
+1. Send three texts in airplane mode in the same private chat. Each appears as waiting and clears the composer. Leave a fourth text as a draft. Close the app and reopen it offline. All three messages and the draft must still be there. Reconnect without tapping Send. The other phone receives the three messages once each, in order. The draft stays unsent.
 2. Send a photo and a recording in airplane mode. Both must say that they weren’t sent. Keep the app open, turn the network on and send them again. Each arrives once. A recording that wasn’t sent is gone after the app was closed.
 3. Switch the network off in the middle of a send, in a private chat and in both kinds of group. The message arrives once or stays unsent, never twice.
 4. Tap Send twice quickly. No microphone indicator may appear.

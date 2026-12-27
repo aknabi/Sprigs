@@ -220,7 +220,7 @@ While the message field is empty, its button is a microphone. Tap it once and sp
 
 | Without a connection | Browser | Android | iPhone, iPad, Mac |
 | --- | --- | --- | --- |
-| Texts in a private chat | All wait | All wait | The first one waits. The next stays in the field until it has gone. |
+| Texts in a private chat | All wait | All wait | All wait |
 | Texts in a group | All wait | All wait | All wait |
 | Photos, files, recordings | Don’t wait | Don’t wait | Don’t wait |
 | Waiting texts go out | While the tab is open | By themselves, once Android allows it | While the app is open |

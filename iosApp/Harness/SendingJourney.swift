@@ -242,29 +242,67 @@ import Foundation
   try require("no group", ann.ids.count == groups)
   print("PASS Swift sends: stored once or not at all, through refusals, lost answers, crashes and restarts")
 
-  // Without a connection. A private chat holds one text that waits, and the next stays in its
-  // field. A group holds them all. Whatever has to be uploaded first is not sent.
+  // Queue texts before and after a restart. Equal bodies are two distinct sends.
   route.fault = .away
   for n in 1...3 {
     let body = "Offline \(n)"
     ann.edit(group, "main", body)
     try await ann.sendDraft(group, "main", to: "main", "")
   }
-  ann.edit(toBen, "main", "Offline private")
-  try await ann.sendDraft(toBen, "main", to: "main", "")
-  ann.edit(toBen, "main", "Too early")
-  try require("second waits", (try? await ann.sendDraft(toBen, "main", to: "main", "")) == nil)
-  try require("in its field", ann.draft(toBen, "main") == "Too early")
+  let texts = ["Offline private 1", "Offline private 2", "Offline private 2", "Offline private 4"]
+  let start = ann.lines(toBen).count
+  let received = ben.lines(fromAnn).count
+  for (n, text) in texts.enumerated() {
+    ann.edit(toBen, "main", text)
+    if n == 1 {
+      refusing.only = { $0 == toBen }
+      refusing.skip = 0
+      let hits = refusing.hit
+      let refused: Void? = try? await ann.sendDraft(toBen, "main", to: "main", "")
+      refusing.stop()
+      try require("rejected append", refused == nil && refusing.hit > hits)
+      try require("unchanged", ann.draft(toBen, "main") == text && ann.lines(toBen).count == start + n)
+    }
+    try await ann.sendDraft(toBen, "main", to: "main", "")
+    try require("ready for another", ann.draft(toBen, "main").isEmpty)
+    // A single packet uses the earlier app's storage format.
+    if n == 0 || n == 2 {
+      ann = try await person("Ann")
+      await ann.poll()
+    }
+    let queued = ann.lines(toBen).dropFirst(start)
+    try require("queued in order", queued.map(\.body) == Array(texts.prefix(n + 1)))
+    try require("each waits", queued.allSatisfy { ann.waits(toBen, $0) })
+  }
+  ann.edit(toBen, "main", "Still a draft")
   let before = ann.lines(toBen).count
   let sent = try? await ann.attach(toBen, "main", "", "Voice.m4a", "audio/mp4", Data(count: 500))
   try require("no file", sent == nil && ann.lines(toBen).count == before)
   ann = try await person("Ann")
+  await ann.poll()
+  let queued = ann.lines(toBen).dropFirst(start)
+  try require("all survived", queued.map(\.body) == texts && queued.allSatisfy { ann.waits(toBen, $0) })
+  try require("still offline", ben.lines(fromAnn).count == received)
+  // The relay took the first packet. The sender must retry it without overtaking or duplicating it.
+  route.fault = .loseAnswer
+  await ann.poll()
+  await ben.poll()
+  try require("only the head", ben.lines(fromAnn).dropFirst(received).map(\.body) == [texts[0]])
+  ann = try await person("Ann")
   route.fault = .none
+  // The head is accepted again but storage fails while promoting its successor.
+  refusing.only = { $0 == toBen }
+  refusing.skip = 1
+  let hits = refusing.hit
+  await ann.poll()
+  refusing.stop()
+  try require("promotion refused", refusing.hit > hits)
+  ann = try await person("Ann")
   await sync(ann, ben, cy)
   for n in 1...3 { try require("group \(n)", got(ben, group, "Offline \(n)") == 1) }
-  try require("private once", got(ben, fromAnn, "Offline private") == 1)
-  try await ann.sendDraft(toBen, "main", to: "main", "")
-  await sync(ann, ben)
-  try require("then the next", got(ben, fromAnn, "Too early") == 1)
-  print("PASS Swift sends without a connection: what waits, what stays and what fails")
+  let delivered = ben.lines(fromAnn).dropFirst(received)
+  try require("once, in order", delivered.map(\.id) == queued.map(\.id) && delivered.map(\.body) == texts)
+  try require("nothing waiting", queued.allSatisfy { !ann.waits(toBen, $0) })
+  try require("draft preserved", ann.draft(toBen, "main") == "Still a draft")
+  print("PASS Swift offline queue, refused append, restarts, lost answer, ordered delivery and draft")
 }

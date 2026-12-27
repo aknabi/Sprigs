@@ -155,7 +155,7 @@ Solange das Eingabefeld leer ist, nimmt der Knopf daneben auf. Tippe einmal und 
 
 **Fotos, Dateien und Aufnahmen brauchen den Dienst in diesem Moment.** Zuerst wird der Inhalt hochgeladen, erst dann wird die Nachricht gespeichert. Ohne Verbindung wird nichts gesendet, und nichts wartet im Hintergrund. Sprigs sagt dir das. Eine Aufnahme bleibt für einen neuen Versuch offen. Sie ist nicht gespeichert und verschwindet beim Schließen der App. Wähle ein Foto oder eine Datei erneut aus, falls sie nicht mehr angezeigt wird.
 
-Mehrere Texte warten im Browser und unter Android. Auf iPhone, iPad und Mac wartet in einem Zweierchat nur der erste. Der nächste bleibt im Feld, bis der erste gesendet ist. In Gruppen warten alle. Im Browser und auf Apple-Geräten gehen wartende Texte nur hinaus, solange die Seite oder App offen ist. Die Browserseite selbst lässt sich ohne ihren Dienst nicht öffnen.
+In Zweierchats und Gruppen kannst du mehrere Texte ohne Verbindung senden. Sie warten auf deinem Gerät, bis wieder eine Verbindung besteht. Im Browser und auf Apple-Geräten gehen wartende Texte nur hinaus, solange die Seite oder App offen ist. Die Browserseite selbst lässt sich ohne ihren Dienst nicht öffnen.
 
 Ziehe über die Balken, um an eine Stelle zu springen. **1×** wechselt zu anderthalbfachem und doppeltem Tempo.
 
