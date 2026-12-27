@@ -55,4 +55,4 @@ notify -s com.apple.BiometricKit.enrollmentChanged 1 -p com.apple.BiometricKit.e
 while sleep 2; do notify -p com.apple.BiometricKit_Sim.pearl.match; done &
 face=$!
 run -destination "id=$device" -parallel-testing-enabled NO -resultBundlePath "$work/result" \
-  test-without-building
+  -only-testing:MessengerUITests/ResumeTests/testDiagnostic test-without-building

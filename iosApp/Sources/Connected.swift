@@ -49,8 +49,10 @@ import SwiftUI
         }
       }
     }.overlay {
-      if phase != .active {
+      let same = UserDefaults.standard.integer(forKey: "nav") == 4
+      if same || phase != .active {
         Rectangle().fill(.background).ignoresSafeArea().overlay(Image(systemName: "lock.fill"))
+          .opacity(phase == .active ? 0 : 1).allowsHitTesting(phase != .active)
       }
     }
     .onOpenURL { delivery.open($0) }
@@ -115,6 +117,177 @@ import SwiftUI
   /// Something lies over the open chat, so nothing in it counts as read.
   private var covered: Bool {
     page != nil || add || handlePage != nil || showService || credits
+  }
+  // DIAGNOSTIC, never to be merged. Which part of the split view goes dead, and what revives it.
+  private var nav: Int { UserDefaults.standard.integer(forKey: "nav") }
+  @State private var column = NavigationSplitViewColumn.sidebar
+  @State private var resets = 0
+  private var split: NavigationSplitView<some View, EmptyView, some View> {
+    nav == 2 || nav == 5
+      ? NavigationSplitView(preferredCompactColumn: $column, sidebar: { side }, detail: { det })
+      : NavigationSplitView(sidebar: { side }, detail: { det })
+  }
+  @ViewBuilder private var side: some View {
+          List(selection: $model.selected) {
+            OwnProfile(name: model.display, quiet: model.quiet) { page = .profiles }
+            let work = model.pending
+            if !work.isEmpty {
+              Button {
+                page = .pending
+              } label: {
+                Label {
+                  VStack(alignment: .leading) {
+                    Text("pending_title")
+                    // Who or what waits for the reader, as this row stands for all of it.
+                    let names = work.names(model)
+                    if !names.isEmpty {
+                      Text(
+                        verbatim: names.prefix(2).joined(separator: ", ")
+                          + (names.count > 2 ? " +" + String(names.count - 2) : "")
+                      ).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                  }
+                } icon: {
+                  Image(systemName: "tray.full")
+                }
+              }.badge(work.todo)
+            }
+            if let filter = model.guests {
+              Button {
+                model.guests = nil
+              } label: {
+                Label {
+                  Text(
+                    verbatim: String(
+                      format: String(localized: "guests_only"),
+                      filter.label.isEmpty ? String(localized: "source_invite") : filter.label))
+                } icon: {
+                  Image(systemName: "line.3.horizontal.decrease.circle")
+                }
+              }
+            }
+            // Pending has them, with what each one needs. One that is open stays selected here.
+            let elsewhere =
+              query.isEmpty && model.guests == nil
+              ? work.unready.subtracting([model.selected].compactMap { $0 }) : []
+            ForEach(
+              model.ids.filter { id in
+                if elsewhere.contains(id) { return false }
+                if let filter = model.guests, !model.through(id, filter) { return false }
+                return query.isEmpty
+                  || model.find(id, query, main: String(localized: "Main")) != nil
+              }, id: \.self
+            ) { id in
+              Group {
+                if nav == 3 || nav == 6 {
+                  Button { model.selected = id } label: { line(id) }.tag(id)
+                } else {
+                  NavigationLink(value: id) { line(id) }
+                }
+              }.badge(model.unread(id).count)
+                .accessibilityIdentifier("chat")
+            }
+          }
+          // Only the list. Its search, the open chat's column and every sheet stay.
+          .id(nav >= 5 ? 0 : nav == 1 ? resets : model.returns)
+          .navigationTitle("Inbox")
+            .searchable(text: $query, prompt: "Search chats and topics")
+            .toolbar {
+              Menu {
+                NotificationMenu()
+                Button("Delivery service") { showService = true }
+                Button("my_handle") { handlePage = .manage }
+                Button("first_contacts") { handlePage = .requests }
+                Button("invites") { page = .invites }
+                Button("profiles") { page = .profiles }
+                Button("identity_title") { page = .identity }
+                Button("quiet_title") { page = .quiet }
+                Button("privacy_title") { page = .privacy }
+                if lockEnabled {
+                  Button("Turn off app lock", action: changeLock)
+                } else {
+                  Button("Turn on app lock", action: changeLock)
+                }
+                if !model.blocked.isEmpty {
+                  Menu("Unblock contact") {
+                    ForEach(model.blocked.keys.sorted(), id: \.self) { key in
+                      Button(model.blocked[key] ?? "") { model.action { try model.unblock(key) } }
+                    }
+                  }
+                }
+                Button("Licenses and credits") { credits = true }
+              } label: {
+                Label("my_handle", systemImage: "person.crop.circle")
+              }
+              Button {
+                add = true
+              } label: {
+                Image(systemName: "plus")
+              }
+            }
+            .overlay {
+              if model.ids.isEmpty && model.firstContacts == 0 {
+                Button("Connect with someone") { add = true }
+              }
+            }
+  }
+  @ViewBuilder private var det: some View {
+          if let id = model.selected {
+            AppleConversation(
+              model: model, id: id, covered: covered,
+              sought: model.find(id, query, main: String(localized: "Main")) == .voice
+                ? model.spoken(id, query) : nil
+            ).id(id)
+          } else {
+            Text("Choose a conversation")
+          }
+  }
+  @ViewBuilder private func line(_ id: String) -> some View {
+                HStack {
+                  Portrait(name: model.called(id) ?? "+", look: model.face(id), size: 38)
+                  VStack(alignment: .leading) {
+                    Text(model.called(id) ?? String(localized: "Invitation"))
+                    // Say why someone was found if neither name shows it.
+                    let found =
+                      query.isEmpty
+                      ? nil : model.find(id, query, main: String(localized: "Main"))
+                    if found == .invite {
+                      Text(
+                        verbatim: String(
+                          format: String(localized: "source_label"), model.via(id) ?? "")
+                      ).font(.footnote).foregroundStyle(.secondary)
+                    } else if found == .note {
+                      Text("found_note").font(.footnote).foregroundStyle(.secondary)
+                    } else if found == .voice {
+                      Text(
+                        verbatim: String(
+                          format: String(localized: "found_voice"),
+                          model.spoken(id, query).flatMap { model.voice(id, $0.id)?.words } ?? "")
+                      ).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    if let k = model.draftTopic(id) {
+                      Text(String(localized: "Draft") + " · " + model.draft(id, k))
+                        .font(.subheadline).foregroundStyle(Color.accentColor).lineLimit(1)
+                    } else if let last = model.lines(id).last(where: {
+                      !model.archived(id, $0.topic)
+                    }) {
+                      let caption =
+                        last.body.isEmpty
+                        ? String(localized: "Message recalled")
+                        : last.isVoice || model.voice(id, last.id)?.cleaned == true
+                          ? String(localized: "Voice message") : last.body
+                      let preview =
+                        caption.hasPrefix("sprigs://relay/")
+                        ? String(localized: "Invitation") : caption
+                      Text(
+                        (last.topic == "main"
+                          ? "" : model.label(id, last.topic, last.title) + " · ") + preview
+                      )
+                      .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                  }
+                  if model.group(id) != nil { Image(systemName: "person.2") }
+                }
   }
   private func review() {
     // Someone else may be looking at the screen. This waits for them.
@@ -217,161 +390,12 @@ import SwiftUI
       } else if let code = model.presented {
         PresentedInvitation(model: model, code: code)
       } else {
-        NavigationSplitView {
-          List(selection: $model.selected) {
-            OwnProfile(name: model.display, quiet: model.quiet) { page = .profiles }
-            let work = model.pending
-            if !work.isEmpty {
-              Button {
-                page = .pending
-              } label: {
-                Label {
-                  VStack(alignment: .leading) {
-                    Text("pending_title")
-                    // Who or what waits for the reader, as this row stands for all of it.
-                    let names = work.names(model)
-                    if !names.isEmpty {
-                      Text(
-                        verbatim: names.prefix(2).joined(separator: ", ")
-                          + (names.count > 2 ? " +" + String(names.count - 2) : "")
-                      ).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                  }
-                } icon: {
-                  Image(systemName: "tray.full")
-                }
-              }.badge(work.todo)
-            }
-            if let filter = model.guests {
-              Button {
-                model.guests = nil
-              } label: {
-                Label {
-                  Text(
-                    verbatim: String(
-                      format: String(localized: "guests_only"),
-                      filter.label.isEmpty ? String(localized: "source_invite") : filter.label))
-                } icon: {
-                  Image(systemName: "line.3.horizontal.decrease.circle")
-                }
-              }
-            }
-            // Pending has them, with what each one needs. One that is open stays selected here.
-            let elsewhere =
-              query.isEmpty && model.guests == nil
-              ? work.unready.subtracting([model.selected].compactMap { $0 }) : []
-            ForEach(
-              model.ids.filter { id in
-                if elsewhere.contains(id) { return false }
-                if let filter = model.guests, !model.through(id, filter) { return false }
-                return query.isEmpty
-                  || model.find(id, query, main: String(localized: "Main")) != nil
-              }, id: \.self
-            ) { id in
-              let view = model.views[id]
-              NavigationLink(value: id) {
-                HStack {
-                  Portrait(name: model.called(id) ?? "+", look: model.face(id), size: 38)
-                  VStack(alignment: .leading) {
-                    Text(model.called(id) ?? String(localized: "Invitation"))
-                    // Say why someone was found if neither name shows it.
-                    let found =
-                      query.isEmpty
-                      ? nil : model.find(id, query, main: String(localized: "Main"))
-                    if found == .invite {
-                      Text(
-                        verbatim: String(
-                          format: String(localized: "source_label"), model.via(id) ?? "")
-                      ).font(.footnote).foregroundStyle(.secondary)
-                    } else if found == .note {
-                      Text("found_note").font(.footnote).foregroundStyle(.secondary)
-                    } else if found == .voice {
-                      Text(
-                        verbatim: String(
-                          format: String(localized: "found_voice"),
-                          model.spoken(id, query).flatMap { model.voice(id, $0.id)?.words } ?? "")
-                      ).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
-                    }
-                    if let k = model.draftTopic(id) {
-                      Text(String(localized: "Draft") + " · " + model.draft(id, k))
-                        .font(.subheadline).foregroundStyle(Color.accentColor).lineLimit(1)
-                    } else if let last = model.lines(id).last(where: {
-                      !model.archived(id, $0.topic)
-                    }) {
-                      let caption =
-                        last.body.isEmpty
-                        ? String(localized: "Message recalled")
-                        : last.isVoice || model.voice(id, last.id)?.cleaned == true
-                          ? String(localized: "Voice message") : last.body
-                      let preview =
-                        caption.hasPrefix("sprigs://relay/")
-                        ? String(localized: "Invitation") : caption
-                      Text(
-                        (last.topic == "main"
-                          ? "" : model.label(id, last.topic, last.title) + " · ") + preview
-                      )
-                      .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                  }
-                  if model.group(id) != nil { Image(systemName: "person.2") }
-                }
-              }.badge(model.unread(id).count)
-                .accessibilityIdentifier("chat")
-            }
-          }
-          // Only the list. Its search, the open chat's column and every sheet stay.
-          .id(model.returns)
-          .navigationTitle("Inbox")
-            .searchable(text: $query, prompt: "Search chats and topics")
-            .toolbar {
-              Menu {
-                NotificationMenu()
-                Button("Delivery service") { showService = true }
-                Button("my_handle") { handlePage = .manage }
-                Button("first_contacts") { handlePage = .requests }
-                Button("invites") { page = .invites }
-                Button("profiles") { page = .profiles }
-                Button("identity_title") { page = .identity }
-                Button("quiet_title") { page = .quiet }
-                Button("privacy_title") { page = .privacy }
-                if lockEnabled {
-                  Button("Turn off app lock", action: changeLock)
-                } else {
-                  Button("Turn on app lock", action: changeLock)
-                }
-                if !model.blocked.isEmpty {
-                  Menu("Unblock contact") {
-                    ForEach(model.blocked.keys.sorted(), id: \.self) { key in
-                      Button(model.blocked[key] ?? "") { model.action { try model.unblock(key) } }
-                    }
-                  }
-                }
-                Button("Licenses and credits") { credits = true }
-              } label: {
-                Label("my_handle", systemImage: "person.crop.circle")
-              }
-              Button {
-                add = true
-              } label: {
-                Image(systemName: "plus")
-              }
-            }
-            .overlay {
-              if model.ids.isEmpty && model.firstContacts == 0 {
-                Button("Connect with someone") { add = true }
-              }
-            }
-        } detail: {
-          if let id = model.selected {
-            AppleConversation(
-              model: model, id: id, covered: covered,
-              sought: model.find(id, query, main: String(localized: "Main")) == .voice
-                ? model.spoken(id, query) : nil
-            ).id(id)
-          } else {
-            Text("Choose a conversation")
-          }
+        split.onChange(of: model.selected) { _, now in column = now == nil ? .sidebar : .detail }
+        .overlay(alignment: .bottom) {
+          Text(verbatim: "sel=\(model.selected == nil ? "none" : "yes") col=\(column) resets=\(resets)")
+            .font(.system(size: 6)).allowsHitTesting(false).accessibilityIdentifier("probe")
         }
+        .onChange(of: phase) { _, now in if nav == 1, now == .active { resets += 1 } }
         .sheet(isPresented: $credits) {
           VStack {
             HStack {

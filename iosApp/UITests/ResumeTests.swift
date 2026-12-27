@@ -276,4 +276,92 @@ import XCTest
     await closed("after unlocking")
     try await open("after unlocking")
   }
+
+  // DIAGNOSTIC, never to be merged. Prints one line for each variant and way of leaving.
+  private var probe: String { let p = named("probe"); return p.exists ? p.label : "no probe" }
+  private func gesture(_ x: Double, _ from: Double, _ to: Double) {
+    system.coordinate(withNormalizedOffset: CGVector(dx: x, dy: from)).press(
+      forDuration: 0.1, thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: x, dy: to)))
+  }
+  private func overlay() async -> Bool {
+    gesture(0.93, 0.005, 0.7)
+    let covered = await until(5) { !(add.exists && add.isHittable) && !chatOpen }
+    await pause(1)
+    gesture(0.5, 0.995, 0.4)
+    _ = await until(6) { chatOpen || (add.exists && add.isHittable) }
+    await pause(1)
+    return covered
+  }
+  private func leave(_ seconds: Double) async {
+    XCUIDevice.shared.press(.home)
+    await pause(seconds)
+    app.activate()
+    _ = app.wait(for: .runningForeground, timeout: 10)
+    await pause(1.5)
+  }
+  private func sheet(_ away: Bool) async {
+    add.tap()
+    let field = app.textFields["Invitation code or link"]
+    _ = await until(6) { field.exists }
+    if away { await leave(3) }
+    app.buttons["Cancel"].firstMatch.tap()
+    await pause(1.5)
+  }
+  func testDiagnostic() async throws {
+    try await start()
+    for nav in [0, 1, 2, 3, 4, 5, 6] {
+      for way in ["home", "control", "sheet+home", "sheet", "idle control", "idle home"] {
+        app.terminate()
+        app.launchArguments = ["-nav", String(nav)]
+        app.launch()
+        guard await until(20, { row.exists && row.isHittable }) else { note("\(nav) \(way): no inbox"); continue }
+        await pause(1)
+        var seen = ""
+        switch way {
+        case "home", "control":
+          row.tap()
+          guard await until(6, { chatOpen }) else { note("\(nav) \(way): never opened"); continue }
+          if way == "home" { await leave(3) } else {
+            seen = "covered=\(await overlay()) stayed=\(chatOpen) "
+            if chatOpen { app.navigationBars.buttons.element(boundBy: 0).tap(); await pause(1.5) }
+          }
+        case "sheet+home": await sheet(true)
+        case "sheet": await sheet(false)
+        case "idle control": seen = "covered=\(await overlay()) "
+        default: await leave(3)
+        }
+        let before = probe
+        guard row.exists, row.isHittable else { note("\(nav) \(way): \(seen)row out of reach, \(before)"); continue }
+        row.tap()
+        let first = await until(4) { chatOpen }
+        var end = ""
+        if !first {
+          end = " after=[\(probe)]"
+          row.tap()
+          end += " second=\(await until(3) { chatOpen })"
+          if !chatOpen { row.press(forDuration: 0.15); end += " press=\(await until(3) { chatOpen })" }
+          if !chatOpen {
+            add.tap()
+            let cancel = app.buttons["Cancel"].firstMatch
+            end += " plus=\(await until(4) { cancel.exists })"
+            if cancel.exists { cancel.tap(); await pause(1.5) }
+            row.tap()
+            end += " third=\(await until(3) { chatOpen })"
+          }
+        }
+        note("nav=\(nav) \(way): \(first ? "OPENED" : "DEAD") \(seen)before=[\(before)]\(end)")
+      }
+    }
+    // What the unlock screen really shows. Fixed system words only.
+    app.terminate()
+    app.launchArguments = ["-appLock", "<true/>"]
+    app.launch()
+    let unlock = app.buttons["Unlock your inbox"]
+    _ = await until(10) { unlock.exists }
+    unlock.tap()
+    for _ in 0..<4 {
+      await pause(2)
+      note("lock: app=\(app.buttons.allElementsBoundByIndex.map(\.label)) alerts=\(app.alerts.allElementsBoundByIndex.map(\.label)) system=\(system.alerts.allElementsBoundByIndex.map(\.label)) \(system.alerts.buttons.allElementsBoundByIndex.map(\.label)) fields=\(system.secureTextFields.count) row=\(row.exists)")
+    }
+  }
 }
