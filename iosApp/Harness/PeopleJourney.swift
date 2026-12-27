@@ -50,6 +50,34 @@ import Foundation
   await sync(ben, ann)
   try require("connected", ann.pending.waiting.isEmpty && ann.views[benID]?.ready == true)
   try require("back in the inbox", !ann.pending.unready.contains(benID) && ann.ids.contains(benID))
+
+  // Leaving the app closes the open chat and nothing else. Coming back asks for a new list only
+  // if a chat was closed, or opened by something that ended meanwhile.
+  try await ben.send(ben.ids[0], "main", "", "While you were away")
+  await sync(ben, ann)
+  ann.selected = nil
+  ann.leave()
+  ann.comeBack()
+  try require("nothing was open", ann.returns == 0)
+  ann.selected = benID
+  ann.edit(benID, "main", "Unsent")
+  let unread = ann.unread(benID).count
+  ann.leave()
+  try require("closed", ann.selected == nil && ann.returns == 0)
+  ann.leave()
+  ann.comeBack()
+  try require("one new list", ann.selected == nil && ann.returns == 1)
+  try require(
+    "kept", ann.draft(benID, "main") == "Unsent" && unread == 1 && ann.unread(benID).count == 1)
+  ann.comeBack()
+  try require("only once", ann.returns == 1)
+  ann.leave()
+  ann.selected = benID
+  ann.comeBack()
+  try require("opened meanwhile", ann.selected == benID && ann.returns == 2)
+  ann.selected = nil
+  ann.edit(benID, "main", "")
+  ann.read(benID, "main", through: ann.lines(benID).last?.id ?? "")
   let filter = GuestFilter(id: invite, label: "Garden club")
   try require(
     "origins", ann.source(benID) == .invite && ann.through(benID, filter)

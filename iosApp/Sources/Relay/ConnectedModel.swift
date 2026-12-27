@@ -86,6 +86,21 @@ private struct AccountIndex: Codable {
   @Published private(set) var ids = [String]()
   @Published var display = ""
   @Published var selected: String?
+  /// Counts the returns that need a new list. One whose chat was closed while the app was away
+  /// still has that row selected on iOS, and ignores a tap on it.
+  @Published private(set) var returns = 0
+  private var closedAway = false
+  /// The app goes to the background. The inbox is what the next look at it shows.
+  func leave() {
+    if selected != nil { closedAway = true }
+    selected = nil
+  }
+  /// The app comes back, before anything can be tapped. Work that ended meanwhile may have opened
+  /// a chat, which stays open.
+  func comeBack() {
+    if closedAway || selected != nil { returns += 1 }
+    closedAway = false
+  }
   @Published var failed = false
   @Published var unavailable = false
   @Published var busy = false

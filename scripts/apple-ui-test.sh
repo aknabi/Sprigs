@@ -8,7 +8,9 @@ family="${1:-iPhone}"
 work="$(mktemp -d)"
 relay=""
 device=""
+face=""
 finish() {
+  [[ -z "$face" ]] || kill "$face" 2>/dev/null || true
   [[ -z "$relay" ]] || kill "$relay" 2>/dev/null || true
   [[ -z "$device" ]] || xcrun simctl delete "$device" >/dev/null 2>&1 || true
   rm -rf "$work"
@@ -31,6 +33,11 @@ print(models[-1]["identifier"], newest["identifier"])
 echo "Testing on $model with $runtime"
 device="$(xcrun simctl create SprigsUITest "$model" "$runtime")"
 xcrun simctl bootstatus "$device" -b >/dev/null
+# Give this simulator an enrolled face that matches whenever an app asks. Nothing else hears it.
+notify() { xcrun simctl spawn "$device" notifyutil "$@" >/dev/null 2>&1 || true; }
+notify -s com.apple.BiometricKit.enrollmentChanged 1 -p com.apple.BiometricKit.enrollmentChanged
+while sleep 2; do notify -p com.apple.BiometricKit_Sim.pearl.match; done &
+face=$!
 cd iosApp
 xcodegen generate --spec uitests.yml
 xcodebuild -project MessengerUITests.xcodeproj -scheme MessengerUITests -configuration Debug \

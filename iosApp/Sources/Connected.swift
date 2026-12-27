@@ -64,13 +64,17 @@ import SwiftUI
       // Each profile is a separate model. Never show one before unlocking.
       model = !enabled || authorized ? delivery.model() : nil
     }
-    .onChange(of: phase, initial: true) { _, value in
+    .onChange(of: phase, initial: true) { old, value in
+      #if os(iOS)
+        // Not after Control Center or an alert. The app never went away then.
+        if old == .background, value != .background { model?.comeBack() }
+      #endif
       if value == .background {
         prompt?.invalidate()
         prompt = nil
         authorized = false
         VoiceRecorder.shared.leave(locked: enabled)
-        model?.selected = nil
+        model?.leave()
         model?.endPresentation()
       } else if value == .active && !enabled && model == nil {
         model = AppleDelivery.shared.model()
@@ -312,8 +316,12 @@ import SwiftUI
                   if model.group(id) != nil { Image(systemName: "person.2") }
                 }
               }.badge(model.unread(id).count)
+                .accessibilityIdentifier("chat")
             }
-          }.navigationTitle("Inbox")
+          }
+          // Only the list. Its search, the open chat's column and every sheet stay.
+          .id(model.returns)
+          .navigationTitle("Inbox")
             .searchable(text: $query, prompt: "Search chats and topics")
             .toolbar {
               Menu {
