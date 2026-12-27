@@ -13,9 +13,9 @@ function endpoint(state,other){
   return peer
 }
 function groupFixture(){
-  const owner=person('Owner'), alex=person('Alex'), hans=person('Hans')
-  const a=endpoint(owner,alex), h=endpoint(owner,hans), o1=endpoint(alex,owner), o2=endpoint(hans,owner)
-  const edges=[[a,alex,o1],[h,hans,o2],[o1,owner,a],[o2,owner,h]]
+  const owner=person('Owner'), alex=person('Alex'), petra=person('Petra')
+  const a=endpoint(owner,alex), h=endpoint(owner,petra), o1=endpoint(alex,owner), o2=endpoint(petra,owner)
+  const edges=[[a,alex,o1],[h,petra,o2],[o1,owner,a],[o2,owner,h]]
   function sync(){
     for(let i=0;i<5;i++){
       for(const [sender,target,receiver] of edges)while(sender.out.length)
@@ -25,36 +25,36 @@ function groupFixture(){
   const group=chat.group(owner,"Picnic",[a,h])
   sync()
   chat.join(alex,alex.groups[0])
-  chat.join(hans,hans.groups[0])
+  chat.join(petra,petra.groups[0])
   sync()
   assert(group.members.every(m=>m.active))
-  return {owner,alex,hans,group,h,a,sync,o2}
+  return {owner,alex,petra,group,h,a,sync,o2}
 }
 
 test('deleting a local copy keeps author recall working',()=>{
-  const {owner,alex,hans,group,sync}=groupFixture()
+  const {owner,alex,petra,group,sync}=groupFixture()
   chat.send(alex,alex.groups[0],"main","sample")
   sync()
   const msg=group.lines.at(-1)
-  assert.equal(msg.id,hans.groups[0].lines.at(-1).id)
+  assert.equal(msg.id,petra.groups[0].lines.at(-1).id)
   chat.removeLine(group,msg)
   chat.send(alex,alex.groups[0],"main","",null,"recall",msg.id)
   sync()
-  assert(hans.groups[0].lines.at(-1).recalled)
+  assert(petra.groups[0].lines.at(-1).recalled)
   assert.equal(group.lines.length,0)
 })
 test('a later invitation requires consent and skips intervening history',()=>{
-  const {owner,hans,group,h,sync,o2}=groupFixture()
+  const {owner,petra,group,h,sync,o2}=groupFixture()
   chat.expel(owner,group,group.members.find(m=>m.id===h.id))
   sync()
-  assert(hans.groups[0].ended)
+  assert(petra.groups[0].ended)
   chat.invite(owner,group,h)
   sync()
-  const fresh=hans.groups[0]
+  const fresh=petra.groups[0]
   assert(!fresh.ended && !fresh.joined)
   chat.send(owner,group,'main','before consent')
   sync()
-  chat.join(hans,fresh)
+  chat.join(petra,fresh)
   sync()
   chat.send(owner,group,'main','after consent')
   sync()
@@ -78,24 +78,24 @@ test('deleted text cannot be replayed or edited by a different member',()=>{
   }
 })
 test('old joins, invites and closures do not change a newer membership',()=>{
-  const {owner,hans,group,h,sync,o2}=groupFixture()
+  const {owner,petra,group,h,sync,o2}=groupFixture()
   chat.expel(owner,group,group.members.find(m=>m.id===h.id))
   const old=h.out[0]
   delete old.generation // v1
   sync()
-  chat.leave(hans,hans.groups[0])
-  chat.receive(hans,o2,{...old,type:'invite',title:group.name,author:h.id})
-  assert.equal(hans.groups.length,0)
+  chat.leave(petra,petra.groups[0])
+  chat.receive(petra,o2,{...old,type:'invite',title:group.name,author:h.id})
+  assert.equal(petra.groups.length,0)
   chat.invite(owner,group,h)
   const invite=h.out[0]
   sync()
   chat.receive(owner,h,{...old,type:'join'})
   assert.equal(group.members.find(m=>m.id===h.id).active,false)
-  chat.join(hans,hans.groups[0])
+  chat.join(petra,petra.groups[0])
   sync()
-  chat.receive(hans,o2,old)
-  chat.receive(hans,o2,invite)
-  assert(chat.available(hans.groups[0]))
+  chat.receive(petra,o2,old)
+  chat.receive(petra,o2,invite)
+  assert(chat.available(petra.groups[0]))
 })
 
 test('moves, recalls and new arrivals are independent of badge changes',()=>{
@@ -133,10 +133,10 @@ test('the same ID in a different chat is new, linked and inactive chats stay sil
 })
 
 test('early recall and move survive reload and only affect the original author',()=>{
-  const state=person('Alex'),p=endpoint(state,'Hans')
+  const state=person('Alex'),p=endpoint(state,'Petra')
   p.lines=[];p.drafts=[]
   const id=crypto.randomUUID(),topic=crypto.randomUUID()
-  const e={id,type:'text',group:'',author:'owner',writer:'Hans',topic:'main',body:'Hello',title:''}
+  const e={id,type:'text',group:'',author:'owner',writer:'Petra',topic:'main',body:'Hello',title:''}
   chat.receive(state,p,{...e,type:'recall',body:''})
   const peer=structuredClone(p)
   chat.receive(state,peer,e)

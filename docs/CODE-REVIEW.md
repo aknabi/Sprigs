@@ -4,7 +4,7 @@
 
 ## When should a message alert you?
 
-Suppose Hans moves an unread message from a muted topic to Main. The badge may increase, but the phone should stay quiet. A minute later he recalls that message and sends a new one. The total is unchanged. The new message still deserves an alert.
+Suppose Petra moves an unread message from a muted topic to Main. The badge may increase, but the phone should stay quiet. A minute later she recalls that message and sends a new one. The total is unchanged. The new message still deserves an alert.
 
 Both cases exposed the weakness of comparing counts. The connected clients now check message identity within each person or group across a delivery batch. Topics can change. IDs from another chat cannot suppress a new arrival. The visible badge uses the resulting eligible count. Hidden and muted conversations retain their own delivery rules.
 

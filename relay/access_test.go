@@ -51,7 +51,7 @@ func TestManagedEnrollment(t *testing.T) {
 		nonce := api("nonce", map[string]string{}, "", "", 200)["nonce"].(string)
 		in.Key = pub(k)
 		in.Nonce = nonce
-		in.Name = "Hans"
+		in.Name = "Petra"
 		in.Signature = sign(k, "Sprigs/access/v1/"+nonce)
 		return in
 	}
@@ -60,7 +60,7 @@ func TestManagedEnrollment(t *testing.T) {
 		return api("admin", map[string]string{"action": action, "id": id}, admin, "", want)
 	}
 	api("admin", nil, "wrong", "", 403)
-	hannah, hans, other := newKey(), newKey(), newKey()
+	hannah, petra, other := newKey(), newKey(), newKey()
 	send(prepare(hannah, enroll{Mode: "open"}), 403)
 	raw := operator("invite", "", 201)["ticket"].(string)
 	e := prepare(hannah, enroll{Mode: "invite", Ticket: raw})
@@ -73,13 +73,13 @@ func TestManagedEnrollment(t *testing.T) {
 	send(e, 403)
 	send(prepare(other, enroll{Mode: "invite", Ticket: raw}), 403)
 	dev := first["session"].(string)
-	invite := api("sponsor", enroll{Identity: pub(hans)}, "", dev, 201)["ticket"].(string)
+	invite := api("sponsor", enroll{Identity: pub(petra)}, "", dev, 201)["ticket"].(string)
 	claim := func(who, key *ecdsa.PrivateKey) enroll {
 		return prepare(key, enroll{Mode: "trusted", Ticket: invite, Identity: pub(who), Proof: sign(who, "Sprigs/sponsor/v1/"+invite+"/"+pub(key))})
 	}
 	send(claim(other, other), 403)
-	second := send(claim(hans, other), 200)
-	send(claim(hans, newKey()), 403)
+	second := send(claim(petra, other), 200)
+	send(claim(petra, newKey()), 403)
 	mailbox := func(action, device string, want int) string {
 		req := httptest.NewRequest("POST", "/v2/"+action, nil)
 		req.Header.Set("X-Invitation", "ABCD2345EFGJ")
@@ -162,7 +162,7 @@ func TestManagedEnrollment(t *testing.T) {
 		t.Fatal("missing ticket requirement")
 	}
 	mailKey := newKey()
-	in := enroll{Mode: "email", Email: "hans@example.test"}
+	in := enroll{Mode: "email", Email: "petra@example.test"}
 	send(prepare(mailKey, in), 403)
 	in.Ticket = api("admin", adminCommand{Action: "invite", Email: in.Email, Label: "Office phone"}, admin, "", 201)["ticket"].(string)
 	send(prepare(newKey(), enroll{Mode: "email", Ticket: in.Ticket, Email: "other@example.test"}), 403)

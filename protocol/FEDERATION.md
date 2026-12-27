@@ -4,9 +4,9 @@
 
 **0.3.8 alpha · Operator and protocol guide**
 
-Alex registers at Makers. Hans registers at his own relay. To start, Hans allows requests at @hans. Alex finds him in the shared directory and sends a request. Hans uses the single encrypted reply to invite Alex to chat. After they compare the eight safety-code groups and approve, the two services exchange sealed messages directly.
+Alex registers at Makers. Petra registers at her own relay. To start, Petra allows requests at @petra. Alex finds her in the shared directory and sends a request. Petra uses the single encrypted reply to invite Alex to chat. After they compare the eight safety-code groups and approve, the two services exchange sealed messages directly.
 
-The two home relays can have different admission rules, operators and push providers. The approved directory binds their public keys to origins. No user has to enroll with the other operator. A private installation can choose to stay isolated. Unrelated directories cannot address one another by guessing a handle. See [the illustrated steps](../docs/CONNECTED.md#chat-with-hans-on-another-relay).
+The two home relays can have different admission rules, operators and push providers. The approved directory binds their public keys to origins. No user has to enroll with the other operator. A private installation can choose to stay isolated. Unrelated directories cannot address one another by guessing a handle. See [the illustrated steps](../docs/CONNECTED.md#chat-with-petra-on-another-relay).
 
 ## Local rehearsal
 
@@ -44,7 +44,7 @@ A node now enforces [resource and trust controls](../docs/RESILIENCE.md#implemen
 ## How a connection is established
 
 1. Each app uses only its selected home for directory and mailbox operations. The [introduction protocol](DIRECTORY.md) supplies a verified request and encrypted reply route. New pairings require a live signed snapshot and the federation flag on the trusted delegation. The authenticated status response includes `federation`. Absence means no new federated invitation.
-2. The invitee in the introduction, Hans, issues `POST /v2/federated-invite` to his own home. He supplies his active `X-Device` session, the incoming request ID in `X-Introduction` and a fresh 60-bit `X-Invitation` code. His home checks the addressed, live request and block state. It creates a private inbox and outbox atomically. His initial key packet waits for a claim. Hans’s app sends the code inside the sealed reply. Pasted codes and standalone links continue to use local provisioning.
+2. The invitee in the introduction, Petra, issues `POST /v2/federated-invite` to her own home. She supplies her active `X-Device` session, the incoming request ID in `X-Introduction` and a fresh 60-bit `X-Invitation` code. Her home checks the addressed, live request and block state. It creates a private inbox and outbox atomically. Her initial key packet waits for a claim. Petra’s app sends the code inside the sealed reply. Pasted codes and standalone links continue to use local provisioning.
 3. Alex verifies the reply against his saved request and taps the invitation. His app calls `POST /v2/federated-join` locally with his session, the **reply ID** and the decrypted code. Each relay uses its own stored introduction to determine both participants. Neither endpoint accepts a destination URL. The two homes derive matching slot names from the original request ID, network, inviter and guest accounts, code and direction. Only a signed claim by the bound home and account can activate the waiting pair, within 15 minutes.
 4. Alex’s relay requires a signed success receipt before installing its own slots. It rechecks the local session, introduction and capacity after the remote operation. A repeated claim for the same pair is safe. Remote claims are limited to 12 attempts per local account per minute. Unclaimed invitations expire or can be cancelled by their creator.
 5. The local response is `sprf.<inbox>.<read secret>.<outbox>.<write secret>`. The implementation in [federated_pair.go](../relay/federated_pair.go) derives directional HMAC capabilities independently under each operator’s secret. Neither home learns the other’s local credentials. The app runs the usual [pair handshake](MOBILE.md#first-use-and-private-requests). A claimed mailbox allows that handshake. The clients require two approvals before accepting chat content.
@@ -52,7 +52,7 @@ A node now enforces [resource and trust controls](../docs/RESILIENCE.md#implemen
 ## Delivery and retry
 
 ```text
-Alex’s app       Makers relay       Hans’s relay       Hans’s app
+Alex’s app       Makers relay       Petra’s relay      Petra’s app
     | PUT sealed      |                  |                 |
     |---------------->| save outbox      |                 |
     |<-- accepted ----|                  |                 |

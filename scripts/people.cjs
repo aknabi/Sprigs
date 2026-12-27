@@ -112,26 +112,26 @@ async function submitTopic(p,title,text) {
 async function run(){
  await Promise.race([once(relay.stdout,'data'),once(relay,'exit').then(()=>{throw Error('Relay stopped')})]);
  browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium'});
- const alex=await user('you',390),hans=await user('hans',1100),mina=await user('mina',760),jo=await user('jo',430);
- const a=alex.p,b=hans.p,c=mina.p,d=jo.p;
+ const alex=await user('you',390),petra=await user('petra',1100),mina=await user('mina',760),jo=await user('jo',430);
+ const a=alex.p,b=petra.p,c=mina.p,d=jo.p;
  // Each scenario uses synthetic fixture data only.
  await click(a,'Chats'); await click(a,'New connection'); await click(a,'Accept');
  await route(alex,jo);await fetchFor(jo,1);
  await chat(d,'Alex');await send(d,'Thanks for connecting!');
  await route(jo,alex);await fetchFor(alex,1);await has(a,'Thanks for connecting!');
  log('PASS  Jo can reply after Alex accepts the seeded request.');
- await chat(a,'Hans Weber');await chat(b,'Alex');
+ await chat(a,'Petra Weber');await chat(b,'Alex');
  await chooseBranch(a,'Drinks');await chooseBranch(b,'Drinks');
  await a.locator('#text').fill('Draft for Thursday');
  await chooseBranch(a,'Job hunting');await send(a,'I got an interview!');
- await route(alex,hans);await fetchFor(hans,1);await absent(b,'I got an interview!');
+ await route(alex,petra);await fetchFor(petra,1);await absent(b,'I got an interview!');
  await chooseBranch(b,'Job hunting');await has(b,'I got an interview!');
- await send(b,'Good luck!');await route(hans,alex);await fetchFor(alex,1);await has(a,'Good luck!');
+ await send(b,'Good luck!');await route(petra,alex);await fetchFor(alex,1);await has(a,'Good luck!');
  await chooseBranch(a,'Drinks');assert.equal(await a.locator('#text').inputValue(),'Draft for Thursday');
  await chooseBranch(b,'Drinks');await absent(b,'Draft for Thursday');
  log('PASS  Replies reach the right topic. Alex’s unsent draft stays private.');
  // The same four replicas have different histories at this point.
- const [aa,hh,mm,jj]=[alex,hans,mina,jo];
+ const [aa,hh,mm,jj]=[alex,petra,mina,jo];
  const [x,y,z,j]=[a,b,c,d];
  for(const p of [x,y,z])await chat(p,'Book club');
  assert.doesNotMatch(await j.locator('.chats').textContent(),/Book club/);
@@ -160,8 +160,8 @@ async function run(){
  await route(hh,aa,mm);await fetchFor(aa,1);await fetchFor(mm,1);
  await absent(x,'Sunday at four');await has(x,'Message recalled');
  await chooseBranch(z,'Main');await has(z,'Message recalled');
- log('PASS  Hans moves his own message and recalls it. Alex and Mina see the change.');
- await chat(x,'Hans Weber');await click(x,'More');await click(x,'Block contact');await click(x,'Confirm');
+ log('PASS  Petra moves her own message and recalls it. Alex and Mina see the change.');
+ await chat(x,'Petra Weber');await click(x,'More');await click(x,'Block contact');await click(x,'Confirm');
  await route(aa,hh,mm);await fetchFor(hh,1);await fetchFor(mm,1);
  for(const p of [x,y,z]){
   await chat(p,'Book club');assert.equal(await p.locator('#text').count(),0);

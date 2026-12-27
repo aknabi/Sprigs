@@ -49,23 +49,23 @@ impl Client {
 }
 #[test]
 fn offline_owner_out_of_order_replay_rotation_and_removal() {
-    let (mut owner, mut hans, mut jo) = (Client::new(), Client::new(), Client::new());
-    let roster = json!([owner.directory, hans.directory, jo.directory]);
-    for user in [&mut owner, &mut hans, &mut jo] {
+    let (mut owner, mut petra, mut jo) = (Client::new(), Client::new(), Client::new());
+    let roster = json!([owner.directory, petra.directory, jo.directory]);
+    for user in [&mut owner, &mut petra, &mut jo] {
         user.req["roster"] = roster.clone()
     }
     owner.run(json!({"op":"create"})).unwrap();
-    owner.add(&mut hans);
-    let past = hans.run(post()).unwrap();
+    owner.add(&mut petra);
+    let past = petra.run(post()).unwrap();
     let commit = owner.add(&mut jo);
-    hans.receive(&commit).unwrap();
+    petra.receive(&commit).unwrap();
     assert!(jo.receive(&past).is_err());
     let send = post();
-    let first = hans.run(send.clone()).unwrap();
-    let second = hans.run(post()).unwrap();
+    let first = petra.run(send.clone()).unwrap();
+    let second = petra.run(post()).unwrap();
     assert_eq!(
         jo.receive(&second).unwrap()["author"],
-        hans.directory["person"]
+        petra.directory["person"]
     );
     assert_eq!(
         jo.receive(&first).unwrap()["change"]["post"]["body"],
@@ -73,16 +73,16 @@ fn offline_owner_out_of_order_replay_rotation_and_removal() {
     );
     assert!(jo.receive(&first).is_err());
     assert!(jo
-        .run(json!({"op":"remove","device":hans.key["public"]}))
+        .run(json!({"op":"remove","device":petra.key["public"]}))
         .is_err());
     let rotate = owner.run(json!({"op":"rotate"})).unwrap();
-    hans.receive(&rotate).unwrap();
+    petra.receive(&rotate).unwrap();
     jo.receive(&rotate).unwrap();
     let remove = owner
         .run(json!({"op":"remove","device":jo.key["public"]}))
         .unwrap();
-    hans.receive(&remove).unwrap();
-    let next = hans.run(send).unwrap();
+    petra.receive(&remove).unwrap();
+    let next = petra.run(send).unwrap();
     assert!(jo.receive(&next).is_err());
     owner.receive(&next).unwrap();
 }
@@ -100,15 +100,15 @@ fn reject_tampered_and_stale_device_lists() {
 
 #[test]
 fn two_member_direct_consent_reordered_edits_and_recall() {
-    let (mut owner, mut hans, mut jo) = (Client::new(), Client::new(), Client::new());
-    let roster = json!([owner.directory, hans.directory, jo.directory]);
-    for user in [&mut owner, &mut hans, &mut jo] {
+    let (mut owner, mut petra, mut jo) = (Client::new(), Client::new(), Client::new());
+    let roster = json!([owner.directory, petra.directory, jo.directory]);
+    for user in [&mut owner, &mut petra, &mut jo] {
         user.req["roster"] = roster.clone();
         user.req["direct"] = json!(true)
     }
     owner.run(json!({"op":"create"})).unwrap();
     assert!(owner.run(post()).is_err());
-    owner.add(&mut hans);
+    owner.add(&mut petra);
     let unauthorized = jo
         .run(json!({"op":"offer","owner":owner.key["public"]}))
         .unwrap();
@@ -120,17 +120,17 @@ fn two_member_direct_consent_reordered_edits_and_recall() {
     let id = text["event"]["message_id"].clone();
     let recall = json!({"op":"send","event":{"version":4,"action":3,"revision":1,"message_id":id,"event_id":post()["event"]["event_id"]}});
     let recalled = owner.run(recall).unwrap();
-    hans.receive(&recalled).unwrap();
-    let hidden = hans.receive(&sent).unwrap();
+    petra.receive(&recalled).unwrap();
+    let hidden = petra.receive(&sent).unwrap();
     assert_eq!(hidden["change"]["recalled"], true);
     assert!(hidden["change"]["post"].is_null());
     text = post();
     let original = owner.run(text.clone()).unwrap();
     for revision in [2, 1] {
         let edit=owner.run(json!({"op":"send","event":{"version":4,"action":4,"revision":revision,"message_id":text["event"]["message_id"],"body":format!("edit {revision}"),"event_id":post()["event"]["event_id"]}})).unwrap();
-        hans.receive(&edit).unwrap();
+        petra.receive(&edit).unwrap();
     }
-    let view = hans.receive(&original).unwrap();
+    let view = petra.receive(&original).unwrap();
     assert_eq!(view["change"]["post"]["body"], "edit 2");
     assert!(!view["state"].to_string().contains("edit 2"));
 }

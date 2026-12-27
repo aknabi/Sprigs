@@ -121,7 +121,7 @@ private fun NameField(value: String, enabled: Boolean, change: (String) -> Unit)
         { if (it.length <= 25) change(it) },
         Modifier.fillMaxWidth(),
         label = { Text(stringResource(R.string.handle_field)) },
-        placeholder = { Text("@hans") },
+        placeholder = { Text("@petra") },
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
         singleLine = true,
         enabled = enabled,

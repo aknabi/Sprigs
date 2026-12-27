@@ -21,10 +21,10 @@ func TestFederationBoundPairAndReceipts(t *testing.T) {
 	}
 	s.invites = true
 	now := time.Now().Unix()
-	alice, hans, outsider := offlineKey(t), offlineKey(t), offlineKey(t)
-	a, b := publicName(alice), publicName(hans)
+	alice, petra, outsider := offlineKey(t), offlineKey(t), offlineKey(t)
+	a, b := publicName(alice), publicName(petra)
 	net := delegation{Network: token(), Expires: now + 3600, Federation: true, Nodes: map[string]string{a: "https://a.example", b: "https://b.example"}}
-	d := &nameDirectory{shared: true, self: b, key: hans, trusted: trustChain{{Policy: net}}, now: func() int64 { return now }}
+	d := &nameDirectory{shared: true, self: b, key: petra, trusted: trustChain{{Policy: net}}, now: func() int64 { return now }}
 	s.names = d
 	s.federation = &federation{incoming: make(chan struct{}, 4), wake: make(chan struct{}, 1)}
 	s.access.Devices["local"] = member{State: "active"}

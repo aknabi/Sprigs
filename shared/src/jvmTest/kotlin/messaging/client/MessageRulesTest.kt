@@ -8,19 +8,19 @@ class MessageRulesTest {
         val chat = Chat(id())
         val text = Event("text", id = id(), topic = MAIN, body = "Secret")
         val recall = text.copy(type = "recall")
-        messages.apply(chat, recall, "hans", "Hans", false)
+        messages.apply(chat, recall, "petra", "Petra", false)
         val disk = json.toJson(chat)
         assertFalse(disk.contains("Secret"))
         val restored = json.fromJson(disk, Chat::class.java)
-        messages.apply(restored, text, "hans", "Hans", false)
+        messages.apply(restored, text, "petra", "Petra", false)
         assertEquals(0, restored.unread)
         assertTrue(restored.topic(MAIN).posts.single().recalled)
         val next = text.copy(id = id())
         val move = next.copy(type = "move", topic = id(), title = "Drinks", revision = 2)
-        messages.apply(restored, move, "hans", "Hans", false)
-        messages.apply(restored, move.copy(topic = MAIN, revision = 1), "hans", "Hans", false)
+        messages.apply(restored, move, "petra", "Petra", false)
+        messages.apply(restored, move.copy(topic = MAIN, revision = 1), "petra", "Petra", false)
         messages.apply(restored, next.copy(type = "recall"), "other", "Other", false)
-        messages.apply(restored, next, "hans", "Hans", false)
+        messages.apply(restored, next, "petra", "Petra", false)
         assertEquals(next.id, restored.topic(move.topic).posts.single().id)
         assertEquals(1, restored.unread)
     }
@@ -37,7 +37,7 @@ class MessageRulesTest {
 
     @Test
     fun foregroundAlertsCompareMessagesAcrossAllTopicsOfOneChat() {
-        fun chat(topic: String, message: String) = Chat("hans").apply {
+        fun chat(topic: String, message: String) = Chat("petra").apply {
             if (topic != MAIN) topics.add(Topic(topic))
             this.topic(topic).posts.add(Post(message, unread = true))
         }
@@ -45,8 +45,8 @@ class MessageRulesTest {
         val moved = chat("jobs", "old")
         assertNull(inbox(moved).newAlertSince(before, "", ""))
         val replacement = chat(MAIN, "new")
-        assertEquals("hans" to MAIN, inbox(replacement).newAlertSince(before, "", ""))
-        assertNull(inbox(replacement).newAlertSince(before, "hans", MAIN))
+        assertEquals("petra" to MAIN, inbox(replacement).newAlertSince(before, "", ""))
+        assertNull(inbox(replacement).newAlertSince(before, "petra", MAIN))
         assertNull(inbox(replacement.apply { deliveryPaused = true }).newAlertSince(before, "", ""))
         val other = Chat("alex").apply { topic(MAIN).posts.add(Post("old", unread = true)) }
         assertEquals("alex" to MAIN, inbox(other).newAlertSince(before, "", ""))
@@ -54,7 +54,7 @@ class MessageRulesTest {
 
     @Test
     fun newestUnreadIsIndependentOfWhereAnOlderPostWasMoved() {
-        val chat = Chat("hans")
+        val chat = Chat("petra")
         val main = chat.topic(MAIN)
         main.posts.add(Post("latest", time = 30, unread = true))
         main.posts.add(Post("moved", time = 10, unread = true))
@@ -129,7 +129,7 @@ class MessageRulesTest {
         val db = Account()
         val group = Chat(id(), "Picnic", true)
         val sender = Contact()
-        group.members.add(Member(sender.id, "Hans"))
+        group.members.add(Member(sender.id, "Petra"))
         group.generations[sender.id] = 1
         db.contacts.add(sender)
         db.chats.add(group)

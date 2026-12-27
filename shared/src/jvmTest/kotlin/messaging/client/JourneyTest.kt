@@ -24,7 +24,7 @@ class JourneyTest {
         var clock = System.currentTimeMillis()
         var owner = Messenger(store, server.port, now = { clock }).apply { profile("Pat") }
         val alex = person("Alex")
-        val hans = person("Hans")
+        val petra = person("Petra")
 
         fun reopen() {
             owner = Messenger(store, server.port, now = { clock })
@@ -34,17 +34,17 @@ class JourneyTest {
             repeat(3) {
                 alex.sync()
                 owner.sync()
-                hans.sync()
+                petra.sync()
             }
         }
 
         fun group(): Pair<String, String> {
             val a = pair(owner, alex).first
-            val h = pair(owner, hans).first
+            val h = pair(owner, petra).first
             val id = owner.createGroup("Picnic", setOf(a, h), mls = false)
             syncAll()
             alex.join(id)
-            hans.join(id)
+            petra.join(id)
             syncAll()
             assertTrue(owner.view().chats.single { it.id == id }.members.all { it.active })
             return id to h
@@ -59,8 +59,8 @@ class JourneyTest {
 
     @Test
     fun temporaryAlertsRemainLocalAndNeverContributeToTheBadge() = scenario {
-        val (local, remote) = pair(owner, hans)
-        val topic = hans.send(remote, MAIN, "Planning", "Meet up")
+        val (local, remote) = pair(owner, petra)
+        val topic = petra.send(remote, MAIN, "Planning", "Meet up")
         syncAll()
         owner.setPin("123456")
         owner.unlock("123456")
@@ -69,8 +69,8 @@ class JourneyTest {
         owner.hide(local, topic)
         assertFails { owner.temporaryAlerts(local, topic, 1) }
         fun deliver(): DeliveryDecision {
-            hans.send(remote, topic, "At the station")
-            hans.sync()
+            petra.send(remote, topic, "At the station")
+            petra.sync()
             return owner.syncForAlerts()
         }
         assertEquals(0L, deliver().temporaryMillis())
@@ -99,8 +99,8 @@ class JourneyTest {
         owner.lock()
         clock += 3600000
         assertEquals(0L, deliver().temporaryMillis())
-        hans.send(remote, MAIN, "Hello")
-        hans.sync()
+        petra.send(remote, MAIN, "Hello")
+        petra.sync()
         assertEquals(1, owner.syncForAlerts().ordinaryCount)
     }
 
@@ -118,10 +118,10 @@ class JourneyTest {
                 alerts = AlertWindows(windows, { epoch }, { clock }, { elapsed }, { boot }),
             )
         owner = open()
-        val (id, remote) = pair(owner, hans)
+        val (id, remote) = pair(owner, petra)
         fun incoming(): DeliveryDecision {
-            hans.send(remote, MAIN, "Incoming")
-            hans.sync()
+            petra.send(remote, MAIN, "Incoming")
+            petra.sync()
             return owner.syncForAlerts()
         }
         assertFails { owner.temporaryAlerts(id, MAIN, 1) }
@@ -163,7 +163,7 @@ class JourneyTest {
             server.ready()
             val people = People(server)
             with(people) {
-                val (_, remote) = pair(owner, hans)
+                val (_, remote) = pair(owner, petra)
                 assertEquals(setOf(server.origin), owner.pushOrigins)
                 val before = assertNotNull(owner.relayReport(server.origin))
                 assertEquals("local", before.directory)
@@ -176,16 +176,16 @@ class JourneyTest {
                 assertTrue(owner.pushOrigins.isEmpty())
                 owner.pauseRelay(server.origin, false)
                 assertEquals(setOf(server.origin), owner.pushOrigins)
-                assertNull(hans.relayReport(server.origin, "simulated")?.registered)
+                assertNull(petra.relayReport(server.origin, "simulated")?.registered)
                 server.stop()
                 server.restart()
                 // Sessions expire with the process. A failed operation must not weaken
                 // authentication.
                 owner.sync()
-                hans.sync()
+                petra.sync()
                 assertTrue(owner.registerPush("simulated", encode(random(32))))
-                hans.send(remote, MAIN, "Still connected")
-                hans.sync()
+                petra.send(remote, MAIN, "Still connected")
+                petra.sync()
                 assertEquals(1, owner.syncForAlerts().ordinaryCount)
                 // Switching to an unsupported provider still withdraws the previous endpoint.
                 assertTrue(owner.registerPush("fcm", "not-a-token", replacing = true))
@@ -205,12 +205,12 @@ class JourneyTest {
         val (id, _) = group()
         alex.send(id, MAIN, "Meet by the lake")
         syncAll()
-        val message = hans.posts(id).single().id
+        val message = petra.posts(id).single().id
         owner.manage(id, MAIN, message, "delete")
         reopen()
         alex.manage(id, MAIN, message, "recall")
         syncAll()
-        assertTrue(hans.posts(id).single().recalled)
+        assertTrue(petra.posts(id).single().recalled)
         assertTrue(owner.posts(id).isEmpty())
     }
 
@@ -221,22 +221,22 @@ class JourneyTest {
         syncAll()
         owner.expel(id, member)
         syncAll()
-        assertTrue(hans.groupView(id).closed)
+        assertTrue(petra.groupView(id).closed)
         reopen()
         owner.send(id, MAIN, "Absent")
         owner.inviteMember(id, member)
         syncAll()
-        val invitation = hans.groupView(id)
+        val invitation = petra.groupView(id)
         assertFalse(invitation.closed)
         assertFalse(invitation.joined)
-        assertFails { hans.send(id, MAIN, "Early") }
+        assertFails { petra.send(id, MAIN, "Early") }
         owner.send(id, MAIN, "Still waiting")
         syncAll()
-        hans.join(id)
+        petra.join(id)
         syncAll()
         owner.send(id, MAIN, "After")
         syncAll()
-        assertEquals(listOf("Before", "After"), hans.posts(id).map { it.text })
+        assertEquals(listOf("Before", "After"), petra.posts(id).map { it.text })
     }
 
     @Test
@@ -244,19 +244,19 @@ class JourneyTest {
         val id = owner.invite()
         val code = owner.view().requests.single().invite!!
         owner.sync()
-        val joined = hans.connect(code)
-        hans.sync()
+        val joined = petra.connect(code)
+        petra.sync()
         clock += 16 * 60_000
         reopen()
         assertNull(owner.view().requests.single().invite)
         syncAll()
         val safety = assertNotNull(owner.view().requests.single { it.id == id }.fingerprint)
-        assertEquals(safety, hans.view().requests.single { it.id == joined }.fingerprint)
+        assertEquals(safety, petra.view().requests.single { it.id == joined }.fingerprint)
         assertTrue(owner.view().chats.isEmpty())
         owner.approve(id)
-        hans.approve(joined)
+        petra.approve(joined)
         syncAll()
-        assertEquals("Hans", owner.groupView(id).name)
+        assertEquals("Petra", owner.groupView(id).name)
     }
 
     @Test
@@ -270,7 +270,7 @@ class JourneyTest {
         owner.pauseRelay(server.origin, false)
         owner.sync()
         assertNull(owner.view().requests.single().invite)
-        hans.connect(code)
+        petra.connect(code)
         syncAll()
         assertNotNull(owner.view().requests.single { it.id == id }.fingerprint)
     }
@@ -396,8 +396,8 @@ class JourneyTest {
 
     @Test
     fun sealedInboxCanReceiveRecallAndRestoreWhileLocked() = scenario {
-        val (id, remote) = pair(owner, hans)
-        val topic = hans.send(remote, MAIN, "first-secret", "sealed-branch")
+        val (id, remote) = pair(owner, petra)
+        val topic = petra.send(remote, MAIN, "first-secret", "sealed-branch")
         syncAll()
         owner.renameTopic(id, topic, "private-alias")
         owner.draft(id, topic, "unsent-secret")
@@ -408,7 +408,7 @@ class JourneyTest {
         owner.lock()
         reopen()
         val before = owner.view()
-        hans.send(remote, topic, "second-secret")
+        petra.send(remote, topic, "second-secret")
         syncAll()
         assertNull(owner.view().newAlertSince(before, "", ""))
         fun sealed() {
@@ -427,8 +427,8 @@ class JourneyTest {
         assertTrue(owner.view().chats.isEmpty())
         owner.addAlternate("577197")
         owner.lock()
-        val message = hans.groupView(remote).topic(topic).posts.first().id
-        hans.manage(remote, topic, message, "recall")
+        val message = petra.groupView(remote).topic(topic).posts.first().id
+        petra.manage(remote, topic, message, "recall")
         syncAll()
         val transfer = owner.exportProtectedDevice("389901")
         sealed()
@@ -455,19 +455,19 @@ class JourneyTest {
 
     @Test
     fun topicSettingsStayLocalAndIncomingPostsRestoreTheBranch() = scenario {
-        val (a, h) = pair(owner, hans)
+        val (a, h) = pair(owner, petra)
         val t = owner.send(a, MAIN, "Hello", "Travel")
         owner.renameTopic(a, t, "My local name")
         assertFails { owner.clearTopic(a, t) }
         syncAll()
         owner.send(a, t, "Hi")
         syncAll()
-        assertEquals("Travel", hans.groupView(h).topic(t).title)
+        assertEquals("Travel", petra.groupView(h).topic(t).title)
         owner.clearTopic(a, t)
         owner.archiveTopic(a, t, true)
         reopen()
         assertTrue(owner.groupView(a).topic(t).archived)
-        hans.send(h, t, "Bye")
+        petra.send(h, t, "Bye")
         syncAll()
         val latest = owner.groupView(a).topic(t)
         assertFalse(latest.archived)
@@ -479,7 +479,7 @@ class JourneyTest {
 
     @Test
     fun replaceSessionAfterShutdownPreservesHistoryAndRejectsADifferentKey() = scenario {
-        val (a, h) = pair(owner, hans)
+        val (a, h) = pair(owner, petra)
         val oldSafety = owner.groupView(a).safety
         val topic = owner.send(a, MAIN, "History", "Travel")
         syncAll()
@@ -492,7 +492,7 @@ class JourneyTest {
         TestRelay().use { next ->
             next.ready()
             server.stop()
-            for (client in listOf(owner, hans, alex)) {
+            for (client in listOf(owner, petra, alex)) {
                 client.pauseRelay(server.origin, true)
                 client.enroll(next.origin, "open")
                 client.selectRelay(next.origin)
@@ -504,11 +504,11 @@ class JourneyTest {
             assertFalse(owner.groupView(a).replacing)
             assertEquals(oldSafety, owner.groupView(a).safety)
             val x = owner.reconnect(a)
-            val y = hans.reconnect(h, owner.view().requests.single().invite!!)
+            val y = petra.reconnect(h, owner.view().requests.single().invite!!)
             syncAll()
             assertEquals(
                 owner.view().requests.single().fingerprint,
-                hans.view().requests.single().fingerprint,
+                petra.view().requests.single().fingerprint,
             )
             assertTrue(owner.groupView(a).replacing)
             assertFails { owner.send(a, MAIN, "Too early") }
@@ -516,12 +516,12 @@ class JourneyTest {
             syncAll()
             assertEquals(server.origin, owner.groupView(a).origin)
             reopen()
-            hans.approve(y)
+            petra.approve(y)
             syncAll()
             assertNotEquals(oldSafety, owner.groupView(a).safety)
             assertEquals(next.origin, owner.groupView(a).origin)
-            assertEquals(owner.groupView(a).safety, hans.groupView(h).safety)
-            hans.send(h, topic, "We are back")
+            assertEquals(owner.groupView(a).safety, petra.groupView(h).safety)
+            petra.send(h, topic, "We are back")
             syncAll()
             assertEquals(0, owner.groupView(a).unread)
             assertTrue(owner.unlock("803293"))
@@ -536,21 +536,21 @@ class JourneyTest {
 
     @Test
     fun sameServiceRenewalChangesTheSessionWithoutReplacingThePerson() = scenario {
-        val (a, h) = pair(owner, hans)
+        val (a, h) = pair(owner, petra)
         val old = owner.groupView(a).safety
         owner.send(a, MAIN, "Queued")
         assertFails { owner.reconnect(a) }
         syncAll()
         val x = owner.reconnect(a)
-        val y = hans.reconnect(h, owner.view().requests.single().invite!!)
+        val y = petra.reconnect(h, owner.view().requests.single().invite!!)
         syncAll()
         owner.approve(x)
-        hans.approve(y)
+        petra.approve(y)
         syncAll()
         assertNotEquals(old, owner.groupView(a).safety)
-        assertEquals("Queued", hans.posts(h).single().text)
+        assertEquals("Queued", petra.posts(h).single().text)
         owner.send(a, MAIN, "Fresh")
         syncAll()
-        assertEquals("Fresh", hans.posts(h).last().text)
+        assertEquals("Fresh", petra.posts(h).last().text)
     }
 }

@@ -21,10 +21,10 @@ class FirstUseTest {
         ui.onNodeWithText("Create profile").assertIsNotEnabled()
         ui.onNode(hasSetTextAction()).performTextInput("   ")
         ui.onNodeWithText("Create profile").assertIsNotEnabled()
-        ui.onNode(hasSetTextAction()).performTextReplacement("Hans")
+        ui.onNode(hasSetTextAction()).performTextReplacement("Petra")
         ui.onNodeWithText("Create profile").assertIsEnabled()
-        ui.onNodeWithText("H").assertExists()
-        ui.onNodeWithText("Hans Weber").assertDoesNotExist()
+        ui.onNodeWithText("P").assertExists()
+        ui.onNodeWithText("Petra Weber").assertDoesNotExist()
         ui.onNodeWithText("Relay test").assertDoesNotExist()
     }
 }

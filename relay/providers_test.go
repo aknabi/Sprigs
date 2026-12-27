@@ -45,7 +45,7 @@ func TestSignInReceipt(t *testing.T) {
 			w.WriteHeader(403)
 			return
 		}
-		claims, _ := json.Marshal(map[string]any{"iss": issuer, "aud": "client", "sub": "employee", "nonce": flow.Nonce, "exp": now + 300, "iat": now, "email": "hans@example.test", "email_verified": true})
+		claims, _ := json.Marshal(map[string]any{"iss": issuer, "aud": "client", "sub": "employee", "nonce": flow.Nonce, "exp": now + 300, "iat": now, "email": "petra@example.test", "email_verified": true})
 		unsigned := enc([]byte(`{"alg":"RS256","typ":"JWT"}`)) + "." + enc(claims)
 		digest := sha256.Sum256([]byte(unsigned))
 		sig, err := rsa.SignPKCS1v15(rand.Reader, private, crypto.SHA256, digest[:])

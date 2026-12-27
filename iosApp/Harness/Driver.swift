@@ -182,7 +182,7 @@ struct Driver {
   }
 
   static func managed(origin: String) async throws {
-    let p = try DeviceProfile(name: "Hans", origin: origin)
+    let p = try DeviceProfile(name: "Petra", origin: origin)
     let access = DeviceAccess(p)
     let code = DeviceAccess.code()
     let setup = try await access.pair(code, create: true)

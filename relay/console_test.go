@@ -163,7 +163,7 @@ func TestConsoleAdminChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := adminUser{ID: token(), Name: "Alex", Role: "owner"}
-	b := adminUser{ID: token(), Name: "Hans", Role: "registrar"}
+	b := adminUser{ID: token(), Name: "Petra", Role: "registrar"}
 	s.access.Console = &adminDirectory{c.origin, map[string]adminUser{a.ID: a, b.ID: b}}
 	change := func(u adminUser, cmd securityCommand) int {
 		raw := c.createSession(u.ID, token(), "Phone", *now)
@@ -312,10 +312,10 @@ func TestPendingEnrollmentCapacity(t *testing.T) {
 	// A grant for an existing account reserves a key, not another person.
 	d.Users[actor.ID] = actor
 	c.grants[token()] = adminGrant{User: actor.ID, Name: actor.Name}
-	if c.canAddKey(actor) || !c.canInvite(d, "Hans") {
+	if c.canAddKey(actor) || !c.canInvite(d, "Petra") {
 		t.Fatal("incorrect reservation")
 	}
-	c.grants[token()] = adminGrant{User: token(), Name: "Hans"}
+	c.grants[token()] = adminGrant{User: token(), Name: "Petra"}
 	if c.canInvite(d, "Pat") {
 		t.Fatal("oversubscribed team")
 	}
@@ -328,7 +328,7 @@ func TestAdminWriteFailurePreservesAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := adminUser{ID: token(), Name: "Alex", Role: "owner"}
-	viewer := adminUser{ID: token(), Name: "Hans", Role: "viewer"}
+	viewer := adminUser{ID: token(), Name: "Petra", Role: "viewer"}
 	s.access.Console = &adminDirectory{c.origin, map[string]adminUser{owner.ID: owner, viewer.ID: viewer}}
 	raw := c.createSession(owner.ID, token(), "Phone", *now)
 	other := c.createSession(viewer.ID, token(), "Tablet", *now)

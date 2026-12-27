@@ -2,7 +2,7 @@
 
 Sprigs is an open-source messaging app with end-to-end encryption for one-to-one and group chats. You can run it on your own server. **Each person or group has a Main conversation and separate topics you can name.**
 
-Say you and Hans are planning drinks, trading job leads and catching up. Keep everyday hellos in **Main**, pick a date in **Drinks** and share vacancies in **Job hunt**. Each topic remembers its messages, drafts and unread count. Select Hans to resume your latest draft, jump to the newest unread message or return to Main when you're caught up.
+Say you and Petra are planning drinks, trading job leads and catching up. Keep everyday hellos in **Main**, pick a date in **Drinks** and share vacancies in **Job hunt**. Each topic remembers its messages, drafts and unread count. Select Petra to resume your latest draft, jump to the newest unread message or return to Main when you're caught up.
 
 [Open Sprigs](https://relay.sprigs.net/ui/) · [iOS and Android](#ios-and-android) · [Federation](#relay-federation) · [Security](#security) · [Repository map](#repository-structure) · [Try it locally](#try-it-locally) · [Run a relay](#run-your-own-relay) · [User guide](docs/CONNECTED.md)
 
@@ -25,12 +25,12 @@ A **relay** is a server that holds encrypted messages until the recipient comes 
 ```mermaid
 flowchart LR
     A["Alex's app"] <-->|Encrypted messages| R["Home relay"]
-    R <-->|Encrypted messages| B["Hans's app"]
+    R <-->|Encrypted messages| B["Petra's app"]
     R <-->|Optional federation| S["Another relay"]
     S <-->|Encrypted messages| C["Lea's app"]
 ```
 
-When Alex sends Hans a photo, Alex's app encrypts it, the relay stores it and Hans's app decrypts it. The relay can see delivery details such as timing and size. Each person checks their own relay for messages and notifications.
+When Alex sends Petra a photo, Alex's app encrypts it, the relay stores it and Petra's app decrypts it. The relay can see delivery details such as timing and size. Each person checks their own relay for messages and notifications.
 
 ## The default Sprigs relay
 
@@ -50,7 +50,7 @@ You can also [host your own relay](#run-your-own-relay). It can run independentl
 
 **For operators**, federation is off by default. Participating relays must agree on a signed directory listing their addresses and public keys, enable private chat in that shared policy and exchange traffic over HTTPS. A shared directory alone can allow introductions and a single reply. Ongoing chat requires federation. Handles are unique within their directory, so always check the service shown with a result.
 
-[Try two relays locally](protocol/FEDERATION.md#local-rehearsal) · [Follow the connection walkthrough](docs/CONNECTED.md#chat-with-hans-on-another-relay) · [Configure federation](protocol/FEDERATION.md#operator-setup) · [Manage relay trust and abuse](docs/RESILIENCE.md)
+[Try two relays locally](protocol/FEDERATION.md#local-rehearsal) · [Follow the connection walkthrough](docs/CONNECTED.md#chat-with-petra-on-another-relay) · [Configure federation](protocol/FEDERATION.md#operator-setup) · [Manage relay trust and abuse](docs/RESILIENCE.md)
 
 ## iOS and Android
 
@@ -119,8 +119,8 @@ bash scripts/mobile-relay.sh
 Leave the terminal running. This starts the relay and browser inbox together. Registration is open on this computer, so keep the service on the loopback address.
 
 1. Open [the local inbox](http://127.0.0.1:8789/ui/) in **two separate browser profiles** or two different browsers. Two tabs in one profile share an identity.
-2. Enter **Alex** in one and **Hans** in the other. Choose **Continue** in each.
-3. As Alex, choose **Connect → Invite someone**. As Hans, choose **Connect**, paste Alex's invitation code and select **Request connection**.
+2. Enter **Alex** in one and **Petra** in the other. Choose **Continue** in each.
+3. As Alex, choose **Connect → Invite someone**. As Petra, choose **Connect**, paste Alex's invitation code and select **Request connection**.
 4. Compare the full safety code on both screens. With a friend, compare in person or on a trusted call. Only if the codes agree, select **Codes match · Accept** on both sides.
 5. Send a hello in **Main**. Open the chat header, choose **+ New topic**, enter **Drinks**, select **Create topic** and send “Still on for Thursday?” On the other side, open the chat header and choose **Drinks** to see it.
 
@@ -170,7 +170,7 @@ Keep real messages, private keys, live server settings and personal data out of 
 <details>
 <summary>More guides, design papers and test results</summary>
 
-- **Using Sprigs** · [Android and demo guide](docs/USER-GUIDE.md) · [Deutsch](docs/BENUTZERHANDBUCH.md) · [Handles and requests](docs/CONNECTED.md#handles-and-message-requests) · [Chat across relays](docs/CONNECTED.md#chat-with-hans-on-another-relay) · [Temporary alerts](docs/CONNECTED.md#notifications-and-temporary-alerts)
+- **Using Sprigs** · [Android and demo guide](docs/USER-GUIDE.md) · [Deutsch](docs/BENUTZERHANDBUCH.md) · [Handles and requests](docs/CONNECTED.md#handles-and-message-requests) · [Chat across relays](docs/CONNECTED.md#chat-with-petra-on-another-relay) · [Temporary alerts](docs/CONNECTED.md#notifications-and-temporary-alerts)
 - **Hosting** · [Cost calculator](docs/Hosting.xlsx) · [Push providers](docs/PUSH.md) · [Relay review](relay/REVIEW.md) · [Federation risks](docs/RESILIENCE.md) · [Emergency isolation](relay/OPERATIONS.md#emergency-peer-isolation) · [Service continuity](docs/CONTINUITY.md)
 - **Design** · [Illustrated white papers](docs/index.html) · [Design PDF](docs/Design.pdf) · [Editable design](docs/Design.docx) · [Platform choices](docs/PLATFORMS.md) · [Roadmap](docs/MVP.md) · [ESP32-P4 prototype](firmware/esp32p4/README.md) · [LoRa research](docs/papers/lora.html)
 - **Development** · [Relay](relay/README.md) · [Device protocol](protocol/MANAGED.md) · [Directory](protocol/DIRECTORY.md) · [MLS protocol](protocol/FOUNDATION.md) · [Code review](docs/CODE-REVIEW.md) · [Branding and languages](docs/ENGINEERING.md#branding-and-languages) · [Build the papers](scripts/whitepapers/README.md)

@@ -122,7 +122,7 @@ Check **System → Private chats** and **Storage and delivery → Waiting for ot
 3. Check **Activity**, restart if needed, and confirm the entry is still **Paused here**. A replacement key at the stored origin also remains on hold. Preserve an encrypted backup. Keep the pause until you have verified the operator, key, policy and any queued mail that could resume. A retired key can retain a pause so a restored policy cannot silently re-enable it.
 4. To resume, select **Remove pause**. Unexpired work can leave immediately. A previous automatic hold or retry can still delay a transfer. If the private node key is compromised, keep the pause. Revoke any separate push grant and rotate operator and identity-provider credentials as appropriate.
 
-![An owner pauses Hans’s home while another relay remains available.](../docs/screens/relay-isolation.png){width=6in}
+![An owner pauses Petra’s home while another relay remains available.](../docs/screens/relay-isolation.png){width=6in}
 
 ### Network-wide key removal
 
@@ -177,7 +177,7 @@ Enabled methods are alternative ways in. An additional review checkbox applies t
 | email | Access to an email mailbox by an eight-digit one-time code | Verification for a community. By itself it admits anyone with a working email address |
 | oidc-* | Verified issuer and subject from an external identity provider | Company-managed accounts with a subject allowlist or a verified, email-bound invitation |
 
-**To admit the Hans you know**, compare safety codes over a trusted channel, then sponsor that existing profile from its Android chat. A copied ticket cannot be redeemed with another profile key. The server sees a hash of the invited profile key, which can link this membership to another invitation. A new Work profile has a different key. Use a separate corporate invitation or company identity for it.
+**To admit the Petra you know**, compare safety codes over a trusted channel, then sponsor that existing profile from its Android chat. A copied ticket cannot be redeemed with another profile key. The server sees a hash of the invited profile key, which can link this membership to another invitation. A new Work profile has a different key. Use a separate corporate invitation or company identity for it.
 
 **For a company**, enable only the company method. Turn on **Require sign-in and an invitation code** to enforce both checks across enabled sign-in providers. An email-bound ticket adds a match against that verified address. A ticket without an address can be used by any qualifying provider account. Configure allowed provider subjects, require a relay invitation and restrict the ticket to the verified address when appropriate. Review the first enrollment and test offboarding. Do not also enable plain invitations to enforce a combined identity-and-invitation policy. OIDC authenticates during enrollment. Removing an employee at the identity provider does not revoke an already admitted relay key. Revoke it in the console too. A single provider account can enroll multiple keys.
 

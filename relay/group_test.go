@@ -20,7 +20,7 @@ func TestGroupMailboxAdmissionAndAtomicFanout(t *testing.T) {
 	if err = s.manage("Trial", "open"); err != nil {
 		t.Fatal(err)
 	}
-	actors := []string{"owner", "hans", "sam"}
+	actors := []string{"owner", "petra", "sam"}
 	for _, actor := range actors {
 		s.access.Devices[actor] = member{State: "active"}
 	}
@@ -31,23 +31,23 @@ func TestGroupMailboxAdmissionAndAtomicFanout(t *testing.T) {
 			t.Fatalf("%s %s got %d", who, action, status)
 		}
 	}
-	owner, hans, sam := token(), token(), token()
+	owner, petra, sam := token(), token(), token()
 	call("owner", "create", owner, 204)
-	call("hans", "offer", hans, 403)
+	call("petra", "offer", petra, 403)
 	for _, actor := range actors[1:] {
 		if err := s.commit(actor, &slot{ReadID: actor, WriteID: "owner"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	call("hans", "offer", hans, 204)
+	call("petra", "offer", petra, 204)
 	now = now.Add(16 * time.Minute)
 	if err = s.purgeLocked(); err != nil {
 		t.Fatal(err)
 	}
-	call("hans", "read", "", 403)
-	call("hans", "offer", hans, 204)
+	call("petra", "read", "", 403)
+	call("petra", "offer", petra, 204)
 	call("sam", "offer", sam, 204)
-	for i, target := range []string{hans, sam} {
+	for i, target := range []string{petra, sam} {
 		q := groupRequest{Action: "add", Group: group, Target: target, ID: hash([]byte(target))[:32], Epoch: uint64(i + 1), Wire: token(), Welcome: token()}
 		if status, _ := s.groupChange("sam", q); status != 403 {
 			t.Fatal("non-owner add")
@@ -64,21 +64,21 @@ func TestGroupMailboxAdmissionAndAtomicFanout(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := groupRequest{Action: "send", Group: group, Epoch: 2, ID: id, Wire: token()}
-	if status, _ := s.groupChange("hans", q); status != 503 {
+	if status, _ := s.groupChange("petra", q); status != 503 {
 		t.Fatal(status)
 	}
 	call("owner", "read", "", 204)
 	if _, err = s.db.Exec("DROP TRIGGER fault"); err != nil {
 		t.Fatal(err)
 	}
-	if status, _ := s.groupChange("hans", q); status != 201 {
+	if status, _ := s.groupChange("petra", q); status != 201 {
 		t.Fatal(status)
 	}
-	if status, _ := s.groupChange("hans", q); status != 204 {
+	if status, _ := s.groupChange("petra", q); status != 204 {
 		t.Fatal(status)
 	}
 	q.Wire = token()
-	if status, _ := s.groupChange("hans", q); status != 409 {
+	if status, _ := s.groupChange("petra", q); status != 409 {
 		t.Fatal(status)
 	}
 	call("owner", "read", "", 200)
@@ -109,5 +109,5 @@ func TestGroupMailboxAdmissionAndAtomicFanout(t *testing.T) {
 		t.Fatalf("remove revoked guest: %d", status)
 	}
 	call("owner", "close", "", 204)
-	call("hans", "read", "", 403)
+	call("petra", "read", "", 403)
 }

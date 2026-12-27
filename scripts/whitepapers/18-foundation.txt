@@ -1,13 +1,13 @@
 When the owner goes offline
 Messaging Layer Security · 0.4 test build
-Mina creates a group for the weekend, invites two friends and switches off her phone. Can Alex and Hans still make plans?
-Alex suggests a time. Hans replies and attaches a map. Mina sees both messages when she returns. New groups on one relay use Messaging Layer Security (MLS) by default. Mina decides who can join. Each enrolled member can send a message directly through the relay.
-A single encrypted message reaches two independent mailboxes. Mina’s mailbox waits while Hans reads and replies.
+Mina creates a group for the weekend, invites two friends and switches off her phone. Can Alex and Petra still make plans?
+Alex suggests a time. Petra replies and attaches a map. Mina sees both messages when she returns. New groups on one relay use Messaging Layer Security (MLS) by default. Mina decides who can join. Each enrolled member can send a message directly through the relay.
+A single encrypted message reaches two independent mailboxes. Mina’s mailbox waits while Petra reads and replies.
 This works after enrollment on one managed relay. A reachable relay and the current group keys are still necessary.
 
 How a group changes
-Mina first connects privately with each person. Each checks a safety code, approves the connection and accepts a group invitation. Their devices exchange signed credentials and one-time enrollment material. Alex and Hans can now discuss the weekend without acquiring permission to message each other privately.
-Messaging Layer Security gives each membership version a new set of secrets. Engineers call this version an epoch. When Mina removes Hans, the relay drops his pending mailbox and the remaining devices apply a cryptographic update. Material already saved by Hans stays outside Mina’s control.
+Mina first connects privately with each person. Each checks a safety code, approves the connection and accepts a group invitation. Their devices exchange signed credentials and one-time enrollment material. Alex and Petra can now discuss the weekend without acquiring permission to message each other privately.
+Messaging Layer Security gives each membership version a new set of secrets. Engineers call this version an epoch. When Mina removes Petra, the relay drops her pending mailbox and the remaining devices apply a cryptographic update. Material already saved by Petra stays outside Mina’s control.
 Moment|What the device remembers|What the relay receives
 Join|An authorized device and current keys|A sealed welcome
 Send|A new sending state and exact retry bytes|One encrypted message

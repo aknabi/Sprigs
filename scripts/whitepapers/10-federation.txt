@@ -1,25 +1,25 @@
 Two relays, one conversation
 Federation · tested alpha
-Alex uses a relay at a makerspace. Hans runs his own. They want to plan drinks on Thursday without asking either operator for another account.
-Hans allows requests at @hans. Alex checks the address, then asks to connect. Hans replies with a private invitation. They compare the safety code in person and both approve. Each app keeps using its own relay. Their conversation can grow from Main into topics, files and a group.
+Alex uses a relay at a makerspace. Petra runs her own. They want to plan drinks on Thursday without asking either operator for another account.
+Petra allows requests at @petra. Alex checks the address, then asks to connect. Petra replies with a private invitation. They compare the safety code in person and both approve. Each app keeps using its own relay. Their conversation can grow from Main into topics, files and a group.
 The dashed lines show how each relay learns which operators it can trust. Sealed messages travel directly between the two homes. The directory writer stays out of that exchange unless it is itself a home.
 The tested federated route uses approved pairs and ordinary groups. The separate 0.4 MLS experiment requires one shared relay.
 
 What happens after Send?
-Alex’s app encrypts “Thursday at seven?” and gives it to the makerspace relay. That relay saves the envelope and signs a transfer to Hans’s relay. Hans’s relay verifies the route and contents, stores the envelope and returns a signed receipt. Only then can the makerspace release its queued copy.
-A photo travels as a sealed file. Its decryption key stays inside the encrypted message. Hans retrieves both from his own relay. If that service offers push, it can wake his device. The device decides whether to show an alert. Hidden chats stay silent by default.
+Alex’s app encrypts “Thursday at seven?” and gives it to the makerspace relay. That relay saves the envelope and signs a transfer to Petra’s relay. Petra’s relay verifies the route and contents, stores the envelope and returns a signed receipt. Only then can the makerspace release its queued copy.
+A photo travels as a sealed file. Its decryption key stays inside the encrypted message. Petra retrieves both from her own relay. If that service offers push, it can wake her device. The device decides whether to show an alert. Hidden chats stay silent by default.
 Event|What the system knows|What remains uncertain
 Local acceptance|Alex’s relay has the envelope|Whether the other relay is online
-Signed receipt|Hans’s relay confirmed storage|When his phone will connect
-Device acknowledgment|The client accepted the envelope|Whether Hans has read it
+Signed receipt|Petra’s relay confirmed storage|When her phone will connect
+Device acknowledgment|The client accepted the envelope|Whether Petra has read it
 Relay outage|The sending home retries until expiry|Whether the route will recover in time
 Each operator can see timing, sizes and pseudonymous account and mailbox identifiers. Both homes can delay or drop traffic. A directory cannot verify a person’s identity. Compare all eight safety-code groups through a trusted channel before approving.
 
 When a service disappears
 We ran three participating Go relays and a separate private service. Browser sessions could reach only their own origins. The two homes held one membership each. Independent Kotlin and Swift clients also exchanged a topic and encrypted files in both directions.
-Stop Hans’s relay|Alex sent two messages. We restarted Alex’s relay while Hans’s was still down. Once both were available, Hans saw each message once, in order. The sender’s queue drained.
-Add Bea on a third relay|Alex invited Hans and Bea to a group. Alex received Bea’s post and his device forwarded it to Hans. Membership created no private connection between Hans and Bea.
-Stop the directory writer|Using current signed copies on the two mirrors, Bea and Hans made a separate request, compared codes, approved and exchanged messages. Neither needed a running central service.
+Stop Petra’s relay|Alex sent two messages. We restarted Alex’s relay while Petra’s was still down. Once both were available, Petra saw each message once, in order. The sender’s queue drained.
+Add Bea on a third relay|Alex invited Petra and Bea to a group. Alex received Bea’s post and his device forwarded it to Petra. Membership created no private connection between Petra and Bea.
+Stop the directory writer|Using current signed copies on the two mirrors, Bea and Petra made a separate request, compared codes, approved and exchanged messages. Neither needed a running central service.
 New requests need a current directory snapshot. Existing chats need both homes and a valid shared policy. Losing a home permanently still requires recovery. The alpha lacks forward secrecy and independent review. Use invented data until real-device and security testing is complete.
 
 protocol/FEDERATION.md|Operator setup and signed delivery protocol

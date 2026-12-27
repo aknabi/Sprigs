@@ -43,11 +43,11 @@ def diagram(slug, caption):
         box(316,119,'Relay','One transaction',0,174)
         line('M403 119 H426 V57 H458',orange,False,True)
         line('M426 119 V182 H458',orange,True,True)
-        box(548,57,'Hans','Reads now',2,168)
+        box(548,57,'Petra','Reads now',2,168)
         box(548,182,'Mina · owner','Reads later',0,168)
         text(210,205,'The owner can be offline',17,green)
     elif slug=='sprigs':
-        person(72,113,'Hans','H')
+        person(72,113,'Petra','P')
         line('M101 113 H195 M195 39 V210',ink)
         for i,(name,status) in enumerate([('Main','Hello!'),('Drinks','2 unread'),('AI','1 unread'),('Jobs','Draft')]):
             y=39+i*57
@@ -57,7 +57,7 @@ def diagram(slug, caption):
             text(271,y+6,name,18,ink,'start')
             text(559,y+6,status,16,green if i!=3 else orange,'end')
     elif slug=='handles':
-        text(320,35,'@hans',27,orange)
+        text(320,35,'@petra',27,orange)
         line('M320 45 V70',orange,True,True)
         triple(('Directory','Name → key',0),('Verified key','Check proof',1),('Delivery card','Current route',2),111)
         line('M550 141 V172 H90 V141',green,True)
@@ -81,7 +81,7 @@ def diagram(slug, caption):
             flow(382,y,424,y)
             box(521,y,result,kind=1 if i==0 else 0,w=177)
     elif slug=='encryption':
-        triple(('Alex','Seal locally',1),('Relay','Store ciphertext',0),('Hans','Verify and save',2))
+        triple(('Alex','Seal locally',1),('Relay','Store ciphertext',0),('Petra','Verify and save',2))
         rect(283,23,74,45,paper,orange)
         line('M285 26 L320 50 L355 26',orange)
         line('M550 154 V192 H90 V159',green,True,True)
@@ -129,9 +129,9 @@ def diagram(slug, caption):
         box(320,39,'Signed directory','Keys and approved origins',0,235)
         line('M245 68 L188 105 M395 68 L452 105',dim,True)
         person(43,139,'Alex','A')
-        person(597,139,'Hans','H')
+        person(597,139,'Petra','P')
         box(182,139,'Makers relay','Alex joins here',1,148)
-        box(458,139,'Hans’s relay','Hans joins here',2,148)
+        box(458,139,'Petra’s relay','Petra joins here',2,148)
         for left,right in [(73,105),(258,381),(535,565)]:
             flow(left,131,right,131)
             flow(right,147,left,147)
@@ -139,7 +139,7 @@ def diagram(slug, caption):
         text(320,174,'Receipts',15,dim)
         text(320,221,'Each phone connects only to its own relay.',17,green)
     elif slug=='resilience':
-        box(115,60,'Hans’s relay','Paused by owner',1,184)
+        box(115,60,'Petra’s relay','Paused by owner',1,184)
         box(115,184,'Bea’s relay','Allowed',2,184)
         line('M209 60 H286 M335 60 H401',dim,True)
         line('M300 48 l24 24 M324 48 l-24 24',orange)

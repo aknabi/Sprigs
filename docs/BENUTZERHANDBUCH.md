@@ -69,7 +69,7 @@ Nachrichten zu einem pausierten Relay können bis zur Freigabe warten oder ablau
 
 Tippe unter deinen Initialen auf **Nachrichtendienste** und wähle für eine neue Adresse **Dienst prüfen**. Auf Apple-Geräten findest du die Prüfung beim Einrichten und den Dienst im Profilmenü. Im Browser siehst du die Angaben bei der Anmeldung und in den Einstellungen. Push kann verfügbar sein, bevor das Gerät registriert ist. Die Registrierung garantiert keine rechtzeitige Zustellung. Ohne Push prüft Android bei aktivierten Hintergrundhinweisen regelmäßig. Öffne auf Apple-Geräten die App und lass im Browser den Tab offen.
 
-Unter **Andere Relays anzeigen** siehst du, welche Dienste das Verzeichnis nennt. Eine Suche nach @hans bleibt im gewählten Verzeichnis. Prüfe die Adresse beim Treffer. Wenn ihr eure eigenen Relays behalten könnt, sende Hans eine Kontaktanfrage. Hans wählt **Zum privaten Chat einladen** anstelle einer Antwort. Öffne die Einladung innerhalb von 15 Minuten. Vergleicht alle acht Gruppen des Sicherheitscodes über einen vertrauten Kanal und stimmt beide zu. Jetzt könnt ihr Themen, Dateien und Gruppen nutzen. Jedes Gerät erhält Push über seinen eigenen Dienst.
+Unter **Andere Relays anzeigen** siehst du, welche Dienste das Verzeichnis nennt. Eine Suche nach @petra bleibt im gewählten Verzeichnis. Prüfe die Adresse beim Treffer. Wenn ihr eure eigenen Relays behalten könnt, sende Petra eine Kontaktanfrage. Petra wählt **Zum privaten Chat einladen** anstelle einer Antwort. Öffne die Einladung innerhalb von 15 Minuten. Vergleicht alle acht Gruppen des Sicherheitscodes über einen vertrauten Kanal und stimmt beide zu. Jetzt könnt ihr Themen, Dateien und Gruppen nutzen. Jedes Gerät erhält Push über seinen eigenen Dienst.
 
 Erlaubt das Verzeichnis nur eine Anfrage und eine Antwort, braucht ihr für einen dauerhaften Chat einen gemeinsamen Dienst. Ein separat versandter Code gilt nur beim ursprünglichen Dienst. Auf Android kannst du einen zweiten Dienst für neue Gespräche auswählen. Bestehende Chats behalten ihren Dienst.
 
@@ -141,8 +141,8 @@ Jede Person oder Gruppe steht nur einmal in der Chatliste. **Allgemein** ist fü
 ## Themen und Entwürfe
 
 1. Beginne als Alex. Schreibe im Thema **Drinks next week** einen Entwurf. Wechsle zu **Job hunting** und sende eine Testnachricht. Öffne dazu auf dem Handy das Menü oben links.
-2. Tippe auf **Hans Weber**, um deinen Entwurf fortzusetzen. Über **Neues Thema** unter einem Namen in der Seitenleiste oder über **Mehr → Neues Thema** kannst du ein Thema mit Titel und erster Nachricht anlegen.
-3. Öffne **Mehr → Demo-Einstellungen → Ansicht als Alex** und wähle Hans. Öffne den Chat mit Alex, wechsle zu Job hunting und antworte.
+2. Tippe auf **Petra Weber**, um deinen Entwurf fortzusetzen. Über **Neues Thema** unter einem Namen in der Seitenleiste oder über **Mehr → Neues Thema** kannst du ein Thema mit Titel und erster Nachricht anlegen.
+3. Öffne **Mehr → Demo-Einstellungen → Ansicht als Alex** und wähle Petra. Öffne den Chat mit Alex, wechsle zu Job hunting und antworte.
 4. Das Glockensymbol schaltet ein Thema stumm. Ungelesene Nachrichten zählen weiterhin zur Gesamtzahl neben dem Namen. Die Demo sendet keine Gerätebenachrichtigungen.
 
 ## Eine Gruppe ausprobieren
@@ -150,7 +150,7 @@ Jede Person oder Gruppe steht nur einmal in der Chatliste. **Allgemein** ist fü
 1. Als Alex unter **Kontaktanfragen** die Anfrage von Jo annehmen.
 2. **Book club → Mehr → Mitglied einladen** öffnen und Jo auswählen. Nur Alex als Eigentümer kann einladen. Die anderen stimmen nicht ab.
 3. Zu Jo wechseln und unter **Kontaktanfragen** auf **Beitreten** tippen. Jo sieht die Namen der Themen und neue Nachrichten, aber keinen alten Verlauf.
-4. Hans kann Jo nur dann privat schreiben, wenn beide separat eine Kontaktanfrage bestätigt haben. Ein Beitritt zur Gruppe allein genügt nicht.
+4. Petra kann Jo nur dann privat schreiben, wenn beide separat eine Kontaktanfrage bestätigt haben. Ein Beitritt zur Gruppe allein genügt nicht.
 5. Über **+** neben **Gruppen** kannst du eine eigene Gruppe anlegen.
 
 Tippe auf eine Nachricht, um sie für dich zu löschen. Eigene Nachrichten kannst du verschieben oder zurückrufen. In einem direkten Chat sperrt **Kontakt blockieren** in dieser Demo auch gemeinsame Gruppen. Die Demo-Einstellungen trennen Privat und Arbeit. Über das Globussymbol wechselst du die Sprache.

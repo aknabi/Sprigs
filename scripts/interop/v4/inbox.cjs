@@ -13,7 +13,7 @@ const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]()
     const click=name=>p.getByRole('button',{name,exact:true}).click()
     await p.goto(process.argv[2]+'/ui/')
     const mixed=process.argv[3]==='group'
-    await p.fill('#name',mixed?'Jo':'Hans')
+    await p.fill('#name',mixed?'Jo':'Petra')
     await p.click('#create')
     await p.click('#connect')
     await click('Invite someone')
@@ -31,10 +31,10 @@ const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]()
     if(mixed){
       console.log('joined')
       // A single poll can deliver both the original and a reply quoting it.
-      for(const [author,text] of [['Pat','Park at ten?'],['Hans','Yes, by the fountain.']]){
+      for(const [author,text] of [['Pat','Park at ten?'],['Petra','Yes, by the fountain.']]){
         await p.locator(`.line:has(> strong:text-is("${author}"))`).filter({hasText:text}).waitFor()
       }
-      assert.equal(await p.locator('nav .rowHeading strong').filter({hasText:/^Hans$/}).count(),0)
+      assert.equal(await p.locator('nav .rowHeading strong').filter({hasText:/^Petra$/}).count(),0)
       assert.equal(await p.locator('.line .quote').filter({hasText:'Park at ten?'}).count(),1)
       await p.fill('#message','See you there 🍊')
       await p.click('#send')
