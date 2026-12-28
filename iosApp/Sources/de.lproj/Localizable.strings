@@ -531,3 +531,9 @@
 "service_resume" = "Zustellung fortsetzen";
 "service_paused" = "Zustellung für dieses Profil pausiert";
 "service_pause_hint" = "Neue Anfragen dieses Profils an den Dienst pausieren. Laufende Anfragen können abgeschlossen werden. Gespeicherte Chats und Entwürfe bleiben verfügbar. Wartende Nachrichten werden nach dem Fortsetzen erneut gesendet. Andere Profile und bestehende Push-Registrierungen bleiben unverändert.";
+"repair_title" = "Erneut mit diesem Profil verbinden";
+"repair_hint" = "Gib den Einmalcode vertraulich weiter. Nur dasselbe Profil kann hier bestätigt werden. Vergleicht den neuen Sicherheitscode unter „Ausstehend“. Ihr erhaltet einen separaten Chat. Verlauf, wartende Nachrichten und Entwürfe bleiben im alten Chat.";
+"repair_create" = "Einmalcode erstellen";
+"repair_pending" = "Prüfe die neue Verbindung unter „Ausstehend“.";
+"repair_same" = "Der Profilschlüssel stimmt überein. Vergleicht vor dem Bestätigen den neuen Sicherheitscode.";
+"repair_wrong" = "Der Profilschlüssel weicht ab. Die Bestätigung ist gesperrt. Kläre auf anderem Weg, wer den Code benutzt hat.";

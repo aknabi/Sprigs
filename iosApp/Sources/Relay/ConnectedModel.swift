@@ -74,6 +74,8 @@ private struct AccountIndex: Codable {
     var source: String?
     var inviteId: String?
     var approvedAt: Date?
+    // Only on a fresh invitation created from a verified contact. Never infer this from a name.
+    var expectedIdentity: String?
     var slot: String { route.components(separatedBy: ".").dropFirst().first ?? "" }
   }
 }
@@ -782,6 +784,33 @@ private struct AccountIndex: Codable {
     let code = DeviceAccess.code()
     return try add(await makeCode(access, code), invitation: code, source: .code).id
   }
+  /// Use a separate mailbox. Never copy session state, migrate queued sends, or
+  /// replace the existing history if the invitation is intercepted or abandoned.
+  func reconnectOffer(_ id: String) async throws -> String {
+    guard let access, !deliveryPaused, group(id) == nil,
+      let old = views[id], old.approved, let key = old.identity, blocked[key] == nil
+    else { throw DeviceError.invalid }
+    let code = DeviceAccess.code()
+    let route = try await makeCode(access, code)
+    guard views[id]?.identity == key, blocked[key] == nil, !deliveryPaused,
+      !index.contacts.contains(where: { $0.route == route })
+    else { throw DeviceError.invalid }
+    var item = AccountIndex.Entry(route: route, invitation: code)
+    item.expectedIdentity = key
+    item.created = Date()
+    item.source = ContactSource.code.rawValue
+    try revise { $0.contacts.append(item) }
+    try load(item)
+    return item.id
+  }
+
+  /// nil for ordinary invitations. Explicit safety-code comparison is still required.
+  func reconnectMatch(_ id: String) -> Bool? {
+    guard let expected = index.contacts.first(where: { $0.id == id })?.expectedIdentity
+    else { return nil }
+    return views[id]?.identity == expected
+  }
+
   /// Creates a code and shows it, unless its reader left meanwhile. It then waits in the inbox.
   func presentNew(while wanted: @MainActor () -> Bool, then ready: @MainActor () -> Void) async throws {
     let asked = turn
@@ -1228,7 +1257,8 @@ private struct AccountIndex: Codable {
     }
   }
   func approve(_ id: String) async throws {
-    guard let peer = peers[id], let key = views[id]?.identity, blocked[key] == nil else {
+    guard let peer = peers[id], let key = views[id]?.identity, blocked[key] == nil,
+      reconnectMatch(id) != false else {
       throw DeviceError.invalid
     }
     try await peer.approve()

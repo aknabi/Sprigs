@@ -424,7 +424,12 @@ import UniformTypeIdentifiers
               : String(format: String(localized: "via_invite"), via)
           ).font(.footnote).foregroundStyle(.secondary)
         }
-        if view.approved {
+        if model.reconnectMatch(id) == true {
+          Text("repair_same")
+        }
+        if model.reconnectMatch(id) == false {
+          Label("repair_wrong", systemImage: "exclamationmark.shield").foregroundStyle(.red)
+        } else if view.approved {
           Text("Waiting for approval")
         } else {
           Button("Codes match · Accept") { model.action { try await model.approve(id) } }

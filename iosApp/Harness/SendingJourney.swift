@@ -378,4 +378,30 @@ import Foundation
   await paused.poll()
   try require("resumed same service", route.requests > calls && !paused.deliveryPaused)
   print("PASS Swift pause, restart, zero new relay requests and resume")
+
+  let priorHistory = paused.lines(toBen).map(\.id)
+  let wrong = try await paused.reconnectOffer(toBen)
+  try await cy.pair(paused.invitation(wrong))
+  await sync(cy, paused)
+  let restored = try await person("Ann")
+  await restored.loadOverviewLocally()
+  try require("different signed profile after restart", restored.views[wrong]?.identity != nil
+    && restored.reconnectMatch(wrong) == false)
+  do {
+    try await restored.approve(wrong)
+    throw Failed(step: "approved a different identity")
+  } catch DeviceError.invalid {}
+  let right = try await restored.reconnectOffer(toBen)
+  try await ben.pair(restored.invitation(right))
+  guard let newAnn = ben.selected else { throw Failed(step: "new chat") }
+  await sync(ben, restored)
+  try require("matching key still needs approval", restored.reconnectMatch(right) == true
+    && restored.views[right]?.approved == false && newAnn != fromAnn)
+  try await restored.approve(right)
+  try await ben.approve(newAnn)
+  await sync(ben, restored)
+  try require("separate verified connection", restored.views[right]?.ready == true
+    && restored.lines(right).isEmpty && restored.lines(toBen).map(\.id) == priorHistory
+    && restored.draft(toBen, "main") == "Still a draft")
+  print("PASS Swift reconnection checks the original profile after restart and preserves the old chat")
 }

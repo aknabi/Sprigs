@@ -531,3 +531,9 @@
 "service_resume" = "Resume delivery";
 "service_paused" = "Delivery paused for this profile";
 "service_pause_hint" = "Pause new requests to this service on this profile. Requests already sent can finish. You can read saved chats and edit drafts. Waiting messages will retry when you resume. Other profiles and existing push registrations are unchanged.";
+"repair_title" = "Reconnect with this profile";
+"repair_hint" = "Share the one-time code privately. Only the same profile key can be approved here. Compare the new safety code together in Pending. You’ll have a separate chat. Existing history, waiting messages and drafts stay in the old chat.";
+"repair_create" = "Create one-time code";
+"repair_pending" = "Check Pending for the new connection.";
+"repair_same" = "The profile key matches. Compare the new safety code before accepting.";
+"repair_wrong" = "The profile key differs. Approval is blocked. Contact this person another way to check who used the code.";

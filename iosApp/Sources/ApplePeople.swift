@@ -157,6 +157,7 @@ struct ConnectionChoices: View {
 @MainActor struct ContactSheet: View {
   @ObservedObject var model: ConnectedModel
   let id: String
+  @State private var reconnecting: String?
   @State private var nick = ""
   @State private var note = ""
   @State private var refused = false
@@ -273,6 +274,27 @@ struct ConnectionChoices: View {
         }
         if refused { Text("not_saved").foregroundStyle(.red) }
         Section { ConnectionChoices() }
+        if model.views[id]?.approved == true, model.views[id]?.identity != nil {
+          Section {
+            DisclosureGroup("repair_title") {
+              Text("repair_hint")
+              if let reconnecting {
+                if let offer = model.offers.first(where: { $0.id == reconnecting }) {
+                  WhileValid(until: offer.until) {
+                    InviteCode(origin: model.serviceOrigin, code: offer.code, name: model.display, until: offer.until)
+                  } ended: { Text("pending_expired") }
+                } else {
+                  Text("repair_pending")
+                }
+              } else {
+                Button("repair_create") {
+                  model.action { reconnecting = try await model.reconnectOffer(id) }
+                }.disabled(model.busy || model.deliveryPaused)
+                if model.failed { Text("not_saved").foregroundStyle(.red) }
+              }
+            }
+          }
+        }
       }
       .formStyle(.grouped)
       .navigationTitle("contact_details")
