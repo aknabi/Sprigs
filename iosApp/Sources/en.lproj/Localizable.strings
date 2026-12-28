@@ -519,3 +519,15 @@
 "thread_zoom_out" = "Zoom out";
 "thread_zoom_in" = "Zoom in";
 "thread_fit" = "Fit to screen";
+"review_visible" = "Name the inviter will see";
+"review_stays_private" = "Your photo, private label and other profiles stay here.";
+"review_later" = "Review later in Pending";
+"contact_choices" = "Mute, delete, remove or block?";
+"contact_mute_explained" = "Mute a topic to silence its alerts. Messages still arrive. Temporary alerts can override mute.";
+"contact_delete_explained" = "Delete for me hides a message on this device. The connection and other people’s copies stay intact.";
+"contact_remove_explained" = "Removing a contact ends this connection and removes its history here. It can affect shared groups. The person can request another connection.";
+"contact_block_explained" = "Blocking also refuses new connections from the same profile key. A different key can still reach you. Unblocking won’t restore the old chat.";
+"service_pause" = "Pause delivery";
+"service_resume" = "Resume delivery";
+"service_paused" = "Delivery paused for this profile";
+"service_pause_hint" = "Pause new requests to this service on this profile. Requests already sent can finish. You can read saved chats and edit drafts. Waiting messages will retry when you resume. Other profiles and existing push registrations are unchanged.";

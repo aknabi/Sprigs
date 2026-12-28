@@ -355,4 +355,27 @@ import Foundation
   try require("unrelated draft intact", again.draft(toBen, "main") == "Still a draft")
   try require("timestamps persist", again.lines(toBen).last?.localTime != nil)
   print("PASS Swift bounded diagnostics, topic filters, time, refused and durable local clears")
+
+  refusing.only = { $0 == "index" }
+  refusing.skip = 0
+  do {
+    try again.pauseDelivery(true)
+    throw Failed(step: "pause despite storage failure")
+  } catch DeviceError.unavailable {}
+  refusing.stop()
+  try require("pause rolled back", !again.deliveryPaused)
+  try again.pauseDelivery(true)
+  let paused = try await person("Ann")
+  let calls = route.requests
+  await paused.poll()
+  try require("pause persisted with local history", paused.deliveryPaused && !paused.lines(toBen).isEmpty)
+  try require("pause blocks sends", (try? await paused.send(toBen, "main", "", "blocked")) == nil)
+  try require("pause blocks public checks", (try? await paused.createInvite("test", uses: 1, seconds: 900)) == nil)
+  try require("pause blocks attachments", (try? await paused.download(file)) == nil)
+  try require("pause blocks registration", !(await paused.pushRegistered()))
+  try require("pause prevents new requests", route.requests == calls)
+  try paused.pauseDelivery(false)
+  await paused.poll()
+  try require("resumed same service", route.requests > calls && !paused.deliveryPaused)
+  print("PASS Swift pause, restart, zero new relay requests and resume")
 }

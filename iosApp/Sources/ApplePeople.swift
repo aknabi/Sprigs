@@ -141,6 +141,18 @@ extension ContactInvite {
   }
 }
 
+/// Explain the scope before somebody needs the destructive controls.
+struct ConnectionChoices: View {
+  var body: some View {
+    DisclosureGroup("contact_choices") {
+      Text("contact_mute_explained")
+      Text("contact_delete_explained")
+      Text("contact_remove_explained")
+      Text("contact_block_explained")
+    }
+  }
+}
+
 /// What this profile knows about a contact. All of it stays on this device.
 @MainActor struct ContactSheet: View {
   @ObservedObject var model: ConnectedModel
@@ -260,6 +272,7 @@ extension ContactInvite {
           Text("note_hint")
         }
         if refused { Text("not_saved").foregroundStyle(.red) }
+        Section { ConnectionChoices() }
       }
       .formStyle(.grouped)
       .navigationTitle("contact_details")

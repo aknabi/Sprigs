@@ -16,6 +16,7 @@ private struct EndOfTopic: PreferenceKey {
   let bubble: (Line) -> Row
   @Namespace private var viewport
   @State private var position = ThreadReading()
+  @State private var entered = false
 
   private func advance() {
     if let last = lines.last, unread > 0, position.canRead(last.id, active: active) {
@@ -47,7 +48,6 @@ private struct EndOfTopic: PreferenceKey {
           }
         }
         .coordinateSpace(name: viewport)
-        .accessibilityIdentifier("thread-history")
         .onPreferenceChange(EndOfTopic.self) { visible in
           position.visibleEnd = visible
           advance()
@@ -56,9 +56,15 @@ private struct EndOfTopic: PreferenceKey {
         .onChange(of: unread) { _, _ in advance() }
         .onChange(of: lines.last?.id, initial: true) { previous, current in
           guard let last = lines.last else { return }
-          if previous == current, let target {
-            scroll.scrollTo(target, anchor: .center)
-          } else if previous == current ||
+          if !entered {
+            entered = true
+            if let target, lines.contains(where: { $0.id == target }) {
+              scroll.scrollTo(target, anchor: .center)
+            } else {
+              scroll.scrollTo(last.id, anchor: .bottom)
+            }
+          } else if previous != current,
+            previous == nil || lines.contains(where: { $0.id == previous }),
             position.follows(previous: previous, outgoing: last.outgoing, active: active)
           {
             scroll.scrollTo(last.id, anchor: .bottom)
@@ -70,11 +76,15 @@ private struct EndOfTopic: PreferenceKey {
               scroll.scrollTo(newest.id, anchor: .bottom)
             } label: {
               Label {
-                Text("thread_latest")
-                if unread > 0 {
-                  Text(verbatim: String(format: String(localized: "thread_unread"), unread))
+                HStack(spacing: 6) {
+                  Text("thread_latest")
+                  if unread > 0 {
+                    Text(verbatim: String(format: String(localized: "thread_unread"), unread))
+                  }
                 }
-              } icon: { Image(systemName: "arrow.down") }
+              } icon: {
+                Image(systemName: "arrow.down")
+              }
             }
             .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
             .accessibilityIdentifier("thread-latest")
@@ -102,12 +112,18 @@ private struct EndOfTopic: PreferenceKey {
   private func summary(_ line: Line) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack {
-        if line.outgoing { Text("thread_me").bold() }
-        else if !line.writer.isEmpty { Text(verbatim: line.writer).bold() }
+        if line.outgoing {
+          Text("thread_me").bold()
+        } else if !line.writer.isEmpty {
+          Text(verbatim: line.writer).bold()
+        }
         if let time = line.localTime { Text(time, style: .time).foregroundStyle(.secondary) }
       }.font(.caption)
-      if line.body.isEmpty { Text("Message recalled").foregroundStyle(.secondary) }
-      else { Text(verbatim: words(line) ?? line.body) }
+      if line.body.isEmpty {
+        Text("Message recalled").foregroundStyle(.secondary)
+      } else {
+        Text(verbatim: words(line) ?? line.body)
+      }
     }
   }
   var body: some View {
@@ -128,7 +144,9 @@ private struct EndOfTopic: PreferenceKey {
         ScrollViewReader { reader in
           List(rows) { line in
             summary(line)
-              .listRowBackground(line.id == selected ? Color.accentColor.opacity(0.18) : Color.clear)
+              .listRowBackground(
+                line.id == selected ? Color.accentColor.opacity(0.18) : Color.clear
+              )
               .id(line.id)
           }
           .onAppear { reader.scrollTo(selected, anchor: .center) }

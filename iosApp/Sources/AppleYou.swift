@@ -321,7 +321,8 @@ extension ConnectedModel {
           } catch { refused = true }
         } label: {
           Text(verbatim: String(format: String(localized: "send_to"), chosen.count))
-        }.disabled(chosen.isEmpty)
+        }.disabled(chosen.isEmpty || model.deliveryPaused)
+        if model.deliveryPaused { Label("service_paused", systemImage: "pause.circle") }
         if changed { Text("send_changed") }
         NotSaved(shown: refused)
       }
@@ -532,6 +533,7 @@ extension ConnectedModel {
         fact("privacy_total", size(storage.total))
         fact("privacy_people", String(model.contacts.count))
         fact("privacy_blocked", String(model.blocked.count))
+        ConnectionChoices()
         ForEach(storage.chats.filter { $0.messages > 0 }.prefix(8), id: \.id) { chat in
           Button {
             changed = false

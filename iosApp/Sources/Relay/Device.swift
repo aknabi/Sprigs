@@ -95,6 +95,9 @@ struct Registration: Sendable {
 private final class CurrentProfile: @unchecked Sendable {
   private let lock = NSLock()
   private var value: DeviceProfile
+  private var stopped = false
+  var paused: Bool { lock.withLock { stopped } }
+  func pause(_ value: Bool) { lock.withLock { stopped = value } }
   init(_ value: DeviceProfile) { self.value = value }
   func get() -> DeviceProfile { lock.withLock { value } }
   func set(_ next: DeviceProfile) { lock.withLock { value = next } }
@@ -104,6 +107,11 @@ actor DeviceAccess {
   nonisolated var profile: DeviceProfile { current.get() }
   /// New contacts see this name from now on.
   nonisolated func use(_ profile: DeviceProfile) { current.set(profile) }
+  // Shared by the foreground client, push registration and every existing mailbox.
+  nonisolated func pause(_ value: Bool) { current.pause(value) }
+  private nonisolated func requireActive() throws {
+    guard !current.paused else { throw DeviceError.unavailable }
+  }
   private var grant = ""
   private var expires = Date.distantPast
   private let network = URLSession(
@@ -111,6 +119,7 @@ actor DeviceAccess {
   nonisolated let clock = ServiceClock()
   init(_ profile: DeviceProfile) { current = CurrentProfile(profile) }
   private func post(_ path: String, _ fields: [String: String]) async throws -> [String: Any] {
+    try requireActive()
     guard let url = URL(string: profile.origin + "/v3/" + path) else { throw DeviceError.invalid }
     var request = URLRequest(url: url, timeoutInterval: 10)
     request.httpMethod = "POST"
@@ -180,9 +189,11 @@ actor DeviceAccess {
     return response
   }
   func session(ticket: String = "") async throws -> String {
+    try requireActive()
     if expires > Date() { return grant }
     let result = try await register(
       mode: ticket.isEmpty ? (grant.isEmpty ? "open" : "resume") : "invite", ticket: ticket)
+    try requireActive()
     guard result.status == "active" else { throw DeviceError.pending }
     return grant
   }
@@ -195,6 +206,7 @@ actor DeviceAccess {
   }
 
   func setPush(_ token: String?) async throws {
+    try requireActive()
     if token != nil, let info = try await RelayReport.check(profile.origin),
       !info.push.contains("apns")
     {

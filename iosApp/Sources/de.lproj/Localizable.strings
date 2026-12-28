@@ -519,3 +519,15 @@
 "thread_zoom_out" = "Verkleinern";
 "thread_zoom_in" = "Vergrößern";
 "thread_fit" = "An Bildschirm anpassen";
+"review_visible" = "Diesen Namen sieht die einladende Person";
+"review_stays_private" = "Dein Foto, deine private Bezeichnung und andere Profile bleiben hier.";
+"review_later" = "Später unter „Ausstehend“ prüfen";
+"contact_choices" = "Stummschalten, löschen, entfernen oder blockieren?";
+"contact_mute_explained" = "Ein stummgeschaltetes Thema zeigt keine Hinweise. Nachrichten kommen weiter an. Vorübergehende Hinweise können diese Einstellung übergehen.";
+"contact_delete_explained" = "„Für mich löschen“ blendet die Nachricht auf diesem Gerät aus. Die Verbindung und die Kopien anderer bleiben erhalten.";
+"contact_remove_explained" = "Wenn du einen Kontakt entfernst, endet diese Verbindung und der Verlauf auf diesem Gerät wird entfernt. Das kann gemeinsame Gruppen betreffen. Die Person kann eine neue Verbindung anfragen.";
+"contact_block_explained" = "Blockieren lehnt außerdem neue Verbindungen mit demselben Profilschlüssel ab. Mit einem anderen Schlüssel kann dich die Person weiter erreichen. Beim Entsperren wird der alte Chat nicht wiederhergestellt.";
+"service_pause" = "Zustellung pausieren";
+"service_resume" = "Zustellung fortsetzen";
+"service_paused" = "Zustellung für dieses Profil pausiert";
+"service_pause_hint" = "Neue Anfragen dieses Profils an den Dienst pausieren. Laufende Anfragen können abgeschlossen werden. Gespeicherte Chats und Entwürfe bleiben verfügbar. Wartende Nachrichten werden nach dem Fortsetzen erneut gesendet. Andere Profile und bestehende Push-Registrierungen bleiben unverändert.";

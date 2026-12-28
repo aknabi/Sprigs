@@ -13,6 +13,8 @@ final class FaultyRoute: @unchecked Sendable {
   private let lock = NSLock()
   private var now = Fault.none
   private var seen = 0
+  private var calls = 0
+  var requests: Int { lock.withLock { calls } }
   private var hangs = false
   let origin: String
   private let listener: Int32
@@ -116,6 +118,7 @@ final class FaultyRoute: @unchecked Sendable {
     }
   }
   private func serve(_ client: Int32) {
+    lock.withLock { calls += 1 }
     let server = Self.socket()
     defer {
       close(client)

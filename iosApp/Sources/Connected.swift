@@ -234,7 +234,9 @@ import SwiftUI
       } else {
         NavigationSplitView(preferredCompactColumn: $column) {
           List {
-            if photos.offline {
+            if model.deliveryPaused {
+              Button { showService = true } label: { Label("service_paused", systemImage: "pause.circle") }
+            } else if photos.offline {
               Label("inbox_offline", systemImage: "wifi.slash")
                 .font(.footnote).foregroundStyle(.secondary)
             }
@@ -525,7 +527,7 @@ import SwiftUI
         if !name.isEmpty { AppleDelivery.shared.renew() }
       }
       .background {
-        if phase == .active && photos.automatic { IncomingPhotos(model: model) }
+        if phase == .active && photos.automatic && !model.deliveryPaused { IncomingPhotos(model: model) }
       }
       .task(id: phase) {
         guard phase == .active else { return }
@@ -568,7 +570,9 @@ import SwiftUI
 }
 
 @MainActor private struct ServiceSheet: View {
-  let model: ConnectedModel
+  @ObservedObject var model: ConnectedModel
+  @State private var changing = false
+  @State private var refused = false
   let origin: String
   @Environment(\.dismiss) private var dismiss
   @State private var report: RelayReport?
@@ -587,7 +591,28 @@ import SwiftUI
     NavigationStack {
       Form {
         Text(verbatim: origin).font(.footnote).textSelection(.enabled)
-        if checking {
+        if !model.display.isEmpty {
+          Section {
+            Button { changing = true } label: {
+              if model.deliveryPaused { Text("service_resume") } else { Text("service_pause") }
+            }
+            .disabled(model.busy)
+            .confirmationDialog("Delivery service", isPresented: $changing) {
+              Button(model.deliveryPaused ? String(localized: "service_resume") : String(localized: "service_pause")) {
+                do {
+                  try model.pauseDelivery(!model.deliveryPaused)
+                  refused = false
+                  if !model.deliveryPaused { checking = true }
+                } catch { refused = true }
+              }
+              Button("Cancel", role: .cancel) {}
+            } message: { Text("service_pause_hint") }
+            if refused { Text("not_saved").foregroundStyle(.red) }
+          } footer: { Text("service_pause_hint") }
+        }
+        if model.deliveryPaused {
+          Label("service_paused", systemImage: "pause.circle")
+        } else if checking {
           ProgressView("feature_check")
         } else if let report {
           Label(pushLabel, systemImage: "bell")
@@ -632,7 +657,7 @@ import SwiftUI
     }
     .frame(minWidth: 300, minHeight: 360)
     .task(id: checking) {
-      guard checking else { return }
+      guard checking && !model.deliveryPaused else { checking = false; return }
       report = try? await RelayReport.check(origin)
       if report?.push.contains("apns") == true, !model.display.isEmpty, AppleDelivery.shared.enabled
       {

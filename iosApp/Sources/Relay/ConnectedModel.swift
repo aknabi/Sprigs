@@ -54,6 +54,7 @@ private struct AccountIndex: Codable {
   var invites: [ContactInvite]?
   var closedRoutes: [String]?
   var quiet: Quiet?
+  var deliveryPaused: Bool?
   var shared: SharedIdentity?
   var voiceDays: Int?
   struct Entry: Codable, Identifiable {
@@ -161,7 +162,7 @@ private struct AccountIndex: Codable {
     }
   }
   func checkAlerts() async -> Alert? {
-    guard !busy, !polling, !unavailable else { return nil }
+    guard !busy, !polling, !unavailable, !deliveryPaused else { return nil }
     // Reload persisted rows before the first poll so a cold wake cannot alert on history.
     await loadOverviewLocally()
     // IDs are scoped to a chat and survive moves between topics.
@@ -535,8 +536,22 @@ private struct AccountIndex: Codable {
   private var nextCount = Date.distantPast
   var viewingHandles = false
 
+  var deliveryPaused: Bool { index.deliveryPaused == true }
+
+  /// Persist first so a failed write cannot leave the network in a different state
+  /// from the restored profile. Requests already in flight may finish.
+  func pauseDelivery(_ paused: Bool) throws {
+    guard let access, !unavailable else { throw DeviceError.invalid }
+    try revise { $0.deliveryPaused = paused }
+    access.pause(paused)
+    if paused {
+      for transfer in transfers.values { transfer.cancel() }
+    }
+  }
+
   private func useService(_ service: DeviceAccess) throws {
     guard let files else { throw DeviceError.unavailable }
+    service.pause(deliveryPaused)
     access = service
     serviceOrigin = service.profile.origin
     directory = try HandleDirectory(access: service, stored: files.read("handles")) {
@@ -604,6 +619,7 @@ private struct AccountIndex: Codable {
   func sendDraft(
     _ id: String, _ key: String, to topic: String, _ title: String, reply: String = ""
   ) async throws {
+    guard !deliveryPaused else { throw DeviceError.unavailable }
     let body = draft(id, key)
     guard index.contacts.contains(where: { $0.id == id }) else { throw DeviceError.invalid }
     if group(id) == nil { views[id] = await peers[id]?.view() }
@@ -834,6 +850,7 @@ private struct AccountIndex: Codable {
 
   func createInvite(_ label: String, uses: Int, seconds: Int) async throws -> String {
     guard let access else { throw DeviceError.invalid }
+    guard !deliveryPaused else { throw DeviceError.unavailable }
     guard try await RelayReport.check(serviceOrigin)?.contacts == true else {
       throw InviteIssue.unsupported
     }
@@ -1138,6 +1155,10 @@ private struct AccountIndex: Codable {
   }
   func poll(background: Bool = false) async {
     guard !busy, !unavailable, !polling else { return }
+    if deliveryPaused {
+      await loadOverviewLocally()
+      return
+    }
     polling = true
     defer { polling = false }
     if !background, !viewingHandles, let directory, Date() >= nextCount, !Task.isCancelled {
@@ -1300,6 +1321,7 @@ private struct AccountIndex: Codable {
         writer: nameFor(id), revision: (line.revision ?? 0) + 1))
   }
   private func transmit(_ id: String, _ event: ChatEvent) async throws {
+    guard !deliveryPaused else { throw DeviceError.unavailable }
     if group(id) != nil {
       if event.type == "text", sent(id, event.id) != nil { return }
       try modify(id) {

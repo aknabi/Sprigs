@@ -270,6 +270,26 @@ private struct Failed: Error { let step: String }
       && keeper.model(for: three).held.isEmpty && keeper.profile == two)
   for id in [one, two] { try keeper.model(for: id).release(item) }
 
+  // Read a real local inbox after its model has been reloaded. Inspecting its
+  // count from the second profile must leave the message unread on the first.
+  let recipient = keeper.model(for: one)
+  let sender = keeper.model(for: two)
+  let receive = try await recipient.createOffer()
+  try await sender.pair(recipient.invitation(receive))
+  for _ in 0..<3 { await sender.poll(); await recipient.poll() }
+  guard let send = sender.ids.first else { throw Failed(step: "overview pair") }
+  try await recipient.approve(receive)
+  try await sender.approve(send)
+  for _ in 0..<3 { await recipient.poll(); await sender.poll() }
+  try await sender.send(send, "main", "", "Unread")
+  for _ in 0..<3 { await sender.poll(); await recipient.poll() }
+  try require("fixture unread", recipient.unread(receive).count == 1)
+  recipient.unavailable = true
+  let snapshot = await keeper.overview(opted, from: try confirm())
+  try require("cold inbox count", snapshot == .init(unread: 1, pending: 0))
+  try require("overview leaves it unread", keeper.profile == two
+    && keeper.model(for: one).unread(receive).count == 1)
+
   // The same ID with another model is not what was confirmed.
   try notified(one)
   let replaced = try confirm()

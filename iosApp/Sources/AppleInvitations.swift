@@ -155,6 +155,7 @@ struct InviteCode: View {
   @ObservedObject var model: ConnectedModel
   let chosen: Invitation?
   let close: () -> Void
+  @State private var reviewing: Invitation?
   @State private var moving = false
   @State private var others = [AppleDelivery.Listed]()
   @State private var room = false
@@ -175,24 +176,45 @@ struct InviteCode: View {
   }
   var body: some View {
     Form {
-      if let item = (model.held.first { $0.item == chosen } ?? model.held.first)?.item {
+      if let item = reviewing, model.held.contains(where: { $0.current && $0.item == item }) {
         let usable = model.usable(item)
+        let sender = model.display
         Section {
           Text("review_intro")
           LabeledContent("review_service") {
             Text(verbatim: item.origin.isEmpty ? model.serviceOrigin : item.origin)
           }
-          LabeledContent("review_profile") { Text(verbatim: model.display) }
+          if usable {
+            HStack(spacing: 12) {
+              // No private portrait or unsent profile photo in the public preview.
+              Portrait(name: sender, look: ProfileLook())
+              VStack(alignment: .leading, spacing: 4) {
+                Text("review_visible").font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: sender).font(.headline)
+                Text("review_stays_private").font(.footnote).foregroundStyle(.secondary)
+              }
+            }
+          } else {
+            LabeledContent("review_profile") { Text(verbatim: sender) }
+          }
         } footer: {
           Text(usable ? LocalizedStringKey("review_hint") : LocalizedStringKey("review_other"))
         }
         if usable {
           Button("Request connection") {
+            let revision = AppleDelivery.shared.revision
             model.action {
+              guard AppleDelivery.shared.revision == revision,
+                AppleDelivery.shared.ticket(for: model) != nil
+              else { throw ProfileChanged() }
+              guard model.display == sender else { throw InviteIssue.replaced }
+              guard model.held.contains(where: { $0.current && $0.item == item })
+              else { throw InviteIssue.ended }
               try await model.accept(item)
               close()
             }
-          }.disabled(model.busy)
+          }.disabled(model.busy || moving || model.deliveryPaused)
+          if model.deliveryPaused { Label("service_paused", systemImage: "pause.circle") }
         }
         Section {
           if moving || !usable {
@@ -204,6 +226,9 @@ struct InviteCode: View {
                 Button { move(item, row) } label: { ProfileFace(row: row) }.disabled(row.unavailable)
               }
             }
+            if usable {
+              Button("Cancel") { moving = false }
+            }
             if room {
               Button("profile_new") {
                 if let id = AppleDelivery.shared.blank { move(item, id) }
@@ -213,16 +238,21 @@ struct InviteCode: View {
             Button("review_move") { moving = true }
           }
         }
+        Button("review_later", action: close).disabled(model.busy)
         IssueText(model: model)
         Button("review_discard", role: .destructive) {
           model.action {
             try model.release(item)
-            if model.held.isEmpty { close() }
+            close()
           }
         }
       } else {
         Text("no_reviews")
       }
+    }
+    .onChange(of: chosen, initial: true) { _, selected in
+      // An incoming link must never replace a different invitation mid-review.
+      reviewing = selected ?? model.held.first(where: { $0.current })?.item
     }
     .onAppear {
       others = AppleDelivery.shared.listed.filter { $0.id != AppleDelivery.shared.profile }

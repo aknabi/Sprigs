@@ -288,12 +288,15 @@ import UniformTypeIdentifiers
       lines: lines, active: reading,
       unread: model.unread(id).filter { $0.topic == topic }.count,
       target: initialTopic == nil && sought?.topic == topic ? sought?.id : nil,
-      read: { model.read(id, topic, through: $0) },
+      read: { if reading { model.read(id, topic, through: $0) } },
       bubble: { bubble($0) }
     ).id(topic)
   }
   @ViewBuilder private var composer: some View {
     let draft = adding ? "new" : topic
+    if model.deliveryPaused {
+      Label("service_paused", systemImage: "pause.circle").font(.footnote)
+    }
     if let source = quoted(reply), !adding {
       HStack {
         Text(source.body).font(.caption).lineLimit(2)
@@ -302,14 +305,14 @@ import UniformTypeIdentifiers
       }
     }
     if recording {
-      VoicePanel(model: model, place: place, title: topic == "main" ? "" : topics[topic] ?? "")
+      VoicePanel(model: model, place: place, title: topic == "main" ? "" : topics[topic] ?? "").disabled(model.deliveryPaused)
     } else {
     HStack {
       if !adding {
         AppleAttachment(
           model: model, id: id, topic: topic, title: topic == "main" ? "" : topics[topic] ?? "",
           open: $attachmentOpen
-        ).id(topic)
+        ).id(topic).disabled(model.deliveryPaused)
       }
       TextField(
         "Message",
@@ -329,7 +332,7 @@ import UniformTypeIdentifiers
         } label: {
           Label("voice_record", systemImage: "mic.fill").labelStyle(.iconOnly)
             .frame(minWidth: 44, minHeight: 44)
-        }.disabled(model.busy)
+        }.disabled(model.busy || model.deliveryPaused)
       } else {
       Button("Send") {
         let key = adding ? UUID().uuidString.lowercased() : topic
@@ -344,7 +347,7 @@ import UniformTypeIdentifiers
           if reply == reference { reply = "" }
         }
       }.disabled(
-        model.busy || model.draft(id, draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        model.deliveryPaused || model.busy || model.draft(id, draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
           || (adding && !availableTitle))
       }
     }
@@ -390,7 +393,7 @@ import UniformTypeIdentifiers
       Label("Members", systemImage: "person.2")
     }
   }
-  var body: some View {
+  private var conversation: some View {
     VStack(spacing: 14) {
       if view.ended {
         Text("Connection ended")
@@ -446,6 +449,7 @@ import UniformTypeIdentifiers
     }.padding().navigationTitle(model.called(id) ?? String(localized: "Invitation"))
       .onAppear { NavigationReport.shared.record(.conversation) }
       .onChange(of: view.ready, initial: true) { _, ready in
+        guard ready != routed else { return }
         routed = ready
         if ready {
           if let initialTopic, topics[initialTopic] != nil {
@@ -489,6 +493,10 @@ import UniformTypeIdentifiers
         }
       }
       .onDisappear { leave() }
+  }
+
+  var body: some View {
+    conversation
       .sheet(isPresented: $searching) {
         TopicSearch(model: model, id: id, topic: topic)
       }
@@ -596,6 +604,7 @@ private struct AppleDocument: FileDocument {
   @State private var unsupported = false
 
   @State private var manual = false
+  @State private var consumed = 0
   @State private var loading = false
   private struct Request: Equatable {
     let active: Bool
@@ -627,10 +636,13 @@ private struct AppleDocument: FileDocument {
     }
     // Reserve room before the transfer finishes so the reader's scroll position stays put.
     .frame(width: 208, height: 156)
-    .task(id: Request(active: active, automatic: preferences.automatic, attempt: attempt)) {
+    .disabled(model.deliveryPaused && image == nil)
+    .task(id: Request(active: active, automatic: preferences.automatic && !model.deliveryPaused, attempt: attempt)) {
       guard active, image == nil, !unsupported else { return }
       let cached = model.cachedPhoto(file)
-      let permitted = preferences.automatic || attempt > 0
+      // Tapping Load authorizes one transfer only, even after a later network change.
+      let permitted = !model.deliveryPaused && (preferences.automatic || attempt != consumed)
+      consumed = attempt
       manual = !permitted && cached == nil
       guard !manual else { return }
       failed = false
