@@ -6,6 +6,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.util.LruCache
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -111,33 +112,57 @@ internal fun photoBitmap(bytes: ByteArray, edge: Int): Bitmap? {
 }
 
 @Composable
-internal fun InlinePhoto(name: String, active: Boolean, load: suspend () -> ByteArray) {
+internal fun InlinePhoto(
+    name: String,
+    active: Boolean,
+    automatic: Boolean = true,
+    cached: Boolean = false,
+    open: (() -> Unit)? = null,
+    load: suspend (automatic: Boolean) -> ByteArray,
+) {
     var image by remember { mutableStateOf<Bitmap?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
     var unsupported by remember { mutableStateOf(false) }
-    LaunchedEffect(active, retry) {
+    var consumed by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(false) }
+    LaunchedEffect(active, automatic, cached, retry) {
         if (!active || image != null || unsupported) return@LaunchedEffect
+        val tapped = retry != consumed
+        if (!automatic && !tapped && !cached) return@LaunchedEffect
+        consumed = retry
         failed = false
+        loading = true
         try {
-            val bytes = load()
+            val bytes = load(!tapped)
             image = withContext(Dispatchers.Default) { photoBitmap(bytes, 640) }
             unsupported = image == null
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             failed = true
+        } finally {
+            loading = false
         }
     }
     Box(Modifier.size(208.dp, 156.dp), contentAlignment = Alignment.Center) {
         val bitmap = image
         when {
             bitmap != null -> Image(
-                bitmap.asImageBitmap(), name, Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
+                bitmap.asImageBitmap(), name,
+                Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).then(
+                    if (open == null) Modifier else Modifier.clickable(
+                        enabled = active,
+                        onClickLabel = stringResource(R.string.photo_open),
+                        onClick = open,
+                    )
+                )
             )
             unsupported -> Text(stringResource(R.string.photo_unavailable))
-            failed -> TextButton({ retry++ }) { Text(stringResource(R.string.photo_retry)) }
-            active -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+            loading -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+            failed || !automatic -> TextButton({ retry++ }, enabled = active) {
+                Text(stringResource(if (failed) R.string.photo_retry else R.string.photo_download))
+            }
         }
     }
 }

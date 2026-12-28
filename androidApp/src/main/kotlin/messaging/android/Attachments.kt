@@ -96,23 +96,29 @@ private fun Preview(item: Selection) {
 }
 
 @Composable
-internal fun FileActions(vm: ClientModel, c: Chat, t: Topic, m: Post) {
-    val ctx = LocalContext.current
-    val meta = m.file ?: return
-    var item by remember(vm.profile, c.id, t.id, m.id, meta.photoKey) {
-        mutableStateOf(vm.cachedPhoto(meta)?.let { Selection(it, m.text, meta.type) })
-    }
+internal fun rememberFileSaver(vm: ClientModel, name: String, bytes: ByteArray): () -> Unit {
+    val context = LocalContext.current
+    val owner = remember { vm.profile }
     val save =
         rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/octet-stream")
         ) { uri ->
-            if (uri != null && item != null && !vm.hidden)
+            if (uri != null && !vm.hidden && !vm.locked && owner == vm.profile)
                 vm.runAction({
-                    ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(item!!.data) }
+                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
                 }) {
                     vm.popup = null
                 }
         }
+    return { save.launch(name.replace(Regex("[^a-zA-Z0-9._ -]"), "_").take(96)) }
+}
+
+@Composable
+internal fun FileActions(vm: ClientModel, c: Chat, t: Topic, m: Post) {
+    val meta = m.file ?: return
+    var item by remember(vm.profile, c.id, t.id, m.id, meta.photoKey) {
+        mutableStateOf(vm.cachedPhoto(meta)?.let { Selection(it, m.text, meta.type) })
+    }
     val current = item
     if (current == null)
         Option(R.string.preview_file) {
@@ -123,10 +129,10 @@ internal fun FileActions(vm: ClientModel, c: Chat, t: Topic, m: Post) {
         }
     else {
         Preview(current)
-        if (!vm.hidden)
-            Option(R.string.save_file) {
-                save.launch(m.text.replace(Regex("[^a-zA-Z0-9._ -]"), "_").take(96))
-            }
+        if (!vm.hidden) {
+            val save = rememberFileSaver(vm, m.text, current.data)
+            Option(R.string.save_file) { save() }
+        }
     }
 }
 

@@ -1,0 +1,16 @@
+<resources>
+    <string name="navigation_report">Navigation report</string>
+    <string name="navigation_scope">Record the last 64 navigation steps in memory, including app switches, Inbox taps and screen changes. Only app and Android versions and step names appear below. Nothing leaves the app unless you share it. Locking, changing profile or entering a PIN clears the report.</string>
+    <string name="navigation_start">Start recording steps</string>
+    <string name="navigation_stop">Stop and clear</string>
+    <string name="navigation_share">Share report</string>
+    <string name="photo_downloads">Photo downloads</string>
+    <string name="photo_download_info">Choose when Sprigs starts downloading photos for all profiles on this device. You can always tap to download an image. Hidden chats stay manual. Downloads count toward the service limit.</string>
+    <string name="photo_automatic">Automatic</string>
+    <string name="photo_wifi">Wi-Fi only</string>
+    <string name="photo_manual">Manual</string>
+    <string name="photo_download">Download photo</string>
+    <string name="photo_open">View full screen</string>
+    <string name="photo_zoom">Zoom in</string>
+    <string name="photo_fit">Fit to screen</string>
+</resources>

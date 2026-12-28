@@ -381,6 +381,77 @@ class ConnectedInboxTest {
     }
 
     @Test
+    fun navigationReportIsOptInBoundedAndClearedBeforeThePinScreen() {
+        val vm = screen { NavigationReportOption(it.navigation) }
+        ui.runOnIdle {
+            vm.navigation.record(NavigationEvent.ROW_TAP)
+            assertEquals("", vm.navigation.preview())
+        }
+        ui.onNodeWithText("Navigation report").performClick()
+        ui.onNodeWithText("Share report").assertDoesNotExist()
+        ui.onNodeWithText("Start recording steps").performClick()
+        ui.onNodeWithText("Share report").assertIsDisplayed()
+        ui.onNodeWithText("Close").performClick()
+        ui.runOnIdle {
+            repeat(70) { vm.navigation.record(NavigationEvent.INBOX) }
+            vm.navigation.record(NavigationEvent.ROW_TAP)
+            val events = vm.navigation.preview().trimEnd().lines().drop(2)
+            assertEquals(List(63) { "INBOX" } + "ROW_TAP", events)
+            vm.pin(PinMode.OPEN)
+            assertEquals("", vm.navigation.preview())
+            assertEquals(false, vm.navigation.enabled)
+        }
+    }
+
+    @Test
+    fun automaticPhotoPolicyFailsClosedOnUnknownWifiAndPersists() {
+        assertEquals(true, PhotoPolicy.AUTOMATIC.allows(false))
+        assertEquals(false, PhotoPolicy.WIFI.allows(false))
+        assertEquals(true, PhotoPolicy.WIFI.allows(true))
+        assertEquals(false, PhotoPolicy.MANUAL.allows(true))
+        val vm = screen { PhotoDownloadOption(it.photoDownloads) }
+        ui.onNodeWithText("Photo downloads").performClick()
+        ui.onNodeWithText("Manual").performClick().assertIsSelected()
+        ui.runOnIdle {
+            assertEquals(PhotoPolicy.MANUAL, PhotoDownloads(ui.activity).policy)
+            assertEquals(false, vm.photoDownloads.canStart())
+            vm.photoDownloads.choose(PhotoPolicy.AUTOMATIC)
+        }
+    }
+
+    @Test
+    fun manualPhotoWaitsForTapAndViewerCanZoomAndClose() {
+        val png = java.io.ByteArrayOutputStream().apply {
+            Bitmap.createBitmap(320, 160, Bitmap.Config.ARGB_8888)
+                .compress(Bitmap.CompressFormat.PNG, 100, this)
+        }.toByteArray()
+        val viewing = androidx.compose.runtime.mutableStateOf(false)
+        var requests = 0
+        screen { model ->
+            InlinePhoto("River.png", true, automatic = false, open = { viewing.value = true }) {
+                check(!it)
+                requests++
+                png
+            }
+            if (viewing.value) PhotoViewer(model, "River.png", png) { viewing.value = false }
+        }
+        ui.onNodeWithText("Download photo").assertIsDisplayed()
+        assertEquals(0, requests)
+        ui.onNodeWithText("Download photo").performClick()
+        ui.waitUntil(10000) {
+            ui.onAllNodesWithContentDescription("River.png").fetchSemanticsNodes().isNotEmpty()
+        }
+        ui.onNodeWithContentDescription("River.png").performClick()
+        ui.waitUntil(10000) { ui.onAllNodesWithText("Zoom in").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Save a copy").assertIsDisplayed()
+        ui.onNodeWithText("Zoom in").performClick()
+        ui.onNodeWithText("Fit to screen").performClick()
+        ui.onNodeWithText("Close").performClick()
+        ui.onNodeWithText("Save a copy").assertDoesNotExist()
+        assertEquals(1, requests)
+    }
+
+    @Test
     fun anIncomingPhotoRetriesAndReopensWithoutAnotherTransfer() {
         val png = java.io.ByteArrayOutputStream().apply {
             Bitmap.createBitmap(1600, 800, Bitmap.Config.ARGB_8888)

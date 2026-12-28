@@ -29,6 +29,9 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
         Header(vm, stringResource(R.string.closed))
         return
     }
+    LaunchedEffect(vm.profile, chat.id, topic.id) {
+        vm.record(NavigationEvent.CONVERSATION)
+    }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -237,8 +240,17 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
                                 val photo = message.file
                                 if (!vm.hidden && !chat.deliveryPaused && !message.recalled && photo?.photoKey != null) {
                                     key(vm.profile, chat.id, topic.id, message.id, photo.photoKey) {
-                                        InlinePhoto(message.text, vm.reading) {
-                                            vm.photo(chat.id, topic.id, message.id, photo)
+                                        InlinePhoto(
+                                            message.text,
+                                            vm.reading,
+                                            automatic = vm.photoDownloads.automatic,
+                                            cached = vm.cachedPhoto(photo) != null,
+                                            open = {
+                                                vm.post = message.id
+                                                vm.popup = Popup.PHOTO
+                                            },
+                                        ) { automatic ->
+                                            vm.photo(chat.id, topic.id, message.id, photo, automatic)
                                         }
                                     }
                                 }
@@ -325,6 +337,7 @@ internal fun ColumnScope.Conversation(vm: ClientModel, state: InboxView) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            LaunchedEffect(place) { vm.record(NavigationEvent.COMPOSER_READY) }
             key(chat.id, topic.id) { Attach(vm, chat, topic) }
             OutlinedTextField(
                 vm.draft,

@@ -225,6 +225,20 @@ internal fun PopupScreen(vm: ClientModel, state: InboxView) {
             Popup.TOPICS -> R.string.topics
             Popup.NEW_TOPIC -> R.string.new_topic
             Popup.ACTION -> R.string.actions
+            Popup.PHOTO -> {
+                val file = message?.file
+                if (message == null || file == null || message.recalled || c.deliveryPaused ||
+                    vm.hidden || file.photoKey == null
+                ) {
+                    LaunchedEffect(Unit) { close() }
+                } else key(vm.profile, c.id, t.id, message.id, file.photoKey) {
+                    val bytes = remember { vm.cachedPhoto(file) }
+                    // If the original was evicted, offer an explicit download in the file menu.
+                    if (bytes == null) LaunchedEffect(Unit) { vm.popup = Popup.ACTION }
+                    else PhotoViewer(vm, message.text, bytes, ::close)
+                }
+                return
+            }
             Popup.MOVE -> R.string.move
             Popup.REMOVE -> R.string.remove
             Popup.BLOCK -> R.string.block

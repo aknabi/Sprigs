@@ -74,6 +74,7 @@ internal enum class Popup {
     BLOCK,
     LEAVE,
     EXPEL,
+    PHOTO,
 }
 
 /**
@@ -98,6 +99,14 @@ internal class ProfileRow(
 internal class ClientModel(application: Application, private val handle: SavedStateHandle) :
     AndroidViewModel(application) {
     private val worker = Delivery.worker
+    val navigation = NavigationReport()
+    val photoDownloads = PhotoDownloads(application)
+
+    fun record(event: NavigationEvent) {
+        if (!hidden && !locked && !obscured && !moving && !failed && page != Page.PIN)
+            navigation.record(event)
+    }
+
     var profile by mutableStateOf(Profiles.current(application))
         private set
 
@@ -478,6 +487,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                         id to target
                     }
                 ready = true
+                navigation.setRecording(false)
                 moving = true
                 polling?.cancel()
                 generation++
@@ -592,6 +602,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                     else withContext(worker) { Delivery.withdraw(source.engine) }
                 if (left.isNotEmpty()) refusal = gone to left
                 else {
+                    navigation.setRecording(false)
                     moving = true
                     polling?.cancel()
                     generation++
@@ -862,15 +873,24 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         session === source && source.id == profile && foreground && !hidden && !locked &&
             !obscured && !moving && !failed
 
-    suspend fun photo(chat: String, topic: String, post: String, file: Attachment): ByteArray {
+    suspend fun photo(
+        chat: String,
+        topic: String,
+        post: String,
+        file: Attachment,
+        automatic: Boolean = true,
+    ): ByteArray {
         val source = session
         check(canLoadPhotos(source))
         val bytes = source.photos.load(file) {
             check(canLoadPhotos(source))
+            check(!automatic || photoDownloads.canStart())
             val transfer = withContext(worker) {
                 check(session === source)
                 source.engine.preparePhoto(chat, topic, post, file)
             }
+            check(canLoadPhotos(source))
+            check(!automatic || photoDownloads.canStart())
             withContext(Dispatchers.IO) { transfer() }
         }
         check(canLoadPhotos(source))
@@ -878,7 +898,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     }
 
     fun cachedPhoto(file: Attachment): ByteArray? =
-        if (canLoadPhotos(session)) session.photos.get(file) else null
+        if (::session.isInitialized && canLoadPhotos(session)) session.photos.get(file) else null
 
     fun sentPhoto(id: String, bytes: ByteArray) {
         if (canLoadPhotos(session)) {
@@ -979,6 +999,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     }
 
     fun resume() {
+        if (!foreground) record(NavigationEvent.FOREGROUND)
         foreground = true
         polling?.cancel()
         polling =
@@ -1011,11 +1032,13 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     }
 
     fun stop() {
+        if (foreground) record(NavigationEvent.BACKGROUND)
         foreground = false
         generation++
         polling?.cancel()
         if (state?.deviceLock == true) locked = true
         notice = null
+        if (locked || hidden) navigation.setRecording(false)
         if (locked) forgetProfiles()
         if (locked || hidden) presented = null
         if (locked || hidden) voices.forget() else voices.leave()
@@ -1051,6 +1074,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         if ((state?.revision ?: -1) > next.revision) return
         val previous = state
         state = next
+        if (hidden) navigation.setRecording(false)
         if (previous?.access != Access.NORMAL || previous?.name.isNullOrEmpty()) {
             hold()
             if (next.name.isNotEmpty() && previous?.name?.isEmpty() == true) {
@@ -1260,6 +1284,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     fun open(chat: Chat, topic: Topic = chat.preferred(), unread: Boolean = false) {
         selection = chat.id
         branch = topic.id
+        record(NavigationEvent.SELECTION)
         scrollRequest++
         draft = topic.draft
         reveal = if (unread || draft.isBlank()) topic.latestUnread?.id else null
@@ -1328,6 +1353,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
     }
 
     fun pin(mode: PinMode) {
+        navigation.setRecording(false)
         pinMode = mode
         page(Page.PIN)
     }
@@ -1519,7 +1545,10 @@ private fun Root(vm: ClientModel, auth: (() -> Unit) -> Unit) {
                 vm.presented != null ->
                     PresentScreen(state, vm.presented!!) { vm.presented = null }
                 else -> {
-                    if (vm.foreground && !vm.hidden) IncomingPhotos(vm, state)
+                    if (vm.foreground && !vm.hidden) {
+                        vm.photoDownloads.ObserveNetwork()
+                        if (vm.photoDownloads.automatic) IncomingPhotos(vm, state)
+                    }
                     if (vm.error != 0 && vm.popup == null) ErrorLine(vm)
                     BoxWithConstraints(
                         Modifier.fillMaxSize(),

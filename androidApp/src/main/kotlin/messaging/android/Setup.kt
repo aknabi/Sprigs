@@ -331,6 +331,10 @@ internal fun Settings(vm: ClientModel, state: InboxView, auth: (() -> Unit) -> U
         Small(state.identity.chunked(8).joinToString(" "))
         Small(stringResource(R.string.local_notice))
         var showCredits by remember { mutableStateOf(false) }
+        if (!vm.hidden) {
+            PhotoDownloadOption(vm.photoDownloads)
+            NavigationReportOption(vm.navigation)
+        }
         Option(R.string.licenses) { showCredits = true }
         if (showCredits) {
             val assets = LocalContext.current.assets

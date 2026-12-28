@@ -1,0 +1,16 @@
+<resources>
+    <string name="navigation_report">Navigationsbericht</string>
+    <string name="navigation_scope">Sprigs merkt sich die letzten 64 Schritte im Arbeitsspeicher, etwa App-Wechsel, Tippen im Posteingang und Bildschirmwechsel. Der Bericht enthält nur die Versionen von Sprigs und Android sowie die Namen der Schritte. Nur du kannst ihn teilen. Beim Sperren, Profilwechsel oder Öffnen der PIN-Eingabe wird der Bericht gelöscht.</string>
+    <string name="navigation_start">Schritte aufzeichnen</string>
+    <string name="navigation_stop">Beenden und löschen</string>
+    <string name="navigation_share">Bericht teilen</string>
+    <string name="photo_downloads">Fotos herunterladen</string>
+    <string name="photo_download_info">Wähle für alle Profile auf diesem Gerät, wann Sprigs Fotos lädt. Du kannst sie jederzeit durch Antippen laden. In verborgenen Chats lädst du Fotos immer von Hand. Downloads zählen zum Limit des Dienstes.</string>
+    <string name="photo_automatic">Automatisch</string>
+    <string name="photo_wifi">Nur im WLAN</string>
+    <string name="photo_manual">Manuell</string>
+    <string name="photo_download">Foto laden</string>
+    <string name="photo_open">Im Vollbild anzeigen</string>
+    <string name="photo_zoom">Vergrößern</string>
+    <string name="photo_fit">Ansicht anpassen</string>
+</resources>

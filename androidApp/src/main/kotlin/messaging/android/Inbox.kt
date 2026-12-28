@@ -38,6 +38,7 @@ internal enum class ChatFilter(val label: Int) {
 
 @Composable
 internal fun Inbox(vm: ClientModel, state: InboxView) {
+    LaunchedEffect(vm.profile) { vm.record(NavigationEvent.INBOX) }
     val privateMode = state.access != Access.NORMAL
     val requests = state.requests.filter { it.phase != Phase.BLOCKED }
     val empty = state.chats.isEmpty() && requests.isEmpty()
@@ -258,7 +259,10 @@ private fun Person(vm: ClientModel, c: Chat) {
         ) {
             Row(
                 Modifier.weight(1f)
-                    .clickable { if (said == null) vm.open(c) else vm.openAt(c, said.first, said.second) }
+                    .clickable {
+                        vm.record(NavigationEvent.ROW_TAP)
+                        if (said == null) vm.open(c) else vm.openAt(c, said.first, said.second)
+                    }
                     .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -301,7 +305,10 @@ private fun Person(vm: ClientModel, c: Chat) {
             if (unread > 0) {
                 val description = stringResource(R.string.latest_unread)
                 IconButton(
-                    { vm.open(c, c.preferred(true), true) },
+                    {
+                        vm.record(NavigationEvent.UNREAD_TAP)
+                        vm.open(c, c.preferred(true), true)
+                    },
                     Modifier.semantics { contentDescription = description },
                 ) {
                     Surface(color = citrus, contentColor = ink, shape = CircleShape) {
@@ -336,7 +343,10 @@ private fun Person(vm: ClientModel, c: Chat) {
                     continue
                 Row(
                     Modifier.fillMaxWidth()
-                        .clickable { vm.open(c, topic) }
+                        .clickable {
+                            vm.record(NavigationEvent.TOPIC_TAP)
+                            vm.open(c, topic)
+                        }
                         .padding(start = 58.dp, end = 16.dp)
                         .heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically,
