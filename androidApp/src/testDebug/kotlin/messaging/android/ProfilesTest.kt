@@ -153,9 +153,30 @@ class InvitationScreensTest {
         }
     }
 
+    private fun review(selected: Invitation?, pending: List<Invitation>) {
+        ui.runOnIdle { ViewModelProvider(ui.activity)[ClientModel::class.java].reviewing = selected }
+        show { ReviewScreen(it, view(pending)) }
+    }
+
+    @Test
+    fun aMissingSelectionNeverFallsThroughToAnotherInvitation() {
+        val other = Invitation(CODE, "https://other.example.org")
+        review(null, listOf(other))
+        ui.onNodeWithText("No invitations to review").assertIsDisplayed()
+        ui.onNodeWithText("Request connection").assertDoesNotExist()
+        // The same code on another service is still a different invitation.
+        ui.runOnIdle {
+            ViewModelProvider(ui.activity)[ClientModel::class.java].reviewing = Invitation(CODE, active.origin)
+        }
+        ui.onNodeWithText("No invitations to review").assertIsDisplayed()
+        ui.onNodeWithText("https://other.example.org").assertDoesNotExist()
+        ui.onNodeWithText("See how to join this service").assertDoesNotExist()
+    }
+
     @Test
     fun aReviewNamesTheServiceAndProfileBeforeAnyRequest() {
-        show { ReviewScreen(it, view(listOf(Invitation(CODE, "https://chat.example.org")))) }
+        val item = Invitation(CODE, "https://chat.example.org")
+        review(item, listOf(item))
         ui.onNodeWithText("https://chat.example.org").assertIsDisplayed()
         ui.onNodeWithText("Alex at work").assertIsDisplayed()
         ui.onNodeWithText("Request connection").assertIsEnabled()
@@ -164,7 +185,8 @@ class InvitationScreensTest {
 
     @Test
     fun anUnknownServiceNeedsASeparateDecision() {
-        show { ReviewScreen(it, view(listOf(Invitation(CODE, "https://other.example.org")))) }
+        val item = Invitation(CODE, "https://other.example.org")
+        review(item, listOf(item))
         ui.onNodeWithText("https://other.example.org").assertIsDisplayed()
         ui.onNodeWithText("Request connection").assertDoesNotExist()
         ui.onNodeWithText("See how to join this service").performScrollTo().performClick()
