@@ -21,6 +21,8 @@ targetTemplates:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+        MARKETING_VERSION: "0.4.0"
+        CURRENT_PROJECT_VERSION: "11"
         INFOPLIST_FILE: Service.plist
         SPRIGS_RELAY_HOST: ""
         INFOPLIST_KEY_CFBundleDisplayName: $(PRODUCT_LABEL)

@@ -455,7 +455,7 @@ private struct Bars: View {
                 }
               }
             }
-          }.buttonStyle(.borderedProminent).disabled(model.busy)
+          }.buttonStyle(.borderedProminent).disabled(model.busy || model.deliveryPaused)
         }
       }
     }

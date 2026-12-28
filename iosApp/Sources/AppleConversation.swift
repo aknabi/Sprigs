@@ -305,7 +305,8 @@ import UniformTypeIdentifiers
       }
     }
     if recording {
-      VoicePanel(model: model, place: place, title: topic == "main" ? "" : topics[topic] ?? "").disabled(model.deliveryPaused)
+      // Pausing delivery must leave Stop, Discard and local playback available.
+      VoicePanel(model: model, place: place, title: topic == "main" ? "" : topics[topic] ?? "")
     } else {
     HStack {
       if !adding {
