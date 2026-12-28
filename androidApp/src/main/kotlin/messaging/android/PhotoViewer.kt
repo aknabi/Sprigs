@@ -25,8 +25,16 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun PhotoViewer(vm: ClientModel, name: String, bytes: ByteArray, close: () -> Unit) {
     val save = rememberFileSaver(vm, name, bytes)
+    var unavailable by remember(bytes) { mutableStateOf(false) }
     val image by produceState<Bitmap?>(null, bytes) {
-        value = withContext(Dispatchers.Default) { photoBitmap(bytes, 2048) }
+        value = withContext(Dispatchers.Default) {
+            try {
+                photoBitmap(bytes, 2048)
+            } catch (_: RuntimeException) {
+                null
+            }
+        }
+        unavailable = value == null
     }
     Dialog(
         onDismissRequest = close,
@@ -46,7 +54,8 @@ internal fun PhotoViewer(vm: ClientModel, name: String, bytes: ByteArray, close:
                 val picture = image
                 if (picture == null) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                        if (unavailable) Text(stringResource(R.string.photo_unavailable))
+                        else CircularProgressIndicator()
                     }
                 } else ZoomablePhoto(name, picture)
             }

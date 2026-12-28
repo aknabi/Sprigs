@@ -351,6 +351,49 @@ class ConnectedInboxTest {
     }
 
     @Test
+    fun onlyAConfirmedSingleUseInvitationCanSuggestANickname() {
+        val chat = Chat("hans", "Hans").apply {
+            source = Source.INVITE
+            origin = "https://friends.example"
+            inviteId = "party"
+            via = "Chess club"
+        }
+        fun hint(uses: Int, id: String = "party", access: Access = Access.NORMAL) =
+            InboxView(
+                "Alex", listOf(chat), emptyList(), false, false, access, false, 1,
+                invites = listOf(InviteView(id, "", "Chess club", 1, uses, 1L, "used", chat.origin)),
+            ).nicknameHint(chat)
+        assertEquals("Chess club", hint(1))
+        assertEquals(null, hint(3))
+        assertEquals(null, hint(1, "other"))
+        assertEquals(null, hint(1, access = Access.HIDDEN))
+        assertEquals("", chat.nick)
+        chat.nick = "Private"
+        assertEquals(null, hint(1))
+    }
+
+    @Test
+    fun previewFromDetailsOffersOnlyThisContactWithoutSelectingIt() {
+        val one = Chat("first", "Sam").apply { knows = "Pat" }
+        val two = Chat("second", "Sam").apply { knows = "Pat" }
+        val view = InboxView("Pat", listOf(one, two), emptyList(), true, false, Access.NORMAL, false, 1)
+        val vm = screen { model ->
+            if (model.page == Page.SEND_CARD) SendCardScreen(model, view)
+        }
+        ui.runOnIdle {
+            vm.selection = one.id
+            vm.page(Page.DETAILS)
+            vm.page(Page.SEND_CARD)
+        }
+        ui.onAllNodesWithText("Sam").assertCountEquals(1)
+        ui.onNodeWithText("Send to 0").performScrollTo().assertIsNotEnabled()
+        ui.runOnIdle {
+            vm.back()
+            assertEquals(Page.DETAILS, vm.page)
+        }
+    }
+
+    @Test
     fun nobodyIsChosenForANewNameBeforehand() {
         val hans = Chat("hans", "Hans").apply { knows = "Pat" }
         val eva =

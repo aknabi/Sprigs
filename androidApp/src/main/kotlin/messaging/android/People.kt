@@ -196,6 +196,16 @@ private fun Known(label: Int, value: String) {
     }
 }
 
+/** Never infer an individual from a shared link, or from the label alone. */
+internal fun InboxView.nicknameHint(c: Chat): String? {
+    if (access != Access.NORMAL || !c.local || c.hidden || c.group ||
+        c.source != Source.INVITE || c.nick.isNotEmpty()) return null
+    val invite = invites.singleOrNull { it.id == c.inviteId && it.origin == c.origin } ?: return null
+    return invite.label.takeIf {
+        invite.uses == 1 && it.isNotBlank() && it == c.via && it.length <= MAX_NICKNAME
+    }
+}
+
 @Composable
 internal fun Nickname(vm: ClientModel, c: Chat) {
     var editing by remember(c.id) { mutableStateOf(false) }
@@ -214,6 +224,9 @@ internal fun Nickname(vm: ClientModel, c: Chat) {
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
     )
     Small(stringResource(R.string.nick_hint))
+    if (text.isEmpty()) vm.state?.nicknameHint(c)?.let { hint ->
+        TextButton({ text = hint }) { Text(stringResource(R.string.nickname_hint_label, hint)) }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(
             {

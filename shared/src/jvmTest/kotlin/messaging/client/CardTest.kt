@@ -99,8 +99,13 @@ class CardTest {
             listOf(NameChange.CONTACT_PHOTO, NameChange.CONTACT),
             ben.view().history.map { it.second.kind },
         )
+        assertEquals(
+            listOf(NameChange.CONTACT_PHOTO, NameChange.CONTACT),
+            ben.chat(fromAnn).acceptedHistory.map { it.kind },
+        )
         ben.clearNames()
         assertTrue(ben.view().history.isEmpty())
+        assertTrue(ben.chat(fromAnn).acceptedHistory.isEmpty())
         // Going back ends an offer that waits.
         set("Someone", "")
         share()
@@ -129,6 +134,7 @@ class CardTest {
         assertEquals(photo, hidden.photo)
         assertTrue(ben.answerCard(fromAnn, hidden.offered!!, true))
         assertEquals("Second-Name", ben.chat(fromAnn).name)
+        assertTrue(ben.chat(fromAnn).acceptedHistory.isEmpty())
         ben.lock()
         assertTrue(ben.view().history.isEmpty(), "a hidden contact's change stays in its inbox")
         // Sent again unchanged while locked. Its reader isn't asked about nothing.

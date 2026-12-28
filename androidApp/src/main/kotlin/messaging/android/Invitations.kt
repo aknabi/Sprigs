@@ -8,6 +8,7 @@ import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -100,7 +102,7 @@ internal fun ReviewScreen(vm: ClientModel, state: InboxView) {
     val item =
         state.pendingInvites.firstOrNull {
             it.code == vm.reviewing?.code && it.origin == vm.reviewing?.origin
-        } ?: state.pendingInvites.firstOrNull()
+        }
     if (item == null) {
         Small(stringResource(R.string.no_reviews))
         return
@@ -150,6 +152,7 @@ internal fun ReviewScreen(vm: ClientModel, state: InboxView) {
         Option(R.string.review_discard, true) {
             vm.runAction({ dropInvitation(item.code, item.origin) }) {
                 if (vm.state?.pendingInvites.isNullOrEmpty()) vm.home()
+                else vm.page(Page.PENDING)
             }
         }
         if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -364,10 +367,42 @@ internal fun ProfileReturn(vm: ClientModel) {
         )
 }
 
+/** These counts come from the last local snapshot. Opening this view never polls another service. */
+@Composable
+private fun ProfileOverview(vm: ClientModel, state: InboxView) {
+    Section(R.string.profile_overview)
+    val identity = state.identity
+    val included = vm.look.showsCounts(identity)
+    Row(
+        Modifier.fillMaxWidth().toggleable(included, enabled = !vm.busy, role = Role.Switch) { show ->
+            vm.decorate(vm.profile, identity) { it.with(countsFor = if (show) identity else "") }
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.profile_counts_enable, state.name), Modifier.weight(1f))
+        Switch(included, null, enabled = !vm.busy)
+    }
+    Small(stringResource(R.string.profile_counts_info))
+    for (row in vm.profiles) {
+        val pending = row.pendingCount ?: continue
+        if (row.locked || row.unavailable || !row.look.showsCounts(row.identity)) continue
+        val mine = row.id == vm.profile
+        if (mine && (row.identity != identity || !vm.look.showsCounts(identity))) continue
+        TextButton(
+            { if (mine) vm.home() else vm.switchTo(row.id, null, row.identity) },
+            enabled = !vm.busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.profile_counts, row.look.beside(row.name), row.unread, pending))
+        }
+    }
+    HorizontalDivider()
+}
+
 @Composable
 internal fun ProfilesScreen(vm: ClientModel, state: InboxView) {
     val ctx = LocalContext.current
-    LaunchedEffect(vm.profile) { vm.loadProfiles() }
+    LaunchedEffect(vm.profile, state.revision) { vm.loadProfiles() }
     var removing by remember(vm.profile) { mutableStateOf(false) }
     var typed by remember(vm.profile) { mutableStateOf("") }
     val editing = vm.profiles.firstOrNull { it.id == vm.styling && !it.locked && !it.unavailable }
@@ -377,6 +412,8 @@ internal fun ProfilesScreen(vm: ClientModel, state: InboxView) {
         return
     }
     ScrollForm {
+        if (vm.foreground && state.access == Access.NORMAL && state.identity.isNotEmpty() && !vm.locked)
+            ProfileOverview(vm, state)
         for (row in vm.profiles) ProfileCard(vm, row) { vm.styling = row.id }
         Small(stringResource(R.string.profiles_intro))
         if (vm.canAdd) Primary(R.string.profile_new, !vm.busy) { vm.switchTo(null) }

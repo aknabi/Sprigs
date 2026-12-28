@@ -13,4 +13,12 @@
     <string name="photo_open">View full screen</string>
     <string name="photo_zoom">Zoom in</string>
     <string name="photo_fit">Fit to screen</string>
+    <string name="profile_overview">Profile overview</string>
+    <string name="profile_counts_enable">Include counts for %1$s</string>
+    <string name="profile_counts_info">Turn this on separately in each profile. Counts reflect the last sync and exclude hidden conversations and locked profiles. Tap a row to open its profile.</string>
+    <string name="profile_counts">%1$s · %2$d unread · %3$d pending</string>
+    <string name="contact_preview">Preview my name and photo for this contact</string>
+    <string name="contact_changes">Accepted changes for this contact</string>
+    <string name="nickname_hint_label">Use invitation label “%1$s”</string>
+    <string name="contact_boundaries">Muting stops alerts. Clearing messages affects only this device. Removing a contact ends the connection and clears your local history. Blocking also rejects new requests from that profile.</string>
 </resources>

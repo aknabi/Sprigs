@@ -207,6 +207,10 @@ class Chat(val id: String = "", var name: String = "", val group: Boolean = fals
     var photo = ""
     internal val past = mutableListOf<NameChange>()
 
+    /** Only this contact’s accepted changes. Never look them up by a shared display name. */
+    @Transient var acceptedHistory: List<NameChange> = emptyList()
+        internal set
+
     /** A card this reader hasn't answered yet. Sealed by itself, because it can arrive locked. */
     var offered: Card? = null
     internal var sealedCard: String? = null

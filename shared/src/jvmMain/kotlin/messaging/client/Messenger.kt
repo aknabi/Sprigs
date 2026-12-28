@@ -281,6 +281,7 @@ class Messenger(
                                 it.inviteId = peer.inviteId
                                 it.added = peer.created
                                 it.approvedAt = peer.approvedAt
+                                if (access == Access.NORMAL) it.acceptedHistory = c.past.toList()
                                 it.told =
                                     peer.told?.let { t ->
                                         Told(

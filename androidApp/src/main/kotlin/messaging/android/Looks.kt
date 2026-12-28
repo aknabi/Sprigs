@@ -87,7 +87,10 @@ internal class Look(
     val accent: Accent = Accent.ORANGE,
     val symbol: Symbol? = null,
     val photo: ByteArray? = null,
+    private val countsFor: String = "",
 ) {
+    fun showsCounts(identity: String) = identity.isNotEmpty() && countsFor == identity
+
     val label = label.filterNot(Char::isISOControl).trim().clip(LABEL).trim()
 
     fun with(
@@ -95,13 +98,15 @@ internal class Look(
         accent: Accent = this.accent,
         symbol: Symbol? = this.symbol,
         photo: ByteArray? = this.photo,
-    ) = Look(label, accent, symbol, photo)
+        countsFor: String = this.countsFor,
+    ) = Look(label, accent, symbol, photo, countsFor)
 
-    fun without() = Look(label, accent, symbol)
+    fun without() = with(photo = null)
 
     fun encode() =
         JSONObject()
             .put("label", label)
+            .put("countsFor", countsFor)
             .put("accent", accent.name)
             .put("symbol", symbol?.name.orEmpty())
             .put("photo", photo?.let { Base64.encodeToString(it, Base64.NO_WRAP) }.orEmpty())
@@ -122,6 +127,7 @@ internal class Look(
                 Accent.entries.firstOrNull { it.name == data.optString("accent") } ?: Accent.ORANGE,
                 Symbol.entries.firstOrNull { it.name == data.optString("symbol") },
                 photo?.takeIf { it.size in 1..PHOTO },
+                data.optString("countsFor"),
             )
         }
     }
@@ -343,8 +349,7 @@ private fun ProfileRow.facts(mine: Boolean): String {
             mine -> pluralStringResource(R.plurals.fact_invites, invites, invites)
             else -> pluralStringResource(R.plurals.fact_invites_up_to, invites, invites)
         }
-    val rest = if (unread > 0 && !mine) stringResource(R.string.fact_unread, unread) else null
-    return listOfNotNull(alerts, quietLine(quiet), invites, rest).joinToString(" · ")
+    return listOfNotNull(alerts, quietLine(quiet), invites).joinToString(" · ")
 }
 
 @OptIn(ExperimentalLayoutApi::class)

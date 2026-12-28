@@ -94,6 +94,8 @@ internal class ProfileRow(
     val unread: Int = 0,
     val identity: String = "",
     val quiet: Quiet = Quiet(),
+    /** Null unless this identity opted in and its ordinary inbox is available. */
+    val pendingCount: Int? = null,
 )
 
 internal class ClientModel(application: Application, private val handle: SavedStateHandle) :
@@ -319,18 +321,24 @@ internal class ClientModel(application: Application, private val handle: SavedSt
                         val view = runCatching { Delivery.get(app, id).view() }.getOrNull()
                         // The open one is unlocked, or this list could not be on screen.
                         val open = view?.takeIf { !it.deviceLock || id == shown }
+                        val style = if (open == null) Look() else Delivery.look(app, id)
+                        val counted = open?.takeIf {
+                            it.access == Access.NORMAL && it.name.isNotBlank() &&
+                                style.showsCounts(it.identity)
+                        }
                         ProfileRow(
                             id,
                             open?.name.orEmpty(),
                             view != null && open == null,
                             view == null,
                             view != null && vacant(app, id),
-                            if (open == null) Look() else Delivery.look(app, id),
+                            style,
                             Delivery.enabled(app),
                             open?.activeInvites(),
-                            open?.chats?.sumOf { it.unread } ?: 0,
+                            counted?.chats?.sumOf { it.unread } ?: 0,
                             view?.identity.orEmpty(),
                             open?.quiet ?: Quiet(),
+                            counted?.pending()?.todo,
                         )
                     }
                 }
@@ -853,6 +861,9 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         if (!announce || locked || hidden || view.name.isEmpty() || view.pendingInvites.isEmpty())
             return
         announce = false
+        // New links still go to Pending, but cannot replace a link already under review.
+        if (page == Page.REVIEW && reviewing != null) return
+        reviewing = view.pendingInvites.first()
         page(Page.REVIEW)
     }
 
@@ -1084,6 +1095,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         }
         if (!foreground && next.deviceLock && !locked) {
             locked = true
+            navigation.setRecording(false)
             forgetProfiles()
         }
         if (locked || obscured || !foreground || presented != null) {
@@ -1196,6 +1208,8 @@ internal class ClientModel(application: Application, private val handle: SavedSt
 
     // Pages with more than one way in.
     private val cameFrom = mutableMapOf<Page, Page>()
+    val cardTarget: String?
+        get() = if (cameFrom[Page.SEND_CARD] == Page.DETAILS) selection else null
 
     fun page(p: Page) {
         error = 0
@@ -1213,6 +1227,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
         if (p != Page.IDENTITY && !choosing && card != null) forgetCard()
         if (p == Page.IDENTITY && page in setOf(Page.SETTINGS, Page.PRIVACY)) cameFrom[p] = page
         if (p == Page.NAME_HISTORY && page in setOf(Page.IDENTITY, Page.PRIVACY)) cameFrom[p] = page
+        if (p == Page.SEND_CARD) cameFrom[p] = page
         refusal = null
         if (p != Page.CHAT) {
             searching = false
@@ -1266,7 +1281,7 @@ internal class ClientModel(application: Application, private val handle: SavedSt
             Page.PRIVACY,
             Page.TRANSFER -> page(Page.SETTINGS)
             Page.IDENTITY -> page(cameFrom[page] ?: Page.SETTINGS)
-            Page.SEND_CARD -> page(Page.IDENTITY)
+            Page.SEND_CARD -> page(cameFrom[page] ?: Page.IDENTITY)
             Page.NAME_HISTORY -> page(cameFrom[page] ?: Page.IDENTITY)
             Page.CARD -> page(if (hidden) Page.DETAILS else cardFrom)
             Page.SHARE -> page(Page.PROFILES)

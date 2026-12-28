@@ -7,6 +7,8 @@ import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
@@ -45,9 +47,12 @@ internal class PhotoDownloads(context: Context) {
     private fun currentWifi(): Boolean {
         val link = network.activeNetwork ?: return false
         val caps = network.getNetworkCapabilities(link) ?: return false
-        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
-            !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+        return caps.isWifi()
     }
+
+    private fun NetworkCapabilities.isWifi() =
+        hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+            !hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
 
     // Recheck the real route after waiting for another photo or the session worker.
     fun canStart() = policy.allows(policy == PhotoPolicy.WIFI && currentWifi())
@@ -59,11 +64,11 @@ internal class PhotoDownloads(context: Context) {
             var watching = true
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onCapabilitiesChanged(link: Network, caps: NetworkCapabilities) {
-                    if (watching) wifi = currentWifi()
+                    if (watching) wifi = caps.isWifi()
                 }
 
                 override fun onLost(link: Network) {
-                    if (watching) wifi = currentWifi()
+                    if (watching) wifi = false
                 }
             }
             val registered = try {
@@ -91,7 +96,7 @@ internal fun PhotoDownloadOption(downloads: PhotoDownloads) {
         onDismissRequest = { showing = false },
         title = { Text(stringResource(R.string.photo_downloads)) },
         text = {
-            Column(Modifier.selectableGroup()) {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                 Text(stringResource(R.string.photo_download_info))
                 for (mode in PhotoPolicy.entries) {
                     val chosen = mode == downloads.policy

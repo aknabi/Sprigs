@@ -29,6 +29,11 @@ internal fun Details(vm: ClientModel, state: InboxView) {
         }
         if (!c.group) {
             ContactFacts(vm, state, c)
+            if (state.access == Access.NORMAL && !c.hidden && c.local) {
+                if (!c.closed && !c.replacing && !c.deliveryPaused)
+                    Option(R.string.contact_preview) { vm.page(Page.SEND_CARD) }
+                ContactHistory(c)
+            }
             if (c.safety.isNotEmpty()) {
                 Section(R.string.safety_code)
                 SafetyCode(c.safety)
@@ -112,6 +117,7 @@ private fun Losses(vm: ClientModel, c: Chat, t: Topic) {
     if (!c.group && vm.hidden && !clearable) return
     HorizontalDivider(Modifier.padding(top = 20.dp), color = MaterialTheme.colorScheme.error)
     Section(if (c.group) R.string.contact_leave else R.string.contact_remove)
+    if (!c.group && !vm.hidden) Small(stringResource(R.string.contact_boundaries))
     if (clearable) ClearTopic(vm, c, t)
     if (c.group)
         Option(if (c.owner) R.string.end_group else R.string.leave, true) { vm.popup = Popup.LEAVE }

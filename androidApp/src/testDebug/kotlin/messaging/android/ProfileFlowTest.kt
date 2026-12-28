@@ -192,6 +192,43 @@ class ProfileFlowTest {
     }
 
     @Test
+    fun lockCompletingAfterStopStillErasesTheReport() {
+        profile("account", "Alex")
+        val model = loaded()
+        model.navigation.setRecording(true)
+        model.record(NavigationEvent.INBOX)
+        val release = block()
+        try {
+            model.perform { setDeviceLock(true) }
+            model.stop()
+            assertTrue(model.navigation.preview().contains("INBOX"))
+        } finally {
+            release()
+        }
+        eventually("the late lock") { model.locked }
+        assertFalse(model.navigation.enabled)
+        assertEquals("", model.navigation.preview())
+    }
+
+    @Test
+    fun arrivingLinkCannotSwapTheInvitationUnderReview() {
+        profile("account", "Alex")
+        val model = loaded()
+        fun receive(code: String) =
+            model.incoming(Intent(Intent.ACTION_VIEW, Uri.parse(inviteLink(SERVICE, code))))
+        receive(CODE)
+        eventually("the first review") { model.page == Page.REVIEW }
+        val newer = CODE.dropLast(1) + "2"
+        receive(newer)
+        eventually("both links") { model.state?.pendingInvites?.size == 2 }
+        assertEquals(newer, model.state!!.pendingInvites.first().code)
+        assertEquals(CODE, model.reviewing?.code)
+        assertEquals(SERVICE, model.reviewing?.origin)
+        model.home()
+        assertEquals(null, model.reviewing)
+    }
+
+    @Test
     fun anAlertOpensItsProfileColdAndWarm() {
         profile("work", "Alex at work")
         profile("account", "Alex")
@@ -578,6 +615,30 @@ class ProfileFlowTest {
         image.eraseColor(0xFF22AA66.toInt())
         file.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         shadowOf(app.contentResolver).registerInputStream(uri, file.inputStream())
+    }
+
+    @Test
+    fun countsAreOptInForOneIdentityAndNeverShowForALockedProfile() {
+        profile("work", "Sam", lock = true, held = 1)
+        profile("account", "Sam", held = 2)
+        val model = loaded()
+        val me = model.state!!.identity
+        onWorker {
+            val other = Delivery.get(app, "work").identity
+            Delivery.saveLook(app, "work", Look().with(countsFor = other))
+        }
+        model.loadProfiles()
+        eventually("the cards") { model.profiles.size == 2 }
+        assertTrue(model.profiles.all { it.pendingCount == null })
+        model.decorate("account", me) { it.with(countsFor = me) }
+        eventually("own counts") { model.profiles.any { it.pendingCount == 2 } }
+        assertNull(model.profiles.single { it.id == "work" }.pendingCount)
+        val reopened = onWorker { Delivery.look(app, "account") }.with("Clinic").without()
+        assertTrue(reopened.showsCounts(me))
+        assertFalse(reopened.showsCounts("replacement"))
+        assertFalse(reopened.showsCounts(""))
+        model.decorate("account", me) { it.with(countsFor = "") }
+        eventually("counts removed") { model.profiles.all { it.pendingCount == null } }
     }
 
     @Test

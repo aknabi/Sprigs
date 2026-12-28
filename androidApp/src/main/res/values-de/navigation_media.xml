@@ -13,4 +13,12 @@
     <string name="photo_open">Im Vollbild anzeigen</string>
     <string name="photo_zoom">Vergrößern</string>
     <string name="photo_fit">Ansicht anpassen</string>
+    <string name="profile_overview">Profilübersicht</string>
+    <string name="profile_counts_enable">Zähler für %1$s anzeigen</string>
+    <string name="profile_counts_info">Aktiviere die Zähler pro Profil. Sie zeigen den letzten Stand ohne verborgene Chats und gesperrte Profile. Tippe auf eine Zeile, um das Profil zu öffnen.</string>
+    <string name="profile_counts">%1$s · %2$d ungelesen · %3$d ausstehend</string>
+    <string name="contact_preview">Vorschau meines Namens und Fotos für diesen Kontakt</string>
+    <string name="contact_changes">Angenommene Änderungen dieses Kontakts</string>
+    <string name="nickname_hint_label">Einladungsbezeichnung „%1$s“ verwenden</string>
+    <string name="contact_boundaries">Stummschalten stoppt Benachrichtigungen. Nachrichten werden nur auf diesem Gerät gelöscht. Wenn du einen Kontakt entfernst, endet die Verbindung und der lokale Verlauf wird gelöscht. Beim Blockieren werden außerdem neue Anfragen dieses Profils abgelehnt.</string>
 </resources>

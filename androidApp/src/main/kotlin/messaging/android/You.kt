@@ -319,7 +319,11 @@ internal fun SendCardScreen(vm: ClientModel, state: InboxView) {
     var shown by remember(vm.profile) { mutableStateOf(state.card) }
     var chosen by remember(vm.profile) { mutableStateOf(setOf<String>()) }
     var changed by remember(vm.profile) { mutableStateOf(false) }
-    val people = state.chats.filter { !it.group && !it.closed && !it.replacing }
+    val target = vm.cardTarget
+    val people = state.chats.filter {
+        !it.group && !it.closed && !it.replacing &&
+            (target == null || (it.id == target && !it.deliveryPaused))
+    }
     Header(vm, stringResource(R.string.identity_send))
     ScrollForm {
         if (changed) Said(R.string.send_changed)
@@ -371,11 +375,28 @@ internal fun SendCardScreen(vm: ClientModel, state: InboxView) {
                 }
             },
             Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            enabled = chosen.isNotEmpty() && !vm.busy,
+            enabled = chosen.isNotEmpty() && !vm.busy && chosen.all { id -> people.any { it.id == id } },
             shape = shape,
             colors = ButtonDefaults.buttonColors(containerColor = citrus, contentColor = ink),
         ) {
             Text(stringResource(R.string.send_to, chosen.size), fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+internal fun ContactHistory(contact: Chat) {
+    if (contact.acceptedHistory.isEmpty()) return
+    var showing by remember(contact.id) { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    Option(R.string.contact_changes) { showing = !showing }
+    if (showing) {
+        Small(stringResource(R.string.history_info))
+        for (item in contact.acceptedHistory) {
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Text(item.words(contact.called))
+                Small(ctx.moment(item.at))
+            }
         }
     }
 }
