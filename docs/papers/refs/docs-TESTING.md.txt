@@ -1,5 +1,9 @@
 # Verification record
 
+## Mobile parity candidate · 28 December 2026
+
+See the [physical test sequence and open decisions](MOBILE-PARITY.md). The Apple host journey exercises durable queues, local clears, diagnostic limits, service pause and profile verification. The UI suite also checks a received photo and separate draft and unread routes. Treat simulator skips as gaps. These checks do not establish an installation on either phone.
+
 ## Returning to the iPhone inbox · 27 December 2026
 
 On an iPhone with iOS 27.2, the inbox ignored taps on a chat after the app had been left. The tap did select the chat, but once the app had been inactive iOS no longer moved from the inbox to it. An inbox where no chat had been opened was affected too. On iOS 27, going back after Control Center also left the chat selected. The inbox now keeps the selected chat and the visible column together, in both directions.
@@ -18,7 +22,7 @@ On an iPhone with iOS 27.2, the inbox ignored taps on a chat after the app had b
 2. Open a chat, then open and close Control Center. The chat stays. Go back and tap the same chat. It opens. Repeat with airplane mode turned on and off there.
 3. Start the app, open no chat, go Home and return. The first tap on a chat opens it.
 4. Turn on app lock and repeat step 1. Nothing shows before Face ID, and the chat opens after it.
-5. Open a chat from a notification, also while the app is locked. It opens that chat, and going back shows the inbox.
+5. Open a chat from a notification, also while the app is locked. A generic alert should open only the intended profile after unlock. Verify the first tap on a chat works.
 6. On an iPad, open a chat beside the inbox, rotate, and make the window narrow and wide again. The chat stays open.
 
 Leaving the app with a chat’s contact details open closes them with the chat, as before. What wasn’t saved there is lost.

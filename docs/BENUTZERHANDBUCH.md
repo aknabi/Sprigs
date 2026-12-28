@@ -81,7 +81,7 @@ Unter deinen Initialen aktivierst du **Benachrichtigungen im Hintergrund**. Andr
 
 **Ruhezeit** gilt für ein ganzes Profil. Starte sie für 1, 4 oder 12 Stunden, bis zum Ausschalten oder jede Woche zu bis zu acht Zeiten. Sie geht allen Chats, Themen und temporären Hinweisen vor. Nachrichten kommen weiter an. Ist danach noch etwas ungelesen, folgt ein Hinweis. Android kann ihn im Ruhezustand verzögern. Bei geschlossenem Browser-Tab kommt er erst mit der nächsten Nachricht. Safari zeigt stattdessen während der Ruhe einen Hinweis ohne Ton und danach keinen weiteren.
 
-Verborgene Chats bleiben standardmäßig stumm. Öffne sie mit der echten PIN und wähle in den Details **Temporäre Hinweise für dieses Thema** oder **Temporäre Hinweise für diesen Chat**. Wähle 1, 4, 12 oder 24 Stunden. Stummgeschaltete sichtbare Themen bieten dieselbe Ausnahme. Ein Hinweis zeigt weder Namen noch Inhalt und erhöht keinen Zähler. Er kann in der Systemchronik sichtbar bleiben.
+Unter Android bleiben verborgene Chats standardmäßig stumm. Öffne sie mit der echten PIN und wähle in den Details **Temporäre Hinweise für dieses Thema** oder **Temporäre Hinweise für diesen Chat**. Wähle 1, 4, 12 oder 24 Stunden. Stummgeschaltete sichtbare Themen bieten dieselbe Ausnahme. Ein Hinweis zeigt weder Namen noch Inhalt und erhöht keinen Zähler. Er kann in der Systemchronik sichtbar bleiben.
 
 **Temporäre Hinweise beenden** ist immer im Menü und auf dem Sperrbildschirm der App verfügbar. Halte alternativ das App-Symbol gedrückt und wähle **Timer beenden**. Du brauchst keine PIN. Eine alternative PIN oder ein Neustart beendet ebenfalls alle Android-Timer auf diesem Gerät. Reguläre Hinweise bleiben aktiv.
 
@@ -89,9 +89,17 @@ Im Browser sind Timer auf den geöffneten Tab beschränkt. Web Push für geschlo
 
 Öffne **Einstellungen → Verborgene Chats** mit dieser PIN. Unter **Alternative PIN festlegen** kannst du weitere PINs einrichten. Jede öffnet eine leere Ansicht und beendet temporäre Hinweise. Nach fünf Fehlversuchen musst du 30 Sekunden warten. Mit **Fertig** oder beim Wechsel des Tabs schließt sich die verborgene Ansicht. Wähle dort unter **Details** die Option **Im Posteingang anzeigen** oder **Thema wieder anzeigen**. Einzeln verborgene Themen bleiben beim Einblenden der Unterhaltung verborgen. Jedes Profil behält seine eigenen PINs und Nachrichten.
 
-**Verborgene Chats synchronisieren** verbindet zwei eigene Geräte. Verbinde die Profile zuerst per Einladung. Vergleiche alle acht Gruppen des Sicherheitscodes auf deinen beiden Bildschirmen. Öffne auf beiden Geräten **Verborgene Chats** mit der jeweiligen echten PIN. Wähle **Verborgene Chats synchronisieren**, dann das andere Gerät. Für den gesamten Verlauf aktiviere auf beiden Geräten **Nachrichten synchronisieren**. Beide Geräte erhalten dann auch Dateien und verborgene Nachrichten. Sie können über das jeweils andere Gerät in deinem Namen antworten, sobald es online ist. Ohne diese Auswahl werden nur Aktionen zum Verbergen übertragen. Wähle **Gerätecode anzeigen** und scanne den QR-Code auf dem anderen Gerät oder gib den Code innerhalb von fünf Minuten ein. Bestätige die Eingabe. Prüfe auf beiden Geräten, ob die Synchronisierung aktiv ist.
+Auf dem iPhone, iPad und Mac schützt die App-Sperre die gesamte App. Die verbundene Apple-App bietet kein verborgenes Postfach und keine alternativen PINs. Das Verbergen unter Android oder im Browser wirkt nur auf diesem Gerät.
 
-Sprigs verbirgt passende Kontakte anhand ihres bestätigten Schlüssels. Bei direkten Themen zählt auch der ursprüngliche Titel. Offline-Geräte können den Chat bis zur Zustellung weiterhin anzeigen. Blende ihn auf jedem Gerät einzeln wieder ein. **Synchronisierung beenden** lässt bereits verborgene Chats verborgen.
+## Postfach auf dem iPhone
+
+Tippe auf den Namen, um den letzten Entwurf fortzusetzen. Die Zahl öffnet stattdessen ungelesene Nachrichten. Klappe die Themen auf, um eines direkt auszuwählen. Mit der Suche im Thema kannst du eine Nachricht im Zusammenhang lesen und an deine Stelle zurückkehren. Wenn du das Thema für dich leerst, verschwinden Nachrichten und Entwurf aus deiner Ansicht. Das verschlüsselte Protokoll kann die ursprünglichen Nachrichten behalten.
+
+**Zustellung pausieren** im Dienstmenü stoppt neue Anfragen des Profils. Du kannst weiterhin lesen und Entwürfe bearbeiten. Laufende Anfragen und Push-Registrierungen bleiben bestehen. **Zustellung fortsetzen** versucht wartende Nachrichten erneut zu senden.
+
+**Erneut mit diesem Profil verbinden** erstellt in den Kontaktdetails einen Einmalcode für einen separaten Chat beim selben Dienst. Vergleicht unter **Ausstehend** alle acht Gruppen des neuen Sicherheitscodes. Bei einem anderen Profilschlüssel ist die Bestätigung gesperrt. Verlauf, Entwürfe und wartende Nachrichten bleiben im alten Chat.
+
+Unter **Navigationsbericht** kannst du auf beiden Mobilgeräten die letzten 64 Schritte im Arbeitsspeicher aufzeichnen. Stelle den Fehler nach und prüfe die Vorschau, bevor du den Bericht teilst. Ausschalten, Sperren oder Profilwechsel löscht die Schritte.
 
 ## Unterbrochene Anfragen und neue Einladungen
 
@@ -110,6 +118,8 @@ Jede Einladung hat einen QR-Code, einen HTTPS-Link und einen Code zum Eintippen.
 **Eine Einladung annehmen.** Öffne den Link, scanne den QR-Code oder gib den Code ein. Prüfe Dienst und Profil und wähle dann **Kontakt anfragen** oder **Anfrage senden**. Öffnen und Scannen verbrauchen die Einladung nicht. Ohne Profil richtest du zuerst eines ein. Die Einladung wartet so lange. Sie ist kein Zugangscode für den Dienst. Gehört sie zu einem anderen Dienst, wechselt Sprigs nicht von selbst.
 
 ## Mehrere Profile
+
+In der **Profilübersicht** kannst du die lokalen Zähler für ungelesene Nachrichten und ausstehende Aktionen für jedes Profil einzeln einschalten. Öffne das Profil, um neue Nachrichten abzurufen. Prüfe vor dem Teilen in der Vorschau, welchen Namen und welches Foto die andere Person sieht.
 
 Jedes Profil hat eigenen Namen, Schlüssel, Kontakte, Notizen, Dienste und Hinweise. Kontakte sehen keinen Zusammenhang. Möglich sind bis zu acht. Wähle im Browser deinen Namen unter dem Postfach, auf Android deine Initialen → **Profile** und auf Apple-Geräten das Profilmenü → **Profile**. Ein Dienst kann dennoch bemerken, dass Profile dasselbe Gerät oder Netz nutzen. Mit Push von Apple oder Firebase teilen sie sich eine Zustelladresse.
 
@@ -169,13 +179,15 @@ Manche Browser nehmen in einem Format auf, das iPhone, iPad und Mac nicht abspie
 
 ## Medien und Gerätewechsel
 
-Wenn Sprigs auf dem iPhone oder auf Android geöffnet und entsperrt ist, lädt die App unterstützte Fotos automatisch und zeigt eine Vorschau im Chat. Sprigs lädt bis zu vier ungelesene Fotos im Voraus. Weitere Bilder lädt die App beim Scrollen. Das verbraucht unterwegs mobile Daten und zählt zum Downloadlimit des Dienstes. In verborgenen Android-Chats lädst du Fotos weiterhin von Hand.
+Unter **Fotodownloads** wählst du **Automatisch**, **Nur WLAN** oder **Manuell** für alle Profile auf dem Gerät. Die Einstellung gilt für neue automatische Downloads. Ein Tipp kann mobile Daten verbrauchen. Tippe auf die Vorschau, um sie zu vergrößern.
+
+Wenn **Automatisch** ausgewählt ist und Sprigs auf dem iPhone oder auf Android geöffnet und entsperrt ist, lädt die App unterstützte Fotos automatisch und zeigt eine Vorschau im Chat. Sprigs lädt bis zu vier ungelesene Fotos im Voraus. Weitere Bilder lädt die App beim Scrollen. Das verbraucht unterwegs mobile Daten und zählt zum Downloadlimit des Dienstes. In verborgenen Android-Chats lädst du Fotos weiterhin von Hand.
 
 Wenn der Download fehlschlägt, stelle die Verbindung wieder her und versuche es erneut. Zuletzt geladene Fotos sind eventuell auch offline sichtbar, bis die App den Speicher freigibt oder beendet wird. Um eine Kopie zu behalten, tippe auf dem iPhone auf den Dateinamen oder wähle auf Android im Nachrichtenmenü die Option zum Speichern. Sprigs legt keine Fotos automatisch in deiner Galerie ab.
 
 Tippe neben dem Eingabefeld auf **+**. Wähle eine Datei, ein Bild oder Video oder nimm ein kleines Kamerabild auf. Dateien dürfen bis zu 8 MiB groß sein. Downloads laufen normalerweise nach sieben Tagen ab.
 
-Unter **Gerät wechseln** erhältst du eine verschlüsselte Datei und einmalig einen Schlüssel. Bewahre beides getrennt auf. Die Datei enthält private Schlüssel und verborgene Chats. Verwende dafür deine echte PIN. Wähle auf dem neuen Gerät **Gerät wiederherstellen**. Verwende danach das alte Profil nicht mehr. Die Gerätesperre muss erneut aktiviert werden.
+Unter Android erhältst du über **Gerät wechseln** eine verschlüsselte Datei und einmalig einen Schlüssel. Bewahre beides getrennt auf. Die Datei enthält private Schlüssel und verborgene Chats. Verwende dafür deine echte PIN. Wähle auf dem neuen Gerät **Gerät wiederherstellen**. Verwende danach das alte Profil nicht mehr. Die Gerätesperre muss erneut aktiviert werden.
 
 ## Private und berufliche Dienste
 

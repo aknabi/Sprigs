@@ -104,6 +104,8 @@ A service can still notice that profiles connect from the same device or network
 
 **Leave a setup unfinished.** Choose another profile on the setup screen. An untouched setup is offered again the next time you add a profile. One that holds an invitation or a key stays until you open it and choose **Discard this setup**.
 
+**Profile overview** shows local unread and Pending counts for profiles you include individually. Counts start off and may be stale until you open that profile. Check the sender before accepting an invitation or sharing your name and photo. Open contact details to preview an update for that person, review accepted changes or choose a private nickname.
+
 ## Keep a private note
 
 **See what waits.** Choose **Pending** at the top of the inbox. The number counts only what needs you: invitations to review, codes to compare, group invitations and message requests. The first names stand below it. Inside are also people you wait for, active invitations, and ones that ended. The inbox doesn’t repeat them. A search and the groups filter still find them. The list belongs to the open profile. A hidden inbox has none.
@@ -143,7 +145,7 @@ You can exchange invitation codes without ever choosing a handle. Use invented n
 | Look up a person | + → Find by handle | + → Find by handle | Connect → Find by handle |
 | Read introductions | Initials → Message requests | Profile icon → Message requests | Settings → Message requests |
 
-The Apple interface still needs testing with Xcode. On Android the empty inbox also has **Find by handle**. On Apple choose **Connect with someone** in the empty inbox.
+On Android the empty inbox also has **Find by handle**. On Apple choose **Connect with someone** in the empty inbox.
 
 1. As Hans, open **My handle**. Check the service address. Android uses the current default delivery service. Changing services changes which names and pending requests you see. Switch back to see the original ones.
 2. Enter **@hans**. Use 3–24 letters from A to Z, numbers or underscores, starting with a letter. Case does not matter. Your display name can use other languages. Choose carefully. The name cannot be renamed, released or reclaimed after losing the keys. Each device account can reserve one name per directory.
@@ -166,13 +168,13 @@ See the [directory guide](../protocol/DIRECTORY.md) for what each operator can s
 
 ## Find a conversation
 
-Tap a name to continue the most recently edited draft. With no draft, the app goes to the newest unread message, then **Main** if everything is read. On Android and the web, tap the unread number to skip drafts. The number beside a name combines unread messages in all visible topics. Expand a person or group to pick a specific topic.
+Tap a name to continue the most recently edited draft. With no draft, the app goes to the newest unread message, then **Main** if everything is read. Tap the unread number to skip drafts. The number beside a name combines unread messages in all visible topics. Expand a person or group to pick a specific topic.
 
 Use **All**, **Unread**, **Groups** and **Drafts** to filter the list. Search by person, group or topic. In the browser, select the chat header to change topics. When reading older messages, tap the down arrow to catch up.
 
 ![The Android inbox with a draft and an unread message](screens/android-chats.png){width=1.95in}
 
-Tap a message to see available actions. On Android and the web, choose **Reply** to quote a message in that topic. You can delete your local copy, move your own message to another visible topic, or request a recall. Recall cannot erase screenshots, saved files or a copy someone already saw. Tap a chat header to search or manage it. **Block contact** rejects future requests using that same profile key. A newly created identity can make a new request.
+Tap a message to see available actions. Choose **Reply** to quote a message in that topic. You can delete your local copy, move your own message to another visible topic, or request a recall. Recall cannot erase screenshots, saved files or a copy someone already saw. Tap a chat header to search or manage it. **Block contact** rejects future requests using that same profile key. A newly created identity can make a new request.
 
 In Android or browser chat details, **Rename for me** changes only your label. To archive a topic, read its messages and finish or discard its draft. Open the topic list to find it again. A new message restores it automatically. **Clear this topic for me** deletes local messages and the draft after confirmation. The topic and its privacy settings remain.
 
@@ -190,13 +192,15 @@ In a compatibility group the owner’s device forwards group messages. It needs 
 
 ### On iPhone, iPad and Mac
 
-These controls are in the SwiftUI source and still require an Xcode build and device checks. Choose your delivery address and create a profile. If your service offers multiple registration options, select one. Use an invitation code or an offered sign-in method. Return from sign-in with the verification code. For manual enrollment, [share your request code](APPROVAL.md) privately with the person managing the service and choose **Check approval** once approved. Under your profile choose **Turn on app lock**. Authenticate with Face ID, Touch ID or your system credential. When the app returns from the background, choose **Unlock your inbox**. App lock covers this installation. App lock and the hidden inbox have separate controls.
+Choose your delivery address and create a profile. If your service offers multiple registration options, select one. Use an invitation code or an offered sign-in method. Return from sign-in with the verification code. For manual enrollment, [share your request code](APPROVAL.md) privately with the person managing the service and choose **Check approval** once approved. Under your profile choose **Turn on app lock**. Authenticate with Face ID, Touch ID or your system credential. When the app returns from the background, choose **Unlock your inbox**. App lock covers this installation. The connected Apple app has no hidden inbox, separate topic PINs or decoy PINs. A chat you hide on Android or in a browser stays visible on other devices.
 
-**Hide a conversation or topic.** Open a chat and tap the current topic name. Choose **Hide conversation** to hide the person or group, or **Hide topic** to hide just that named topic. Main stays visible unless you hide the entire chat. On first use, enter and confirm a separate 6–12 digit PIN. Keep it safe. There is no PIN reset.
+**Continue reading.** Use the number beside the name to go directly to unread messages. Use the disclosure button to choose a topic without opening another one first. Times reflect local activity on this device. An older message with no recorded time stays undated. While reading earlier messages, choose **Latest** to catch up. **Search this topic** lets you read a result in context and return to your place.
 
-**Read or restore.** Open the profile menu → **Hidden chats** and enter the primary PIN. Use the topic menu → **Show in inbox** to restore a conversation or **Unhide topic** for a single topic. Restoring a conversation keeps separately hidden topics private. Choose **Done** or switch away from the app to close the hidden inbox.
+**Clear topic for me** removes this topic’s messages and draft from your view on this device after confirmation. Other topics and other people’s copies stay intact. The encrypted event log may retain the originals. If the topic changed or a send is waiting for confirmation, review the latest messages and retry after delivery.
 
-**Decoy PINs.** In Hidden chats choose **Set an alternate PIN**. Use a different PIN each time. Each alternate opens an empty hidden inbox and ends temporary alerts. The primary PIN still opens your hidden conversations. After five failed attempts, wait 30 seconds. Hiding stays local unless you link your devices for privacy sync. Other participants keep their copies. A PIN cannot guarantee safety under pressure or conceal all evidence on a device.
+**Pause delivery** in service settings stops new delivery requests for this profile. You can read saved chats and edit drafts. Requests already sent can finish and existing push registrations remain. **Resume delivery** retries waiting messages on the same service.
+
+**Reconnect with this profile** in contact details makes a one-time invitation for a separate chat on the same service. Share it privately. Check Pending and compare all eight groups of the new safety code with the other person. A different profile key blocks approval here, even if the name is identical. Existing messages, drafts, group connections and pending sends stay with the original contact.
 
 Use **+ → New group** to choose existing contacts. Each invited person chooses **Join group** for themselves. Open **Members** to invite or remove someone as owner. You can leave a group without adding any of its members as direct contacts. The owner needs to sync to deliver messages.
 
@@ -206,7 +210,9 @@ Use **+** beside the message field for photos and files. On iPhone, camera captu
 
 ### Send photos and files
 
-When Sprigs is open and unlocked on iPhone or Android, supported photos download automatically and appear in the conversation. Sprigs fetches up to four unread photos in advance and loads others as you scroll. This uses mobile data when you’re away from Wi-Fi and counts toward the service’s download limit. Android keeps downloads manual in hidden chats.
+In the profile menu on iPhone and Android, **Photo downloads** applies to all profiles on this device. Choose **Automatic** (default), **Wi-Fi only** or **Manual**. The setting controls when automatic downloads start. Tapping to download can use mobile data. An existing transfer can finish. Tap a preview to enlarge it.
+
+With Automatic selected, when Sprigs is open and unlocked on iPhone or Android, supported photos download automatically and appear in the conversation. Sprigs fetches up to four unread photos in advance and loads others as you scroll. This uses mobile data when you’re away from Wi-Fi and counts toward the service’s download limit. Android keeps downloads manual in hidden chats.
 
 If a download fails, reconnect and tap **Retry** on iPhone or **Retry photo** on Android. Recent photos may still appear offline until Sprigs frees the memory or the app closes. To keep a copy, tap the filename on iPhone or open the message actions on Android and choose **Save a copy**. Sprigs never adds photos to your gallery automatically.
 
@@ -274,7 +280,7 @@ An exception applies when a new message reaches the device during the window. An
 
 ### Apple
 
-In the profile menu choose **Turn on notifications** and grant permission. In a muted topic menu, **Temporary alerts** offers the four durations. **End temporary alerts** is in the profile menu and on the app lock screen. On iPhone the app icon also has a quick action after activation. Apple timers end if the process exits. Signed Apple builds and real provider delivery still require testing. Hidden chats stay silent by default and do not add to the app badge. To allow a temporary generic alert, unlock Hidden chats with the primary PIN and choose **Temporary alerts** in that topic’s menu. Background delivery can be deferred while the phone is locked or the application has been force-closed.
+In the profile menu choose **Turn on notifications** and grant permission. In a muted topic menu, **Temporary alerts** offers the four durations. **End temporary alerts** is in the profile menu and on the app lock screen. On iPhone the app icon also has a quick action after activation. Apple timers end if the process exits. Signed Apple builds and real provider delivery still require testing. Background delivery can be deferred while the phone is locked or the application has been force-closed.
 
 ### Browser
 
@@ -283,25 +289,6 @@ In **Settings** choose **Turn on alerts and badges**. Ordinary unmuted messages 
 **When you tap a web notification**, Sprigs opens the person or group, selects the topic and highlights the unread message. Your other drafts stay in place. If several messages arrive together, the newest eligible one gets the alert. If someone moved the message, Sprigs follows it to its current topic if it is still unread and unmuted. A stale alert and a temporary alert for a muted topic can bring the inbox forward without selecting a conversation.
 
 For background delivery, use **Settings → Get alerts with this tab closed** and allow notifications. This also turns on alerts and badges. Check Settings again for registration. **Only alert me with this tab open** withdraws the browser subscription. Reopen at least weekly to renew. Some browsers show a general activity notice even without a chat alert. Linked phone topics and connection requests stay out of app notification counts. Hidden chats stay silent unless you set **Temporary alerts** in a hidden topic’s details. This exception lasts only in the open tab and never adds a badge. See the [phone guide](WEB-PUSH.md) and [provider limitations](PUSH.md).
-
-## Sync hidden chats across devices
-
-Suppose you chat with Nora from both your iPhone and your laptop. Each has a separate Sprigs profile. You can link the profiles so that hiding Nora on either device hides her on the other one when the change arrives. Each device keeps its own private keys, PINs and drafts. The default link only syncs hides. You can also authorize message history and replies.
-
-1. Use updated test builds on both devices. Connect the two profiles with a normal Sprigs invitation. Approve only after comparing all eight groups of the safety code on your own two screens. An ordinary connection alone never enables privacy sync.
-2. Open **Hidden chats** under your profile on Android or iPhone, or in **Settings** on the web. Set up a PIN on each if needed. Open the hidden inbox with each device’s primary PIN.
-3. Choose **Sync hidden chats** on both devices. On the iPhone choose your laptop. On the laptop choose your iPhone. Check the safety codes again. Stop if anything differs.
-4. For a full message link, turn on **Sync messages** on both devices. This shares existing and future messages, files and hidden conversations in both directions. Each device can send as you through the other. Only grant this to a device you control. Leave it off on both screens for hides alone. To change modes, stop the old link and pair again.
-5. Choose **Show device code** on one screen. On the other screen choose **Scan device QR code** or enter the 12 characters within five minutes. Choose **Enter device code**. If your browser cannot scan, display the QR code there and scan with the phone. Confirm the connection yourself. Never send anyone the code or scan a code someone else sends you.
-6. Keep both apps connected. Reopen the device entry and check the active mode on both screens. Open each primary hidden inbox again if earlier protected history has not appeared. If the code was incorrect, stop the pending link and try a fresh code. Link each pair separately.
-
-**How do I reply from the laptop?** Open **Nora · Phone** to see messages from your phone’s conversation with Nora. Choose Main or a named topic. Your reply waits for the phone to come online and send it as you. If you also know Nora directly on the laptop, that conversation stays separate. Groups work the same way. Keep both devices online during the initial copy. Files can expire or be unavailable on another relay. Local deletions, drafts and read status stay on that device.
-
-**What matches?** Sprigs checks the contact’s verified public key. Two contacts named Nora with different keys remain separate. A direct topic matches by its topic ID or the exact original title under the same contact. Two independently created “Travel” topics can both be hidden. A local rename has no effect. Groups must have the same owner key and group ID. Group topics require a shared topic ID.
-
-**What changes?** Pairing sends existing hides and future hide actions in both directions. The receiving device can apply a hide while its hidden inbox is locked. A rule can wait for a matching contact or topic to arrive later. Restoring a chat or topic requires the primary PIN on each device. A linked device cannot remotely reveal your chats. Decoy PINs cannot authorize links.
-
-**Offline devices.** A disconnected device can still display a conversation or an earlier notification until it processes the change. Relay retention limits also apply. Check each screen before relying on a hide. Choose **Stop sync** in the device entry to stop locally and notify the peer. Check both screens if a device was offline. Existing hides stay in place. Stopping removes the linked views on each device when it processes the stop. It cannot erase saved files or copies someone has already kept. The separate Android browser-topic feature below can forward new text.
 
 ## Privacy on Android
 
@@ -367,6 +354,8 @@ Choose **Transfer device** under your initials. Disconnect any browser link firs
 On an empty profile choose **Restore a device**, enter the key and select the file. Verify the history and enable device lock again. Stop using the old installation. Restoring is a point-in-time move. Two active copies can compete for the same deliveries. A lost phone retains its keys until removed from service. Ask the operator to revoke a lost device and reconnect using a fresh identity if necessary.
 
 ## If something goes wrong
+
+**A tap highlights a chat but it does not open.** In your profile menu open **Navigation report**, start recording, reproduce the problem and reopen the report. Check the preview before choosing whether to share it. The report holds up to 64 steps in memory, app and OS versions, and no contact names or message text. Stop recording to erase the steps. App lock or switching profiles also clears them.
 
 - **No delivery** — Open both clients, check the selected profile and service, and wait for sync. In a group, have the owner open the app too. A sent message has reached the relay. There are no read receipts.
 - **Code rejected** — Check the delivery service, expiry and spelling. Cancel the invitation and create another if necessary. Decline an unexpected request.
