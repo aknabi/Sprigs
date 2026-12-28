@@ -239,7 +239,28 @@ private struct Failed: Error { let step: String }
   let item = Invitation(code: "ABCDEFGHJKLMNPQRSTUV", origin: "")
   for id in [one, two] { try keeper.model(for: id).hold(item) }
   try notified(one)
+  // Only an open profile can opt itself in. The summary visits local records only.
   let moving = try confirm()
+  guard let off = keeper.listed.first(where: { $0.id == one }) else { throw Failed(step: "row") }
+  try require("overview off", !off.included)
+  try require("no count until opt-in", await keeper.overview(off, from: moving) == nil)
+  try keeper.include(off, inOverview: true, from: moving)
+  guard let opted = keeper.listed.first(where: { $0.id == one }) else { throw Failed(step: "row") }
+  try require("opted in", opted.included)
+  try require("pending count", await keeper.overview(opted, from: moving) == .init(unread: 0, pending: 1))
+  try notified(two)
+  let here = try confirm()
+  try require("stale overview", await keeper.overview(opted, from: moving) == nil)
+  try require("can't opt another out", (try? keeper.include(opted, inOverview: false, from: here)) == nil)
+  try require("counts without switching", await keeper.overview(opted, from: here)?.pending == 1)
+  try require("same profile", keeper.profile == two)
+  device.unreadable = [one]
+  try require("locked profile has no counts", await keeper.overview(opted, from: here) == nil)
+  device.unreadable = []
+  try notified(one)
+  try keeper.include(opted, inOverview: false, from: confirm())
+  try require("stale opt-in", await keeper.overview(opted, from: confirm()) == nil)
+  try keeper.include(off, inOverview: true, from: confirm())
   try notified(two)
   try require(
     "stale move", (try? keeper.change(to: three, carrying: item, from: moving)) == nil)
@@ -287,6 +308,8 @@ private struct Failed: Error { let step: String }
   let done = try await keeper.erase(try confirm(), anyway: false)
   try require("success", done.isEmpty && device.erased == [one] && cleared == [one])
   try require("next profile", keeper.profile == two && AppleProfiles.all == [two, three])
+  try require("erased profile has no counts", await keeper.overview(opted, from: confirm()) == nil)
+  try require("late tap cannot restore it", (try? keeper.change(to: opted, from: confirm())) == nil)
   try require("other bytes", try [two, three].map { try device.contents($0) } == kept)
   try require("one address withdrawn", calls.filter { $0.hasPrefix("none") } == ["none One"])
   await keeper.settled()

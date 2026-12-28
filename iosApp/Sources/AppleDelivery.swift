@@ -49,6 +49,15 @@ import UserNotifications
   typealias Listed = ProfileKeeper.Listed
   var listed: [Listed] { keeper.listed }
   var blank: String? { keeper.blank }
+  func include(_ row: Listed, inOverview include: Bool, from ticket: Ticket) throws {
+    guard foreground else { throw ProfileChanged() }
+    try keeper.include(row, inOverview: include, from: ticket)
+  }
+  func overview(_ row: Listed, from ticket: Ticket) async -> ProfileKeeper.Counts? {
+    guard foreground else { return nil }
+    let result = await keeper.overview(row, from: ticket)
+    return foreground ? result : nil
+  }
   /// Take this while handling a tap, before scheduling any work for it.
   func ticket(for model: ConnectedModel) -> Ticket? { keeper.ticket(for: model) }
   func change(to id: String, carrying item: Invitation? = nil, from ticket: Ticket? = nil) throws {

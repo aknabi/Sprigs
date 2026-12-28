@@ -533,6 +533,10 @@ struct InviteCode: View {
   let share: () -> Void
   @State private var editing: AppleDelivery.Listed?
   @State private var rows = [AppleDelivery.Listed]()
+  @Environment(\.scenePhase) private var phase
+  @State private var generation = 0
+  @State private var counts = [String: ProfileKeeper.Counts]()
+  @State private var refused = false
   @State private var removing = false
   @State private var typed = ""
   @State private var left = [Date]()
@@ -552,7 +556,7 @@ struct InviteCode: View {
         try AppleDelivery.shared.change(to: row, from: ticket, sharing: sharing)
         close()
       } catch InviteIssue.replaced {
-        rows = AppleDelivery.shared.listed
+        reload()
         throw InviteIssue.replaced
       }
     }
@@ -565,21 +569,106 @@ struct InviteCode: View {
       if left.isEmpty { close() }
     }
   }
+  private func reload() {
+    counts.removeAll()
+    generation += 1
+    rows = AppleDelivery.shared.listed
+    room = AppleDelivery.shared.blank != nil
+  }
+  private func include(_ row: AppleDelivery.Listed, _ enabled: Bool) {
+    guard phase == .active, let ticket = AppleDelivery.shared.ticket(for: model) else { return }
+    do {
+      try AppleDelivery.shared.include(row, inOverview: enabled, from: ticket)
+      refused = false
+    } catch { refused = true }
+    reload()
+  }
   var body: some View {
+    let visible = phase == .active && AppleDelivery.shared.ticket(for: model) != nil
     Form {
+      // Keep the look editor alive when an image picker temporarily covers the app.
       if let row = editing {
         LookForm(model: model, row: row) {
           editing = nil
-          rows = AppleDelivery.shared.listed
+          reload()
         }
         IssueText(model: model)
-      } else {
+      } else if visible {
+        overview
         list
       }
     }
-    .onAppear {
-      rows = AppleDelivery.shared.listed
-      room = AppleDelivery.shared.blank != nil
+    .privacySensitive()
+    .opacity(visible ? 1 : 0)
+    .allowsHitTesting(visible)
+    .accessibilityHidden(!visible)
+    .onChange(of: phase, initial: true) { _, value in
+      if value == .active, AppleDelivery.shared.ticket(for: model) != nil {
+        reload()
+      } else {
+        rows.removeAll()
+        counts.removeAll()
+      }
+    }
+    .task(id: generation) {
+      let run = generation
+      guard phase == .active, let ticket = AppleDelivery.shared.ticket(for: model) else { return }
+      for row in rows where row.included {
+        let latest = await AppleDelivery.shared.overview(row, from: ticket)
+        guard !Task.isCancelled, phase == .active, generation == run else { return }
+        counts[row.identity] = latest
+      }
+    }
+  }
+
+  /// A deliberate tap uses the same checked switch as the full card below. No contact
+  /// name, message, invitation, draft or search index crosses into this summary.
+  @ViewBuilder private var overview: some View {
+    if let current = rows.first(where: { $0.id == AppleDelivery.shared.profile }),
+      !current.identity.isEmpty, !current.unavailable
+    {
+      Section {
+        Toggle(isOn: Binding(get: { current.included }, set: { include(current, $0) })) {
+          VStack(alignment: .leading) {
+            Text("overview_include")
+            Text(verbatim: current.look.label.isEmpty ? current.name : current.look.label)
+              .font(.footnote).foregroundStyle(.secondary)
+          }
+        }.disabled(model.busy)
+        if refused { Text("not_saved").foregroundStyle(.red) }
+        ForEach(rows.filter(\.included)) { row in
+          let mine = row.id == current.id
+          Button {
+            if mine { close() } else { change(row, sharing: false) }
+          } label: {
+            VStack(alignment: .leading, spacing: 4) {
+              HStack {
+                Text(verbatim: row.look.label.isEmpty ? row.name : row.look.label)
+                  .fontWeight(.semibold)
+                if mine { Image(systemName: "checkmark").accessibilityLabel("profile_current") }
+              }
+              Text(verbatim: row.origin).font(.caption).foregroundStyle(.secondary)
+              if let value = counts[row.identity] {
+                Text(verbatim: String(format: String(localized: "overview_counts"),
+                  value.unread, value.pending)).font(.subheadline).monospacedDigit()
+              } else {
+                Text("overview_unavailable").font(.footnote).foregroundStyle(.secondary)
+              }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .disabled(model.busy || counts[row.identity] == nil)
+        }
+        if rows.contains(where: \.included) {
+          Button("overview_refresh") { reload() }
+        }
+      } header: {
+        Text("overview_title")
+      } footer: {
+        Text("overview_info")
+      }
     }
   }
   @ViewBuilder private var list: some View {

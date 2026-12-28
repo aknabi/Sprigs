@@ -152,10 +152,18 @@ private struct AccountIndex: Codable {
       throw error
     }
   }
+  /// Load persisted peer state without contacting a relay or marking anything read.
+  func loadOverviewLocally() async {
+    for (id, peer) in peers where views[id] == nil {
+      guard !Task.isCancelled else { return }
+      let view = await peer.view()
+      if peers[id] === peer, views[id] == nil { views[id] = view }
+    }
+  }
   func checkAlerts() async -> Alert? {
     guard !busy, !polling, !unavailable else { return nil }
     // Reload persisted rows before the first poll so a cold wake cannot alert on history.
-    for (id, peer) in peers where views[id] == nil { views[id] = await peer.view() }
+    await loadOverviewLocally()
     // IDs are scoped to a chat and survive moves between topics.
     let old = views.mapValues { Set($0.direct.lazy.map(\.id)) }
     let generation = cancellation
@@ -1255,6 +1263,10 @@ private struct AccountIndex: Codable {
     }
     return sent
   }
+  func cachedPhoto(_ file: MediaDescriptor) -> Data? {
+    guard let key = file.photoKey, let bytes = photos.object(forKey: key as NSString) else { return nil }
+    return bytes as Data
+  }
   func download(_ file: MediaDescriptor) async throws -> Data {
     guard let access else { throw DeviceError.invalid }
     let parts = kept()
@@ -1328,6 +1340,30 @@ private struct AccountIndex: Codable {
     guard let i = target.firstIndex(where: { $0.id == through }) else { return }
     let fresh = target[...i].filter { !$0.outgoing }.map { $0.id }
     if !preferences(id).seen.isSuperset(of: fresh) { update(id) { $0.seen.formUnion(fresh) } }
+  }
+  /// Same local visibility rule as Delete for me. This does not recall messages or
+  /// destroy the peer transcript. Clear the draft in the same encrypted index update.
+  func clearTopic(_ id: String, _ topic: String, through last: String?) -> Bool {
+    let rows = lines(id).filter { $0.topic == topic }
+    guard let i = index.contacts.firstIndex(where: { $0.id == id }),
+      rows.last?.id == last, !busy, !unavailable,
+      index.contacts[i].attempts?[topic] == nil,
+      !rows.contains(where: { waits(id, $0) || $0.deliveryUnconfirmed == true })
+    else { return false }
+    let removed = Set(rows.map(\.id))
+    var settings = preferences(id)
+    let parts = removed.flatMap { settings.voices?[$0]?.parts ?? [] }
+    settings.removed.formUnion(removed)
+    for post in removed { settings.voices?[post] = nil }
+    do {
+      try revise { index in
+        index.settings = (index.settings ?? [:]).merging([id: settings]) { $1 }
+        index.contacts[i].drafts?[topic] = nil
+        index.contacts[i].draftOrder?.removeAll { $0 == topic }
+      }
+      release(parts)
+      return true
+    } catch { failed = true; return false }
   }
   func erase(_ id: String, _ line: Line) { update(id) { $0.removed.insert(line.id) } }
   func label(_ id: String, _ topic: String, _ original: String) -> String {

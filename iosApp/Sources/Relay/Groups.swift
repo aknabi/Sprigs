@@ -132,7 +132,7 @@ struct AppleGroup: Codable, Identifiable, Sendable {
     lines.append(
       Line(
         id: e.id, topic: e.topic, title: e.title, body: e.body, outgoing: from == me, file: e.file,
-        replyTo: e.replyTo, author: from, writer: name))
+        replyTo: e.replyTo, author: from, writer: name, localTime: Date()))
     early.resolve(&lines[lines.count - 1], from: from)
     return true
   }

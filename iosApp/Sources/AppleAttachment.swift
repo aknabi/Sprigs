@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
   let id: String
   let topic: String
   let title: String
+  @Binding var open: Bool
+  @State private var choosingPhoto = false
   @Environment(\.scenePhase) private var phase
   @State private var importing = false
   @State private var capturing = false
@@ -39,7 +41,7 @@ import UniformTypeIdentifiers
   var body: some View {
     Group {
         Menu {
-          PhotosPicker(selection: $photo, matching: .images) {
+          Button { choosingPhoto = true } label: {
             Label("Photos", systemImage: "photo")
           }
           #if os(iOS)
@@ -52,16 +54,19 @@ import UniformTypeIdentifiers
           Label("Attach", systemImage: "plus.circle").labelStyle(.iconOnly)
         }
     }
-    .onChange(of: photo) { _, item in
-      guard let item else { return }
-      Task {
-        let data = try? await item.loadTransferable(type: Data.self)
-        let format = item.supportedContentTypes.first ?? .image
-        stage(
-          data, name: "Photo." + (format.preferredFilenameExtension ?? "jpg"),
-          type: format.preferredMIMEType ?? "application/octet-stream")
-        photo = nil
-      }
+    .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
+    .onChange(of: choosingPhoto || photo != nil || importing || capturing || review) { _, value in
+      open = value
+    }
+    .task(id: photo) {
+      guard let item = photo else { return }
+      let data = try? await item.loadTransferable(type: Data.self)
+      guard !Task.isCancelled, model.selected == id else { return }
+      let format = item.supportedContentTypes.first ?? .image
+      stage(
+        data, name: "Photo." + (format.preferredFilenameExtension ?? "jpg"),
+        type: format.preferredMIMEType ?? "application/octet-stream")
+      photo = nil
     }
     #if os(iOS)
       .fullScreenCover(isPresented: $capturing) {
@@ -119,7 +124,12 @@ import UniformTypeIdentifiers
         Button("Discard") { review = false }.disabled(model.busy)
       }.interactiveDismissDisabled(model.busy).padding().frame(minWidth: 300, minHeight: 260)
     }
-    .onChange(of: phase) { _, value in if value == .background { cancel() } }
+    .onChange(of: phase) { _, value in
+      if value == .background {
+        photo = nil
+        cancel()
+      }
+    }
     .onDisappear { cancel() }
   }
 }

@@ -14,6 +14,8 @@ struct PeerText: Codable, Sendable {
   let outgoing: Bool
   let topic: String
   let body: String
+  // Local queue/receipt time only. Existing histories decode without a timestamp.
+  var localTime: Date?
 }
 
 struct PeerView: Codable, Sendable {
@@ -402,7 +404,7 @@ actor RelayPeer {
     var packet = try seal(payload)
     packet.media = media
     try commit(Upload(packet: packet), token: token) {
-      state.record(PeerText(outgoing: true, topic: topic, body: body))
+      state.record(PeerText(outgoing: true, topic: topic, body: body, localTime: Date()))
       if let token { taken = (taken + [token]).suffix(256) }
     }
     // A previous attempt already failed. Let the normal poll retry the queue in order.
@@ -480,7 +482,7 @@ actor RelayPeer {
           let text = String(data: data[split...], encoding: .utf8),
           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { throw PeerError.invalid }
-        state.record(PeerText(outgoing: false, topic: topic, body: text))
+        state.record(PeerText(outgoing: false, topic: topic, body: text, localTime: Date()))
       }
     default: throw PeerError.invalid
     }

@@ -253,21 +253,28 @@ private struct NotSaved: View {
 }
 
 /// Everyone decides separately. Nobody is chosen beforehand.
-@MainActor private struct SendForm: View {
+extension ConnectedModel {
+  func sharingStatus(_ id: String) -> String {
+    guard let told = told(id) else {
+      return String(format: String(localized: "send_known"), nameFor(id))
+    }
+    let what = told.photo ? String(format: String(localized: "send_with_photo"), told.name) : told.name
+    if cardWaits(id) { return String(format: String(localized: "send_waits"), what) }
+    let day = told.at.formatted(date: .abbreviated, time: .shortened)
+    return String(format: String(localized: "send_sent"), day, what)
+  }
+}
+
+@MainActor struct SendForm: View {
   @ObservedObject var model: ConnectedModel
+  var recipient: String? = nil
   @State private var shown = SharedCard(name: "")
   @State private var chosen = Set<String>()
   @State private var refused = false
   @State private var changed = false
 
-  private func state(_ id: String) -> String {
-    guard let told = model.told(id) else {
-      return String(format: String(localized: "send_known"), model.nameFor(id))
-    }
-    let what = told.photo ? String(format: String(localized: "send_with_photo"), told.name) : told.name
-    if model.cardWaits(id) { return String(format: String(localized: "send_waits"), what) }
-    let day = told.at.formatted(date: .abbreviated, time: .shortened)
-    return String(format: String(localized: "send_sent"), day, what)
+  private var people: [String] {
+    model.contacts.filter { recipient == nil || $0 == recipient }
   }
   var body: some View {
     Form {
@@ -284,8 +291,8 @@ private struct NotSaved: View {
         Text("send_info")
       }
       Section {
-        if model.contacts.isEmpty { Text("send_nobody") }
-        ForEach(model.contacts, id: \.self) { id in
+        if people.isEmpty { Text("send_nobody") }
+        ForEach(people, id: \.self) { id in
           Toggle(
             isOn: Binding(
               get: { chosen.contains(id) },
@@ -293,7 +300,7 @@ private struct NotSaved: View {
           ) {
             VStack(alignment: .leading) {
               Text(verbatim: model.called(id) ?? "")
-              Text(verbatim: state(id)).font(.footnote).foregroundStyle(.secondary)
+              Text(verbatim: model.sharingStatus(id)).font(.footnote).foregroundStyle(.secondary)
             }
           }
         }
@@ -301,6 +308,11 @@ private struct NotSaved: View {
       Section {
         Button {
           do {
+            guard chosen.isSubset(of: people) else {
+              chosen = []
+              changed = true
+              return
+            }
             changed = try !model.share(chosen, shown)
             refused = false
             shown = model.card
@@ -319,9 +331,14 @@ private struct NotSaved: View {
   }
 }
 
-@MainActor private struct HistoryForm: View {
+@MainActor struct HistoryForm: View {
   @ObservedObject var model: ConnectedModel
+  var contact: String? = nil
   @State private var refused = false
+  private var entries: [NameChange] {
+    guard let contact else { return model.history }
+    return model.history.filter { $0.who == contact && ($0.kind == .contact || $0.kind == .contactPhoto) }
+  }
 
   private func words(_ item: NameChange) -> String {
     func format(_ key: String.LocalizationValue, _ parts: CVarArg...) -> String {
@@ -344,8 +361,8 @@ private struct NotSaved: View {
   var body: some View {
     Form {
       Section {
-        if model.history.isEmpty { Text("history_empty") }
-        ForEach(Array(model.history.enumerated()), id: \.offset) { _, item in
+        if entries.isEmpty { Text("history_empty") }
+        ForEach(Array(entries.enumerated()), id: \.offset) { _, item in
           VStack(alignment: .leading) {
             Text(verbatim: words(item))
             Text(verbatim: item.at.formatted(date: .abbreviated, time: .shortened)).font(.footnote)
@@ -355,7 +372,7 @@ private struct NotSaved: View {
       } footer: {
         Text("history_info")
       }
-      if !model.history.isEmpty {
+      if contact == nil && !entries.isEmpty {
         Button("history_clear", role: .destructive) {
           do { try model.clearHistory() } catch { refused = true }
         }

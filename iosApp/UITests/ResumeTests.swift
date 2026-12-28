@@ -140,9 +140,8 @@ import XCTest
   private var draft: String { composer.value as? String ?? "" }
   /// The number beside Ben, wherever this system tells it.
   private var badge: String? {
-    let told = [row.label, row.value as? String ?? ""] + row.staticTexts.allElementsBoundByIndex.map(\.label)
-    return told.flatMap { $0.components(separatedBy: CharacterSet(charactersIn: ", ")) }
-      .first { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+    guard named("chat-unread").exists else { return nil }
+    return (row.value as? String).flatMap { $0.isEmpty ? nil : $0 }
   }
   /// The draft is there, and this composer is alive. A field with nothing in it tells its prompt.
   private func edit(_ before: String, _ when: String) async -> String {
@@ -241,6 +240,11 @@ import XCTest
     try await need("the decoded photo in the thread") { named("inline-photo").exists }
     XCTAssertTrue(chatOpen)
     XCTAssertTrue(app.buttons["Garden.png"].firstMatch.exists)
+    named("inline-photo").tap()
+    try await need("the photo viewer") { named("photo-zoom-in").exists }
+    named("photo-zoom-in").tap()
+    named("photo-done").tap()
+    try await need("the original thread") { chatOpen }
   }
 
   func testWhatArrivesWhileAwayStaysUnread() async throws {
@@ -298,5 +302,30 @@ import XCTest
     note("contact details still shown: \(sheet.exists)")
     await closed("after contact details")
     try await open("after contact details")
+  }
+
+  func testZTwoRoutesKeepADraftSeparateFromUnread() async throws {
+    guard !wide else { throw XCTSkip("Compact inbox and detail navigation only") }
+    let ben = try await start()
+    try await open("to leave a draft")
+    await empty()
+    type("Remember")
+    await back()
+    let travel = UUID().uuidString.lowercased()
+    try await ben.send(ben.ids[0], travel, "Travel", "Boarding now")
+    await ben.poll()
+    try await need("a separate unread shortcut") { named("chat-unread").exists }
+    named("filter-drafts").tap()
+    try await open("the name resumes Main")
+    XCTAssertEqual(draft, "Remember")
+    await back()
+    try await need("the other topic is still unread") { named("chat-unread").exists }
+    named("chat-unread").tap()
+    try await need("the unread topic") { app.staticTexts["Boarding now"].firstMatch.exists }
+    XCTAssertFalse(draft.contains("Remember"))
+    await back()
+    try await open("the draft survives catch-up")
+    XCTAssertEqual(draft, "Remember")
+    await empty()
   }
 }

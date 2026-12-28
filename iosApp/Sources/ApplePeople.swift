@@ -148,6 +148,7 @@ extension ContactInvite {
   @State private var nick = ""
   @State private var note = ""
   @State private var refused = false
+  @State private var loaded = false
   @Environment(\.dismiss) private var dismiss
 
   private var name: String { model.views[id]?.name ?? "" }
@@ -185,6 +186,9 @@ extension ContactInvite {
                 .navigationTitle("card_title")
             }
           }
+          NavigationLink("contact_card_history") {
+            HistoryForm(model: model, contact: id)
+          }
           LabeledContent("contact_added") {
             if let date = model.added(id) {
               Text(verbatim: moment(date))
@@ -219,8 +223,32 @@ extension ContactInvite {
             }
           }
         }
+        if model.contacts.contains(id) {
+          Section {
+            Text(verbatim: model.sharingStatus(id))
+            NavigationLink("contact_card_preview") {
+              SendForm(model: model, recipient: id)
+            }
+          } header: {
+            Text("contact_card_title")
+          } footer: {
+            Text("contact_card_info")
+          }
+        }
         Section {
           TextField(text: $nick, prompt: Text(verbatim: name)) { Text("nick") }
+          // A reusable invitation's label can describe an entire group, not a person.
+          if nick.isEmpty, model.nick(id).isEmpty,
+            let source = model.inviteID(id),
+            let invite = model.invites.first(where: { $0.id == source && $0.uses == 1 }),
+            !invite.label.isEmpty, invite.label != name, invite.label == model.via(id)
+          {
+            Button {
+              nick = invite.label
+            } label: {
+              Text(verbatim: String(format: String(localized: "contact_use_invite"), invite.label))
+            }
+          }
         } header: {
           Text("contact_private")
         } footer: {
@@ -250,6 +278,9 @@ extension ContactInvite {
     }
     .frame(minWidth: 320, minHeight: 440)
     .onAppear {
+      // Return from card preview or history without replacing an unfinished edit.
+      guard !loaded else { return }
+      loaded = true
       nick = model.nick(id)
       note = model.note(id)
     }

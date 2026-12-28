@@ -200,9 +200,6 @@ struct ProfileFace: View {
       ? String(localized: "fact_no_invites")
       : String(localized: mine ? "fact_invites" : "fact_invites_up_to")
     var parts = [alerts, row.invites == 0 ? format : String(format: format, row.invites)]
-    if row.unread > 0 && !mine {
-      parts.append(String(format: String(localized: "fact_unread"), row.unread))
-    }
     if let text = row.quiet.text() { parts.append(text) }
     return parts.joined(separator: " · ")
   }

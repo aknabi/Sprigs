@@ -323,4 +323,36 @@ import Foundation
   try require("no persisted copy", (try? await fresh.download(file)) == nil)
   route.fault = .none
   print("PASS Swift incoming photo, offline reuse and fresh session")
+
+  let diagnostic = NavigationReport()
+  diagnostic.record(.tap)
+  try require("disabled by default", diagnostic.events.isEmpty)
+  diagnostic.enable(true)
+  for _ in 0..<90 { diagnostic.record(.tap) }
+  diagnostic.record(.composerReady)
+  try require("bounded report", diagnostic.events.count == 64 && diagnostic.events.last == .composerReady)
+  diagnostic.enable(false)
+  try require("reset on lock", diagnostic.events.isEmpty)
+  let trip = UUID().uuidString.lowercased()
+  try await ben.send(fromAnn, trip, "Travel", "boarding")
+  await sync(ben, ann)
+  let end = ann.unread(toBen).last
+  try require("arrival time", end?.localTime != nil && end?.topic == trip)
+  try require("draft scope", ann.inboxChats(.drafts, query: "Travel", main: "Main").contains(toBen))
+  try require("unread scope", ann.inboxChats(.unread, query: "Travel", main: "Main").contains(toBen))
+  try require("no group", !ann.inboxChats(.groups, query: "", main: "Main").contains(toBen))
+  try require("stale clear", !ann.clearTopic(toBen, trip, through: nil))
+  ann.edit(toBen, trip, "private draft")
+  refusing.only = { $0 == "index" }
+  refusing.skip = 0
+  try require("refused clear", !ann.clearTopic(toBen, trip, through: end?.id))
+  refusing.stop()
+  try require("refused draft remains", ann.draft(toBen, trip) == "private draft")
+  try require("one topic only", ann.clearTopic(toBen, trip, through: end?.id))
+  let again = try await person("Ann")
+  await again.loadOverviewLocally()
+  try require("cleared topic stayed clear", again.lines(toBen).allSatisfy { $0.topic != trip })
+  try require("unrelated draft intact", again.draft(toBen, "main") == "Still a draft")
+  try require("timestamps persist", again.lines(toBen).last?.localTime != nil)
+  print("PASS Swift bounded diagnostics, topic filters, time, refused and durable local clears")
 }

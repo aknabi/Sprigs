@@ -24,7 +24,7 @@ struct ProfileChanged: Error {}
     /// Exact for the open profile. A code of another one may have been used since, so its
     /// number is a limit.
     var invites = 0
-    var unread = 0
+    var included = false
     var quiet = Quiet()
     /// Its storage can't be read. Then nothing else about it is shown.
     var unavailable = false
@@ -90,7 +90,7 @@ struct ProfileChanged: Error {}
         return Listed(
           id: id, name: saved.name, origin: saved.origin, identity: saved.identity,
           look: Self.look(store), invites: open?.activeInvites ?? saved.invites,
-          unread: open?.badge ?? 0, quiet: saved.quiet)
+          included: Self.included(store, saved.identity), quiet: saved.quiet)
       } catch { return Listed(id: id, unavailable: true) }
     }
   }
@@ -114,6 +114,51 @@ struct ProfileChanged: Error {}
     }
     return store
   }
+  // MARK: Local overview
+
+  struct Counts: Equatable {
+    let unread: Int
+    let pending: Int
+  }
+
+  /// Profile storage is sealed, device-only and erased with that profile. A new owner
+  /// of the same slot cannot inherit even a stray copy of the old preference.
+  private static func included(_ store: any ProfileStorage, _ identity: String) -> Bool {
+    !identity.isEmpty && (try? store.read("overview")) == Data(identity.utf8)
+  }
+  /// Only the open profile can opt itself in or out.
+  func include(_ row: Listed, inOverview include: Bool, from ticket: Ticket) throws {
+    try check(ticket)
+    guard row.id == profile, !row.identity.isEmpty, !ticket.model.unavailable else {
+      throw InviteIssue.replaced
+    }
+    let store = try verify(row)
+    if include {
+      try store.write(Data(row.identity.utf8), id: "overview")
+    } else {
+      try store.remove("overview")
+    }
+  }
+
+  /// Read the last local state without contacting a service, draining queues, opening
+  /// conversations or marking them read. Never show an unavailable profile as zero.
+  func overview(_ row: Listed, from ticket: Ticket) async -> Counts? {
+    func allowed() -> Bool {
+      guard !Task.isCancelled, row.included, !ticket.model.unavailable,
+        (try? check(ticket)) != nil, let store = try? verify(row)
+      else { return false }
+      return Self.included(store, row.identity)
+    }
+    guard allowed() else { return nil }
+    let client = model(for: row.id)
+    guard !client.unavailable else { return nil }
+    await client.loadOverviewLocally()
+    guard allowed(), !client.unavailable, holds(client, as: row.id) else { return nil }
+    let unread = client.ids.filter { client.views[$0]?.ready == true }
+      .reduce(0) { $0 + client.unread($1).count }
+    return Counts(unread: unread, pending: client.pending.todo)
+  }
+
   /// Changes only how a listed profile looks here, unless it was erased or replaced.
   func decorate(_ row: Listed, _ look: ProfileLook) throws {
     let store = try verify(row)

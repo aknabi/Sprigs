@@ -55,6 +55,7 @@ struct Line: Identifiable, Sendable, Codable {
   var author = ""
   var writer = ""
   var revision: Int?
+  var localTime: Date?
 }
 
 // Scope a delayed edit to its authenticated sender. Store no original body or file key.
@@ -127,7 +128,7 @@ struct DirectHistory: Codable, Sendable {
       guard let data = try? JSONEncoder().encode(e) else { continue }
       messages[i] = PeerText(
         outgoing: messages[i].outgoing, topic: messages[i].topic,
-        body: String(decoding: data, as: UTF8.self))
+        body: String(decoding: data, as: UTF8.self), localTime: messages[i].localTime)
     }
     for i in lines.indices where ids.contains(lines[i].id) { lines[i].file = nil }
   }
@@ -172,7 +173,7 @@ struct DirectHistory: Codable, Sendable {
       lines.append(
         Line(
           id: e.id, topic: e.topic, title: title, body: e.body, outgoing: message.outgoing,
-          file: e.file, replyTo: e.replyTo))
+          file: e.file, replyTo: e.replyTo, localTime: message.localTime))
       early.resolve(&lines[lines.count - 1], from: sender)
     }
   }

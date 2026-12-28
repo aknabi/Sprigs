@@ -8,9 +8,19 @@ import UniformTypeIdentifiers
   let covered: Bool
   /// Where the inbox search found something that was said.
   var sought: Line?
+  var initialTopic: String? = nil
   @ObservedObject private var recorder = VoiceRecorder.shared
   @AppStorage("appLock") private var locks = false
   @Environment(\.scenePhase) private var phase
+  @State private var routed = false
+  @State private var searching = false
+  @State private var attachmentOpen = false
+  @State private var clearing = false
+  @State private var clearThrough: String?
+  @State private var clearFailed = false
+  @State private var actions: Line?
+  @State private var previewOpen = false
+  @State private var showing: Line?
   @State private var topic = "main"
   @State private var adding = false
   @State private var sentAt = Date.distantPast
@@ -38,6 +48,11 @@ import UniformTypeIdentifiers
   private var lines: [Line] { model.lines(id).filter { $0.topic == topic } }
   private func quoted(_ post: String) -> Line? {
     post.isEmpty ? nil : lines.first { $0.id == post && !$0.body.isEmpty }
+  }
+  private var reading: Bool {
+    phase == .active && !covered && !noting && !exporting && !remove && !rename
+      && !searching && !attachmentOpen && !clearing && !clearFailed
+      && showing == nil && actions == nil && !previewOpen && model.selected == id
   }
   @ViewBuilder private var topicMenu: some View {
     HStack {
@@ -95,10 +110,23 @@ import UniformTypeIdentifiers
             }
           }
         }
+        if !adding && (!lines.isEmpty || !model.draft(id, topic).isEmpty) {
+          Divider()
+          Button("thread_clear", role: .destructive) {
+            clearThrough = lines.last?.id
+            clearing = true
+          }.disabled(model.busy || recording)
+        }
       } label: {
-        Label(title(topic), systemImage: "chevron.down")
+        Label(title(topic), systemImage: "chevron.down").lineLimit(1)
       }
       Spacer()
+      if !adding {
+        Button { searching = true } label: {
+          Label("thread_search", systemImage: "magnifyingglass").labelStyle(.iconOnly)
+            .frame(minWidth: 44, minHeight: 44)
+        }.disabled(recording).accessibilityIdentifier("thread-search")
+      }
       if adding {
         Button("Cancel") { adding = false }
       } else {
@@ -140,7 +168,13 @@ import UniformTypeIdentifiers
         Text("line_waiting").font(.caption).foregroundStyle(.secondary)
       }
       if !line.body.isEmpty, let quote = quoted(line.replyTo) {
-        Text(quote.body).font(.caption).lineLimit(2).foregroundStyle(.secondary)
+        HStack(spacing: 6) {
+          RoundedRectangle(cornerRadius: 2).fill(Color.accentColor).frame(width: 3)
+          VStack(alignment: .leading) {
+            if !quote.writer.isEmpty { Text(quote.writer).bold() }
+            Text(quote.body).lineLimit(2)
+          }.font(.caption).foregroundStyle(.secondary)
+        }.fixedSize(horizontal: false, vertical: true)
       }
       if line.isVoice {
         VoiceBubble(model: model, id: id, line: line)
@@ -150,8 +184,8 @@ import UniformTypeIdentifiers
         if file.photoKey != nil {
           InlinePhoto(
             model: model, file: file, name: line.body,
-            active: phase == .active && !covered && !noting
-          ).id(line.id)
+            active: reading, open: { showing = line }
+          )
         }
         Button {
           save(file, line.body)
@@ -161,56 +195,87 @@ import UniformTypeIdentifiers
       } else {
         Text(line.body.isEmpty ? String(localized: "Message recalled") : line.body)
       }
-    }.padding(12)
+      HStack(spacing: 6) {
+        if let time = line.localTime {
+          Text(time, style: .time).font(.caption2).foregroundStyle(.secondary)
+        }
+        Button { actions = line } label: {
+          Label("thread_actions", systemImage: "ellipsis").labelStyle(.iconOnly)
+            .frame(minWidth: 40, minHeight: 28).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+      }
+    }.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 4)
       .background(
         line.outgoing ? Color.orange.opacity(0.22) : Color.secondary.opacity(0.14),
         in: RoundedRectangle(cornerRadius: 16)
       )
-      .contextMenu {
-        if line.isVoice, let file = line.file {
-          let keeps = model.voice(id, line.id)?.keep == true
-          Button(keeps ? "voice_unkeep" : "voice_keep") {
-            model.action {
-              do {
-                let done = try await model.keepVoice(id, line, !keeps)
-                if !done { VoicePlayer.shared.problem = (line.id, "voice_gone") }
-              } catch MediaIssue.gone {
-                VoicePlayer.shared.problem = (line.id, "voice_gone")
-              }
-            }
-          }
-          Button("voice_save") { save(file, line.body) }
-          if model.voice(id, line.id)?.words != nil {
-            Button("voice_forget") {
-              model.action { _ = try model.noteVoice(id, line) { $0.words = nil } }
-            }
+      #if os(iOS)
+        .contextMenu { messageActions(line) } preview: {
+          Text(verbatim: line.body).padding().lineLimit(6)
+            .onAppear { previewOpen = true }
+            .onDisappear { previewOpen = false }
+        }
+      #else
+        .contextMenu { messageActions(line) }
+      #endif
+      .frame(maxWidth: .infinity, alignment: line.outgoing ? .trailing : .leading)
+  }
+
+  @ViewBuilder private func messageActions(_ line: Line) -> some View {
+    if line.isVoice, let file = line.file {
+      let keeps = model.voice(id, line.id)?.keep == true
+      Button(keeps ? "voice_unkeep" : "voice_keep") {
+        actions = nil
+        model.action {
+          do {
+            let done = try await model.keepVoice(id, line, !keeps)
+            if !done { VoicePlayer.shared.problem = (line.id, "voice_gone") }
+          } catch MediaIssue.gone {
+            VoicePlayer.shared.problem = (line.id, "voice_gone")
           }
         }
-        if !line.body.isEmpty {
-          Button("Reply") {
-            adding = false
-            reply = line.id
-          }
-          if line.outgoing {
-            if topics.count > 1 {
-              Menu("Move") {
-                ForEach(topics.keys.sorted().filter { $0 != topic }, id: \.self) { key in
-                  Button(title(key)) {
-                    model.action {
-                      try await model.change(
-                        id, line, to: key, title: key == "main" ? "" : topics[key] ?? "")
-                    }
-                  }
+      }
+      Button("voice_save") {
+        actions = nil
+        save(file, line.body)
+      }
+      if model.voice(id, line.id)?.words != nil {
+        Button("voice_forget") {
+          actions = nil
+          model.action { _ = try model.noteVoice(id, line) { $0.words = nil } }
+        }
+      }
+    }
+    if !line.body.isEmpty {
+      Button("Reply") {
+        actions = nil
+        adding = false
+        reply = line.id
+      }
+      if line.outgoing {
+        if topics.count > 1 {
+          Menu("Move") {
+            ForEach(topics.keys.sorted().filter { $0 != topic }, id: \.self) { key in
+              Button(title(key)) {
+                actions = nil
+                model.action {
+                  try await model.change(
+                    id, line, to: key, title: key == "main" ? "" : topics[key] ?? "")
                 }
               }
             }
-            Button("Recall for everyone", role: .destructive) {
-              model.action { try await model.change(id, line) }
-            }
           }
         }
-        Button("Delete for me", role: .destructive) { model.erase(id, line) }
-      }.frame(maxWidth: .infinity, alignment: line.outgoing ? .trailing : .leading).id(line.id)
+        Button("Recall for everyone", role: .destructive) {
+          actions = nil
+          model.action { try await model.change(id, line) }
+        }
+      }
+    }
+    Button("Delete for me", role: .destructive) {
+      actions = nil
+      model.erase(id, line)
+    }
   }
 
   private func leave() {
@@ -218,25 +283,14 @@ import UniformTypeIdentifiers
     recorder.problem = nil
     VoicePlayer.shared.stop()
   }
-  private func markRead() {
-    guard phase == .active, !covered, !noting, let last = lines.last else { return }
-    model.read(id, topic, through: last.id)
-  }
   private var history: some View {
-    ScrollViewReader { scroll in
-      ScrollView {
-        LazyVStack(spacing: 10) { ForEach(lines) { line in bubble(line) } }
-      }.onChange(of: lines.last?.id, initial: true) { _, _ in
-        if let found = sought, found.topic == topic {
-          scroll.scrollTo(found.id, anchor: .center)
-        } else if let last = lines.last {
-          scroll.scrollTo(last.id, anchor: .bottom)
-        }
-      }
-      .task(id: lines.last?.id) { markRead() }
-      .onChange(of: phase) { _, _ in markRead() }
-      .onChange(of: covered || noting) { _, _ in markRead() }
-    }
+    TopicHistory(
+      lines: lines, active: reading,
+      unread: model.unread(id).filter { $0.topic == topic }.count,
+      target: initialTopic == nil && sought?.topic == topic ? sought?.id : nil,
+      read: { model.read(id, topic, through: $0) },
+      bubble: { bubble($0) }
+    ).id(topic)
   }
   @ViewBuilder private var composer: some View {
     let draft = adding ? "new" : topic
@@ -253,7 +307,8 @@ import UniformTypeIdentifiers
     HStack {
       if !adding {
         AppleAttachment(
-          model: model, id: id, topic: topic, title: topic == "main" ? "" : topics[topic] ?? ""
+          model: model, id: id, topic: topic, title: topic == "main" ? "" : topics[topic] ?? "",
+          open: $attachmentOpen
         ).id(topic)
       }
       TextField(
@@ -263,6 +318,7 @@ import UniformTypeIdentifiers
       )
       .textFieldStyle(.roundedBorder).lineLimit(1...5)
       .accessibilityIdentifier("composer")
+      .onAppear { NavigationReport.shared.record(.composerReady) }
       // One button, for whichever makes sense.
       if !adding, model.draft(id, draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         Button {
@@ -339,10 +395,12 @@ import UniformTypeIdentifiers
       if view.ended {
         Text("Connection ended")
       } else if view.ready {
-        topicMenu
-        SenderLine(name: model.nameFor(id))
-        history
-        composer
+        if routed {
+          topicMenu
+          SenderLine(name: model.nameFor(id))
+          history
+          composer
+        }
       } else if let group {
         Text(group.name).font(.title2)
         Text(group.members.first?.name ?? "")
@@ -386,9 +444,13 @@ import UniformTypeIdentifiers
         Text("pending_answer")
       }
     }.padding().navigationTitle(model.called(id) ?? String(localized: "Invitation"))
+      .onAppear { NavigationReport.shared.record(.conversation) }
       .onChange(of: view.ready, initial: true) { _, ready in
+        routed = ready
         if ready {
-          if let sought {
+          if let initialTopic, topics[initialTopic] != nil {
+            topic = initialTopic
+          } else if let sought {
             topic = sought.topic
           } else if let k = model.draftTopic(id) {
             if k == "new" { adding = true } else if topics[k] != nil { topic = k }
@@ -415,7 +477,11 @@ import UniformTypeIdentifiers
         }
       }
       // Leaving a topic turns the microphone off. What was said waits there.
-      .onChange(of: topic) { _, _ in leave() }
+      .onChange(of: topic) { _, _ in
+        leave()
+        attachmentOpen = false
+        previewOpen = false
+      }
       .onChange(of: phase) { _, now in
         if now == .background {
           recorder.leave(locked: locks)
@@ -423,6 +489,52 @@ import UniformTypeIdentifiers
         }
       }
       .onDisappear { leave() }
+      .sheet(isPresented: $searching) {
+        TopicSearch(model: model, id: id, topic: topic)
+      }
+      .sheet(item: $actions) { selected in
+        NavigationStack {
+          List {
+            if let current = lines.first(where: { $0.id == selected.id }) {
+              if !current.body.isEmpty {
+                Text(verbatim: current.body).lineLimit(4).textSelection(.enabled)
+              }
+              messageActions(current)
+            } else {
+              Text("Message recalled")
+            }
+          }
+          .navigationTitle("thread_actions")
+          .toolbar { Button("Done") { actions = nil } }
+        }
+        #if os(macOS)
+          .frame(minWidth: 360, minHeight: 320)
+        #else
+          .presentationDetents([.medium, .large])
+        #endif
+      }
+      #if os(iOS)
+        .fullScreenCover(item: $showing) { line in
+          PhotoViewer(model: model, chat: id, line: line)
+        }
+      #else
+        .sheet(item: $showing) { line in
+          PhotoViewer(model: model, chat: id, line: line).frame(minWidth: 580, minHeight: 420)
+        }
+      #endif
+      .confirmationDialog("thread_clear", isPresented: $clearing) {
+        Button("thread_clear", role: .destructive) {
+          if model.clearTopic(id, topic, through: clearThrough) {
+            reply = ""
+            VoicePlayer.shared.stop()
+          } else {
+            clearFailed = true
+          }
+        }
+      } message: {
+        Text("thread_clear_info")
+      }
+      .alert("thread_clear_failed", isPresented: $clearFailed) { Button("Done", role: .cancel) {} }
       .sheet(isPresented: $noting) {
         ContactSheet(model: model, id: id)
       }
@@ -476,34 +588,58 @@ private struct AppleDocument: FileDocument {
   let file: MediaDescriptor
   let name: String
   let active: Bool
+  let open: () -> Void
+  @ObservedObject private var preferences = PhotoPreferences.shared
   @State private var image: CGImage?
   @State private var attempt = 0
   @State private var failed = false
   @State private var unsupported = false
 
+  @State private var manual = false
+  @State private var loading = false
+  private struct Request: Equatable {
+    let active: Bool
+    let automatic: Bool
+    let attempt: Int
+  }
+
   var body: some View {
     ZStack {
       if let image {
-        Image(image, scale: 1, orientation: .up, label: Text(verbatim: name))
-          .resizable().scaledToFit()
-          .clipShape(RoundedRectangle(cornerRadius: 10))
-          .accessibilityIdentifier("inline-photo")
+        Button(action: open) {
+          Image(image, scale: 1, orientation: .up, label: Text(verbatim: name))
+            .resizable().scaledToFit()
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("thread_open_photo")
+        .accessibilityIdentifier("inline-photo")
       } else if unsupported {
         Image(systemName: "photo.badge.exclamationmark")
           .accessibilityLabel("photo_unavailable")
       } else if failed {
         Button { attempt += 1 } label: { Label("Retry", systemImage: "arrow.clockwise") }
+      } else if manual && !loading {
+        Button { attempt += 1 } label: { Label("photo_load", systemImage: "photo") }
       } else if active {
         ProgressView()
       }
     }
     // Reserve room before the transfer finishes so the reader's scroll position stays put.
     .frame(width: 208, height: 156)
-    .task(id: active ? attempt : nil) {
+    .task(id: Request(active: active, automatic: preferences.automatic, attempt: attempt)) {
       guard active, image == nil, !unsupported else { return }
+      let cached = model.cachedPhoto(file)
+      let permitted = preferences.automatic || attempt > 0
+      manual = !permitted && cached == nil
+      guard !manual else { return }
       failed = false
+      loading = true
+      defer { loading = false }
       do {
-        let data = try await model.download(file)
+        let data: Data
+        if let cached { data = cached }
+        else { data = try await model.download(file) }
         try Task.checkCancellation()
         let thumbnail = await Self.thumbnail(data)
         try Task.checkCancellation()
@@ -517,7 +653,7 @@ private struct AppleDocument: FileDocument {
 
   /// Never render documents or vector content based on a sender's MIME label. Inspect the
   /// actual raster format and dimensions first, then downsample and orient only frame zero.
-  nonisolated private static func thumbnail(_ data: Data) async -> CGImage? {
+  nonisolated static func thumbnail(_ data: Data, edge: Int = 640) async -> CGImage? {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil),
       let type = CGImageSourceGetType(source),
       ["public.jpeg", "public.png", "org.webmproject.webp", "com.compuserve.gif",
@@ -531,8 +667,122 @@ private struct AppleDocument: FileDocument {
       kCGImageSourceCreateThumbnailFromImageAlways: true,
       kCGImageSourceCreateThumbnailWithTransform: true,
       kCGImageSourceShouldCacheImmediately: true,
-      kCGImageSourceThumbnailMaxPixelSize: 640,
+      kCGImageSourceThumbnailMaxPixelSize: edge,
     ]
     return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+  }
+}
+
+@MainActor private struct PhotoViewer: View {
+  @ObservedObject var model: ConnectedModel
+  let chat: String
+  let line: Line
+  @Environment(\.scenePhase) private var phase
+  @Environment(\.dismiss) private var dismiss
+  @State private var image: CGImage?
+  @State private var failed = false
+  @State private var attempt = 0
+
+  private var available: Bool {
+    model.selected == chat && model.lines(chat).contains {
+      $0.id == line.id && !$0.body.isEmpty && $0.file?.photoKey != nil
+    }
+  }
+
+  var body: some View {
+    ZStack {
+      Color.black.ignoresSafeArea()
+      if phase == .active && available {
+        if let image {
+          ZoomablePhoto(image: image, name: line.body)
+        } else if failed {
+          Button("Retry") { attempt += 1 }.buttonStyle(.bordered)
+        } else {
+          ProgressView().tint(.white)
+        }
+      }
+    }
+    .safeAreaInset(edge: .top) {
+      HStack {
+        Spacer()
+        Button("Done") { dismiss() }
+          .font(.headline).padding().accessibilityIdentifier("photo-done")
+      }.background(.black)
+    }
+    .preferredColorScheme(.dark)
+    .privacySensitive()
+    .onChange(of: available) { _, visible in if !visible { dismiss() } }
+    .onChange(of: phase) { _, state in if state == .background { dismiss() } }
+    .task(id: attempt) {
+      guard available, let file = line.file else { dismiss(); return }
+      failed = false
+      do {
+        let data = try await model.download(file)
+        try Task.checkCancellation()
+        let full = await InlinePhoto.thumbnail(data, edge: 2560)
+        try Task.checkCancellation()
+        image = full
+        failed = full == nil
+      } catch {
+        if !Task.isCancelled { failed = true }
+      }
+    }
+  }
+}
+
+private struct ZoomablePhoto: View {
+  let image: CGImage
+  let name: String
+  @State private var zoom: CGFloat = 1
+  @State private var pan = CGSize.zero
+  @GestureState private var pinch: CGFloat = 1
+  @GestureState private var drag = CGSize.zero
+
+  private func bounded(_ value: CGFloat) -> CGFloat { min(max(1, value), 6) }
+  private func limit(_ change: CGSize, in size: CGSize, scale: CGFloat) -> CGSize {
+    let ratio = min(size.width / CGFloat(image.width), size.height / CGFloat(image.height))
+    let maxX = max(0, (CGFloat(image.width) * ratio * scale - size.width) / 2)
+    let maxY = max(0, (CGFloat(image.height) * ratio * scale - size.height) / 2)
+    return CGSize(
+      width: min(maxX, max(-maxX, change.width + pan.width)),
+      height: min(maxY, max(-maxY, change.height + pan.height)))
+  }
+  private func setZoom(_ value: CGFloat, in size: CGSize) {
+    zoom = bounded(value)
+    pan = limit(.zero, in: size, scale: zoom)
+  }
+
+  var body: some View {
+    GeometryReader { area in
+      let scale = bounded(zoom * pinch)
+      let magnify = MagnifyGesture()
+        .updating($pinch) { value, state, _ in state = value.magnification }
+        .onEnded { value in setZoom(zoom * value.magnification, in: area.size) }
+      let move = DragGesture()
+        .updating($drag) { value, state, _ in state = value.translation }
+        .onEnded { value in pan = limit(value.translation, in: area.size, scale: zoom) }
+      Image(image, scale: 1, orientation: .up, label: Text(verbatim: name))
+        .resizable().scaledToFit()
+        .frame(width: area.size.width, height: area.size.height)
+        .scaleEffect(scale).offset(limit(drag, in: area.size, scale: scale))
+        .contentShape(Rectangle())
+        .gesture(magnify.simultaneously(with: move))
+        .onTapGesture(count: 2) { setZoom(zoom > 1 ? 1 : 2, in: area.size) }
+    }
+    .clipped()
+    .safeAreaInset(edge: .bottom) {
+      HStack(spacing: 28) {
+        Button { zoom = bounded(zoom / 2); pan = .zero } label: {
+          Label("thread_zoom_out", systemImage: "minus.magnifyingglass")
+        }.disabled(zoom == 1)
+        Button { zoom = 1; pan = .zero } label: {
+          Label("thread_fit", systemImage: "arrow.down.right.and.arrow.up.left")
+        }.disabled(zoom == 1)
+        Button { zoom = bounded(zoom * 2) } label: {
+          Label("thread_zoom_in", systemImage: "plus.magnifyingglass")
+        }.disabled(zoom == 6).accessibilityIdentifier("photo-zoom-in")
+      }.labelStyle(.iconOnly).font(.title2).buttonStyle(.bordered).padding(10)
+        .frame(maxWidth: .infinity).background(.black)
+    }
   }
 }

@@ -58,6 +58,7 @@ import SwiftUI
       if let url = activity.webpageURL { delivery.open(url) }
     }
     .onChange(of: delivery.revision) { _, _ in
+      NavigationReport.shared.enable(false)
       // A recording never follows its reader to another profile.
       VoiceRecorder.shared.leave(locked: true)
       VoicePlayer.shared.stop()
@@ -65,7 +66,9 @@ import SwiftUI
       model = !enabled || authorized ? delivery.model() : nil
     }
     .onChange(of: phase, initial: true) { _, value in
+      NavigationReport.shared.record(value == .active ? .active : value == .background ? .background : .inactive)
       if value == .background {
+        if enabled { NavigationReport.shared.enable(false) }
         prompt?.invalidate()
         prompt = nil
         authorized = false
@@ -108,10 +111,25 @@ import SwiftUI
   @State private var page: InvitePage?
   @State private var pageAfterDismiss: InvitePage?
   @State private var requestsAfter = false
+  @State private var showReport = false
+  @ObservedObject private var photos = PhotoPreferences.shared
+  @State private var route: ChatRoute?
+  private struct ChatRoute: Hashable {
+    let chat: String
+    let topic: String?
+    let token = UUID()
+  }
+  private func open(_ id: String, _ topic: String?, _ event: NavigationReport.Event) {
+    NavigationReport.shared.record(event)
+    guard model.ids.contains(id) else { return }
+    route = ChatRoute(chat: id, topic: topic)
+    model.selected = id
+    column = .detail
+  }
   @State private var column: NavigationSplitViewColumn = .sidebar
   /// Something lies over the open chat, so nothing in it counts as read.
   private var covered: Bool {
-    page != nil || add || handlePage != nil || showService || credits
+    page != nil || add || handlePage != nil || showService || credits || showReport
   }
   private func review() {
     // Someone else may be looking at the screen. This waits for them.
@@ -215,7 +233,11 @@ import SwiftUI
         PresentedInvitation(model: model, code: code)
       } else {
         NavigationSplitView(preferredCompactColumn: $column) {
-          List(selection: $model.selected) {
+          List {
+            if photos.offline {
+              Label("inbox_offline", systemImage: "wifi.slash")
+                .font(.footnote).foregroundStyle(.secondary)
+            }
             OwnProfile(name: model.display, quiet: model.quiet) { page = .profiles }
             let work = model.pending
             if !work.isEmpty {
@@ -253,73 +275,18 @@ import SwiftUI
                 }
               }
             }
-            // Pending has them, with what each one needs. One that is open stays selected here.
-            let elsewhere =
-              query.isEmpty && model.guests == nil
-              ? work.unready.subtracting([model.selected].compactMap { $0 }) : []
-            ForEach(
-              model.ids.filter { id in
-                if elsewhere.contains(id) { return false }
-                if let filter = model.guests, !model.through(id, filter) { return false }
-                return query.isEmpty
-                  || model.find(id, query, main: String(localized: "Main")) != nil
-              }, id: \.self
-            ) { id in
-              let view = model.views[id]
-              NavigationLink(value: id) {
-                HStack {
-                  Portrait(name: model.called(id) ?? "+", look: model.face(id), size: 38)
-                  VStack(alignment: .leading) {
-                    Text(model.called(id) ?? String(localized: "Invitation"))
-                    // Say why someone was found if neither name shows it.
-                    let found =
-                      query.isEmpty
-                      ? nil : model.find(id, query, main: String(localized: "Main"))
-                    if found == .invite {
-                      Text(
-                        verbatim: String(
-                          format: String(localized: "source_label"), model.via(id) ?? "")
-                      ).font(.footnote).foregroundStyle(.secondary)
-                    } else if found == .note {
-                      Text("found_note").font(.footnote).foregroundStyle(.secondary)
-                    } else if found == .voice {
-                      Text(
-                        verbatim: String(
-                          format: String(localized: "found_voice"),
-                          model.spoken(id, query).flatMap { model.voice(id, $0.id)?.words } ?? "")
-                      ).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
-                    }
-                    if let k = model.draftTopic(id) {
-                      Text(String(localized: "Draft") + " · " + model.draft(id, k))
-                        .font(.subheadline).foregroundStyle(Color.accentColor).lineLimit(1)
-                    } else if let last = model.lines(id).last(where: {
-                      !model.archived(id, $0.topic)
-                    }) {
-                      let caption =
-                        last.body.isEmpty
-                        ? String(localized: "Message recalled")
-                        : last.isVoice || model.voice(id, last.id)?.cleaned == true
-                          ? String(localized: "Voice message") : last.body
-                      let preview =
-                        caption.hasPrefix("sprigs://relay/")
-                        ? String(localized: "Invitation") : caption
-                      Text(
-                        (last.topic == "main"
-                          ? "" : model.label(id, last.topic, last.title) + " · ") + preview
-                      )
-                      .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                  }
-                  if model.group(id) != nil { Image(systemName: "person.2") }
-                }
-              }.badge(model.unread(id).count)
-                .accessibilityIdentifier("chat")
-            }
+            AppleInboxRows(model: model, query: query, open: open)
           }.navigationTitle("Inbox")
             .searchable(text: $query, prompt: "Search chats and topics")
             .toolbar {
               Menu {
                 NotificationMenu()
+                Picker("photos_settings", selection: $photos.mode) {
+                  ForEach(PhotoPreferences.Mode.allCases, id: \.self) { mode in
+                    Text(mode.title).tag(mode)
+                  }
+                }.pickerStyle(.menu)
+                Button("report_title") { showReport = true }
                 Button("Delivery service") { showService = true }
                 Button("my_handle") { handlePage = .manage }
                 Button("first_contacts") { handlePage = .requests }
@@ -357,11 +324,14 @@ import SwiftUI
             }
         } detail: {
           if let id = model.selected {
+            let destination = route?.chat == id ? route : nil
             AppleConversation(
               model: model, id: id, covered: covered,
-              sought: model.find(id, query, main: String(localized: "Main")) == .voice
-                ? model.spoken(id, query) : nil
-            ).id(id)
+              sought: destination?.topic == nil && !query.isEmpty
+                && model.find(id, query, main: String(localized: "Main")) == .voice
+                ? model.spoken(id, query) : nil,
+              initialTopic: destination?.topic
+            ).id(destination?.token.uuidString ?? id)
           } else {
             Text("Choose a conversation")
           }
@@ -370,9 +340,17 @@ import SwiftUI
         // tapped row was selected but the inbox stayed, and on iOS 27 going back left the chat
         // selected. Where both columns are visible, the system doesn't change this value.
         .onChange(of: model.selected, initial: true) { _, id in
+          if id != route?.chat { route = nil }
+          NavigationReport.shared.record(id == nil ? .inbox : .selection)
           column = id == nil ? .sidebar : .detail
         }
-        .onChange(of: column) { _, now in if now == .sidebar { model.selected = nil } }
+        .onChange(of: column) { _, now in
+          if now == .sidebar {
+            model.selected = nil
+            route = nil
+          } else if now == .detail { NavigationReport.shared.record(.detail) }
+        }
+        .sheet(isPresented: $showReport) { NavigationReportSheet() }
         .sheet(isPresented: $credits) {
           VStack {
             HStack {
@@ -547,7 +525,7 @@ import SwiftUI
         if !name.isEmpty { AppleDelivery.shared.renew() }
       }
       .background {
-        if phase == .active { IncomingPhotos(model: model) }
+        if phase == .active && photos.automatic { IncomingPhotos(model: model) }
       }
       .task(id: phase) {
         guard phase == .active else { return }
