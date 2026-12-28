@@ -46,6 +46,11 @@ print(max(models, key=lambda d: age.get(d["identifier"], 0))["identifier"], newe
 echo "Testing on $model with $runtime"
 device="$(xcrun simctl create SprigsUITest "$model" "$runtime")"
 xcrun simctl bootstatus "$device" -b
-echo "Simulator is ready"
+# A new one indexes for minutes, and taps time out meanwhile.
+for _ in $(seq 1 30); do
+  python3 -c 'import os, sys; sys.exit(os.getloadavg()[0] > 2 * os.cpu_count())' && break
+  sleep 10
+done
+echo "Simulator is ready, load $(sysctl -n vm.loadavg)"
 run -destination "id=$device" -parallel-testing-enabled NO -resultBundlePath "$work/result" \
   test-without-building
