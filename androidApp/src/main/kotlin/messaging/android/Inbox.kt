@@ -68,6 +68,11 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
                 Text(stringResource(R.string.first_contacts) + " · " + state.firstContacts)
             }
         }
+        if (state.pendingInvites.isNotEmpty()) {
+            TextButton({ vm.page(Page.REVIEW) }, enabled = !vm.busy) {
+                Text(stringResource(R.string.review_invite) + " · " + state.pendingInvites.size)
+            }
+        }
         if (state.offline)
             Small(stringResource(R.string.partial_offline), Modifier.padding(bottom = 8.dp))
         if (empty) {

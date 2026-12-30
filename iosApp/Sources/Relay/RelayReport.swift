@@ -8,6 +8,8 @@ import Foundation
 struct RelayReport: Decodable, Sendable {
   let directory, chat: String
   let peers, push: [String]
+  /// Reusable contact invitations. Older relays omit this.
+  let contacts: Bool?
 
   static func validDisplayOrigin(_ value: String) -> Bool {
     value.utf8.count <= 512 && value.utf8.allSatisfy { (33...126).contains($0) }

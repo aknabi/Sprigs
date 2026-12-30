@@ -9,12 +9,33 @@ protocol ProfileStorage: Sendable {
   func write(_ data: Data, id: String) throws
 }
 
+/// Ends every write of a profile that is being erased. A request still in flight could
+/// otherwise save records into the folder of a new profile that reuses the same name.
+private final class ProfileGate: ProfileStorage, @unchecked Sendable {
+  private let store: any ProfileStorage
+  private let lock = NSLock()
+  private var closed = false
+  init(_ store: any ProfileStorage) { self.store = store }
+  func close() { lock.withLock { closed = true } }
+  func read(_ id: String) throws -> Data? { try whileOpen { try store.read(id) } }
+  func write(_ data: Data, id: String) throws { try whileOpen { try store.write(data, id: id) } }
+  func remove(_ id: String) throws { try whileOpen { try store.remove(id) } }
+  private func whileOpen<T>(_ work: () throws -> T) throws -> T {
+    try lock.withLock {
+      guard !closed else { throw DeviceError.unavailable }
+      return try work()
+    }
+  }
+}
+
 private struct ChatSettings: Codable {
   var muted: Set<String>?
   var seen = Set<String>()
   var removed = Set<String>()
   var aliases = [String: String]()
   var archived = [String: String]()
+  /// This profile's own words about a contact. Read only by the details screen.
+  var note: String?
 
   func isUnread(_ line: Line) -> Bool {
     !line.outgoing && !line.body.isEmpty && !removed.contains(line.id) && !seen.contains(line.id)
@@ -27,6 +48,8 @@ private struct AccountIndex: Codable {
   var book: GroupBook?
   var blocked: [String: String]?
   var settings: [String: ChatSettings]?
+  var invites: [ContactInvite]?
+  var closedRoutes: [String]?
   struct Entry: Codable, Identifiable {
     var id = UUID().uuidString
     let route: String
@@ -34,11 +57,14 @@ private struct AccountIndex: Codable {
     // Optional for profiles written by earlier releases. Saved only in the sealed index.
     var drafts: [String: String]?
     var draftOrder: [String]?
+    var via: String?
+    var reusable: Bool?
+    var slot: String { route.components(separatedBy: ".").dropFirst().first ?? "" }
   }
 }
 
 @MainActor final class ConnectedModel: ObservableObject {
-  private var files: (any ProfileStorage)?
+  private var files: ProfileGate?
   @Published private var index = AccountIndex()
   private var access: DeviceAccess?
   private var peers = [String: RelayPeer]()
@@ -132,10 +158,13 @@ private struct AccountIndex: Codable {
 
   init(store: () throws -> any ProfileStorage) {
     do {
-      let store = try store()
+      let store = ProfileGate(try store())
       files = store
       if let saved = try store.read("setup") {
         incomplete = try JSONDecoder().decode(DeviceProfile.self, from: saved)
+      }
+      if let bytes = try store.read("held") {
+        held = try JSONDecoder().decode([HeldInvitation].self, from: bytes).filter(\.current)
       }
       if let bytes = try store.read("index") {
         index = try JSONDecoder().decode(AccountIndex.self, from: bytes)
@@ -190,12 +219,228 @@ private struct AccountIndex: Codable {
     busy = true
     Task {
       defer { busy = false }
+      issue = nil
       do {
         try await work()
         failed = false
+      } catch let problem as InviteIssue {
+        issue = problem
+      } catch is ProfileChanged {
+        // Its reader opened another profile. This one stays as it was.
       } catch { failed = true }
     }
   }
+  @Published var issue: InviteIssue?
+  @Published private(set) var held = [HeldInvitation]()
+  @Published var reviewing = false
+  var invites: [ContactInvite] {
+    (index.invites ?? []).sorted { $0.created > $1.created }
+  }
+  private var nextInvites = Date.distantPast
+
+  /// Name and service of a stored profile, without opening its mailboxes.
+  static func peek(_ store: any ProfileStorage) -> (name: String, origin: String)? {
+    guard let bytes = try? store.read("index"),
+      let profile = (try? JSONDecoder().decode(AccountIndex.self, from: bytes))?.profile
+    else { return nil }
+    return (profile.name, profile.origin)
+  }
+
+  /// True if nothing was ever stored: no profile, no key of an unfinished registration and
+  /// no waiting invitation. Unreadable records count as something.
+  static func vacant(_ store: any ProfileStorage) -> Bool {
+    do {
+      guard try store.read("index") == nil, try store.read("setup") == nil else { return false }
+      guard let bytes = try store.read("held") else { return true }
+      return try !JSONDecoder().decode([HeldInvitation].self, from: bytes).contains(where: \.current)
+    } catch { return false }
+  }
+
+  /// Keep opened invitations until their reader decides, newest first. This works before the
+  /// profile exists. The same characters on another service are a different invitation.
+  func hold(_ item: Invitation) throws {
+    guard let files, !unavailable else { throw DeviceError.unavailable }
+    let others = held.filter { $0.current && !same($0.item, item) }
+    guard others.count < 8 else { throw InviteIssue.full }
+    let next = [HeldInvitation(item: item, received: Date())] + others
+    try files.write(JSONEncoder().encode(next), id: "held")
+    held = next
+    reviewing = !display.isEmpty
+  }
+  func release(_ item: Invitation) throws {
+    guard let files else { throw DeviceError.unavailable }
+    let next = held.filter { !same($0.item, item) }
+    guard next.count != held.count else { return }
+    try files.write(JSONEncoder().encode(next), id: "held")
+    held = next
+  }
+  private func same(_ a: Invitation, _ b: Invitation) -> Bool {
+    func service(_ item: Invitation) -> String {
+      item.origin.isEmpty ? serviceOrigin : item.origin
+    }
+    return a.code == b.code
+      && (service(a) == service(b) || Invitation.sameService(service(a), service(b)))
+  }
+  /// Every Apple profile belongs to one service. Never move an invitation to it by itself.
+  func usable(_ item: Invitation) -> Bool {
+    item.origin.isEmpty || Invitation.sameService(item.origin, serviceOrigin)
+  }
+
+  func accept(_ item: Invitation) async throws {
+    guard let access else { throw DeviceError.invalid }
+    guard usable(item) else { throw InviteIssue.otherService }
+    let setup: String
+    if item.reusable {
+      setup = try await access.claim(item.code)
+      // The service repeats a claim for this device. Never revive a removed contact.
+      if index.closedRoutes?.contains(AccountIndex.Entry(route: setup).slot) == true {
+        throw InviteIssue.ended
+      }
+    } else {
+      setup = try await access.pair(item.code, create: false)
+    }
+    try await install(setup, invitation: nil, reusable: item.reusable)
+    try release(item)
+  }
+
+  func createInvite(_ label: String, uses: Int, seconds: Int) async throws -> String {
+    guard let access else { throw DeviceError.invalid }
+    guard try await RelayReport.check(serviceOrigin)?.contacts == true else {
+      throw InviteIssue.unsupported
+    }
+    let item = try ContactInvite(label: label, uses: uses, seconds: seconds)
+    // Save first. A lost response is repeated with the same ID and code.
+    index.invites = (index.invites ?? []) + [item]
+    try persist()
+    try await register(item.id, access)
+    return item.id
+  }
+  private func register(_ id: String, _ access: DeviceAccess) async throws {
+    guard let item = index.invites?.first(where: { $0.id == id }), item.state == "creating" else {
+      return
+    }
+    do {
+      try update(await access.register(item))
+    } catch let problem as InviteIssue {
+      index.invites?.removeAll { $0.id == id }
+      try persist()
+      throw problem
+    }
+  }
+  private func update(_ report: ContactReport) throws {
+    guard let i = index.invites?.firstIndex(where: { $0.id == report.id }),
+      var item = index.invites?[i]
+    else { return }
+    let old = item
+    try item.apply(report)
+    guard item != old else { return }
+    index.invites?[i] = item
+    try persist()
+  }
+  func revokeInvite(_ id: String) async throws {
+    guard let access else { throw DeviceError.invalid }
+    try await register(id, access)
+    try update(await access.revoke(id))
+  }
+  func refreshInvites() async throws {
+    guard let access else { return }
+    try await syncInvites(access)
+  }
+  /// Turn each new claim into its own request. The entry with its route is saved before the
+  /// claim settles, so an interruption repeats the same mailbox and never loses a guest.
+  private func syncInvites(_ access: DeviceAccess) async throws {
+    guard let known = index.invites, !known.isEmpty else { return }
+    nextInvites = Date().addingTimeInterval(8)
+    for item in known where item.state == "creating" {
+      do { try await register(item.id, access) } catch is InviteIssue {}
+    }
+    let reports = try await access.invites()
+    for item in index.invites ?? [] {
+      guard let report = reports.first(where: { $0.id == item.id }) else {
+        // Created after this list was read, or no longer kept by the service.
+        if known.contains(where: { $0.id == item.id }) {
+          index.invites?.removeAll { $0.id == item.id }
+          try persist()
+        }
+        continue
+      }
+      try update(report)
+      for claim in report.claims where claim.state == "waiting" {
+        if Task.isCancelled { return }
+        guard claim.id.utf8.count == 32,
+          claim.id.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+        else { throw InviteIssue.invalid }
+        do {
+          var entry = AccountIndex.Entry(route: try await access.collect(item.id, claim.id))
+          entry.via = item.label
+          entry.reusable = true
+          if !index.contacts.contains(where: { $0.route == entry.route }),
+            index.closedRoutes?.contains(entry.slot) != true
+          {
+            index.contacts.append(entry)
+            try persist()
+            try load(entry)
+          }
+        } catch InviteIssue.ended {
+          // The guest left. Settle so later guests are not held up.
+        }
+        try await access.settle(item.id, claim.id)
+      }
+    }
+  }
+  /// Nothing can read or save through this model afterwards.
+  func close() {
+    files?.close()
+    selected = nil
+  }
+
+  /// Withdraw every code that could still reach this profile. Returns when each one the
+  /// service did not confirm will end by itself.
+  func withdrawInvites() async throws -> [Date] {
+    guard let access else { return [] }
+    var left = [Date]()
+    for item in invites where item.active {
+      do {
+        do { try await revokeInvite(item.id) } catch InviteIssue.ended {
+          // A service without this feature also answers 404, and keeps the invitation until
+          // it is updated again. Only its own list can confirm that nothing is left.
+          guard try await !access.invites().contains(where: { $0.id == item.id }) else {
+            throw DeviceError.unavailable
+          }
+        }
+      } catch { left.append(item.until) }
+    }
+    for entry in index.contacts {
+      guard let code = entry.invitation, !entry.route.hasPrefix("sprf."),
+        views[entry.id]?.fingerprint == nil
+      else { continue }
+      do {
+        try await access.withdraw(code)
+        if let i = index.contacts.firstIndex(where: { $0.id == entry.id }) {
+          index.contacts[i].invitation = nil
+        }
+      } catch { left.append(Date().addingTimeInterval(900)) }
+    }
+    try persist()
+    return left
+  }
+  func via(_ id: String) -> String? { index.contacts.first { $0.id == id }?.via }
+
+  func note(_ id: String) -> String { preferences(id).note ?? "" }
+  func setNote(_ id: String, _ text: String) throws {
+    let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard group(id) == nil, value.utf16.count <= 2000 else { throw DeviceError.invalid }
+    let old = index.settings
+    var settings = preferences(id)
+    settings.note = value.isEmpty ? nil : value
+    index.settings = (old ?? [:]).merging([id: settings]) { $1 }
+    // The editor stays open unless this was stored.
+    do { try persist() } catch {
+      index.settings = old
+      throw error
+    }
+  }
+
   @Published var registration: Registration?
   @Published private(set) var incomplete: DeviceProfile?
   func create(
@@ -221,14 +466,17 @@ private struct AccountIndex: Codable {
     try? files?.remove("setup")
     try useService(service)
     display = profile.name
+    reviewing = !held.isEmpty
   }
+  /// Creates a quick invitation, or accepts one that passes the strict parser.
   func pair(_ text: String?) async throws {
     guard let access else { throw DeviceError.invalid }
-    let code =
-      text?.components(separatedBy: "/").last?.uppercased().filter { !$0.isWhitespace && $0 != "-" }
-      ?? DeviceAccess.code()
-    let setup = try await access.pair(code, create: text == nil)
-    try await install(setup, invitation: text == nil ? code : nil)
+    if let text {
+      try await accept(Invitation.parse(text))
+      return
+    }
+    let code = DeviceAccess.code()
+    try await install(await access.pair(code, create: true), invitation: code)
   }
   func acceptInvitation(_ item: HandleRequest) async throws {
     guard let directory else { throw DeviceError.invalid }
@@ -242,14 +490,15 @@ private struct AccountIndex: Codable {
       try await self.install(setup, invitation: code)
     }
   }
-  private func install(_ setup: String, invitation: String?) async throws {
+  private func install(_ setup: String, invitation: String?, reusable: Bool = false) async throws {
     if let existing = index.contacts.first(where: { $0.route == setup }) {
       try persist()
       if peers[existing.id] == nil { try load(existing) }
       selected = existing.id
       return
     }
-    let item = AccountIndex.Entry(route: setup, invitation: invitation)
+    var item = AccountIndex.Entry(route: setup, invitation: invitation)
+    if reusable { item.reusable = true }
     index.contacts.append(item)
     try persist()
     try load(item)
@@ -263,6 +512,10 @@ private struct AccountIndex: Codable {
     if !background, !viewingHandles, let directory, Date() >= nextCount, !Task.isCancelled {
       nextCount = Date().addingTimeInterval(15)
       if let count = try? await directory.count(), !Task.isCancelled { firstContacts = count }
+    }
+    if let access, Date() >= nextInvites, !Task.isCancelled {
+      // Independent of private chats. The next poll repeats the same requests.
+      do { try await syncInvites(access) } catch {}
     }
     for id in ids where peers[id] != nil {
       if busy || Task.isCancelled { return }
@@ -553,6 +806,9 @@ private struct AccountIndex: Codable {
   private func detach(_ id: String) throws {
     detachFromGroups(id)
     index.settings?[id] = nil
+    if let entry = index.contacts.first(where: { $0.id == id }), entry.reusable == true {
+      index.closedRoutes = Array(((index.closedRoutes ?? []) + [entry.slot]).suffix(256))
+    }
     index.contacts.removeAll { $0.id == id }
     try persist()
     peers.removeValue(forKey: id)

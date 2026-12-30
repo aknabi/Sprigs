@@ -23,8 +23,8 @@ Open **Delivery services** to check push for this device and see which relays sh
 ### Connect with someone
 
 1. On each phone choose a display name and tap **Create profile**. People can share a name. A handle is optional. Phone numbers are never used for lookup.
-2. On A choose **Invite someone**. Share the link privately or give the other person the code. Later, use **+** for another invitation. One other installation can claim it within 15 minutes.
-3. On B choose **Enter a code**, enter the code or link and tap **Request connection**. An invitation link can also open the installed Android app. Both people can see the other's display name at this point.
+2. On A choose **Invite someone**. Share the link privately or give the other person the code. Later, use **+** for another invitation. One other installation can claim it within 15 minutes. To invite several people with one code, see [reusable invitations](CONNECTED.md#invite-by-qr-code-or-link).
+3. On B choose **Enter a code**, enter the code or link and tap **Request connection**. You can also scan the QR code or open the link. Check the service and your profile name in the review first. Both people can see the other's display name at this point.
 4. Compare all eight groups of the longer security code directly with the other person. Stop and decline if any differ. Each person taps **Codes match · Accept**. The conversation opens when both accept.
 5. Send a message in **Main**. Try **+ New topic**, enter *Drinks next week* and a first message. On B, go back to the inbox and tap the name. You should land on the new question.
 

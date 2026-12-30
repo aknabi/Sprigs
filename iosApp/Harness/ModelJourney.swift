@@ -1,7 +1,7 @@
 import Foundation
 
 // Only synthetic identities. The Apple platform uses AppleFiles and Keychain.
-private struct TestStore: ProfileStorage {
+struct TestStore: ProfileStorage {
   let path: URL
   init(_ url: URL) throws {
     path = url
@@ -160,11 +160,160 @@ private struct TestStore: ProfileStorage {
     }
     print("PASS Swift MLS enrollment, offline owner, restart, chunked file, recall and removal")
   }
+  try await invitationJourney(origin, root)
+  try await profileJourney(origin, root)
   try pat.remove(member, block: true)
   guard pat.blocked.count == 1, pat.contacts.count == 1 else { throw DeviceError.invalid }
   print(
     "PASS Swift connected model, three identities, group consent, topic reply, restart, archive, recall, removal and block"
   )
+}
+
+@MainActor private func refused(_ issue: InviteIssue, _ work: () async throws -> Void) async throws {
+  do { try await work() } catch let problem as InviteIssue where problem == issue { return }
+  throw DeviceError.invalid
+}
+
+// Separate people in separate stores, as separate Apple profiles are.
+@MainActor private func invitationJourney(_ origin: String, _ root: URL) async throws {
+  func person(_ name: String) -> ConnectedModel {
+    ConnectedModel { try TestStore(root.appendingPathComponent("invite-" + name)) }
+  }
+  var rosa = person("Rosa")
+  // A link can arrive before the profile exists. It waits and changes nothing.
+  let ivo = person("Ivo")
+  let foreign = Invitation(code: "ABCDEFGHJKLMNPQRSTUV", origin: "https://other.example.org")
+  try ivo.hold(foreign)
+  try ivo.hold(foreign)
+  let again = person("Ivo")
+  guard again.held.map(\.item) == [foreign], again.display.isEmpty, !again.reviewing else {
+    throw DeviceError.invalid
+  }
+  for (p, name) in [(rosa, "Rosa"), (again, "Ivo")] { try await p.create(name, origin, "") }
+  guard again.reviewing, !again.usable(foreign) else { throw DeviceError.invalid }
+  try await refused(.otherService) { try await again.accept(foreign) }
+  guard again.held.count == 1, again.ids.isEmpty else { throw DeviceError.invalid }
+
+  let id = try await rosa.createInvite("Climbers", uses: 2, seconds: 3600)
+  guard let made = rosa.invites.first, made.id == id, made.open, made.code.count == 20 else {
+    throw DeviceError.invalid
+  }
+  let link = Invitation.link(origin, made.code)
+  try await refused(.ended) { try await rosa.pair(link) }
+  for bad in ["https://other.example.org/x/" + made.code, origin + "/ui/connect/" + made.code] {
+    try await refused(.invalid) { try await again.pair(bad) }
+  }
+  try await again.pair(link)
+  try await again.pair(made.code)
+  guard again.ids.count == 1, again.held.count == 1 else { throw DeviceError.invalid }
+  let lin = person("Lin")
+  try await lin.create("Lin", origin, "")
+  try await lin.pair(link)
+  let late = person("Late")
+  try await late.create("Late", origin, "")
+  try await refused(.ended) { try await late.pair(link) }
+  // The creator restarts before collecting and still finds two separate requests.
+  rosa = person("Rosa")
+  try await rosa.refreshInvites()
+  try await rosa.refreshInvites()
+  guard rosa.ids.count == 2, rosa.ids.allSatisfy({ rosa.via($0) == "Climbers" }),
+    rosa.invites.first?.state == "used", rosa.invites.first?.code == ""
+  else { throw DeviceError.invalid }
+  func sync() async {
+    for _ in 0..<3 { for p in [rosa, again, lin] { await p.poll() } }
+  }
+  await sync()
+  let codes = rosa.ids.compactMap { rosa.views[$0]?.fingerprint }
+  guard Set(codes).count == 2, let guest = again.selected,
+    codes.contains(again.views[guest]?.fingerprint ?? "")
+  else { throw DeviceError.invalid }
+  for key in rosa.ids { try await rosa.approve(key) }
+  await sync()
+  guard again.views[guest]?.ready == false else { throw DeviceError.invalid }
+  try await again.approve(guest)
+  await sync()
+  guard again.views[guest]?.ready == true,
+    let ivoID = rosa.contacts.first(where: { rosa.views[$0]?.name == "Ivo" })
+  else { throw DeviceError.invalid }
+
+  let note = "Met at the climbing wall"
+  try rosa.setNote(ivoID, "  " + note + " ")
+  try await rosa.send(ivoID, "main", "", "Saturday?")
+  await sync()
+  guard rosa.note(ivoID) == note, again.lines(guest).last?.body == "Saturday?",
+    again.note(guest).isEmpty, person("Rosa").note(ivoID) == note,
+    (try? rosa.setNote(ivoID, String(repeating: "x", count: 2001))) == nil
+  else { throw DeviceError.invalid }
+  let stored = try TestStore(root.appendingPathComponent("invite-Ivo"))
+  for file in ["index", guest] {
+    guard let data = try stored.read(file),
+      !String(decoding: data, as: UTF8.self).contains("climbing wall")
+    else { throw DeviceError.invalid }
+  }
+  // Removing the contact ends this invitation for the guest as well.
+  try again.remove(guest)
+  try await refused(.ended) { try await again.pair(link) }
+
+  _ = try await rosa.createInvite("", uses: 5, seconds: 900)
+  try await rosa.pair(nil)
+  guard let quickID = rosa.selected, let quick = rosa.invitation(quickID),
+    let open = rosa.invites.first(where: \.open)?.code,
+    try await rosa.withdrawInvites().isEmpty
+  else { throw DeviceError.invalid }
+  try await refused(.ended) { try await late.pair(open) }
+  guard (try? await late.pair(quick)) == nil, late.ids.isEmpty else { throw DeviceError.invalid }
+  // An erased profile never writes again, not even from a request that was still running.
+  let folder = root.appendingPathComponent("invite-Rosa")
+  let gone = rosa
+  let running = Task { await gone.poll() }
+  await Task.yield()
+  gone.close()
+  try FileManager.default.removeItem(at: folder)
+  _ = try TestStore(folder)
+  await running.value
+  guard (try? gone.hold(foreign)) == nil,
+    try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty
+  else { throw DeviceError.invalid }
+  print("PASS Swift held links, separate invited contacts, strict codes, private note and withdrawal")
+}
+
+// Creates one invitation and answers another, beside a different client.
+@MainActor func contactPeer(_ origin: String) async throws {
+  guard origin.hasPrefix("http://127.0.0.1:") else { throw DeviceError.invalid }
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let peer = ConnectedModel { try TestStore(root) }
+  func signal(_ value: String) {
+    print(value)
+    fflush(stdout)
+  }
+  func until(_ done: () -> Bool) async throws {
+    for _ in 0..<400 {
+      if done() { return }
+      await peer.poll()
+      try await Task.sleep(nanoseconds: 100_000_000)
+    }
+    throw DeviceError.unavailable
+  }
+  try await peer.create("Hans", origin, "")
+  _ = try await peer.createInvite("Never leaves Apple", uses: 3, seconds: 3600)
+  guard let made = peer.invites.first else { throw DeviceError.invalid }
+  signal(Invitation.link(origin, made.code))
+  guard let link = readLine() else { throw DeviceError.invalid }
+  try await peer.pair(link)
+  signal("asked")
+  try await until { peer.ids.count == 2 && peer.ids.allSatisfy { peer.views[$0]?.name != nil } }
+  signal(peer.ids.compactMap { peer.views[$0]?.fingerprint }.sorted().joined(separator: "|"))
+  guard readLine() == "accept" else { throw DeviceError.invalid }
+  for id in peer.ids { try await peer.approve(id) }
+  try await until { peer.contacts.count == 2 }
+  for id in peer.contacts {
+    try peer.setNote(id, "Never leaves Apple")
+    try await peer.send(id, "main", "", "From Apple")
+  }
+  signal("sent")
+  try await until { peer.contacts.allSatisfy { peer.lines($0).contains { !$0.outgoing } } }
+  signal("complete")
 }
 
 @MainActor func pendingJourney(_ origin: String) async throws {

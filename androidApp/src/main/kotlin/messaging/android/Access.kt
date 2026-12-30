@@ -21,8 +21,8 @@ import java.util.Base64
 import messaging.client.*
 
 @Composable
-internal fun CodeImage(value: String) {
-    var show by remember(value) { mutableStateOf(false) }
+internal fun CodeImage(value: String, open: Boolean = false) {
+    var show by remember(value) { mutableStateOf(open) }
     TextButton({ show = !show }) { Text(stringResource(R.string.qr)) }
     if (show) {
         val image =
@@ -178,7 +178,8 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
     }
     var origin by remember {
         mutableStateOf(
-            runCatching { String(Base64.getUrlDecoder().decode(invite!![0])) }.getOrDefault("")
+            runCatching { String(Base64.getUrlDecoder().decode(invite!![0])) }
+                .getOrDefault(vm.relayAddress)
         )
     }
     var ticket by remember { mutableStateOf(invite?.getOrNull(1).orEmpty()) }
@@ -186,7 +187,9 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
     var code by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Enrollment?>(null) }
     var info by remember { mutableStateOf<Enrollment?>(null) }
-    var adding by remember { mutableStateOf(invite != null) }
+    var adding by remember { mutableStateOf(invite != null || vm.relayAddress.isNotEmpty()) }
+    // The address was only a suggestion. Joining still needs the steps below.
+    LaunchedEffect(Unit) { vm.relayAddress = "" }
     var mode by remember { mutableStateOf(if (invite != null) "trusted" else "") }
     fun checkService(target: String) {
         var received: Enrollment? = null

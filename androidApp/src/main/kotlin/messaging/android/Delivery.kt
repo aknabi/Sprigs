@@ -20,17 +20,32 @@ import messaging.client.*
 internal object Delivery {
     val worker = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     @Volatile var foreground = false
-    private val managers = mutableMapOf<Boolean, Messenger>()
+    private val managers = mutableMapOf<String, Messenger>()
+    private val stores = mutableMapOf<String, List<ClosableVault>>()
 
-    fun get(source: Context, work: Boolean): Messenger {
+    /** Encrypted storage by profile and purpose. Tests replace it and forget open profiles. */
+    var vault: (Context, String, String) -> ProfileVault = ::DeviceVault
+        set(value) {
+            field = value
+            managers.clear()
+            stores.clear()
+        }
+
+    /** Revokes open codes before a removal. Tests replace it. */
+    var withdraw: (Messenger) -> List<Long> = Messenger::withdrawInvitations
+
+    fun get(source: Context, profile: String): Messenger {
         val context = source.applicationContext
-        return managers.getOrPut(work) {
+        return managers.getOrPut(profile) {
+            val main = ClosableVault(vault(context, profile, ""))
+            val windows = ClosableVault(vault(context, profile, "windows."))
+            stores[profile] = listOf(main, windows)
             Messenger(
-                DeviceVault(context, work),
+                main,
                 defaultRelay = BuildConfig.DEFAULT_RELAY,
                 alerts =
                     AlertWindows(
-                        DeviceVault(context, work, "windows."),
+                        windows,
                         epoch = { prefs(context).getLong("alertEpoch", 0) },
                         elapsed = android.os.SystemClock::elapsedRealtime,
                         boot = {
@@ -47,11 +62,33 @@ internal object Delivery {
         }
     }
 
+    /** Read a profile again after a failed save, so memory is never ahead of its storage. */
+    fun reload(profile: String) {
+        managers.remove(profile)
+        stores.remove(profile)?.forEach { it.close() }
+    }
+
+    /** Erase one profile. Runs on [worker], after its relay registration was withdrawn. */
+    fun erase(source: Context, profile: String) {
+        val c = source.applicationContext
+        // Whoever still has this client can no longer bring its files back.
+        reload(profile)
+        Push.forget(c, profile)
+        vault(c, profile, "").erase()
+        vault(c, profile, "windows.").erase()
+        val mgr = c.getSystemService(NotificationManager::class.java)
+        for (id in listOf(300, 301)) mgr.cancel(Profiles.tag(profile), id)
+        Profiles.remove(c, profile)
+    }
+
     fun prefs(context: Context) = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
 
     fun enabled(c: Context) = prefs(c).getBoolean("delivery", false)
 
-    fun clearTemporary(c: Context) = c.getSystemService(NotificationManager::class.java).cancel(301)
+    fun clearTemporary(c: Context) {
+        val mgr = c.getSystemService(NotificationManager::class.java)
+        for (id in Profiles.list(c)) mgr.cancel(Profiles.tag(id), 301)
+    }
 
     // Serialized with the final permission check, never behind a network poll.
     @Synchronized
@@ -63,7 +100,8 @@ internal object Delivery {
         clearTemporary(c)
     }
 
-    fun wake(c: Context) {
+    /** Wake one profile only. Syncing all of them would show relays that they belong together. */
+    fun wake(c: Context, profile: String? = null) {
         if (!enabled(c)) return
         val scheduler = c.getSystemService(JobScheduler::class.java)
         // Enqueue hints. Replacing a running job could cancel it between ACK and display.
@@ -72,13 +110,14 @@ internal object Delivery {
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setOverrideDeadline(5000L)
                 .build(),
-            JobWorkItem(Intent()),
+            JobWorkItem(Intent().putExtra(Profiles.EXTRA, profile)),
         )
     }
 
     @Synchronized
-    fun notify(c: Context, decision: DeliveryDecision) {
-        if (foreground || !enabled(c)) return
+    fun notify(c: Context, decision: DeliveryDecision, profile: String = Profiles.PERSONAL) {
+        val visible = { foreground && profile == Profiles.current(c) }
+        if (visible() || !enabled(c)) return
         val mgr = c.getSystemService(NotificationManager::class.java)
         if (!mgr.areNotificationsEnabled()) return
         if (
@@ -97,18 +136,19 @@ internal object Delivery {
                 .setContentIntent(
                     PendingIntent.getActivity(
                         c,
-                        0,
-                        Intent(c, MainActivity::class.java),
+                        profile.hashCode(),
+                        Profiles.alert(c, profile),
                         PendingIntent.FLAG_IMMUTABLE,
                     )
                 )
         channels(c)
         if (decision.ordinaryCount > 0) {
-            mgr.notify(300, build("incoming").setNumber(decision.ordinaryCount).build())
+            mgr.notify(Profiles.tag(profile), 300, build("incoming").setNumber(decision.ordinaryCount).build())
         }
         val remaining = decision.temporaryMillis()
-        if (remaining > 0 && !foreground) {
+        if (remaining > 0 && !visible()) {
             mgr.notify(
+                Profiles.tag(profile),
                 301,
                 build("temporary").setLocalOnly(true).setTimeoutAfter(remaining).build(),
             )
@@ -149,7 +189,8 @@ internal object Delivery {
         if (!on) {
             scheduler.cancel(302)
             endAll(ctx)
-            ctx.getSystemService(NotificationManager::class.java).cancel(300)
+            val mgr = ctx.getSystemService(NotificationManager::class.java)
+            for (id in Profiles.list(ctx)) mgr.cancel(Profiles.tag(id), 300)
             Push.choose(ctx, "")
         } else {
             channels(ctx)
@@ -178,24 +219,32 @@ class DeliveryJob : JobService() {
                     var retry = false
                     try {
                         withContext(Delivery.worker) {
-                            if (Delivery.foreground || !Delivery.enabled(this@DeliveryJob))
-                                return@withContext
-                            val engine =
-                                Delivery.get(
-                                    this@DeliveryJob,
-                                    Delivery.prefs(this@DeliveryJob).getBoolean("work", false),
-                                )
-                            val before = engine.view()
-                            if (before.name.isBlank() || before.access != Access.NORMAL)
-                                return@withContext
-                            val decision = engine.syncForAlerts()
-                            retry = engine.view().offline
-                            if (isActive) Delivery.notify(this@DeliveryJob, decision)
-                            Push.refresh(
-                                this@DeliveryJob,
-                                engine,
-                                Delivery.prefs(this@DeliveryJob).getBoolean("work", false),
-                            )
+                            val c = this@DeliveryJob
+                            if (!Delivery.enabled(c)) return@withContext
+                            val known = Profiles.list(c)
+                            val named = batch.map { it.intent.getStringExtra(Profiles.EXTRA) }
+                            val chosen =
+                                if (!push || null in named) known
+                                else known.filter { it in named }
+                            for (profile in chosen) {
+                                // The open inbox already syncs its own profile.
+                                if (Delivery.foreground && profile == Profiles.current(c)) continue
+                                try {
+                                    val engine = Delivery.get(c, profile)
+                                    val before = engine.view()
+                                    if (before.name.isBlank() || before.access != Access.NORMAL)
+                                        continue
+                                    val decision = engine.syncForAlerts()
+                                    if (engine.view().offline) retry = true
+                                    if (isActive) Delivery.notify(c, decision, profile)
+                                    Push.refresh(c, engine, profile)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    // One damaged or offline profile must not silence the others.
+                                    retry = true
+                                }
+                            }
                         }
                     } catch (e: CancellationException) {
                         throw e

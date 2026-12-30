@@ -10,6 +10,18 @@ The test harness uses invented data. Require an external review, device-backed k
 
 **Release decision — sample data only.** No production use, confidential conversations, public relay deployment or claims of production security. The current work is an engineering prototype. The separate design describes intended protections.
 
+## Profiles and contact invitations · 24 December 2026
+
+Internal review of the `feature/profiles-contact-invites` changes. It is no independent audit.
+
+- **Codes.** Reusable codes have 100 random bits. The relay stores a digest and never a label. It sees the code when a guest claims it, so a dishonest relay can use an open invitation. The safety comparison is the only protection against a substituted key. An invitation proves nothing about who sent it.
+- **Limits.** A claim, its use count and both mailboxes commit together. With open registration, one person can register several devices and take every place. Codes can be passed on. Fewer uses, a shorter lifetime and revocation reduce the damage.
+- **Fragments.** Browsers don’t send the code to the relay when a link opens, and the page removes it from the address bar and tab history first. The original link can remain in browser history, sync, the clipboard, messaging apps and link scanners. An installed app receives the whole link from the system.
+- **Profile separation.** Profiles share no keys, storage, session or contacts. They share an IP address, a device and often the same hours of use. Browser and UnifiedPush profiles have separate push addresses. APNs and Firebase give an app one address, which links the profiles registered at the same relay. Any code running in the browser origin can read every profile there.
+- **Notes.** Notes sit in the encrypted profile and are part of a profile transfer. Android seals the note of a hidden contact with the hidden history. An Android or Apple app from before this change drops notes when it saves the profile.
+- **Profile in use.** On Apple, a removal or a moved invitation is tied to the profile, its open model and the selection at the time of the tap. Any switch before or during its network requests stops it. On Android, only an alias that other apps can’t start may name a profile. A locked profile gives way without unlocking only to one with its own lock. Links from other apps wait for the lock too. Links and scans also wait while a profile is being switched or erased. The storage of an erased profile accepts no further writes.
+- **Removal.** Erasing a profile waits until the relay confirms that its codes are revoked, unless the reader decides otherwise. It doesn’t delete copies held by contacts or reach backups. Overwritten storage may remain recoverable. If the relay can’t be reached to withdraw the push address of an erased Apple or Android profile, it can keep sending empty wakes until that registration expires.
+
 ## Resilience review · 0.4.0-alpha.1
 
 The [threat assessment, plan and implementation record](RESILIENCE.md) covers the trust boundaries, failure modes, prioritized findings, code changes, resource ceilings and outstanding gates. Local owners can pause a home, custodians can prepare a signed key removal, and the delivery service now separates capacity between peers. A separate push gateway can revoke a relay’s grant independently. See the [operator procedure](../relay/OPERATIONS.md#emergency-peer-isolation) and [verification record](TESTING.md#resilience-and-isolation).

@@ -3,6 +3,8 @@ import * as chat from '../relay/ui/conversations.js'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
+import {runInNewContext} from 'node:vm'
+import {parseInvitation} from '../relay/ui/invitations.js'
 function examples(name){
   return JSON.parse(readFileSync(new URL('../protocol/fixtures/'+name+'.json',import.meta.url)))
 }
@@ -173,4 +175,32 @@ test('one opaque alert picks the latest eligible arrival, follows a move and nev
   const next=chat.rememberAlert(state,{chat:'peer/same',message:'same-line'})
   assert.equal(chat.alertDestination(state,token),undefined)
   assert.equal(chat.alertDestination(state,next).c,peer)
+})
+
+test('invitation links are read as written, like in the apps',()=>{
+  for(const {text,code,origin} of examples('invitation-links')){
+    const found=parseInvitation(text)
+    assert.deepEqual(found?[found.code,found.origin]:['',''],[code,origin],JSON.stringify(text))
+  }
+  for(const host of ['127.1','0x7f.1','2130706433'])assert.equal(parseInvitation('https://'+host+'/ui/connect#ABCDEFGHJKLM'),null)
+})
+
+test('an opened link is scrubbed at once and handed over only if exact',()=>{
+  const source=readFileSync(new URL('../relay/ui/invite-link.js',import.meta.url),'utf8')
+  const code='ABCDEFGHJKLM',site='https://chat.example.test'
+  const open=address=>{
+    let at=new URL(address)
+    const window={}
+    runInNewContext(source,{window,decodeURIComponent,get location(){return at},history:{replaceState:(a,b,to)=>{at=new URL(to,at)}}})
+    return [at.href,window.takeInvitation(),window.takeInvitation()]
+  }
+  assert.deepEqual(open(site+'/ui/connect#'+code),[site+'/ui/',code,''])
+  assert.deepEqual(open(site+'/ui/connect#abcd-efgh-jklm'),[site+'/ui/','abcd-efgh-jklm',''])
+  assert.deepEqual(open(site+'/ui/#'+code),[site+'/ui/',code,''])
+  assert.deepEqual(open(site+'/ui/connect'),[site+'/ui/','',''])
+  assert.deepEqual(open(site+'/ui/#settings'),[site+'/ui/#settings','',''])
+  for(const bad of ['connect?#','connect?other=1#','connect?a=b?#','%63onnect#','?#','?x=1#']){
+    assert.deepEqual(open(site+'/ui/'+bad+code),[site+'/ui/','invalid',''],bad)
+  }
+  assert.deepEqual(open(site+'/ui/connect#'+code.repeat(6)),[site+'/ui/','invalid',''])
 })

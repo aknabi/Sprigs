@@ -11,6 +11,7 @@ import UniformTypeIdentifiers
   @State private var rename = false
   @State private var localTitle = ""
   @State private var remove = false
+  @State private var noting = false
   @State private var reply = ""
   @State private var exported: AppleDocument?
   @State private var exporting = false
@@ -277,6 +278,13 @@ import UniformTypeIdentifiers
       } else if let code = view.fingerprint, view.name != nil {
         Text("Compare all eight groups over a trusted channel. Stop if they differ.")
         Text(code).font(.system(.title3, design: .monospaced))
+        if let via = model.via(id) {
+          Text(
+            verbatim: via.isEmpty
+              ? String(localized: "via_unlabelled")
+              : String(format: String(localized: "via_invite"), via)
+          ).font(.footnote).foregroundStyle(.secondary)
+        }
         if view.approved {
           Text("Waiting for approval")
         } else {
@@ -284,8 +292,7 @@ import UniformTypeIdentifiers
             .buttonStyle(.borderedProminent)
         }
       } else if let code = model.invitation(id) {
-        Text(code).font(.system(.title2, design: .monospaced)).textSelection(.enabled)
-        ShareLink(item: "sprigs://connect/" + code)
+        ScrollView { InviteCode(origin: model.serviceOrigin, code: code, name: model.display) }
       } else {
         ProgressView()
       }
@@ -301,6 +308,13 @@ import UniformTypeIdentifiers
       }
       .toolbar {
         if let group { members(group) }
+        if group == nil && view.ready {
+          Button {
+            noting = true
+          } label: {
+            Label("note", systemImage: model.note(id).isEmpty ? "note.text.badge.plus" : "note.text")
+          }
+        }
         if group?.closed != true {
           Button {
             remove = true
@@ -308,6 +322,9 @@ import UniformTypeIdentifiers
             Label("Remove", systemImage: "trash")
           }
         }
+      }
+      .sheet(isPresented: $noting) {
+        NoteSheet(model: model, id: id, name: view.name ?? "", text: model.note(id))
       }
       .confirmationDialog("Remove", isPresented: $remove) {
         if let group {

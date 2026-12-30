@@ -169,7 +169,9 @@ func saveMail(tx *sql.Tx, id string, old, next *slot) error {
 }
 
 // The process lock and spool mutex protect this index. Publish only after COMMIT.
-func (s *spool) commitMany(changes map[string]*slot) error {
+func (s *spool) commitMany(changes map[string]*slot) error { return s.commitAll(changes, nil) }
+
+func (s *spool) commitAll(changes map[string]*slot, invites map[string]*contactInvite) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -180,8 +182,20 @@ func (s *spool) commitMany(changes map[string]*slot) error {
 			return err
 		}
 	}
+	for id, next := range invites {
+		if err = saveContact(tx, id, next); err != nil {
+			return err
+		}
+	}
 	if err = tx.Commit(); err != nil {
 		return err
+	}
+	for id, next := range invites {
+		if next == nil {
+			delete(s.contacts, id)
+		} else {
+			s.contacts[id] = next
+		}
 	}
 	for id, next := range changes {
 		if next == nil {
