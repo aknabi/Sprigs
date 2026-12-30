@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pending_title">Ausstehend</string>
+    <string name="contact_private">Siehst nur du</string>
+    <string name="contact_chat">Dieser Chat</string>
+    <string name="contact_connection">Verbindung</string>
+    <string name="contact_remove">Entfernen oder blockieren</string>
+    <string name="contact_leave">Löschen oder verlassen</string>
+    <string name="pending_count">Ausstehend · %1$d für dich</string>
+    <string name="pending_for">Nur für %1$s</string>
+    <string name="pending_todo">Für dich</string>
+    <string name="pending_nothing">Gerade ist nichts für dich zu tun.</string>
+    <string name="pending_handle">Von Personen, die dein Handle gefunden haben</string>
+    <string name="pending_review">Jemand lädt dich ein. Es wurde nichts gesendet.</string>
+    <string name="pending_check">Code vergleichen, dann annehmen</string>
+    <string name="pending_waiting">Warten auf andere</string>
+    <string name="pending_sent">Anfrage gesendet</string>
+    <string name="pending_answer">Warten auf Antwort</string>
+    <string name="pending_accepted">Du hast angenommen. Warten auf die andere Person.</string>
+    <string name="pending_expired">Dieser Code ist abgelaufen. Er verschwindet, sobald der Dienst bestätigt, dass ihn niemand rechtzeitig genutzt hat.</string>
+    <string name="contact_calls">Nennt sich %1$s</string>
+    <string name="contact_added">Hinzugefügt</string>
+    <string name="contact_through">Über</string>
+    <string name="contact_unknown">Nicht aufgezeichnet</string>
+    <string name="contact_accepted">Von dir angenommen am %1$s</string>
+    <string name="contact_accepted_once">Von dir angenommen. Das Datum wurde nicht aufgezeichnet.</string>
+    <string name="contact_same">Alle aus dieser Einladung zeigen · %1$d</string>
+    <string name="invite_guests">Zeigen, wer sie genutzt hat · %1$d</string>
+    <string name="guests_only">Nur gezeigt: %1$s. Alle zeigen</string>
+    <string name="source_code">Dein Einmalcode</string>
+    <string name="source_joined">Eine Einladung der Person</string>
+    <string name="source_handle">Eine Nachrichtenanfrage</string>
+    <string name="source_invite">Deine mehrfach nutzbare Einladung</string>
+    <string name="source_label">Deine Einladung · %1$s</string>
+    <string name="found_note">In deiner privaten Notiz</string>
+    <string name="nick">Spitzname</string>
+    <string name="nick_add">Spitznamen hinzufügen</string>
+    <string name="nick_edit">Spitznamen bearbeiten</string>
+    <string name="nick_hint">Nur in diesem Profil auf diesem Gerät. Die Person und Gruppen sehen weiterhin ihren eigenen Namen. Leer lassen für den ursprünglichen Namen.</string>
+</resources>

@@ -69,7 +69,14 @@ struct MLSCard: Codable, Sendable {
 struct MLSProfile: Codable, Sendable {
   let signingKey: String
   let deviceKey: String
-  let card: MLSCard
+  private(set) var card: MLSCard
+
+  /// The same keys under the name a group knows.
+  func named(_ name: String) -> MLSProfile {
+    var copy = self
+    copy.card = MLSCard(name: name, listing: card.listing)
+    return copy
+  }
 
   init(_ name: String) throws {
     let identity = try runMLS(["op": "key"])

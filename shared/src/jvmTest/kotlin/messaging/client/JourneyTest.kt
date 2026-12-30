@@ -105,6 +105,52 @@ class JourneyTest {
     }
 
     @Test
+    fun quietTimeWinsOverEveryAlertAndIsFollowedByOne() = scenario {
+        val chat = group().first
+        val other = owner.view().chats.single { it.id == chat }.id
+        val sender = hans.view().chats.single { !it.group }.id
+        val direct = owner.view().chats.single { !it.group && it.name == "Hans" }.id
+        fun deliver(text: String): DeliveryDecision {
+            hans.send(sender, MAIN, text)
+            hans.sync()
+            return owner.syncForAlerts()
+        }
+        assertEquals(1, deliver("before").ordinaryCount)
+        owner.mute(direct, MAIN)
+        owner.temporaryAlerts(direct, MAIN, 4)
+        assertTrue(deliver("with a temporary alert").temporaryMillis() > 0)
+        val before = deliver("just before")
+        owner.setQuiet(Quiet().start(1, clock))
+        // Even an alert that was already decided asks again before it is shown.
+        assertEquals(0, before.temporaryMillis())
+        deliver("muted and quiet").let { assertEquals(0 to 0L, it.ordinaryCount to it.temporaryMillis()) }
+        owner.mute(direct, MAIN)
+        assertEquals(0, deliver("unmuted and quiet").ordinaryCount)
+        reopen()
+        assertEquals(0, owner.syncForAlerts().ordinaryCount)
+        clock += 3_600_000
+        assertEquals(5, owner.syncForAlerts().ordinaryCount, "one alert afterwards")
+        assertEquals(0, owner.syncForAlerts().ordinaryCount, "and only one")
+        // Read or seen meanwhile, so none is needed.
+        owner.setQuiet(Quiet().start(1, clock))
+        deliver("seen in the inbox")
+        owner.seen()
+        clock += 3_600_000
+        assertEquals(0, owner.syncForAlerts().ordinaryCount)
+        owner.setQuiet(Quiet().start(1, clock))
+        deliver("read in time")
+        owner.read(direct, MAIN)
+        clock += 3_600_000
+        assertEquals(0, owner.syncForAlerts().ordinaryCount)
+        assertTrue(owner.view().chats.any { it.id == other })
+        // The hidden inbox neither shows nor changes it.
+        owner.setPin("123456")
+        assertTrue(owner.unlock("123456"))
+        assertEquals(Quiet(), owner.view().quiet)
+        assertFailsWith<IllegalStateException> { owner.setQuiet(Quiet()) }
+    }
+
+    @Test
     fun expiryRebootAndEmergencyStopWinOverPendingDelivery() = scenario {
         val windows = Store()
         var elapsed = 30L

@@ -28,3 +28,4 @@ swift build --package-path iosApp --scratch-path "$dest/swift-build" -j 4 \
 export SPRIGS_SWIFT_PEER="$dest/swift-build/debug/ApplePeer"
 ./gradlew :shared:jvmTest --tests messaging.client.FoundationTest --tests messaging.client.MessengerTest.appleConnectedModel
 TEST_RELAY="$dest/relay" node scripts/connected.cjs --mls
+TEST_RELAY="$dest/relay" node scripts/sending.cjs --mls

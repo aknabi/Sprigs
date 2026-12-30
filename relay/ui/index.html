@@ -10,6 +10,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="inbox.css">
+  <script src="invite-link.js"></script>
 </head>
 <body>
   <main id="first">
@@ -32,7 +33,7 @@
       <div id="searchBox"><input id="search" type="search" autocomplete="off"></div>
       <div id="filters" role="group"></div>
       <nav id="list"></nav>
-      <footer class="bar"><strong id="self"></strong><button id="settings"></button></footer>
+      <footer class="bar"><button id="self"></button><button id="settings"></button></footer>
     </aside>
     <article>
       <header class="bar"><button id="back">‹</button><button id="heading"></button><button id="newTopic"></button><button id="info"></button></header>
@@ -41,6 +42,7 @@
       <form id="composer" hidden>
         <input id="camera" type="file" accept="image/*" capture="environment" hidden>
         <input id="file" type="file" hidden>
+        <div id="voice" hidden></div>
         <button id="attach" type="button">＋</button>
         <textarea id="message" rows="1" maxlength="12000"></textarea>
         <button id="send" class="primary"></button>
@@ -48,6 +50,7 @@
     </article>
   </main>
   <div id="notice" role="status" hidden></div>
+  <dialog id="present"></dialog>
   <dialog id="sheet"><div class="bar"><h2 id="sheetTitle"></h2><button id="close">×</button></div><div id="content"></div></dialog>
   <script type="module" src="inbox.js"></script>
 </body>

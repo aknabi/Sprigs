@@ -99,8 +99,10 @@ internal class MlsDelivery(private val db: Account, private val messages: Messag
     private val identity
         get() = db.mls ?: MlsIdentity.generate().also { db.mls = it }
 
-    private val card
-        get() = MlsCard(db.name, identity.listing)
+    private fun card(g: Chat) = MlsCard(db.nameIn(g), identity.listing)
+
+    private val own
+        get() = MlsCard("", identity.listing)
 
     private fun contact(id: String) = db.contacts.first { it.id == id }
 
@@ -113,7 +115,7 @@ internal class MlsDelivery(private val db: Account, private val messages: Messag
             obj(
                 "op" to op,
                 "private" to identity.device.string("private"),
-                "person" to card.person,
+                "person" to own.person,
                 "group" to m.route,
                 "owner" to m.owner,
                 "direct" to m.direct,
@@ -155,8 +157,8 @@ internal class MlsDelivery(private val db: Account, private val messages: Messag
     }
 
     fun create(chat: Chat, direct: Boolean) {
-        val m = MlsConversation(encode(random(32)), card.device, direct)
-        m.roster.add(card)
+        val m = MlsConversation(encode(random(32)), own.device, direct)
+        m.roster.add(card(chat))
         m.checkpoint = step(m, "create").getAsJsonObject("state")
         m.pending.add(obj("action" to "create", "target" to m.target))
         chat.mls = m
@@ -174,7 +176,7 @@ internal class MlsDelivery(private val db: Account, private val messages: Messag
             peer,
             g,
             "mlsInvite",
-            obj("name" to g.name, "route" to m.route, "card" to card, "direct" to m.direct),
+            obj("name" to g.name, "route" to m.route, "card" to card(g), "direct" to m.direct),
         )
         g.members.add(Member(peer.id, peer.name))
     }
@@ -182,7 +184,7 @@ internal class MlsDelivery(private val db: Account, private val messages: Messag
     fun join(g: Chat) {
         val m = checkNotNull(g.mls)
         check(!g.owner && !g.joined && m.checkpoint == null)
-        m.roster.add(card)
+        m.roster.add(card(g))
         val offer = step(m, "offer")
         m.checkpoint = offer.getAsJsonObject("state")
         m.pending.add(obj("action" to "offer", "target" to m.target))
@@ -261,7 +263,7 @@ internal class MlsDelivery(private val db: Account, private val messages: Messag
                     require(m.checkpoint != null && list.size() in 2..(if (m.direct) 2 else 21))
                     val people = list.map { json.fromJson(it, MlsCard::class.java).verify() }
                     require(
-                        people.first().device == m.owner && people.any { it.device == card.device }
+                        people.first().device == m.owner && people.any { it.device == own.device }
                     )
                     m.roster = people.toMutableList()
                     m.confirmed = true
@@ -406,7 +408,7 @@ internal class MlsDelivery(private val db: Account, private val messages: Messag
                     host,
                     g,
                     "mlsOffer",
-                    obj("card" to card, "wire" to wire, "target" to m.target),
+                    obj("card" to card(g), "wire" to wire, "target" to m.target),
                 )
                 host.mlsPerson = m.roster.first().person
                 m.offer = null

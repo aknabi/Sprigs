@@ -16,7 +16,7 @@ internal fun RelayFeatures(vm: ClientModel, origin: String, active: Boolean) {
         Delivery.enabled(context) &&
             context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
     val provider = if (enabled && active) Push.choice(context) else ""
-    key(vm.work, origin, active, provider) {
+    key(vm.profile, origin, active, provider) {
         var checking by remember { mutableStateOf(true) }
         var expanded by remember { mutableStateOf(false) }
         var report by remember { mutableStateOf<RelayReport?>(null) }

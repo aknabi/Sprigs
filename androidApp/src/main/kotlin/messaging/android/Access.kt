@@ -20,27 +20,28 @@ import com.google.zxing.*
 import java.util.Base64
 import messaging.client.*
 
+internal fun codeImage(value: String): androidx.compose.ui.graphics.ImageBitmap {
+    val m = MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, 420, 420)
+    val data =
+        IntArray(420 * 420) {
+            if (m[it % 420, it / 420]) android.graphics.Color.BLACK
+            else android.graphics.Color.WHITE
+        }
+    return android.graphics.Bitmap.createBitmap(
+            data,
+            420,
+            420,
+            android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        .asImageBitmap()
+}
+
 @Composable
-internal fun CodeImage(value: String) {
-    var show by remember(value) { mutableStateOf(false) }
+internal fun CodeImage(value: String, open: Boolean = false) {
+    var show by remember(value) { mutableStateOf(open) }
     TextButton({ show = !show }) { Text(stringResource(R.string.qr)) }
     if (show) {
-        val image =
-            remember(value) {
-                val m = MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, 420, 420)
-                val data =
-                    IntArray(420 * 420) {
-                        if (m[it % 420, it / 420]) android.graphics.Color.BLACK
-                        else android.graphics.Color.WHITE
-                    }
-                android.graphics.Bitmap.createBitmap(
-                        data,
-                        420,
-                        420,
-                        android.graphics.Bitmap.Config.ARGB_8888,
-                    )
-                    .asImageBitmap()
-            }
+        val image = remember(value) { codeImage(value) }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Image(image, stringResource(R.string.qr), Modifier.size(220.dp))
         }
@@ -178,7 +179,8 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
     }
     var origin by remember {
         mutableStateOf(
-            runCatching { String(Base64.getUrlDecoder().decode(invite!![0])) }.getOrDefault("")
+            runCatching { String(Base64.getUrlDecoder().decode(invite!![0])) }
+                .getOrDefault(vm.relayAddress)
         )
     }
     var ticket by remember { mutableStateOf(invite?.getOrNull(1).orEmpty()) }
@@ -186,7 +188,9 @@ internal fun RelaysScreen(vm: ClientModel, state: InboxView) {
     var code by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Enrollment?>(null) }
     var info by remember { mutableStateOf<Enrollment?>(null) }
-    var adding by remember { mutableStateOf(invite != null) }
+    var adding by remember { mutableStateOf(invite != null || vm.relayAddress.isNotEmpty()) }
+    // The address was only a suggestion. Joining still needs the steps below.
+    LaunchedEffect(Unit) { vm.relayAddress = "" }
     var mode by remember { mutableStateOf(if (invite != null) "trusted" else "") }
     fun checkService(target: String) {
         var received: Enrollment? = null
@@ -438,7 +442,7 @@ internal fun BrowserLink(vm: ClientModel, state: InboxView, peer: Chat) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected == pair, { selected = pair })
-                        Text(c.name + " · " + t.label())
+                        Text(c.called + " · " + t.label())
                     }
                 }
             }

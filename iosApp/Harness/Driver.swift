@@ -17,6 +17,13 @@ struct Driver {
       }
       return
     }
+    if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "contacts" {
+      do { try await contactPeer(CommandLine.arguments[2]) } catch {
+        print("failed", error)
+        exit(1)
+      }
+      return
+    }
     if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "journey" {
       do { try await modelJourney(CommandLine.arguments[2]) } catch {
         print("Journey failed", error)

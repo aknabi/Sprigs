@@ -6,7 +6,7 @@ const {randomBytes}=require('node:crypto')
 module.exports=async({person,hosts,claim,click,inbox,closed,find,visible,wait,stop,start,f,operator})=>{
  const approve='Codes match · Accept'
  const line=(p,body)=>p.locator('.line').filter({hasText:body})
- const nav=(p,name)=>p.locator('nav .row').filter({has:p.getByText(name,{exact:true})}).first().click()
+ const nav=require('./open-chat.cjs')
  const send=async(p,text)=>{await p.fill('#message',text);await p.click('#send');await line(p,text).waitFor()}
  const status=async i=>(await fetch(hosts[i]+'/v3/admin',{method:'POST',headers:{Authorization:'Bearer '+operator[i],'Content-Type':'application/json'},body:'{"action":"status"}'})).json()
  async function pair(guest,owner,name) {

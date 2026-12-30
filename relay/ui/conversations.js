@@ -1,5 +1,7 @@
 import * as mls from './foundation.js'
 import {check,ready} from './wire.js'
+import {strip} from './voice-rules.js'
+import {offerCard,readCard,shownAs,nameFor} from './card.js'
 const uuid=()=>crypto.randomUUID()
 const isID=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/i.test(id)
 const text=(s,n)=>typeof s==='string'&&s.length<=n
@@ -102,7 +104,7 @@ export function alertDestination(state,token){
   return {c,line}
 }
 export function preferred(c,unreadOnly=false){
-  const draft=!unreadOnly&&c.drafts.findLast(d=>d.body.trim())
+  const draft=!unreadOnly&&drafts(c).findLast(d=>d.body.trim())
   return draft?.topic||c.lines.findLast(l=>l.unread)?.topic||'main'
 }
 export function activity(c){
@@ -119,8 +121,35 @@ export function reply(c,topic,id){
   if(!id)delete c.replying[topic]
   else if(quoted(c,topic,id))c.replying[topic]=id
 }
+// Words on their way keep their place among the drafts until they are stored as a message,
+// so nothing loses them. They are no draft any more: what is typed next is its own.
+export const drafts=c=>c.drafts.filter(d=>!d.sending)
+export const drafted=(c,topic)=>drafts(c).find(d=>d.topic===topic)
+export function hold(c,topic,id,body){
+  const quote=replying(c,topic)?.id||'',words={topic,title:topic==='main'?'':topics(c).get(topic)||'',body,replyTo:quote,edited:Date.now(),sending:id}
+  c.drafts=[...c.drafts.filter(d=>d.topic!==topic||d.sending),words]
+  reply(c,topic,null)
+  return words
+}
+// They were stored, or they become a draft again, before anything written since.
+export function settle(c,words){
+  // By its ID, because clearing a chat that fails puts copies back.
+  if(!c.drafts.some(d=>d.sending===words.sending))return
+  c.drafts=c.drafts.filter(d=>d.sending!==words.sending)
+  if(c.lines.some(l=>l.id===words.sending))return
+  const {topic,title,edited}=words,other=drafted(c,topic)
+  const body=[words,other].filter(d=>d?.body).sort((a,b)=>a.edited-b.edited).map(d=>d.body).join('\n')
+  c.drafts=[...c.drafts.filter(d=>d!==other),{topic,title,body,edited}]
+  if(!replying(c,topic))reply(c,topic,words.replyTo)
+}
+// After a restart nothing is on its way.
+export function settleAll(state){
+  let n=0
+  for(const c of [...state.peers,...state.groups,...state.peers.map(p=>p.link)])for(const words of c?.drafts?.filter(d=>d.sending)||[]){settle(c,words);n++}
+  return n>0
+}
 export function draft(c,topic,title,body){
-  c.drafts=c.drafts.filter(d=>d.topic!==topic)
+  c.drafts=c.drafts.filter(d=>d.topic!==topic||d.sending)
   if(body||(!c.lines.some(l=>l.topic===topic)&&topic!=='main'))c.drafts.push({topic,title,body,edited:Date.now()})
 }
 export function contact(state,id){return state.peers.find(p=>p.id===id)}
@@ -136,7 +165,7 @@ function circulate(state,c,e,except){
   }
 }
 function roster(state,g){
-  const members=[{id:'owner',name:state.name,active:true},...g.members.filter(m=>m.active)]
+  const members=[{id:'owner',name:shownAs(state,g),active:true},...g.members.filter(m=>m.active)]
   circulate(state,g,frame('roster',g.id,{members}))
 }
 export function invite(state,g,p){
@@ -161,6 +190,7 @@ export function group(state,name,peers){
   check(peers.length>0&&peers.length<=20&&name.trim()&&text(name,64))
   const g={id:uuid(),group:true,me:'owner',name,joined:true,created:Date.now(),members:[],lines:[],drafts:[]}
   for(const p of peers)invite(state,g,p)
+  g.as=nameFor(state,peers)
   state.groups.push(g)
   return g
 }
@@ -238,6 +268,8 @@ function applyLocally(c,e,author,writer,line,mine=false){
   if(e.type!=='text'&&!line)return false
   if(e.type==='recall'){
     if(c.replying?.[line.topic]===line.id)reply(c,line.topic,null)
+    strip(line)
+    delete line.cleaned
     Object.assign(line,{recalled:true,body:'',file:null,unread:false})
     return true
   }
@@ -255,7 +287,35 @@ function applyLocally(c,e,author,writer,line,mine=false){
   if(early)applyLocally(c,early,author,writer,c.lines.at(-1),mine)
   return true
 }
-export function send(state,c,topic,body,file=null,action='text',id=uuid()){
+// Runs `change` and answers how to take exactly that back from these objects. They stay
+// the same objects. What someone else changed in them since stays too.
+export function reversible(objects,change){
+  const old=new Map([...objects].filter(Boolean).map(o=>[o,Array.isArray(o)?[...o]:{...o}])),back=[]
+  const undo=()=>{for(const step of back)step()}
+  const compare=()=>{
+    for(const [o,was] of old){
+      if(Array.isArray(o)){
+        if(o.length===was.length&&o.every((v,i)=>v===was[i]))continue
+        back.push(()=>{o.length=0;for(const v of was)o.push(v)})
+      }else for(const k of new Set([...Object.keys(was),...Object.keys(o)])){
+        const now=o[k]
+        if(now===was[k]&&k in o===k in was)continue
+        back.push(()=>{if(o[k]!==now)return;if(k in was)o[k]=was[k];else delete o[k]})
+      }
+    }
+  }
+  try{change()}catch(e){compare();undo();throw e}
+  compare()
+  return undo
+}
+// All that sending, moving or recalling can change: this chat, one line and the queues it
+// goes into. No other chat's history, however long.
+export function touches(state,c,id){
+  const to=c.linked?[contact(state,c.host)]:!c.group?[c]:c.mls?[]:c.host?[contact(state,c.host)]:c.members.map(m=>contact(state,m.id))
+  return new Set([c,c.lines,c.archived,c.deferred,c.replying,c.mls,c.mls?.pending,c.lines.find(l=>l.id===id),...to.map(p=>p?.out)])
+}
+// `quote` is what its writer was answering then. Drafts and answers begun since stay.
+export function send(state,c,topic,body,file=null,action='text',id=uuid(),quote){
   check(available(c))
   if(c.linked){
     const phone=contact(state,c.host)
@@ -264,10 +324,10 @@ export function send(state,c,topic,body,file=null,action='text',id=uuid()){
     check(new TextEncoder().encode(body).length<=12000&&fits(event))
     phone.out.push(event)
     c.lines.push({id,topic:'main',title:'',body,author:'self',mine:true,unread:false,time:Date.now(),waiting:true})
-    draft(c,'main','','')
+    if(quote===undefined)draft(c,'main','','')
     return
   }
-  const e=frame(action,c.group?c.id:'',{id,topic,title:topic==='main'?'':topics(c).get(topic),body,replyTo:action==='text'?replying(c,topic)?.id||'':'',author:c.me||'owner',writer:state.name,file})
+  const e=frame(action,c.group?c.id:'',{id,topic,title:topic==='main'?'':topics(c).get(topic),body,replyTo:action==='text'?(quote===undefined?replying(c,topic):quoted(c,topic,quote))?.id||'':'',author:c.me||'owner',writer:shownAs(state,c),file})
   if(action!=='text')e.revision=(c.lines.find(l=>l.id===id)?.revision??0)+1
   check(text(e.title,64)&&new TextEncoder().encode(body).length<=12000&&fits(e))
   if(c.mls){
@@ -276,7 +336,23 @@ export function send(state,c,topic,body,file=null,action='text',id=uuid()){
   }
   check(apply(c,e,e.author,e.writer,true))
   if(!c.mls)circulate(state,c,e)
-  if(action==='text'&&!file){draft(c,topic,e.title,'');reply(c,topic,null)}
+  if(action==='text'&&!file&&quote===undefined){draft(c,topic,e.title,'');reply(c,topic,null)}
+}
+export function sendCard(p,body){
+  const e=frame('card','',{id:uuid(),body})
+  check(ready(p)&&readCard(body)&&fits(e))
+  // One that hasn't left yet is replaced, so only the newest choice goes out.
+  p.out=[...p.out.filter(o=>o.type!=='card'),e]
+  return e.id
+}
+// Whether the last card for this contact is still here. Nobody learns more than
+// that it was handed over, because the other person's choice is theirs.
+export const cardWaits=p=>!!p.told&&(p.out.some(e=>e.id===p.told.id)||p.pending.some(e=>e.card===p.told.id))
+// Whether an alert kept during quiet time still has a reason.
+export function stillWaiting(state,target){
+  const c=[...state.peers,...state.groups].find(item=>chatKey(item)===target.chat)
+  const line=c&&alertChat(c)&&c.lines.find(item=>item.id===target.message)
+  return !!line&&alertLine(c,line)&&!c.muted?.[line.topic]
 }
 export function receive(state,p,e){
   if(e&&typeof e.type==='string'&&e.type.startsWith('mls')){
@@ -307,6 +383,7 @@ export function receive(state,p,e){
     }
     return
   }
+  if(e.group===''&&e.type==='card'){offerCard(p,e.body);return}
   if(e.group===''){apply(p,e,p.id,p.name);return}
   const generation=e.generation??0
   if(!isID(e.group)||!Number.isSafeInteger(generation)||generation<0)return

@@ -59,13 +59,59 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
                 ) {
                     Text("+", fontSize = 30.sp, color = MaterialTheme.colorScheme.primary)
                 }
-            Box(Modifier.semantics { contentDescription = settings }) {
-                Avatar(state.name, 40) { vm.page(Page.SETTINGS) }
+            IconButton(
+                { vm.page(Page.SETTINGS) },
+                Modifier.semantics { contentDescription = settings },
+            ) {
+                Portrait(state.name, vm.look, 40)
             }
         }
-        if (state.firstContacts > 0) {
-            TextButton({ vm.page(Page.FIRST_CONTACTS) }, enabled = !vm.busy) {
-                Text(stringResource(R.string.first_contacts) + " · " + state.firstContacts)
+        val open = stringResource(R.string.profiles_open, vm.look.beside(state.name))
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(enabled = !vm.busy) { vm.page(Page.PROFILES) }
+                .heightIn(min = 48.dp)
+                .semantics { contentDescription = open },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                vm.look.beside(state.name),
+                Modifier.weight(1f),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(painterResource(R.drawable.expand), null, Modifier.size(18.dp))
+        }
+        quietLine(state.quiet)?.let { line ->
+            TextButton({ vm.page(Page.QUIET) }, enabled = !vm.busy) { Text(line) }
+        }
+        val list = state.pending()
+        if (!list.empty) {
+            val label =
+                if (list.todo == 0) stringResource(R.string.pending_title)
+                else stringResource(R.string.pending_count, list.todo)
+            TextButton({ vm.page(Page.PENDING) }, enabled = !vm.busy) {
+                // Who or what waits for the reader, as this row stands for all of it.
+                Column(Modifier.fillMaxWidth()) {
+                    Text(label)
+                    val names = list.names()
+                    if (names.isNotEmpty())
+                        Small(
+                            names.take(2).joinToString(", ") +
+                                if (names.size > 2) " +" + (names.size - 2) else ""
+                        )
+                }
+            }
+        }
+        vm.guests?.let { (_, name) ->
+            TextButton({ vm.guests = null }) {
+                Text(
+                    stringResource(
+                        R.string.guests_only,
+                        name.ifEmpty { stringResource(R.string.source_invite) },
+                    )
+                )
             }
         }
         if (state.offline)
@@ -77,7 +123,7 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
                     .padding(horizontal = 10.dp, vertical = 52.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Avatar(state.name, 70)
+                Portrait(state.name, vm.look, 70)
                 Title(stringResource(R.string.empty_title))
                 Small(stringResource(R.string.empty_intro))
                 Spacer(Modifier.height(6.dp))
@@ -100,11 +146,16 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
     }
     val query = vm.inboxQuery.trim()
     val main = stringResource(R.string.main)
+    // A hidden inbox has no such list, so there they stay here.
+    val elsewhere =
+        query.isEmpty() && vm.guests == null && vm.chatFilter == ChatFilter.ALL && !state.pending().empty
     val filtered =
         state.chats.filter { c ->
             vm.chatFilter.includes(c) &&
-                (c.name.contains(query, true) ||
-                    c.topics.any { (if (it.id == MAIN) main else it.title).contains(query, true) })
+                vm.guests?.let { (id, _) -> c.through(id) } != false &&
+                // Pending has it, with what it needs.
+                !(elsewhere && !c.joined && !c.closed) &&
+                (query.isEmpty() || c.find(query, main) != null)
         }
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 32.dp)) {
         if (!empty)
@@ -141,48 +192,6 @@ internal fun Inbox(vm: ClientModel, state: InboxView) {
             item {
                 Small(stringResource(R.string.private_empty), Modifier.padding(vertical = 26.dp))
             }
-        if (requests.isNotEmpty() && query.isEmpty() && vm.chatFilter == ChatFilter.ALL) {
-            item { Section(R.string.requests) }
-            items(requests, key = { it.id }) { request ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .clickable {
-                            vm.selection = request.id
-                            vm.page(Page.REQUEST)
-                        }
-                        .heightIn(min = 64.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (request.name.isNotEmpty()) Avatar(request.name)
-                    else
-                        Surface(
-                            Modifier.size(42.dp),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) { Text("+", fontSize = 24.sp) }
-                        }
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            request.name.ifBlank { stringResource(R.string.pending) },
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Small(
-                            when (request.phase) {
-                                Phase.VERIFY -> stringResource(R.string.verify_contact)
-                                Phase.WAITING -> stringResource(R.string.waiting)
-                                Phase.CLOSED -> stringResource(R.string.closed)
-                                else ->
-                                    request.invite?.let(::prettyCode)
-                                        ?: stringResource(R.string.waiting_invite)
-                            }
-                        )
-                    }
-                    Icon(painterResource(R.drawable.arrow), null, Modifier.size(18.dp))
-                }
-            }
-        }
         items(filtered, key = { it.id }) { chat -> Person(vm, chat) }
         if (filtered.isEmpty() && (query.isNotEmpty() || vm.chatFilter != ChatFilter.ALL))
             item {
@@ -220,8 +229,17 @@ private fun Person(vm: ClientModel, c: Chat) {
         else c.topics.filterNot { it.archived }.maxByOrNull { it.recent } ?: preferred
     val message = recent.latestUnread ?: recent.latestPost
     val prefix = if (recent.id == MAIN) "" else recent.title + " · "
+    // Say why someone was found if neither name shows it.
+    val found =
+        if (vm.inboxQuery.isBlank()) null
+        else c.find(vm.inboxQuery.trim(), stringResource(R.string.main))
+    val said = if (found == Found.VOICE) c.spoken(vm.inboxQuery.trim()) else null
     val preview =
         when {
+            found == Found.INVITE -> stringResource(R.string.source_label, c.via.orEmpty())
+            found == Found.NOTE -> stringResource(R.string.found_note)
+            found == Found.VOICE ->
+                stringResource(R.string.found_voice, said?.second?.voice?.words.orEmpty())
             c.closed -> stringResource(R.string.closed)
             !c.joined -> stringResource(R.string.group_invite)
             preferred.draft.isNotBlank() ->
@@ -231,7 +249,7 @@ private fun Person(vm: ClientModel, c: Chat) {
             else ->
                 prefix +
                     (if (c.group && !message.mine) message.writer + " · " else "") +
-                    (if (message.recalled) stringResource(R.string.recalled) else message.text)
+                    message.shown()
         }
     Column {
         Row(
@@ -239,15 +257,17 @@ private fun Person(vm: ClientModel, c: Chat) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                Modifier.weight(1f).clickable { vm.open(c) }.padding(vertical = 10.dp),
+                Modifier.weight(1f)
+                    .clickable { if (said == null) vm.open(c) else vm.openAt(c, said.first, said.second) }
+                    .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Avatar(c.name, 46)
+                Avatar(c.called, 46, c.photo)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            c.name,
+                            c.called,
                             Modifier.weight(1f),
                             fontSize = 17.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -310,7 +330,7 @@ private fun Person(vm: ClientModel, c: Chat) {
                 if (topic.archived && vm.inboxQuery.isBlank()) continue
                 if (
                     vm.inboxQuery.isNotBlank() &&
-                        !c.name.contains(vm.inboxQuery, true) &&
+                        c.find(vm.inboxQuery.trim(), "").let { it == null || it == Found.TOPIC } &&
                         !topic.label().contains(vm.inboxQuery, true)
                 )
                     continue

@@ -6,7 +6,7 @@ The message carries the file key inside the encrypted conversation. The media st
 A shared file may use one storage allocation but cause many downloads. Ten recipients fetching a 2 MiB photo account for roughly 20 MiB of payload transfer.
 
 From the picker to the recipient
-Android accepts an existing photo or video, an audio file, a document, a quick camera capture or a recorded voice message. A recording can be stopped and reviewed before sending. The current two-minute recording limit is separate from the byte limit. Android requests a full JPEG. Browser voice capture offers playback and discard. The Swift transport exchanges encrypted files with Kotlin. Apple media selection, recording and capture still require device verification.
+Android accepts an existing photo or video, an audio file, a document, a quick camera capture or a recorded voice message. A recording can be stopped and reviewed before sending. The current two-minute recording limit is separate from the byte limit. Android requests a full JPEG. Every client lets a reader listen to a recording before sending or discarding it, and can keep a received one beyond the service’s retention. The Swift transport exchanges encrypted files with Kotlin. Apple media selection, recording and capture still require device verification.
 Ordinary chats seal one file. MLS chats split it into 512 KiB pieces. A fresh 256-bit file key and unique nonces protect each piece. AES-GCM binds file type, total size and position. The recipient checks every length, ciphertext digest and tag before opening the file.
 Boundary|Current behavior|Experience to preserve
 File selection|1 byte through 8 MiB|Explain a size failure before retrying
