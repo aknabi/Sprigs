@@ -16,6 +16,8 @@ struct AppleGroup: Codable, Identifiable, Sendable {
   var lines = [Line]()
   var early = EarlyChanges()
   var outbox = [Envelope]()
+  /// This profile's name here, once its own has changed.
+  var shownAs: String?
   struct Envelope: Codable, Sendable {
     let token: String
     let to: String
@@ -37,7 +39,7 @@ struct AppleGroup: Codable, Identifiable, Sendable {
     }
   }
   private mutating func roster(_ display: String) {
-    let list = [Member(id: "owner", name: display, active: true)] + members.filter { $0.active }
+    let list = [Member(id: "owner", name: shownAs ?? display, active: true)] + members.filter { $0.active }
     distribute(ChatEvent(type: "roster", group: id, members: list))
   }
   mutating func invite(_ person: String, name: String) throws {
@@ -134,7 +136,8 @@ struct AppleGroup: Codable, Identifiable, Sendable {
     early.resolve(&lines[lines.count - 1], from: from)
     return true
   }
-  mutating func send(_ input: ChatEvent, display: String) throws {
+  mutating func send(_ input: ChatEvent, display known: String) throws {
+    let display = shownAs ?? known
     var event = input
     event.group = id
     event.author = me
@@ -273,7 +276,7 @@ extension AppleGroup {
 
 extension GroupBook {
   mutating func identity(_ name: String) throws -> MLSProfile {
-    if let profile { return profile }
+    if let profile { return profile.named(name) }
     let generated = try MLSProfile(name)
     profile = generated
     return generated

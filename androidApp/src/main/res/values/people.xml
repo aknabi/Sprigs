@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pending_title">Pending</string>
+    <string name="pending_count">Pending · %1$d need you</string>
+    <string name="pending_for">Only for %1$s</string>
+    <string name="pending_todo">Needs you</string>
+    <string name="pending_nothing">Nothing needs you right now.</string>
+    <string name="pending_handle">From people who found your handle</string>
+    <string name="pending_review">Someone invited you. Nothing has been sent.</string>
+    <string name="pending_check">Compare the code, then accept</string>
+    <string name="pending_waiting">Waiting for others</string>
+    <string name="pending_sent">Request sent</string>
+    <string name="pending_answer">Waiting for an answer</string>
+    <string name="pending_accepted">You accepted. Waiting for them.</string>
+    <string name="pending_expired">This code has expired. It leaves this list once the service confirms that nobody used it in time.</string>
+    <string name="contact_calls">Calls themselves %1$s</string>
+    <string name="contact_added">Added</string>
+    <string name="contact_through">Through</string>
+    <string name="contact_unknown">Not recorded</string>
+    <string name="contact_accepted">You accepted it on %1$s</string>
+    <string name="contact_accepted_once">You accepted it. The date wasn’t recorded.</string>
+    <string name="contact_same">Show everyone from this invitation · %1$d</string>
+    <string name="invite_guests">Show who used it · %1$d</string>
+    <string name="guests_only">Showing only: %1$s. Show all</string>
+    <string name="source_code">Your one-time code</string>
+    <string name="source_joined">An invitation they gave you</string>
+    <string name="source_handle">A message request</string>
+    <string name="source_invite">Your reusable invitation</string>
+    <string name="source_label">Your invitation · %1$s</string>
+    <string name="found_note">In your private note</string>
+    <string name="nick">Nickname</string>
+    <string name="nick_add">Add nickname</string>
+    <string name="nick_edit">Edit nickname</string>
+    <string name="nick_hint">Only in this profile on this device. They keep seeing the name they chose, and so do groups. Leave blank to use their name.</string>
+</resources>

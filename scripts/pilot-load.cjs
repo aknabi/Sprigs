@@ -41,7 +41,7 @@ async function run(){
   if(simulate){
     const features=async()=> (await call('/v3/capabilities')).json()
     const before=await features()
-    assert.deepEqual(before,{push:['simulated'],directory:'local',peers:[],chat:'same-relay'})
+    assert.deepEqual(before,{push:['simulated'],directory:'local',peers:[],chat:'same-relay',contacts:true})
     const a=await enroll(0),b=await enroll(1)
     const code='ABCDEFGHJKLM'
     const sender=await peer(code,a,'invite'),recipient=await peer(code,b,'join')

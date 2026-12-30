@@ -48,6 +48,13 @@ Run commands from the repository root. For the root npm scripts, run `npm ci --i
 | Apple | Apple Silicon Mac, Xcode, XcodeGen, JDK 17, Rust | `bash scripts/apple-build.sh ios` or `bash scripts/apple-build.sh macos` | [Run the Kotlin and Swift relay lab](#two-device-relay-test) for transport changes. Test native UI on the target platform. |
 | ESP32-P4 mailbox | Bash, C11 compiler | `bash scripts/firmware-test.sh` | The script compiles and runs the host test. |
 
+### Profiles and invitations
+
+- `relay/contact_invites.go` holds the [contact invitation contract](../protocol/CONTACTS.md). Keep its table additive so a rollback can still open the database.
+- `relay/ui/profiles.js`, `Profiles.kt` and `AppleProfiles.swift` list profiles. Never rename the first profile’s storage. Existing installations depend on it.
+- `relay/ui/invitations.js`, `Invitations.kt` and `Invitations.swift` contain the same strict parser. Change them and their tests together.
+- `node scripts/contacts.cjs` runs the browser scenarios. Set `BASE_RELAY` to a build of the previous release to test a real upgrade.
+
 ### Changing a protocol
 
 1. **Describe the behavior.** Update the relevant [protocol document](../protocol/) and, for an event format change, [`events.proto`](../protocol/events.proto). State what an older client should do with the new input.

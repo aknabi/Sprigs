@@ -24,15 +24,63 @@ struct PeerView: Codable, Sendable {
   var approved = false
   var confirmed = false
   var pending = false
+  /// The photo of an accepted card.
+  var photo: Data?
+  /// A new name or photo this reader hasn't answered yet.
+  private(set) var offered: SharedCard?
+  /// The signed name of this connection, as last received.
+  private var signed: String?
+  /// The card that is on its way now.
+  var sending: String?
+  /// What waits for the service, by the token it was handed over with.
+  var waiting: String?
   private var history = DirectHistory()
   private enum CodingKeys: String, CodingKey {
     case fingerprint, name, identity, ended, approved, confirmed, pending
+    case photo, offered, signed, sending, waiting
     case history = "messages"
   }
   var messages: [PeerText] { history.messages }
   var groupLines: [Line]?
   var direct: [Line] { groupLines ?? history.lines }
-  mutating func record(_ message: PeerText) { history.record(message) }
+  mutating func record(_ message: PeerText) {
+    // Kept beside the messages, so no photo stays in the history.
+    if let (_, card) = SharedCard.event(message.body) {
+      if !message.outgoing, let card { offer(card) }
+      return
+    }
+    history.record(message)
+  }
+  mutating func clear(group: String) { history.clear(group: group) }
+  mutating func strip(_ ids: Set<String>) { history.strip(ids) }
+  /// The newest one waits for its reader. One that changes nothing ends it.
+  private mutating func offer(_ card: SharedCard) {
+    offered = card.name == name && card.photo == photo ? nil : card
+  }
+  /// Earlier versions sign and send a changed name to everyone. After the safety code was accepted it
+  /// waits for its reader like any other new name.
+  mutating func introduce(_ label: String) {
+    defer { signed = label }
+    guard approved else {
+      name = label
+      return
+    }
+    if label == name {
+      if offered?.nameOnly == true { offered = nil }
+    } else if label != signed, SharedCard.validName(label) {
+      offered = SharedCard(name: label, nameOnly: true)
+    }
+  }
+  /// False if this very card no longer waits here.
+  mutating func answer(_ id: String, use: Bool) -> Bool {
+    guard ready, let card = offered, card.id == id else { return false }
+    if use {
+      name = card.name
+      if card.nameOnly != true { photo = card.photo }
+    }
+    offered = nil
+    return true
+  }
   var ready: Bool { approved && confirmed && !ended }
 }
 
@@ -148,6 +196,7 @@ private struct SavedConversation: Codable {
   let accepted: [String: Data]
   let state: PeerView
   let introduced: Bool
+  var taken: [String]?
 }
 actor RelayPeer {
   private let boxes: Mailboxes
@@ -160,6 +209,9 @@ actor RelayPeer {
   private var busy = false
   private var remote: Data?
   private var introduced = false
+  // What was handed over lately. Stored together with its packet, so whoever hands it over again
+  // after a crash changes nothing.
+  private var taken = [String]()
   private let persist: (@Sendable (Data) throws -> Void)?
   private func checkpoint() throws {
     guard let persist else { return }
@@ -167,7 +219,7 @@ actor RelayPeer {
       JSONEncoder().encode(
         SavedConversation(
           key: key.rawRepresentation, remote: remote, pending: pending, accepted: accepted,
-          state: state, introduced: introduced)))
+          state: state, introduced: introduced, taken: taken)))
   }
 
   init(
@@ -183,6 +235,7 @@ actor RelayPeer {
       pending = record.pending
       accepted = record.accepted
       introduced = record.introduced
+      taken = record.taken ?? []
       remote = record.remote
       if let peer = record.remote {
         let result = try Self.derive(peer, key: key, boxes: boxes)
@@ -244,17 +297,38 @@ actor RelayPeer {
     return Packet(id: id, bytes: Data([2]) + combined)
   }
 
+  // Stores a packet for sending, or changes nothing. Whatever the service answers later, it goes
+  // out exactly as it is here, and the service takes the same packet only once.
+  private func commit(_ upload: Upload, _ change: () -> Void = {}) throws {
+    let old = (pending, state, taken)
+    pending = upload
+    state.pending = true
+    change()
+    do { try checkpoint() } catch {
+      (pending, state, taken) = old
+      throw error
+    }
+  }
   private func flush() async throws {
     guard let upload = pending else { return }
     try checkpoint()
     let packet = upload.packet
     try await boxes.request("PUT", "envelopes/" + packet.id, packet: packet)
+    let old = (state, introduced)
     if upload.card { introduced = true }
     if upload.approval { state.approved = true }
+    // Only one stored by an earlier version still waits to be shown.
     if let message = upload.text { state.record(message) }
     pending = nil
     state.pending = false
-    try checkpoint()
+    state.sending = nil
+    state.waiting = nil
+    do { try checkpoint() } catch {
+      // The next try offers the same packet again.
+      pending = upload
+      (state, introduced) = old
+      throw error
+    }
   }
 
   func approve() async throws {
@@ -264,25 +338,69 @@ actor RelayPeer {
     try check(
       (boxes.access == nil || state.identity != nil) && !state.ended && !state.approved
         && pending == nil && state.fingerprint != nil)
-    pending = Upload(packet: try seal(Data([1])), approval: true)
-    state.pending = true
+    try commit(Upload(packet: try seal(Data([1])), approval: true))
     try await flush()
   }
 
-  func send(topic: String, body: String, media: String? = nil) async throws {
+  /// Returns once the message is stored for sending, so an unreachable service is no failure here.
+  /// If it throws, nothing of it exists. The same `token` is taken only once, also after a restart.
+  func send(topic: String, body: String, media: String? = nil, token: String? = nil) async throws {
+    // A mail check or another send can be under way. It ends by itself.
+    for _ in 0..<500 where busy { try await Task.sleep(for: .milliseconds(20)) }
+    // Only now, because it may have been the same message.
+    if let token, taken.contains(token) { return }
+    guard !busy else { throw PeerError.busy }
+    busy = true
+    defer { busy = false }
+    try check(state.ready)
+    try check(topic.utf8.count <= 128 && (1...16384).contains(body.utf8.count))
+    try check(!body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    // One packet at a time. An earlier one goes first.
+    try await flush()
+    let payload = Data([2, UInt8(topic.utf8.count)]) + Data(topic.utf8) + Data(body.utf8)
+    var packet = try seal(payload)
+    packet.media = media
+    try commit(Upload(packet: packet)) {
+      state.record(PeerText(outgoing: true, topic: topic, body: body))
+      state.waiting = token
+      if let token { taken = (taken + [token]).suffix(256) }
+    }
+    try? await flush()
+  }
+
+  /// Hands over one card. It returns once the card is stored for upload, so an unreachable service
+  /// is no failure here.
+  func share(_ card: SharedCard) async throws {
     guard !busy else { throw PeerError.busy }
     busy = true
     defer { busy = false }
     try check(state.ready && pending == nil)
-    try check(topic.utf8.count <= 128 && (1...16384).contains(body.utf8.count))
-    try check(!body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-    let payload = Data([2, UInt8(topic.utf8.count)]) + Data(topic.utf8) + Data(body.utf8)
-    var packet = try seal(payload)
-    packet.media = media
-    pending = Upload(
-      packet: packet, text: PeerText(outgoing: true, topic: topic, body: body))
-    state.pending = true
-    try await flush()
+    let event = ChatEvent(type: "card", id: card.id, topic: "", body: try card.body(), author: "")
+    try commit(Upload(packet: try seal(Data([2, 0]) + Data(event.encoded().utf8)))) {
+      state.sending = card.id
+    }
+    try? await flush()
+  }
+  /// Nil if this very card no longer waits here. Otherwise what was shown before.
+  func answer(_ id: String, use: Bool) throws -> PeerView? {
+    let old = state
+    guard state.answer(id, use: use) else { return nil }
+    do { try checkpoint() } catch {
+      state = old
+      throw error
+    }
+    return old
+  }
+
+  func strip(_ ids: Set<String>) throws { try rewrite { $0.strip(ids) } }
+  func clear(group: String) throws { try rewrite { $0.clear(group: group) } }
+  private func rewrite(_ work: (inout PeerView) -> Void) throws {
+    let old = state
+    work(&state)
+    do { try checkpoint() } catch {
+      state = old
+      throw error
+    }
   }
 
   private func receive(_ packet: Packet) throws {
@@ -306,7 +424,7 @@ actor RelayPeer {
       {
         let (name, pub) = try DeviceProfile.verify(card, session: session, sender: boxes.theirs)
         try check(state.identity == nil || state.identity == pub)
-        state.name = name
+        state.introduce(name)
         state.identity = pub
       } else if boxes.access != nil && data == Data([4]) {
         state.ended = true
@@ -331,7 +449,7 @@ actor RelayPeer {
   private func introduce() async throws {
     if let access = boxes.access, let session = state.fingerprint, !introduced, !state.ended {
       let card = try access.profile.card(session: session, sender: boxes.mine)
-      pending = Upload(card: true, packet: try seal(Data([3]) + Data(card.utf8)))
+      try commit(Upload(card: true, packet: try seal(Data([3]) + Data(card.utf8))))
       try await flush()
     }
   }

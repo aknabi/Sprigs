@@ -8,6 +8,7 @@ import * as chat from './conversations.js'
 export async function receiveMail(state,save){
   await initialized
   let offline=false,changed=chat.expireLinks(state)
+  try{if(await net.syncInvites(state,save))changed=true}catch{offline=true}
   for(const p of state.peers){
     const previous=Object.keys(p.accepted).length
     try{

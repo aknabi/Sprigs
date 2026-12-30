@@ -19,9 +19,10 @@ extension Data {
     self.init(base64Encoded: s + String(repeating: "=", count: (4 - s.count % 4) % 4))
   }
 }
+enum MediaIssue: Error { case gone, limited }
 enum DeviceError: Error { case invalid, pending, unavailable }
 struct DeviceProfile: Codable, Sendable {
-  let name: String
+  private(set) var name: String
   let origin: String
   let identity: Data
   let device: Data
@@ -40,6 +41,13 @@ struct DeviceProfile: Codable, Sendable {
     self.name = name
     identity = P256.Signing.PrivateKey().rawRepresentation
     device = P256.Signing.PrivateKey().rawRepresentation
+  }
+  /// The same profile with another name. No key changes.
+  func named(_ name: String) throws -> DeviceProfile {
+    guard SharedCard.validName(name) else { throw DeviceError.invalid }
+    var copy = self
+    copy.name = name
+    return copy
   }
   func card(session: String, sender: String) throws -> String {
     let signing = try P256.Signing.PrivateKey(rawRepresentation: identity)
@@ -83,13 +91,25 @@ struct Registration: Sendable {
   var id: String = ""
   var link: URL?
 }
+/// Its name can change while connections use it.
+private final class CurrentProfile: @unchecked Sendable {
+  private let lock = NSLock()
+  private var value: DeviceProfile
+  init(_ value: DeviceProfile) { self.value = value }
+  func get() -> DeviceProfile { lock.withLock { value } }
+  func set(_ next: DeviceProfile) { lock.withLock { value = next } }
+}
 actor DeviceAccess {
-  nonisolated let profile: DeviceProfile
+  private nonisolated let current: CurrentProfile
+  nonisolated var profile: DeviceProfile { current.get() }
+  /// New contacts see this name from now on.
+  nonisolated func use(_ profile: DeviceProfile) { current.set(profile) }
   private var grant = ""
   private var expires = Date.distantPast
   private let network = URLSession(
     configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
-  init(_ profile: DeviceProfile) { self.profile = profile }
+  nonisolated let clock = ServiceClock()
+  init(_ profile: DeviceProfile) { current = CurrentProfile(profile) }
   private func post(_ path: String, _ fields: [String: String]) async throws -> [String: Any] {
     guard let url = URL(string: profile.origin + "/v3/" + path) else { throw DeviceError.invalid }
     var request = URLRequest(url: url, timeoutInterval: 10)
@@ -97,6 +117,7 @@ actor DeviceAccess {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = try JSONEncoder().encode(fields)
     let (data, reply) = try await network.data(for: request)
+    if let http = reply as? HTTPURLResponse { clock.note(http) }
     guard let http = reply as? HTTPURLResponse, [200, 202].contains(http.statusCode),
       let result = try JSONSerialization.jsonObject(with: data) as? [String: Any]
     else { throw DeviceError.unavailable }
@@ -227,9 +248,9 @@ actor DeviceAccess {
     }
   }
   func invalidate() { expires = .distantPast }
-  static func code() -> String {
-    let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-    return String((0..<12).map { _ in alphabet.randomElement()! })
+  static func code(length: Int = 12) -> String {
+    let alphabet = Array(Invitation.alphabet)
+    return String((0..<length).map { _ in alphabet.randomElement()! })
   }
   private func invitationRequest(_ code: String, action: String, introduction: String? = nil)
     async throws -> (Data, Int)
@@ -262,6 +283,11 @@ actor DeviceAccess {
     let (data, status) = try await invitationRequest(code, action: "invitation-status")
     guard status == 200 else { throw HandleIssue.pending }
     return String(decoding: data, as: UTF8.self) == "expired"
+  }
+  /// Returns once the code can bring no new request. A code used a moment ago already did.
+  func withdraw(_ code: String) async throws {
+    let (_, status) = try await invitationRequest(code, action: "cancel")
+    guard [204, 404, 409].contains(status) else { throw DeviceError.unavailable }
   }
   func cancelInvitation(_ code: String) async throws {
     let (_, status) = try await invitationRequest(code, action: "cancel")
@@ -339,6 +365,8 @@ extension DeviceAccess {
       throw DeviceError.invalid
     }
     if status == 401 { invalidate() }
+    if uploading == nil, status == 404 || status == 410 { throw MediaIssue.gone }
+    if uploading == nil, status == 429 { throw MediaIssue.limited }
     guard (200...204).contains(status) else { throw DeviceError.unavailable }
     return data
   }
@@ -355,7 +383,17 @@ extension DeviceAccess {
     return descriptor
   }
 
-  func download(_ descriptor: MediaDescriptor) async throws -> Data {
+  private func part(_ descriptor: MediaDescriptor, _ kept: KeptParts) async throws -> Data {
+    let here = try kept.read(descriptor.hash)
+    let data: Data
+    if let here { data = here } else { data = try await media(descriptor) }
+    guard data.count == descriptor.size + 28, MediaDescriptor.digest(data) == descriptor.hash else {
+      throw DeviceError.invalid
+    }
+    if kept.keep, here == nil { try kept.write(data, descriptor.hash) }
+    return data
+  }
+  func download(_ descriptor: MediaDescriptor, kept: KeptParts = .none) async throws -> Data {
     guard descriptor.valid else { throw DeviceError.invalid }
     if let chunks = descriptor.chunks {
       guard let key = Data(base64URL: descriptor.key) else { throw DeviceError.invalid }
@@ -363,10 +401,7 @@ extension DeviceAccess {
       for (i, id) in chunks.enumerated() {
         let n = min(MediaDescriptor.partSize, descriptor.size - result.count)
         let part = MediaDescriptor(hash: id, key: descriptor.key, type: descriptor.type, size: n)
-        let blob = try await media(part)
-        guard blob.count == n + 28, MediaDescriptor.digest(blob) == id else {
-          throw DeviceError.invalid
-        }
+        let blob = try await self.part(part, kept)
         let bytes = try AES.GCM.open(
           AES.GCM.SealedBox(combined: blob), using: SymmetricKey(data: key),
           authenticating: MLSUpload.aad(descriptor.type, descriptor.size, i))
@@ -374,13 +409,36 @@ extension DeviceAccess {
       }
       return result
     }
-    let data = try await media(descriptor)
-    guard data.count == descriptor.size + 28, MediaDescriptor.digest(data) == descriptor.hash,
-      let secret = Data(base64URL: descriptor.key), secret.count == 32
+    let data = try await part(descriptor, kept)
+    guard let secret = Data(base64URL: descriptor.key), secret.count == 32
     else { throw DeviceError.invalid }
     return try AES.GCM.open(
       AES.GCM.SealedBox(combined: data), using: SymmetricKey(data: secret),
       authenticating: Data(descriptor.type.utf8))
+  }
+}
+
+extension DeviceAccess {
+  func contacts(_ command: ContactCommand) async throws -> Data {
+    guard let url = URL(string: profile.origin + "/v4/contacts") else { throw DeviceError.invalid }
+    var request = URLRequest(url: url, timeoutInterval: 10)
+    request.httpMethod = "POST"
+    request.setValue(try await session(), forHTTPHeaderField: "X-Device")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONEncoder().encode(command)
+    let (data, reply) = try await network.data(for: request)
+    guard let http = reply as? HTTPURLResponse, data.count <= 1_048_576 else {
+      throw DeviceError.invalid
+    }
+    switch http.statusCode {
+    case 200, 201, 204: return data
+    case 400, 404, 409, 410: throw InviteIssue.ended
+    case 429: throw InviteIssue.limited
+    case 401:
+      invalidate()
+      throw DeviceError.unavailable
+    default: throw DeviceError.unavailable
+    }
   }
 }
 

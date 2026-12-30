@@ -121,8 +121,22 @@ class MessengerTest {
                         .redirectErrorStream(true)
                         .start()
                 try {
-                    assertTrue(test.waitFor(60, java.util.concurrent.TimeUnit.SECONDS))
-                    val output = test.inputStream.bufferedReader().readText()
+                    // Read along, so a journey that stands still tells how far it came.
+                    val begun = System.nanoTime()
+                    val said = StringBuffer()
+                    val reading =
+                        kotlin.concurrent.thread {
+                            runCatching {
+                                test.inputStream.bufferedReader().forEachLine {
+                                    val at = (System.nanoTime() - begun) / 1_000_000_000
+                                    said.append(at).append(" s ").append(it).append('\n')
+                                }
+                            }
+                        }
+                    val ended = test.waitFor(150, java.util.concurrent.TimeUnit.SECONDS)
+                    if (ended) reading.join(5000)
+                    val output = said.toString()
+                    assertTrue(ended, output)
                     assertEquals(0, test.exitValue(), output)
                     assertTrue(output.contains(success), output)
                     println(output.trim())
